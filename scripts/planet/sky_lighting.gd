@@ -401,6 +401,12 @@ func _update(observer: Vector3, delta: float) -> void:
 		+ (ambient[3] + ambient[4] * 2.0 + ambient[5]) * (0.25 * BAND_WEIGHTS.z)
 	var ground_col := Vector3(ground_albedo.r, ground_albedo.g, ground_albedo.b)
 	var ground := ground_col * (sun_rgb * maxf(sun_sin, 0.0) + moon_rgb * maxf(moon_sin, 0.0) + ambient_up)
+	if home.atmosphere != null:
+		# La sombra de una nube solo quita el sol directo: con el mismo reparto que `ground`, qué parte
+		# de la luz del suelo es sol. Bajo tormenta (sol ya atenuado por el clima) queda poca.
+		var direct := _luminance(sun_rgb) * maxf(sun_sin, 0.0)
+		var total := direct + _luminance(moon_rgb) * maxf(moon_sin, 0.0) + _luminance(ambient_up)
+		home.atmosphere.set_direct_sun_fraction(direct / total if total > 1e-6 else 0.0, weather_overcast)
 
 	# Bajo tierra: lo que ilumina el cielo (ambiente, rebote del suelo, reflejos) se apaga con la
 	# profundidad de la cámara. La exposición sigue mirando el cielo sin apagar: entrar en una cueva

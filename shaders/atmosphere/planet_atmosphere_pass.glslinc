@@ -1,9 +1,10 @@
 
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 
-// Tres pases comparten este código: el completo (compone todo sobre la escena), el caché del
-// aire (ATMOSPHERE_CACHE_PASS) y la capa de nubes (ATMOSPHERE_CLOUD_PASS).
-#if !defined(ATMOSPHERE_CACHE_PASS) && !defined(ATMOSPHERE_CLOUD_PASS)
+// Cuatro pases comparten este código: el completo (compone todo sobre la escena), el caché del
+// aire (ATMOSPHERE_CACHE_PASS), la capa de nubes (ATMOSPHERE_CLOUD_PASS) y el mapa de sombra de
+// las nubes (ATMOSPHERE_SHADOW_PASS).
+#if !defined(ATMOSPHERE_CACHE_PASS) && !defined(ATMOSPHERE_CLOUD_PASS) && !defined(ATMOSPHERE_SHADOW_PASS)
 #define ATMOSPHERE_FULL_PASS
 #endif
 
@@ -50,6 +51,10 @@ layout(set = 2, binding = 1) uniform sampler2D atmosphere_transmittance;
 // imágenes de 1×1 que no se leen.
 layout(set = 2, binding = 2) uniform sampler2D cloud_layer;
 layout(set = 2, binding = 3) uniform sampler2D cloud_layer_mask;
+// Mapa de sombra de las nubes (ver MAPA DE SOMBRA DE NUBES). Sin mapa (P(44).z = 0) es 1×1 y no se lee.
+layout(set = 2, binding = 4) uniform sampler2D cloud_shadow_map;
+#elif defined(ATMOSPHERE_SHADOW_PASS)
+layout(rg16f, set = 2, binding = 0) uniform restrict writeonly image2D cloud_shadow_map;
 #elif defined(ATMOSPHERE_CACHE_PASS)
 layout(rgba16f, set = 2, binding = 0) uniform restrict writeonly image2D atmosphere_scatter;
 layout(rgba16f, set = 2, binding = 1) uniform restrict writeonly image2D atmosphere_transmittance;
@@ -663,6 +668,85 @@ float cloud_shadow_transmittance(
 	}
 	return exp(-od * absorption);
 }
+
+// ────── MAPA DE SOMBRA DE NUBES ──────
+// Proyección ortográfica desde el sol. Cada texel es una recta paralela a sun_dir, identificada por
+// su coordenada (x, y) en el plano perpendicular al sol que pasa por el centro del planeta. Todo
+// punto de esa recta que esté BAJO la base de las nubes ve el sol a través del mismo tramo de capa
+// (de la salida de la esfera de la base a la salida de la del techo), así que una sola marcha por
+// texel vale para todos ellos: es exacto, no una aproximación. Se marcha una vez por frame en un
+// mapa pequeño alrededor de la cámara, en vez de una vez por píxel de pantalla, y por eso puede
+// llevar muchos más pasos, el detalle de la nube visible y un borde más fino sin grano.
+// P(44).z = semiancho del mapa en metros (0 = sin mapa: todo por píxel). P(42).w = pasos.
+// R = transmitancia del sol directo; G = espesor óptico de la columna (lo que lee el manto, abajo).
+
+// Base del plano del sol. La referencia es un eje fijo del mundo (el origen flotante solo traslada),
+// así la base solo gira con el sol, que se mueve despacio.
+void cloud_shadow_basis(vec3 sun_dir, out vec3 u, out vec3 v) {
+	vec3 ref = abs(sun_dir.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+	u = normalize(cross(ref, sun_dir));
+	v = cross(sun_dir, u);
+}
+
+// Coordenada del borde inferior del mapa en el plano del sol. El centro (la cámara) se encaja a la
+// rejilla de texels: al moverse, el mapa salta de texel en texel en vez de remuestrear la nube en
+// posiciones nuevas cada frame, que haría temblar el borde de la sombra.
+vec2 cloud_shadow_origin(vec3 cam_from_center, vec3 u, vec3 v, float half_size, float texel) {
+	vec2 c = vec2(dot(cam_from_center, u), dot(cam_from_center, v));
+	return floor(c / texel) * texel - vec2(half_size);
+}
+
+// Espesor óptico hacia el sol de la columna (x, y), ya con la absorción. 0 si la recta no cruza la
+// esfera de la base (no pasa por terreno bajo las nubes).
+float cloud_shadow_column(
+	vec2 xy, vec3 u, vec3 v, vec3 sun_dir,
+	vec3 planet_center, float cloud_min_r, float cloud_max_r,
+	float coverage, float density_scale, float noise_scale, float absorption,
+	int steps, float jitter
+) {
+	float d2 = dot(xy, xy);
+	if (d2 >= cloud_min_r * cloud_min_r) return 0.0;
+	float s_in = sqrt(cloud_min_r * cloud_min_r - d2);
+	float s_out = sqrt(cloud_max_r * cloud_max_r - d2);
+	float seg = s_out - s_in;
+	if (seg <= 0.001) return 0.0;
+
+	// Borde ensanchado ×2 (la sombra por píxel usa ×4 para tapar su grano): con estos pasos y el
+	// filtro bilineal del mapa basta para una penumbra blanda, y la sombra sigue la forma de la nube.
+	float edge_soft = min(clamp(P(10).w, 0.01, 0.5) * 2.0, 0.5);
+	float step_sz = seg / float(steps);
+	float od = 0.0;
+	vec3 lp = planet_center + u * xy.x + v * xy.y + sun_dir * (s_in + step_sz * (0.5 + jitter));
+	for (int i = 0; i < steps; i++) {
+		vec3 cov = local_coverage(lp, planet_center, coverage, cloud_min_r, cloud_max_r, noise_scale);
+		if (cov.x >= 0.02) {
+			od += sample_cloud_density(lp, planet_center, cloud_min_r, cloud_max_r,
+			                           cov_to_threshold(cov.x), density_scale * cov.y, noise_scale,
+			                           edge_soft, CLOUD_OCTAVES_VIEW, 0.0, cov.z) * step_sz;
+		}
+		lp += sun_dir * step_sz;
+	}
+	return od * absorption;
+}
+
+// ────── MANTO CUBIERTO ──────
+// Bajo un cielo cubierto no hay sombras de borde: el sol directo no pasa por ninguna parte y la luz
+// que llega es la difusa que atraviesa la nube, tanto menos cuanto más gruesa (≈ 1/(1 + k·τ), no
+// exp(-τ): la nube dispersa, no absorbe). El clima ya fija el brillo MEDIO de la tormenta, así que
+// aquí solo se reparte: cada punto se compara con el espesor medio del mapa, y las zonas de nube
+// más gruesa quedan más oscuras y las más finas algo más claras. Con el viento se ven pasar bandas.
+// P(34).w = cuánto cubre el cielo al observador (0..1); P(26).w = fuerza de las bandas; P(41).w = k.
+#ifdef ATMOSPHERE_FULL_PASS
+float overcast_mean_od() {
+	float sum = 0.0;
+	for (int j = 0; j < 5; j++) {
+		for (int i = 0; i < 5; i++) {
+			sum += textureLod(cloud_shadow_map, vec2(0.1 + 0.2 * float(i), 0.1 + 0.2 * float(j)), 0.0).g;
+		}
+	}
+	return sum / 25.0;
+}
+#endif
 
 // Por debajo de esta transmitancia acumulada, march_clouds reutiliza la marcha de luz anterior.
 const float CLOUD_LIGHT_REUSE_TRANS = 0.3;
@@ -1547,6 +1631,41 @@ bool cached_atmosphere(ivec2 pixel, float guide, out vec3 scatter, out vec3 tran
 }
 #endif
 
+#ifdef ATMOSPHERE_SHADOW_PASS
+// Un texel del mapa de sombra de nubes por hilo (ver MAPA DE SOMBRA DE NUBES).
+void main() {
+	ivec2 texel = ivec2(gl_GlobalInvocationID.xy);
+	ivec2 map_size = imageSize(cloud_shadow_map);
+	if (any(greaterThanEqual(texel, map_size))) return;
+	float half_size = P(44).z;
+	if (half_size <= 0.0 || P(11).w < 0.5) {
+		imageStore(cloud_shadow_map, texel, vec4(1.0, 0.0, 0.0, 0.0));
+		return;
+	}
+	float planet_radius = P(0).z;
+	float atmo_radius = P(0).w;
+	vec3 planet_center = P(9).xyz;
+	vec3 sun_direction = normalize(P(10).xyz);
+	float cloud_min_r = planet_radius + P(12).x;
+	float cloud_max_r = planet_radius + P(12).y;
+	// La misma densificación con la altitud que usan las nubes y la sombra por píxel.
+	float cam_dist = length(planet_center);
+	float density = P(12).z * mix(1.0, 2.0, smoothstep(atmo_radius, planet_radius * 2.0, cam_dist));
+
+	vec3 u, v;
+	cloud_shadow_basis(sun_direction, u, v);
+	float texel_size = 2.0 * half_size / float(map_size.x);
+	vec2 origin = cloud_shadow_origin(-planet_center, u, v, half_size, texel_size);
+	vec2 xy = origin + (vec2(texel) + 0.5) * texel_size;
+	int steps = clamp(int(P(42).w), 1, 64);
+	float od = cloud_shadow_column(
+		xy, u, v, sun_direction, planet_center, cloud_min_r, cloud_max_r,
+		P(12).w, density, P(13).z, P(13).x,
+		steps, ign_jitter(texel, 7.0) - 0.5
+	);
+	imageStore(cloud_shadow_map, texel, vec4(exp(-od), min(od, 60000.0), 0.0, 0.0));
+}
+#else
 void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
     ivec2 size = ivec2(P(0).xy);
@@ -1765,19 +1884,66 @@ void main() {
 	float cloud_shadow_strength = P(8).w;
 	if (has_scene_depth && P(13).w > 0.5 && cloud_shadow_strength > 0.0) {
 		vec3 surface_p = camera_position + ray_dir * scene_t;
-		if (length(surface_p - planet_center) < cloud_max_r) {
-			float sh_jitter = ign_jitter(pixel, 7.0) - 0.5;
-			float trans = cloud_shadow_transmittance(
-				surface_p, sun_direction, planet_center,
-				cloud_min_r, cloud_max_r,
-				P(12).w, cloud_density_eff, P(13).z, P(13).x,
-				sh_jitter
-			);
+		vec3 surface_rel = surface_p - planet_center;
+		float surface_r = length(surface_rel);
+		if (surface_r < cloud_max_r) {
+			// Del mapa (MAPA DE SOMBRA DE NUBES) bajo la base de las nubes y dentro de su huella; por
+			// píxel fuera de ella (terreno lejano, vista desde el espacio) o dentro de la capa (una
+			// cumbre metida en la nube, cuya columna no es la del mapa). En el último 10 % del mapa
+			// se funden las dos para que no se vea la costura.
+			float map_w = 0.0;
+			float map_trans = 1.0;
+			float map_od = 0.0;
+			float half_size = P(44).z;
+			if (half_size > 0.0 && surface_r < cloud_min_r) {
+				vec3 su, sv;
+				cloud_shadow_basis(sun_direction, su, sv);
+				vec2 map_size = vec2(textureSize(cloud_shadow_map, 0));
+				float texel_size = 2.0 * half_size / map_size.x;
+				vec2 origin = cloud_shadow_origin(-planet_center, su, sv, half_size, texel_size);
+				vec2 muv = (vec2(dot(surface_rel, su), dot(surface_rel, sv)) - origin) / (2.0 * half_size);
+				float edge = max(abs(muv.x - 0.5), abs(muv.y - 0.5)) * 2.0;
+				map_w = 1.0 - smoothstep(0.9, 1.0, edge);
+				if (map_w > 0.0) {
+					// Cuatro taps bilineales en aspa a medio texel: filtro de tienda 4×4 casi gratis,
+					// que redondea los escalones del bilineal en la penumbra.
+					vec2 o = 0.5 / map_size;
+					vec2 taps = 0.25 * (
+						texture(cloud_shadow_map, muv + vec2(-o.x, -o.y)).rg
+						+ texture(cloud_shadow_map, muv + vec2(o.x, -o.y)).rg
+						+ texture(cloud_shadow_map, muv + vec2(-o.x, o.y)).rg
+						+ texture(cloud_shadow_map, muv + vec2(o.x, o.y)).rg);
+					map_trans = taps.r;
+					map_od = taps.g;
+				}
+			}
+			float trans = map_trans;
+			if (map_w < 1.0) {
+				float sh_jitter = ign_jitter(pixel, 7.0) - 0.5;
+				float pixel_trans = cloud_shadow_transmittance(
+					surface_p, sun_direction, planet_center,
+					cloud_min_r, cloud_max_r,
+					P(12).w, cloud_density_eff, P(13).z, P(13).x,
+					sh_jitter
+				);
+				trans = mix(pixel_trans, map_trans, map_w);
+			}
 			// Solo lado diurno; fundido suave alrededor del terminador.
-			float day = smoothstep(-0.05, 0.1,
-				dot(normalize(surface_p - planet_center), sun_direction));
-            float shadow = mix(1.0, trans, cloud_shadow_strength * day);
-            scene_color.rgb *= shadow;
+			float day = smoothstep(-0.05, 0.1, dot(surface_rel / surface_r, sun_direction));
+			// La nube tapa el SOL, no el cielo: solo se quita la parte directa de la luz (P(44).w,
+			// fracción que pone SkyLighting con su sol y su ambiente). Multiplicar el color entero
+			// apagaba también el ambiente y la sombra salía casi negra; y bajo tormenta, con el sol
+			// ya atenuado por el clima, oscurecía dos veces.
+			float direct = clamp(P(44).w, 0.0, 1.0);
+			float shadow = mix(1.0, trans, cloud_shadow_strength * day * direct);
+			// Manto cubierto (ver MANTO CUBIERTO): solo dentro del mapa, que es donde se sabe el espesor.
+			float banding = clamp(P(34).w, 0.0, 1.0) * max(P(26).w, 0.0) * day * map_w;
+			if (banding > 0.001) {
+				float k = max(P(41).w, 0.0);
+				float diffuse = (1.0 + k * overcast_mean_od()) / (1.0 + k * map_od);
+				shadow *= mix(1.0, clamp(diffuse, 0.35, 1.3), min(banding, 1.0));
+			}
+			scene_color.rgb *= shadow;
 		}
 	}
 
@@ -1956,7 +2122,12 @@ void main() {
 		imageStore(cloud_layer_mask, cloud_texel, vec4(cloud_raw_trans, guide, 0.0, 0.0));
 #else
 		store_occlusion(pixel, geo_mask * cloud_raw_trans);
-		light = light * cloud_trans + cloud_col;
+		// Lo que hay DETRÁS de la nube (sol, luna, estrellas, terreno) lo tapa la nube con su
+		// transmitancia EN CRUDO; la apertura de la perspectiva aérea (cloud_trans) solo deja ver la
+		// bruma de delante, que es lo que pretende. Antes se abría todo `light` y el disco del sol,
+		// con su HDR ×bloom, asomaba entero a través de un cielo cubierto a varios km.
+		vec3 behind = scene_color.rgb * air_transmittance;
+		light = behind * cloud_raw_trans + (light - behind) * cloud_trans + cloud_col;
 #endif
 	}
 
@@ -2003,3 +2174,4 @@ void main() {
 #endif
 #endif
 }
+#endif

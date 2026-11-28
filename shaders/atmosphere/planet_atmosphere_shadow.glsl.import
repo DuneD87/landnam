@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://u020okq7xdx4"
+path="res://.godot/imported/planet_atmosphere_shadow.glsl-c3596e769795fc4a2d8770a9d0336ae6.res"
+
+[deps]
+
+source_file="res://shaders/atmosphere/planet_atmosphere_shadow.glsl"
+dest_files=["res://.godot/imported/planet_atmosphere_shadow.glsl-c3596e769795fc4a2d8770a9d0336ae6.res"]
+
+[params]
+

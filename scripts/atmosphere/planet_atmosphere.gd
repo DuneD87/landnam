@@ -5,6 +5,7 @@ class_name PlanetAtmosphere
 const DEFAULT_SHADER_PATH := "res://shaders/atmosphere/planet_atmosphere.glsl"
 const CACHE_SHADER_PATH := "res://shaders/atmosphere/planet_atmosphere_cache.glsl"
 const CLOUD_SHADER_PATH := "res://shaders/atmosphere/planet_atmosphere_clouds.glsl"
+const SHADOW_SHADER_PATH := "res://shaders/atmosphere/planet_atmosphere_shadow.glsl"
 const NOISE_GEN_SHADER_PATH := "res://shaders/atmosphere/cloud_noise_gen.glsl"
 ## Segundo pase (god rays screen-space). Comparte el UBO de params de este efecto.
 const GOD_RAYS_SHADER_PATH := "res://shaders/atmosphere/god_rays.glsl"
@@ -199,6 +200,21 @@ const GROUP_TEX_H := 128
 ## Pasos de la marcha de la sombra proyectada sobre el suelo. Se paga en cada píxel de suelo a
 ## resolución completa: con 8 costaba unos 0,3 ms de GPU más que con 4.
 @export_range(1, 32, 1) var cloud_shadow_steps: int = 4
+## Mapa de sombra de las nubes: una marcha hacia el sol por texel alrededor de la cámara, una vez
+## por frame, en vez de una por píxel. Lado del mapa en texels (0 = sin mapa: todo por píxel).
+@export_range(0, 2048, 64) var cloud_shadow_map_size: int = 512
+## Semiancho del mapa en metros. Fuera de él (terreno lejano, desde el espacio) la sombra se sigue
+## marchando por píxel con cloud_shadow_steps. 4 km con 512 = texels de ~16 m.
+@export_range(500.0, 20000.0, 100.0) var cloud_shadow_map_extent: float = 4000.0
+## Pasos por texel del mapa. Se pagan 512² veces y no por píxel, así que pueden ser muchos.
+@export_range(1, 64, 1) var cloud_shadow_map_steps: int = 16
+## Bajo cielo cubierto (tormenta): cuánto se oscurece el suelo bajo la nube más gruesa y se aclara
+## bajo la más fina, respecto a la media de la zona. Son las bandas que se ven pasar con el viento.
+## 0 = manto uniforme. Solo dentro del mapa de sombra.
+@export_range(0.0, 2.0, 0.01) var cloud_overcast_banding: float = 1.0
+## k de la luz difusa que atraviesa la nube, ≈ 1/(1 + k·τ). Más alto = más contraste entre zonas de
+## distinto grosor (satura en τ/τ_medio cuando k·τ ≫ 1).
+@export_range(0.0, 1.0, 0.001) var cloud_overcast_diffusion: float = 0.02
 
 @export_group("God Rays")
 ## Shafts de luz screen-space (Mitchell): por cada píxel se marcha hacia el sol en pantalla
@@ -353,6 +369,17 @@ var _cloud_pipeline: RID
 var _cloud_textures: Array[RID] = []
 var _cloud_mask_textures: Array[RID] = []
 var _cloud_size := Vector2i.ZERO
+var _shadow_shader: RID
+var _shadow_pipeline: RID
+## Mapa de sombra de las nubes (RG16F: transmitancia hacia el sol y espesor óptico de la columna). 1×1 sin mapa: el pase completo
+## lo declara siempre.
+var _shadow_map: RID
+var _shadow_map_size := 0
+## Fracción de la luz del suelo que es sol directo; la que tapa la sombra de una nube. La empuja
+## SkyLighting (set_direct_sun_fraction); 1 = la sombra oscurece el color entero, como antes.
+var _direct_sun_fraction := 1.0
+## Cuánto cubre el cielo al observador (0..1, el _shade del clima); activa las bandas del manto.
+var _overcast := 0.0
 ## Máscara de oclusión (R8) que escribe el pase de atmósfera y lee el de god rays. Una por vista,
 ## recreadas al cambiar el tamaño interno del render.
 var _mask_textures: Array[RID] = []
@@ -406,6 +433,7 @@ func _notification(what: int) -> void:
 		resources.append_array(_transmittance_textures)
 		resources.append_array(_cloud_textures)
 		resources.append_array(_cloud_mask_textures)
+		resources.append_array([_shadow_map, _shadow_shader])
 		resources.append_array([depth_sampler, noise_sampler, noise_tex, group_sampler,
 			group_tex, _noise_gen_shader, _god_rays_shader, _god_rays_cache_shader,
 			_god_rays_composite_shader, _cache_shader, _cloud_shader, _mask_sampler, shader])
@@ -505,6 +533,15 @@ static func _settings_value(raw: Variant, type: int) -> Variant:
 func set_sun_tint(color: Color) -> void:
 	_params_mutex.lock()
 	sun_tint = color
+	_params_mutex.unlock()
+
+
+## La empuja SkyLighting: qué parte de la luz que recibe el suelo es sol directo (0..1) y cuánto cubre
+## el cielo al observador (0..1).
+func set_direct_sun_fraction(fraction: float, overcast: float = 0.0) -> void:
+	_params_mutex.lock()
+	_direct_sun_fraction = clampf(fraction, 0.0, 1.0)
+	_overcast = clampf(overcast, 0.0, 1.0)
 	_params_mutex.unlock()
 
 
@@ -702,6 +739,7 @@ func _initialize_compute() -> void:
 	_initialize_god_rays()
 	_initialize_atmosphere_cache()
 	_initialize_cloud_layer()
+	_initialize_cloud_shadow()
 
 	print("PlanetAtmosphere: compute initialized OK.")
 
@@ -754,6 +792,45 @@ func _initialize_cloud_layer() -> void:
 	_cloud_shader = rd.shader_create_from_spirv(spirv)
 	if _cloud_shader.is_valid():
 		_cloud_pipeline = rd.compute_pipeline_create(_cloud_shader)
+
+
+func _initialize_cloud_shadow() -> void:
+	var spirv := _load_compute_spirv(SHADOW_SHADER_PATH)
+	if spirv == null or spirv.compile_error_compute != "" or spirv.bytecode_compute.is_empty():
+		push_error("PlanetAtmosphere: mapa de sombra de nubes no disponible; la sombra se marcha por píxel.")
+		return
+	_shadow_shader = rd.shader_create_from_spirv(spirv)
+	if _shadow_shader.is_valid():
+		_shadow_pipeline = rd.compute_pipeline_create(_shadow_shader)
+
+
+func _ensure_cloud_shadow_map(side: int) -> bool:
+	if _shadow_map.is_valid() and _shadow_map_size == side:
+		return true
+	if _shadow_map.is_valid():
+		rd.free_rid(_shadow_map)
+	_shadow_map_size = 0
+	var format := RDTextureFormat.new()
+	format.format = RenderingDevice.DATA_FORMAT_R16G16_SFLOAT
+	format.width = side
+	format.height = side
+	# CAN_COPY_FROM: para poder leerlo de vuelta (texture_get_data) al depurar.
+	format.usage_bits = RenderingDevice.TEXTURE_USAGE_STORAGE_BIT | RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT \
+		| RenderingDevice.TEXTURE_USAGE_CAN_COPY_FROM_BIT
+	_shadow_map = rd.texture_create(format, RDTextureView.new(), [])
+	if not _shadow_map.is_valid():
+		push_error("PlanetAtmosphere: no se pudo crear el mapa de sombra de nubes.")
+		return false
+	_shadow_map_size = side
+	return true
+
+
+func _shadow_uniform_set() -> RID:
+	var uniform := RDUniform.new()
+	uniform.binding = 0
+	uniform.uniform_type = RenderingDevice.UNIFORM_TYPE_IMAGE
+	uniform.add_id(_shadow_map)
+	return UniformSetCacheRD.get_cache(_shadow_shader, 2, [uniform])
 
 
 ## Sin capa activa se dejan imágenes de 1×1: el pase completo las declara aunque no las lea.
@@ -828,18 +905,19 @@ func _ensure_atmosphere_cache(size: Vector2i, count: int) -> bool:
 	return true
 
 
-## Set 2. El pase completo lee además la capa de nubes (bindings 2 y 3).
+## Set 2. El pase completo lee además la capa de nubes (bindings 2 y 3) y el mapa de sombra de las
+## nubes (binding 4, con filtro LINEAR: el bilineal es parte de su penumbra).
 func _cache_uniform_set(view: int, target_shader: RID, storage: bool) -> RID:
 	var uniforms: Array[RDUniform] = []
 	var textures: Array[RID] = [_scatter_textures[view], _transmittance_textures[view]]
 	if not storage:
-		textures.append_array([_cloud_textures[view], _cloud_mask_textures[view]])
+		textures.append_array([_cloud_textures[view], _cloud_mask_textures[view], _shadow_map])
 	for binding in textures.size():
 		var uniform := RDUniform.new()
 		uniform.binding = binding
 		uniform.uniform_type = RenderingDevice.UNIFORM_TYPE_IMAGE if storage else RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE
 		if not storage:
-			uniform.add_id(depth_sampler)
+			uniform.add_id(_mask_sampler if binding == 4 else depth_sampler)
 		uniform.add_id(textures[binding])
 		uniforms.append(uniform)
 	return UniformSetCacheRD.get_cache(target_shader, 2, uniforms)
@@ -1118,7 +1196,16 @@ func _render_callback(p_effect_callback_type: EffectCallbackType, p_render_data:
 	_params_mutex.lock()
 	var divisor := resolution_divisor
 	var cloud_boost := clampf(cloud_resolution_boost, 0.0, 1.0)
+	var shadow_side := cloud_shadow_map_size
 	_params_mutex.unlock()
+
+	# Mapa de sombra de las nubes. Sin él se deja uno de 1×1 (el pase completo lo declara siempre)
+	# y P(44).z = 0 hace que la sombra se marche por píxel como antes.
+	var shadow_map := _shadow_pipeline.is_valid() and shadow_side > 0
+	if not _ensure_cloud_shadow_map(shadow_side if shadow_map else 1):
+		if not shadow_map or not _ensure_cloud_shadow_map(1):
+			return
+		shadow_map = false
 
 	# Capa de nubes entre la resolución interna y la de salida. Hasta el doble por eje: es lo que
 	# cubre el filtro de la composición (cached_clouds) y lo que da la escala mínima del menú (50 %).
@@ -1172,7 +1259,7 @@ func _render_callback(p_effect_callback_type: EffectCallbackType, p_render_data:
 		if water_images.is_empty():
 			continue
 
-		var params_bytes := _build_params_bytes(size, scene_data, projection, view, divisor, cloud_layer)
+		var params_bytes := _build_params_bytes(size, scene_data, projection, view, divisor, cloud_layer, shadow_map)
 		rd.buffer_update(params_buffers[view], 0, params_bytes.size(), params_bytes)
 
 		var color_uniform := RDUniform.new()
@@ -1262,6 +1349,23 @@ func _render_callback(p_effect_callback_type: EffectCallbackType, p_render_data:
 			rd.compute_list_dispatch(cloud_list, (cloud_size.x + LOCAL_SIZE - 1) / LOCAL_SIZE,
 				(cloud_size.y + LOCAL_SIZE - 1) / LOCAL_SIZE, 1)
 			# Lista propia: su fin ordena la escritura de la capa antes de que la lea la composición.
+			rd.compute_list_end()
+
+		# Mapa de sombra de las nubes: no depende de la vista (va en coordenadas del planeta), así que
+		# basta con la primera. Solo con nubes (P(13).w) y sombra (P(8).w) activas.
+		if shadow_map and view == 0 and params_bytes.decode_float((13 * 4 + 3) * 4) > 0.5 \
+				and params_bytes.decode_float((8 * 4 + 3) * 4) > 0.0:
+			var shadow_set := UniformSetCacheRD.get_cache(_shadow_shader, 0,
+				[depth_uniform, params_uniform, occ_uniform, noise_uniform, group_uniform])
+			var shadow_list := rd.compute_list_begin()
+			rd.compute_list_bind_compute_pipeline(shadow_list, _shadow_pipeline)
+			rd.compute_list_bind_uniform_set(shadow_list, shadow_set, 0)
+			rd.compute_list_bind_uniform_set(shadow_list, underwater_pass.bind_optics(_shadow_shader, water_images), 1)
+			rd.compute_list_bind_uniform_set(shadow_list, _shadow_uniform_set(), 2)
+			@warning_ignore("integer_division")
+			var shadow_groups := (shadow_side + LOCAL_SIZE - 1) / LOCAL_SIZE
+			rd.compute_list_dispatch(shadow_list, shadow_groups, shadow_groups, 1)
+			# Lista propia: su fin ordena la escritura del mapa antes de que lo lea la composición.
 			rd.compute_list_end()
 
 		var compute_list := rd.compute_list_begin()
@@ -1357,7 +1461,8 @@ func _build_params_bytes(
 	projection: Projection,
 	view: int,
 	divisor: int = 1,
-	cloud_layer: bool = false
+	cloud_layer: bool = false,
+	shadow_map: bool = false
 ) -> PackedByteArray:
 	var cam_transform: Transform3D = scene_data.get_cam_transform()
 	var cam_origin: Vector3 = cam_transform.origin
@@ -1405,6 +1510,12 @@ func _build_params_bytes(
 	var local_cloud_steps     := maxi(1, roundi(cloud_steps * quality_step_scale))
 	var local_light_steps     := maxi(1, roundi(cloud_light_steps * quality_step_scale))
 	var local_shadow_steps    := maxi(1, roundi(cloud_shadow_steps * quality_step_scale))
+	var local_shadow_map_steps := maxi(1, roundi(cloud_shadow_map_steps * quality_step_scale))
+	var local_shadow_map_extent := cloud_shadow_map_extent
+	var local_direct_fraction := _direct_sun_fraction
+	var local_overcast := _overcast
+	var local_banding := cloud_overcast_banding
+	var local_diffusion := cloud_overcast_diffusion
 	var local_fog_enabled     := fog_enabled
 	var local_fog_density     := fog_density
 	var local_fog_coverage    := fog_coverage
@@ -1544,7 +1655,8 @@ func _build_params_bytes(
 
 	# P(26): .x=variación de tamaño de nube entre regiones, .y=brillo nocturno de la niebla
 	# (absoluto, sin escalar por sun_intensity), .z=velo del aire visto desde el espacio. .w libre.
-	_append_vec4(floats, Vector4(local_size_variation, local_fog_night_amb, space_scatter_scale, 0.0))
+	# .w = fuerza de las bandas del manto cubierto (ver MANTO CUBIERTO en el shader).
+	_append_vec4(floats, Vector4(local_size_variation, local_fog_night_amb, space_scatter_scale, local_banding))
 
 	# P(27-32): god rays. Los consume god_rays.glsl salvo P(32).x, que lo aplica el shader de
 	# atmósfera al escribir la máscara.
@@ -1591,7 +1703,8 @@ func _build_params_bytes(
 	# P(33): dirección hacia la luna (.xyz) + intensidad relativa al sol (.w; 0 = sin luna).
 	_append_vec4(floats, Vector4(local_moon_dir.x, local_moon_dir.y, local_moon_dir.z, local_moon_intensity))
 	# P(34): color de la luz de luna (.rgb). .w libre.
-	_append_vec4(floats, Vector4(local_moon_color.r, local_moon_color.g, local_moon_color.b, 0.0))
+	# .w = cuánto cubre el cielo al observador (activa las bandas del manto cubierto).
+	_append_vec4(floats, Vector4(local_moon_color.r, local_moon_color.g, local_moon_color.b, local_overcast))
 
 	# P(35-37): modelo de cielo (ver MODELO DE CIELO en planet_atmosphere.glsl).
 	# P(35): dispersión de Mie (1/m), anisotropía, aerosoles más bajos que el aire, dispersión múltiple.
@@ -1612,17 +1725,21 @@ func _build_params_bytes(
 	_append_vec4(floats, Vector4(local_aurora_pole.x, local_aurora_pole.y, local_aurora_pole.z, local_aurora_int))
 	_append_vec4(floats, Vector4(local_aurora_h.x, local_aurora_h.y, aurora_time, local_aurora_gain))
 	_append_vec4(floats, Vector4(local_aurora_low.r, local_aurora_low.g, local_aurora_low.b, local_aurora_oval))
-	_append_vec4(floats, Vector4(local_aurora_high.r, local_aurora_high.g, local_aurora_high.b, 0.0))
+	# .w = k de la luz difusa a través del manto cubierto.
+	_append_vec4(floats, Vector4(local_aurora_high.r, local_aurora_high.g, local_aurora_high.b, local_diffusion))
 
 	# 42: resolución del transporte (1 = completo; 2/4 = reconstrucción bilateral), capa de nubes
 	# (1 = el pase completo filtra la capa en vez de marchar las nubes) y margen de su filtro.
-	_append_vec4(floats, Vector4(divisor, 1.0 if cloud_layer else 0.0, local_cloud_filter, 0.0))
+	# .w = pasos por texel del mapa de sombra de las nubes.
+	_append_vec4(floats, Vector4(divisor, 1.0 if cloud_layer else 0.0, local_cloud_filter, local_shadow_map_steps))
 
 	# 43-44: celda del evento sobre el mapa de agrupación (ver group_sample en el shader).
 	# P(43): centro (.xyz, dirección desde el centro del planeta) + presencia (.w).
-	# P(44): coseno del borde exterior (.x) e interior (.y). .zw libres.
+	# P(44): coseno del borde exterior (.x) e interior (.y), semiancho del mapa de sombra de las nubes
+	# (.z, 0 = sin mapa) y fracción de la luz del suelo que es sol directo (.w).
 	_append_vec4(floats, Vector4(local_cell_dir.x, local_cell_dir.y, local_cell_dir.z, local_cell_amount))
-	_append_vec4(floats, Vector4(local_cell_cos.x, local_cell_cos.y, 0.0, 0.0))
+	_append_vec4(floats, Vector4(local_cell_cos.x, local_cell_cos.y,
+		local_shadow_map_extent if shadow_map else 0.0, local_direct_fraction))
 	return floats.to_byte_array()
 
 
