@@ -14,18 +14,16 @@ extends Node
 const MODEL := preload("res://models/monsters/minion/minion.glb")
 const MINION_SCENE := preload("res://scenes/monsters/Minion.tscn")
 const PERCHES := "res://data/monsters/cthulhu_perches.json"
-## Cuántos viven en él (como mucho, los asientos que haya).
-const COUNT := 8
+## Cuántos viven en él (como mucho, los asientos que haya: unos 100).
+const COUNT := 40
 ## Saltan con el jugador a menos de esto (m, en horizontal desde donde Cthulhu corta el agua), o en
 ## cuanto él lo ve (NOTICE), esté donde esté.
 const LAUNCH_RANGE := 700.0
-## Entre un salto y el siguiente (s).
-const LAUNCH_STAGGER := Vector2(0.15, 0.6)
+## Entre un salto y el siguiente (s): los 40 saltan en unos 3 s.
+const LAUNCH_STAGGER := Vector2(0.03, 0.12)
 ## Velocidad del salto: hacia la presa (m/s) y hacia arriba.
 const LEAP_FORWARD := Vector2(16.0, 24.0)
 const LEAP_UP := Vector2(5.0, 9.0)
-## Los posados no se animan más lejos que esto de la cámara (m): de lejos no se ven.
-const ANIMATE_RANGE := 450.0
 ## Más lejos que esto de la cámara (m) los posados no se dibujan.
 const VISIBLE_RANGE := 700.0
 ## Lo que dura un cadáver de esbirro (s).
@@ -40,6 +38,7 @@ var launched := false
 var _cthulhu: Cthulhu
 var _riders: Array[Dictionary] = []
 var _check := 0.0
+var _riders_hidden := false
 var _rng := RandomNumberGenerator.new()
 
 
@@ -70,8 +69,12 @@ func setup(cthulhu: Cthulhu, skeleton: Skeleton3D, model_scale: float) -> void:
 		Minion.prepare_clips(anim)
 		anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 		anim.play(&"idle")
-		anim.seek(_rng.randf() * anim.current_animation_length, true)
-		_riders.append({"model": model, "anim": anim, "state": RiderState.PERCHED, "timer": 0.0})
+		# Posado respira con el coro (PoseChoir): su propio reproductor solo anda al agacharse.
+		var mesh := model.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+		var own := mesh.skeleton
+		var key := PoseChoir.get_choir(get_tree()).join(mesh, MODEL, &"idle", _riders.size() % PoseChoir.VOICES)
+		_riders.append({"model": model, "anim": anim, "state": RiderState.PERCHED, "timer": 0.0,
+			"mesh": mesh, "own": own, "choir": key})
 
 
 func _load_perches() -> Array:
@@ -85,6 +88,20 @@ func _load_perches() -> Array:
 
 func _vec(values: Array) -> Vector3:
 	return Vector3(float(values[0]), float(values[1]), float(values[2]))
+
+
+func _exit_tree() -> void:
+	for rider in _riders:
+		_leave_choir(rider)
+
+
+func _leave_choir(rider: Dictionary) -> void:
+	if String(rider.get("choir", "")) == "":
+		return
+	var choir := PoseChoir.current()
+	if choir != null:
+		choir.leave(rider["choir"], rider["mesh"], rider["own"])
+	rider["choir"] = ""
 
 
 ## Que salten ya, estén donde estén (consola: cthulhu minions).
@@ -110,16 +127,26 @@ func perched() -> int:
 	return count
 
 
+## Para medir (consola: cthulhu off riders): muestra u oculta los que siguen posados; devuelve si se ven.
+func toggle_riders() -> bool:
+	_riders_hidden = not _riders_hidden
+	for rider in _riders:
+		if rider["state"] != RiderState.GONE:
+			(rider["model"] as Node3D).visible = not _riders_hidden
+	return not _riders_hidden
+
+
 func _process(delta: float) -> void:
 	if _cthulhu == null or not is_instance_valid(_cthulhu):
 		return
-	var camera := get_viewport().get_camera_3d()
-	var near := camera != null and camera.global_position.distance_to(_cthulhu.global_position) < ANIMATE_RANGE + 150.0
+	var start := Time.get_ticks_usec()
+	_step(delta)
+	DebugStats.report_cost(&"cthulhu:posados", Time.get_ticks_usec() - start)
+
+
+func _step(delta: float) -> void:
 	for rider in _riders:
 		match rider["state"]:
-			RiderState.PERCHED:
-				if near:
-					(rider["anim"] as AnimationPlayer).advance(delta)
 			RiderState.CROUCH:
 				rider["timer"] = float(rider["timer"]) + delta
 				var anim := rider["anim"] as AnimationPlayer
@@ -127,6 +154,7 @@ func _process(delta: float) -> void:
 					anim.advance(delta)
 					continue
 				if anim.current_animation != "leap":
+					_leave_choir(rider)
 					anim.play(&"leap", 0.1)
 				anim.advance(delta)
 				if float(rider["timer"]) >= Minion.LEAP_IMPULSE_AT:

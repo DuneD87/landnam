@@ -330,6 +330,40 @@ func _update_boils(delta: float) -> void:
 		_spray.boil(spot, (spot - center).normalized(), boil["radius"], float(boil["strength"]) * fade)
 
 
+## Para medir dónde se va el tiempo con Cthulhu en escena (consola: cthulhu off <pieza>): apaga o
+## vuelve a encender una pieza. model, riders, spray y shadow son de Cthulhu; wake las estelas y
+## anillos en el agua; minions y minionshadow, los esbirros que ya nadan.
+func debug_toggle(part: String) -> String:
+	match part:
+		"wake":
+			HullWaves.enabled = not HullWaves.enabled
+			return "estelas y anillos %s" % Cthulhu._on_off(HullWaves.enabled)
+		"minions", "minionshadow":
+			var minions := get_tree().get_nodes_in_group(Minion.MINION_GROUP)
+			if minions.is_empty():
+				return "no hay esbirros sueltos"
+			var on := false
+			for node in minions:
+				var model := (node as Minion).npc_model
+				if model == null:
+					continue
+				if part == "minions":
+					model.visible = not model.visible
+					on = model.visible
+					continue
+				for mesh in model.find_children("*", "MeshInstance3D", true, false):
+					var instance := mesh as MeshInstance3D
+					on = instance.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on \
+						else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			return "%s de %d esbirros %s" % ["modelos" if part == "minions" else "sombras", minions.size(),
+				Cthulhu._on_off(on)]
+	if cthulhu == null or not is_instance_valid(cthulhu):
+		return "no hay Cthulhu en escena"
+	var result := cthulhu.debug_toggle(part)
+	return result if result != "" else "piezas: model riders spray shadow wake minions minionshadow"
+
+
 ## Consola: que salten ya los esbirros que lleva encima.
 func launch_minions() -> String:
 	if phase != Phase.PRESENT or not is_instance_valid(cthulhu) or cthulhu.brood == null:

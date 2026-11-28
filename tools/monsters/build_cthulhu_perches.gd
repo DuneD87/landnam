@@ -10,17 +10,20 @@ const OUT := "res://data/monsters/cthulhu_perches.json"
 ## Huesos donde se sientan, lo que tiene que mirar la piel (eje en el modelo, +Y arriba, +Z delante) y
 ## cuántos como mucho.
 const BONES := {
-	"Clavícula.L": [Vector3.UP, 2], "Clavícula.R": [Vector3.UP, 2],
-	"Brazo.L": [Vector3.UP, 1], "Brazo.R": [Vector3.UP, 1],
-	"Ala.Base.L": [Vector3(0, 1, -0.6), 2], "Ala.Base.R": [Vector3(0, 1, -0.6), 2],
-	"Lomo": [Vector3(0, 0.6, -1), 3], "Pecho": [Vector3(0, 0.7, -1), 2],
+	"Clavícula.L": [Vector3.UP, 8], "Clavícula.R": [Vector3.UP, 8],
+	"Brazo.L": [Vector3.UP, 10], "Brazo.R": [Vector3.UP, 10],
+	"Antebrazo.L": [Vector3.UP, 4], "Antebrazo.R": [Vector3.UP, 4],
+	"Ala.Base.L": [Vector3(0, 1, -0.6), 8], "Ala.Base.R": [Vector3(0, 1, -0.6), 8],
+	"Lomo": [Vector3(0, 0.6, -1), 14], "Pecho": [Vector3(0, 0.7, -1), 10],
+	"Cuello": [Vector3(0, 0.6, -1), 8], "Cadera": [Vector3(0, 0.6, -1), 6],
 }
 ## Altura mínima (m del modelo; el agua le llega por 0,72 vadeando en lo hondo).
 const MIN_HEIGHT := 0.85
-## Peso mínimo del hueso en el vértice, lo que tiene que mirar (coseno) y separación (m del modelo).
+## Peso mínimo del hueso en el vértice, lo que tiene que mirar (coseno) y separación (m del modelo; 0,035
+## son unos 2,5 m: caben unos 100, para la comuna de CthulhuBrood.COUNT).
 const MIN_WEIGHT := 0.3
 const MIN_FACING := 0.45
-const SPACING := 0.07
+const SPACING := 0.035
 
 
 func _initialize() -> void:

@@ -359,8 +359,8 @@ func _register_commands() -> void:
 	_add(ConsoleCommand.new("weather", "weather <event|reset|list>", "CON_HELP_WEATHER", _cmd_weather, 1,
 		_complete_weather))
 	_add(ConsoleCommand.new("tp", "tp <x> <y> <z>", "CON_HELP_TP", _cmd_tp, 3))
-	_add(ConsoleCommand.new("cthulhu", "cthulhu [spawn | omen | gaze [distance] | minions | leave | reset]", "CON_HELP_CTHULHU",
-		_cmd_cthulhu, 0, func() -> PackedStringArray: return PackedStringArray(["spawn", "omen", "gaze", "minions", "leave", "reset"])))
+	_add(ConsoleCommand.new("cthulhu", "cthulhu [spawn | omen | gaze [distance] | minions | leave | reset | off <part>]", "CON_HELP_CTHULHU",
+		_cmd_cthulhu, 0, func() -> PackedStringArray: return PackedStringArray(["spawn", "omen", "gaze", "minions", "leave", "reset", "off"])))
 	_add(ConsoleCommand.new("trail", "trail [tp]", "CON_HELP_TRAIL", _cmd_trail, 0,
 		func() -> PackedStringArray: return PackedStringArray(["tp"])))
 	_add(ConsoleCommand.new("village", "village [tp [granja|aldea|poblado|villa] | trust <0-100> | grudge <0-100> | quest <fetch|hunt|rescue|escort|errand|beast>]", "CON_HELP_VILLAGE", _cmd_village, 0,
@@ -696,6 +696,8 @@ func _cmd_cthulhu(args: PackedStringArray) -> String:
 			return _paint(COLOR_OK, director.summon_facing(clampf(distance, 150.0, 1500.0)))
 		"minions":
 			return _paint(COLOR_OK, director.launch_minions())
+		"off":
+			return _paint(COLOR_INFO, director.debug_toggle(args[1].to_lower() if args.size() > 1 else ""))
 		"leave":
 			director.dismiss()
 		"reset":

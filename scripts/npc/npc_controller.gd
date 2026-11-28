@@ -290,13 +290,15 @@ func _physics_step(delta: float) -> void:
 			_back_to_meal()
 	if not _is_dying and Engine.get_physics_frames() % _ai_update_stride == _frame_offset % _ai_update_stride:
 		ai_controller.gravity_direction = gravity_direction
+		var ai_start := Time.get_ticks_usec()
 		ai_controller.update(delta * _ai_update_stride)
+		DebugStats.report_cost(&"npc:ia", Time.get_ticks_usec() - ai_start)
 		# Su presa (o de quien huye) no se duerme mientras dure: una dormida no se movería.
 		var chased := ai_controller.target as AmbientAnimal
 		if chased != null:
 			chased.keep_awake()
 
-	var raw_dir := ai_controller.desired_direction
+	var raw_dir := _steer(ai_controller.desired_direction)
 	movement.ai_direction = project_on_gravity_plane(raw_dir)
 
 	if is_hit:
@@ -339,9 +341,17 @@ func _physics_step(delta: float) -> void:
 	if _slide_off != Vector3.ZERO:
 		velocity += _slide_off
 		_slide_off = _slide_off.move_toward(Vector3.ZERO, SLIDE_OFF_SPEED * 4.0 * delta)
+	var move_start := Time.get_ticks_usec()
 	move_and_slide()
+	DebugStats.report_cost(&"npc:mover", Time.get_ticks_usec() - move_start)
 	_check_on_body()
 	_track_fall()
+
+
+## Hacia dónde va de verdad, dada la dirección que pide su IA: las especies que lo necesitan la
+## cambian (el esbirro, con su presa a bordo, nada derecho al casco).
+func _steer(dir: Vector3) -> Vector3:
+	return dir
 
 
 ## Justo antes de mover el cuerpo vivo (velocity ya trae la de Movement): las especies que lo

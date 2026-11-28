@@ -94,6 +94,8 @@ var gazed := false
 var target_visible := false
 
 var _model: Node3D
+## Las mallas del propio Cthulhu (sin los posados).
+var _meshes: Array[MeshInstance3D] = []
 var _skeleton: Skeleton3D
 var _anim: AnimationPlayer
 var _look: CthulhuLookAt
@@ -160,8 +162,12 @@ func _ready() -> void:
 	_look = CthulhuLookAt.new()
 	_skeleton.add_child(_look)
 	for mesh in _model.find_children("*", "MeshInstance3D", true, false):
-		# Con la pose de andar se sale de la caja de reposo: que no desaparezca al borde de la vista.
-		(mesh as MeshInstance3D).extra_cull_margin = 30.0
+		_meshes.append(mesh as MeshInstance3D)
+		# Godot ya ajusta la caja a la pose (cajas por hueso); esto es solo un respiro de 30 m. El margen
+		# va en espacio local de la malla y se escala con el modelo: un 30 a secas eran 2,2 km, y con la
+		# cámara dentro de esa caja nunca se descartaba, siempre iba al detalle máximo (104k triángulos)
+		# y entraba en todas las cascadas de sombra.
+		(mesh as MeshInstance3D).extra_cull_margin = 30.0 / MODEL_SCALE
 	for bone_name in DRIP_BONES:
 		var bone := _skeleton.find_bone(bone_name)
 		if bone >= 0:
@@ -219,6 +225,38 @@ func face(point: Vector3) -> void:
 func _physics_process(delta: float) -> void:
 	if state == State.GONE or habitat == null:
 		return
+	var start := Time.get_ticks_usec()
+	_step(delta)
+	DebugStats.report_cost(&"cthulhu", Time.get_ticks_usec() - start)
+
+
+## Para medir (consola: cthulhu off <pieza>): apaga o vuelve a encender una pieza del conjunto.
+## Devuelve cómo queda.
+func debug_toggle(part: String) -> String:
+	match part:
+		"model":
+			_model.visible = not _model.visible
+			return "modelo (y posados) %s" % _on_off(_model.visible)
+		"riders":
+			return "posados %s" % _on_off(brood.toggle_riders())
+		"spray":
+			_spray.visible = not _spray.visible
+			return "espuma y gotas %s" % _on_off(_spray.visible)
+		"shadow":
+			var casting := false
+			for mesh in _meshes:
+				casting = mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if casting \
+					else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			return "sombra de Cthulhu %s" % _on_off(casting)
+	return ""
+
+
+static func _on_off(on: bool) -> String:
+	return "ON" if on else "OFF"
+
+
+func _step(delta: float) -> void:
 	_state_time += delta
 	match state:
 		State.EMERGE:
@@ -689,6 +727,8 @@ func _crush_player(limbs: Array) -> void:
 # --- Agua que levanta y que le chorrea, y su sonido --------------------------------------------------
 
 func _spray_visible() -> bool:
+	if not _spray.visible:
+		return false
 	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
 	return camera != null and camera.global_position.distance_to(global_position) < SPRAY_RANGE
 

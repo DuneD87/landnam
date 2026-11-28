@@ -19,6 +19,9 @@ WALK, WALK_TORCH, SPRINT_TORCH}
 var throttled: bool = false: set = set_throttled
 ## Fuerza cada fotograma: un ataque mide sus golpes con los huesos.
 var full_rate: bool = false
+## El árbol no se avanza: la malla toma la pose de otro esqueleto (PoseChoir). Los parámetros se siguen
+## mezclando (handle_animations), para que al volver siga donde toca.
+var paused: bool = false
 ## Radio del cuerpo (m), para ver si asoma en cámara con el origen fuera.
 var lod_radius: float = 0.0
 
@@ -56,7 +59,7 @@ func _process(delta: float) -> void:
 	if not is_instance_valid(animation_tree) or not animation_tree.active:
 		return
 	var body := get_parent() as Node3D
-	if body == null or not body.is_visible_in_tree():
+	if paused or body == null or not body.is_visible_in_tree():
 		_accum = 0.0
 		return
 	_accum += delta

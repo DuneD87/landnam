@@ -49,6 +49,12 @@ var _flank_rethink: float = 0.0
 var _next_growl: float = 0.0
 
 
+## Sitio en el corro (_pick_flank_dir): sectores alrededor del objetivo y lo que resta cada vecino
+## según a cuántos sectores está (0, 1, 2: 0°, 22,5°, 45°; a 60° o más no cuenta).
+const FLANK_SECTORS := 16
+const FLANK_CROWD: Array[float] = [1.0, 0.625, 0.25]
+
+
 func enter() -> void:
 	var npc := controller.npc as NPCController
 	if profile == null:
@@ -313,7 +319,8 @@ func _update_flank(delta: float) -> void:
 	var target := controller.target
 	_flank_rethink -= delta
 	if _flank_rethink <= 0.0 or _flank_dir == Vector3.ZERO:
-		_flank_rethink = 0.5
+		# Más gente en el corro, más espaciado (y repartido) el repensarlo.
+		_flank_rethink = randf_range(0.4, 0.6) + 0.01 * CombatDirector.engaged(target).size()
 		_flank_dir = _pick_flank_dir()
 	var up := -controller.gravity_direction.normalized()
 	var from_target := controller.project_on_gravity_plane(npc.global_position - target.global_position)
@@ -345,23 +352,36 @@ func _pick_flank_dir() -> Vector3:
 	var facing := controller.project_on_gravity_plane(target.global_basis.z)
 	if current == Vector3.ZERO:
 		current = -facing if facing != Vector3.ZERO else controller.project_on_gravity_plane(npc.global_basis.z)
-	var others: Array[Vector3] = []
+	# Los demás, contados por sectores de 22,5° alrededor del objetivo (desde [current]): una pasada por
+	# cabeza y no una por cabeza y dirección, que con un corro de 80 eran 80 × 80 × 16 ángulos.
+	var e1 := current.normalized()
+	var e2 := up.cross(e1)
+	var sectors := PackedInt32Array()
+	sectors.resize(FLANK_SECTORS)
+	var center := target.global_position
 	for other in CombatDirector.engaged(target):
-		if other != npc:
-			var dir := controller.project_on_gravity_plane(other.global_position - target.global_position)
-			if dir != Vector3.ZERO:
-				others.append(dir)
+		if other == npc:
+			continue
+		var d := other.global_position - center
+		var x := d.dot(e1)
+		var y := d.dot(e2)
+		if x * x + y * y < 1e-4:
+			continue
+		sectors[posmod(roundi(atan2(y, x) / TAU * FLANK_SECTORS), FLANK_SECTORS)] += 1
 	var best := current
 	var best_score := -INF
-	for i in 16:
-		var dir := current.rotated(up, TAU * i / 16.0)
+	for i in FLANK_SECTORS:
+		var dir := current.rotated(up, TAU * i / FLANK_SECTORS)
 		var score := -0.4 * dir.angle_to(current) / PI
 		if facing != Vector3.ZERO:
 			score -= profile.flank_bias * dir.dot(facing)
-		for other in others:
-			var gap := rad_to_deg(dir.angle_to(other))
-			if gap < 60.0:
-				score -= (1.0 - gap / 60.0) * 1.5
+		# Lo de antes: cada uno a menos de 60° resta (1 − hueco/60) × 1,5; por sectores, 0°, 22,5° y 45°.
+		for k in FLANK_CROWD.size():
+			var weight: float = FLANK_CROWD[k] * 1.5
+			if k == 0:
+				score -= weight * sectors[i]
+			else:
+				score -= weight * (sectors[(i + k) % FLANK_SECTORS] + sectors[(i - k + FLANK_SECTORS) % FLANK_SECTORS])
 		if score > best_score:
 			best = dir
 			best_score = score

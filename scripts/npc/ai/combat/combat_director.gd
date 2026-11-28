@@ -12,6 +12,11 @@ const MAX_TURNS := 2
 ## id del objetivo → {id de la criatura: weakref}: las que pelean con él, y las que tienen turno.
 static var _engaged: Dictionary = {}
 static var _turns: Dictionary = {}
+## engaged() de cada objetivo en este paso de física: con 80 esbirros en corro cada uno la pide al
+## buscar su sitio, y rehacerla cada vez eran 80 × 80 comprobaciones. Se vacía al cambiar de paso, y al
+## entrar o salir alguien.
+static var _engaged_cache: Dictionary = {}
+static var _engaged_frame := -1
 
 
 ## [creature] empieza a pelear con [target].
@@ -57,13 +62,23 @@ static func turns(target: Node) -> int:
 
 ## Las criaturas que pelean con [target] (con turno o esperándolo).
 static func engaged(target: Node) -> Array[Node3D]:
-	return _alive(_engaged, target)
+	if target == null:
+		return []
+	var frame := Engine.get_physics_frames()
+	if frame != _engaged_frame:
+		_engaged_frame = frame
+		_engaged_cache.clear()
+	var key := target.get_instance_id()
+	if not _engaged_cache.has(key):
+		_engaged_cache[key] = _alive(_engaged, target)
+	return _engaged_cache[key]
 
 
 ## Olvida todos los repartos (pruebas).
 static func reset() -> void:
 	_engaged.clear()
 	_turns.clear()
+	_engaged_cache.clear()
 
 
 static func _add(table: Dictionary, target: Node, creature: Node) -> void:
@@ -73,6 +88,7 @@ static func _add(table: Dictionary, target: Node, creature: Node) -> void:
 	if not table.has(key):
 		table[key] = {}
 	table[key][creature.get_instance_id()] = weakref(creature)
+	_engaged_cache.erase(key)
 
 
 static func _remove(table: Dictionary, target: Node, creature: Node) -> void:
@@ -81,6 +97,7 @@ static func _remove(table: Dictionary, target: Node, creature: Node) -> void:
 	var key := target.get_instance_id()
 	if table.has(key):
 		table[key].erase(creature.get_instance_id())
+		_engaged_cache.erase(key)
 		if table[key].is_empty():
 			table.erase(key)
 

@@ -131,6 +131,8 @@ Si el pecho del jugador queda dentro de una cápsula, muere aplastado (respeta `
 | `cthulhu gaze [distancia]` | Lo planta fuera del agua delante del jugador (420 m por defecto), mirándolo |
 | `cthulhu leave` | Lo hunde |
 | `cthulhu reset` | Lo quita y borra la espera entre encuentros |
+| `cthulhu minions` | Hace saltar ya a los esbirros que lleva encima |
+| `cthulhu off <pieza>` | Apaga o vuelve a encender una pieza para medirla: `model`, `riders`, `spray`, `shadow`, `wake`, `minions`, `minionshadow` |
 | `weather abyss` | Solo la tormenta |
 
 ### Modelo
@@ -160,16 +162,17 @@ nadan deprisa dejando estela y van a por el jugador y sus compañeros para comé
 
 ### La comuna
 
-`CthulhuBrood` (la crea Cthulhu) lleva **8** posados en su piel: en los hombros, los brazos, la base de
-las alas y el lomo, cada uno pegado a su hueso. Los sitios salen de `data/monsters/cthulhu_perches.json`,
+`CthulhuBrood` (la crea Cthulhu) lleva **40** (eran 80: sobraban y el abordaje hundía el juego) posados en su piel (`COUNT`): en los hombros, los brazos,
+los antebrazos, la base de las alas, el lomo, el pecho, la nuca y la cadera, cada uno pegado a su hueso. Los sitios salen de `data/monsters/cthulhu_perches.json`,
 que calcula `tools/monsters/build_cthulhu_perches.gd`: puntos de la malla que miran hacia arriba (o
-hacia atrás en el lomo), por encima del agua. Hay que rehacerlo si cambia el modelo de Cthulhu. Los
-posados son modelos ligeros que solo respiran, y no se animan a más de 450 m de la cámara.
+hacia atrás en el lomo), por encima del agua, a unos 2,5 m unos de otros; hay 98 y se eligen 40 al azar.
+Hay que rehacerlo si cambia el modelo de Cthulhu. Los posados solo respiran, y lo hacen con el coro de
+poses (`PoseChoir`, ver Rendimiento): su propio esqueleto solo se anima al agacharse para saltar.
 
 - **Cuándo saltan**: con el jugador a menos de **700 m** de Cthulhu (`LAUNCH_RANGE`, en horizontal desde
   donde corta el agua), o en cuanto él lo ve, esté a la distancia que esté. Solo mientras anda, se para
   o mira; no mientras sale o se hunde. Una sola oleada por encuentro.
-- **El salto**: uno tras otro, cada 0,15–0,6 s. Cada uno se agacha (el principio del clip `leap`) y en
+- **El salto**: uno tras otro, cada 0,03–0,12 s (los 40 en unos 3 s). Cada uno se agacha (el principio del clip `leap`) y en
   el impulso deja su sitio a un esbirro de verdad que sale disparado hacia su presa: a 16–24 m/s, 5–9 m/s
   hacia arriba, más lo que avance Cthulhu. Cae al mar con salpicadura, anillo de olas y sonido.
 - **La presa**: el jugador o uno de sus compañeros vivos cerca, al azar; el jugador cuenta doble.
@@ -186,9 +189,43 @@ come como las fieras (`Devouring`, clip `devour`). Lo que tiene de suyo:
 - **Nada**: en agua honda flota con la espalda a flor de agua (en el sitio, de pie, con la cabeza
   fuera) y va a **9 m/s**. Al tocar fondo en la orilla se pone a correr y, al meterse en agua honda, nada.
   El agua no la esquiva (`AIController.amphibious`).
-- **Estela**: es un vadeador de `HullWaves` (se dibuja hasta 450 m) y suelta rocío nadando deprisa. Los
-  vadeadores tienen ahora un tope (`MAX_WADERS`, 5, los más cercanos): el resto de huecos queda para
-  los barcos.
+- **Estela**: es un vadeador de `HullWaves` (se dibuja hasta 450 m) y suelta rocío nadando deprisa (solo
+  a menos de 150 m de la cámara). Los vadeadores tienen un tope (`MAX_WADERS`, 5, los más cercanos): el
+  resto de huecos queda para los barcos.
+- **En el agua no pelea con quien nada**: un compañero que nada a menos de 2,2 m (en plano; 2 m en
+  vertical) de un esbirro que lo tiene de objetivo se va al fondo de un tirón (`Minion._try_snatch`,
+  `Companion.drag_under`). Muere como siempre (aviso, morral en un saco) pero sin cuerpo: se hunde
+  forcejeando 2,2 s y desaparece. Chapoteo, ola, salpicón de sangre y un **charco de sangre** en la
+  superficie (`WaterBloodPool`, `shaders/combat/water_blood_pool.gdshader`): se abre en 7 s hasta 4,2 m de
+  radio, sigue la altura y la inclinación de las olas en su centro y se apaga en los 15 s últimos de 50.
+  Sin gore, no hay charco. El esbirro se zambulle 2,2 m con él (1,8 s) y vuelve a por su presa. (Antes
+  se quedaban en un bucle: ni el esbirro ni el compañero sabían golpearse nadando.)
+- **Aborda** (`Minion`, sección Abordaje): con su presa en un barco (dentro de su casco y a más de 0,8 m
+  por encima de sus pies) mira cada 6 pasos el casco hacia ella; a menos de 14 m nada derecho a él (el
+  corro lo dejaría esperando en el agua, `_steer`) y a menos de 0,9 m, o al chocar con él, se agarra.
+  - **Trepa** (`climb`, en bucle relanzándolo sobre su misma pose) a 1,3 m/s con los pies a 0,28 m del
+    casco, de cara a él y siguiéndolo con rayos (pecho y rodillas). Todo en el marco del barco: se mueve
+    con él aunque navegue o cabecee.
+  - **Remonta la borda** (`board`) cuando no hay casco a 1,6 m sobre sus pies y la borda queda a 1,65
+    como mucho: el clip sube el hueso `Raiz` 1,35 m arriba y 0,94 adelante, y ese recorrido se le quita
+    al clip (`_strip_board_root`) y lo hace el cuerpo, corrido poco a poco para casar con la borda (con
+    la subida) y con donde se pone de pie (con el avance): el primer sitio con suelo y 1,3 m libres de
+    0,65 a 2,5 m dentro del casco y hasta 2,5 m por debajo de la borda.
+  - Con su presa a bordo no ataca desde el agua (`can_use_attack`): con ella asomada a un barco bajo la
+    tenía a tiro y se quedaba dando zarpazos al casco.
+  - **Como mucho 10 a la vez por barco** (`BOARD_MAX`), contando los que trepan y los vivos en cubierta
+    (`_boarders`, `_boarders_on`). En juego subían los 80 que tenía entonces la comuna y el juego se hundía: a bordo cada
+    uno va con su animación y su pelea. Sin sitio, no va derecho al casco ni se agarra: espera nadando en
+    el corro (barato, en el coro) y sube cuando uno de arriba muere o cae al agua.
+  - Deja en el log (`[Esbirro]`) cuándo trepa, remonta, sube a bordo y por qué se suelta.
+  - Prueba: `tests/monsters/test_minion_boarding.tscn` (desde tierra, desde el agua, con la presa en la
+    borda y, si está guardado, con `barco_01`; y el charco).
+  - Se suelta y cae al agua si le dan, si se queda sin pared, si su presa deja el barco o tras 40 s; no
+    vuelve a agarrarse en 2,5 s.
+  - **En cubierta** el barco lo lleva (`_carry_deck`, como al jugador; sin el enganche de plataforma de
+    Godot) y no lo atropella su propio barco (`_check_moving_ships`).
+- **Solo choca con el mundo** (terreno, construcciones, barcos), como los compañeros: no con otras
+  criaturas ni con el jugador. El corro los reparte.
 - **Zarpazos** (`claws`): dos golpes, izquierda en F17 y derecha en F33, de 16 cada uno.
 - **Vida** 55; corre a 5,2 m/s en tierra.
 - **Sonido**: el del caimán (gruñido, siseo, herida y muerte), de momento.
@@ -201,21 +238,52 @@ come como las fieras (`Devouring`, clip `devour`). Lo que tiene de suyo:
 
 ### Modelo
 
-- La fuente es `~/Documents/Codex/2026-11-26/bue/outputs/Abyssal_Maw_v2_1_Clips.blend` (Blender 5.2).
+- La fuente es `~/Descargas/Abyssal_Maw_v2_2_Reducido.blend`: la `v2_1_Clips` (104k triángulos, de Meshy)
+  reducida a **16k triángulos** (colapso, UV y pesos conservados, 4 huesos por vértice) con las normales
+  de la alta horneadas en un mapa nuevo (`normal_reducida`, material `Abyssal Maw · Piel · reducida`). La
+  alta va oculta en el .blend como `Abyssal Maw · Malla alta (referencia)` y no se exporta.
 - Se exporta con `tools/monsters/blender/export_minion.py` a `models/monsters/minion/minion.glb`, con
   los clips renombrados: `idle`, `idle_water`, `swim`, `run`, `climb`, `board`, `leap`, `claws`, `grab`,
-  `devour`. A 30 fps. Mira a +Z.
+  `devour`. A 30 fps. Mira a +Z. `climb` sube 0,48 m/s a ritmo 1 (la mano que agarra baja 0,45 m en
+  0,93 s) y es el único ciclo que no se pone en bucle (se relanza).
 - Los ciclos se ponen en bucle en el juego (`Minion.prepare_clips`).
 
 ```
-~/tools/blender-5.2.3-linux-x64/blender -b ~/Documents/Codex/2026-11-26/bue/outputs/Abyssal_Maw_v2_1_Clips.blend \
+blender -b ~/Descargas/Abyssal_Maw_v2_2_Reducido.blend \
     -P tools/monsters/blender/export_minion.py -- models/monsters/minion/minion.glb
 ```
 
+### Rendimiento
+
+Con la comuna entera (entonces 80; ahora 40) todo lo de cada esbirro se multiplica; medido con `perf` en juego:
+
+- **Coro de poses** (`scripts/monsters/pose_choir.gd`): los que hacen lo mismo que la masa (nadar,
+  flotar, correr, quietos) no animan su esqueleto: su malla apunta a una "voz", un títere invisible que
+  reproduce ese clip en bucle (4 fases por clip; se une a la más cercana a la suya). Godot manda las
+  poses en el espacio del esqueleto y cada malla se dibuja en su sitio, así que 80 cuestan lo que unos
+  pocos esqueletos (80 árboles propios: 2,9 ms por fotograma en CPU; 8 compartidos: 0,14 ms). Con algo
+  propio (atacar, comer, saltar, un golpe, morir, un cambio de clip a medio fundir) vuelve a su árbol;
+  entra al coro tras CHOIR_SETTLE s en el mismo estado. Mientras está en el coro, su hitbox de la cabeza
+  se queda en la última pose de su esqueleto.
+- **Ritmo** (`Minion._update_pace`): nadando a más de 40 m de su presa, paso entero de física e IA uno
+  de cada 3 (entre medias se desliza); sin turno de ataque y a más de 8 m, la IA una de cada 3.
+- **Altura del agua**: una sola evaluación de las olas en su sitio (`rest_displacement`, sin la búsqueda
+  del punto exacto que hacen los barcos), sin el rizo de menos de 6 m, cada 8 pasos cerca de la cámara,
+  24 lejos y 30 en tierra, prolongada entre muestras con la velocidad de la superficie, con un
+  muestreador para todos y compartida por celdas de 3 m durante 0,1 s. Con `get_height_at` eran 5–9 ms.
+- **El corro** (`CreatureCombatState._pick_flank_dir`): los demás se cuentan por 16 sectores alrededor
+  del objetivo (antes, 80 × 80 × 16 ángulos), y `CombatDirector.engaged` se guarda por paso de física.
+- **Cthulhu**: su `extra_cull_margin` va en el espacio local de la malla y se escala con el modelo (×72):
+  `30.0 / MODEL_SCALE`. Un 30 a secas eran 2,2 km: nunca se descartaba, siempre iba a 104k triángulos y
+  entraba en todas las cascadas de sombra.
+- `perf` reparte el coste en `cthulhu`, `cthulhu:posados`, `esbirros`, `esbirros:agua`, `npc:ia`,
+  `npc:mover` y `npc:anim`; `cthulhu off <pieza>` apaga una pieza para medirla.
+
 ### Pendiente de los esbirros
 
-- **Subir a los barcos**: trepar por el casco (`climb`) y remontar la borda (`board`). Ahora, si el
-  jugador está en un barco, llegan al casco y se quedan en el agua.
+- **Abordaje**: probarlo en juego (cascos de varias alturas, con regala, navegando). Sube bien en juego
+  (2026-11-28); tope de 10 a bordo pendiente de medir con `perf on`. Tres se soltaron «a 9,7 m sobre
+  el agua»: mirar si el barco vuelca o trepan unos sobre otros.
 - **El agarre** (`grab`): sujetar a la víctima en `Anclaje.Agarre` entre F25 y F86.
 - **Clips que faltan**: la muerte (en tierra y en el agua) y la carrera con una zancada más larga (el
   clip avanza ~1,1 m/s a ritmo 1; para correr a 5 m/s patina aunque se acelere al doble).

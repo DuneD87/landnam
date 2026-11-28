@@ -160,6 +160,11 @@ const DOOR_OPEN := 1.6
 const DOOR_CLOSE := 2.5
 ## Muerto: si sus restos no llegan a montarse (NpcDevouring), se queda en el suelo GONE_TIME s y se va.
 const GONE_TIME := 60.0
+## Arrastrado al fondo (drag_under): lo que tarda en irse y lo deprisa que se hunde (m/s), forcejeando
+## de lado a lado SINK_THRASH m.
+const SINK_TIME := 2.2
+const SINK_SPEED := 1.6
+const SINK_THRASH := 0.25
 ## En formación (SettlementCompanions.slot_of): echa a andar a más de SLOT_START m de su hueco y se para a
 ## menos de SLOT_STOP con el jugador quieto. Va al paso del jugador y, si se queda atrás, más deprisa
 ## (SLOT_GAIN por metro; al menos al trote a más de SLOT_JOG m y corriendo a más de SLOT_RUN, hasta la
@@ -328,6 +333,8 @@ var return_work := {}
 ## el colono vuelve a la base al rato (SettlementCompanions: is_settler).
 var dead := false
 var _gone_left := 0.0
+## Hundiéndose (drag_under): lo que le queda (s).
+var _sink_left := 0.0
 ## La fiera que lo ha tumbado (malherido) y cuánto lleva en el suelo (s).
 var _downed_by: NPCController
 var _down_for := 0.0
@@ -1070,11 +1077,20 @@ func _drop_route() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	var start := Time.get_ticks_usec()
+	_step(delta)
+	DebugStats.report_cost(&"companeros", Time.get_ticks_usec() - start)
+
+
+func _step(delta: float) -> void:
 	if _player == null or not is_instance_valid(_player) or _terrain == null \
 			or GameManager.current_state != GameManager.State.PLAYING:
 		return
 	var up := (global_position - _terrain.global_position).normalized()
 	up_direction = up
+	if _sink_left > 0.0:
+		_sink(up, delta)
+		return
 	var to_player := _player.global_position - global_position
 	var distance := (to_player - up * to_player.dot(up)).length()
 	_since_hit += delta
@@ -2698,10 +2714,30 @@ func is_settler() -> bool:
 	return mode == Mode.SETTLE or return_base.is_finite()
 
 
-## Muere: a manos de [killer] (una fiera; si come carne, se lo come: NpcDevouring) o aplastado
-## ([crushed]). Lo que lleva en el morral queda en un saco junto a él (DeathLoot.spawn_for); lo puesto, en
-## el cuerpo. En cuanto sus restos ocupan su sitio, se va.
-func _die(killer: NPCController, crushed := false) -> void:
+## Nadando, se lo lleva al fondo [killer] (un esbirro: Minion._try_snatch): muere sin dejar cuerpo, se
+## hunde forcejeando SINK_TIME s y desaparece. Falso si no está nadando o ya está muerto.
+func drag_under(killer: Node3D) -> bool:
+	if dead or not _swimming or killer == null:
+		return false
+	_die(null, false, true)
+	return true
+
+
+## Hundiéndose: baja y forcejea hasta perderse de vista; luego se va.
+func _sink(up: Vector3, delta: float) -> void:
+	_sink_left -= delta
+	var side := global_basis.x.slide(up).normalized()
+	var thrash := sin(_sink_left * 19.0) * SINK_THRASH * clampf(_sink_left / SINK_TIME, 0.0, 1.0)
+	global_position += (-up * SINK_SPEED + side * thrash * 6.0) * delta
+	if _sink_left <= 0.0:
+		queue_free()
+
+
+## Muere: a manos de [killer] (una fiera; si come carne, se lo come: NpcDevouring), aplastado
+## ([crushed]) o arrastrado al fondo ([taken], drag_under: sin cuerpo). Lo que lleva en el morral queda en
+## un saco junto a él (DeathLoot.spawn_for); lo puesto, en el cuerpo. En cuanto sus restos ocupan su
+## sitio, se va.
+func _die(killer: NPCController, crushed := false, taken := false) -> void:
 	if dead:
 		return
 	dead = true
@@ -2733,9 +2769,15 @@ func _die(killer: NPCController, crushed := false) -> void:
 			content.append(item)
 	pack.clear()
 	DeathLoot.spawn_for(get_tree().current_scene, who, content, global_transform)
-	var skeleton := _model.get_node_or_null("Armature/Skeleton3D") as Skeleton3D
-	NpcDevouring.begin(self, skeleton, _model, killer, -up_direction * gravity,
-		StringName(resident.get("sex", &"")) == &"female", queue_free)
+	if taken:
+		_sink_left = SINK_TIME
+		_shape.disabled = true
+		velocity = Vector3.ZERO
+		_play(ANIM_SWIM, 0.1)
+	else:
+		var skeleton := _model.get_node_or_null("Armature/Skeleton3D") as Skeleton3D
+		NpcDevouring.begin(self, skeleton, _model, killer, -up_direction * gravity,
+			StringName(resident.get("sex", &"")) == &"female", queue_free)
 	if crushed:
 		notify(tr("SETTLER_CRUSHED") % who)
 	elif is_settler():

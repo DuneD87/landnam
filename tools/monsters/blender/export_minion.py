@@ -1,10 +1,11 @@
 """Exporta el esbirro de Cthulhu (Abyssal Maw) del .blend de trabajo a GLB para el juego.
 
 Uso:
-    blender -b ~/Documents/Codex/2026-11-26/bue/outputs/Abyssal_Maw_v2_1_Clips.blend \
+    blender -b ~/Descargas/Abyssal_Maw_v2_2_Reducido.blend \
         -P tools/monsters/blender/export_minion.py -- models/monsters/minion/minion.glb
 
-Deja solo el rig y la malla. Las acciones salen con nombres cortos y con su rango completo: los ciclos
+Deja solo el rig y la malla (la v2_2 es la reducida a 16k triángulos con normales horneadas de la alta; la
+alta va oculta en el .blend y no sale). Las acciones salen con nombres cortos y con su rango completo: los ciclos
 cierran con una copia de la primera pose (lo dice el LEEME del .blend), así que en Godot su duración es
 la del bucle. A 30 fps, como el .blend. Mide 1,58 m y mira a -Y en Blender (a +Z en Godot).
 """
