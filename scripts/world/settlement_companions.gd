@@ -316,11 +316,12 @@ func _to(who: Array[Companion]) -> Array[Companion]:
 	return out
 
 
-## Que sigan los que esperan. Cuántos han echado a andar.
+## Que sigan los que esperan (y los que se han quedado en un barco sin el jugador: bajan). Cuántos han
+## echado a andar.
 func order_follow(who: Array[Companion] = []) -> int:
 	var count := 0
 	for c in _to(who):
-		if c.mode == Companion.Mode.WAIT:
+		if c.mode == Companion.Mode.WAIT or c.is_held_aboard():
 			c.follow()
 			count += 1
 	return count

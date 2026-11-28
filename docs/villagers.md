@@ -691,6 +691,22 @@ caben lo dice la barra («3 se sientan en las bancadas; 1 no tiene sitio»).
 - En la lista de la rueda sale «al remo» o «sentado».
 - **Se guarda** la bancada (su `entity_id`) con el compañero; al cargar se vuelve a sentar en ella en
   cuanto aparece (hasta 5 s, porque los barcos se recrean al cargar) y, si no, se queda esperando.
+- **De pie en cubierta no se baja solo** (`Companion._kept`, constantes `DECK_*`):
+  - **Cuándo cuenta:** pisa la cubierta de un barco cuando, tras moverse, su suelo es un
+    `DynamicGridBody` de tipo BOAT. Nadando o pisando otro suelo deja de contar.
+  - **Al andar:** mira dos puntos por delante, a su radio más 0,35 m más lo que tarda en frenar, y
+    0,5 m más allá. Si bajo alguno no hay cubierta de ese barco, se para: no salta la borda.
+  - **Sin el jugador a bordo** no aparece a su lado; con él, aparece solo en la cubierta.
+  - **Peleando cuerpo a cuerpo** solo elige lo que está en el barco o a menos de 1,5 m del casco
+    (lo que trepa) y suelta lo que se aleja al agua. Con el arco dispara a todo.
+  - **Una orden suya lo deja bajar** (`_let_off`):
+    - **Atacad** a una fiera de fuera del barco, **Id allí** o el trabajo en campo fuera de él.
+    - **Seguidme** o **Retirada** cuando el jugador no está a bordo. Seguidme también mueve al que
+      seguía pero se había quedado en el barco (`is_held_aboard`).
+    - **A la base** o Vuelve a casa.
+
+    Ese barco no lo vuelve a retener hasta que se baje de él y suba otra vez. No se guarda: al
+    cargar, el que está en cubierta vuelve a quedarse en ella.
 
 ### El grupo
 

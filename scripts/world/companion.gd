@@ -75,6 +75,17 @@ const BEHIND := 2.5
 const TELEPORT_ANGLES: Array[float] = [0.0, 45.0, -45.0, 90.0, -90.0, 135.0, -135.0, 180.0]
 ## A más de esto (m) del jugador no se mueve ni cae: por allí el terreno no tiene colisión.
 const FREEZE := 120.0
+## A bordo (_kept): no se baja del barco por su cuenta (ni peleando, ni siguiendo al jugador, ni
+## apareciendo a su lado); solo si una orden del jugador lo manda fuera (_let_off). No pisa donde, a su
+## radio más DECK_MARGIN m (y DECK_SECOND m más allá: tras la borda está el agua) más lo que tarda en
+## frenar, no haya cubierta de ese barco entre DECK_UP m por encima de los pies y DECK_DROP m por debajo.
+## Peleando cuerpo a cuerpo solo va a por lo que está a DECK_REACH m del casco (lo que trepa por él); con
+## el arco, a todo.
+const DECK_MARGIN := 0.35
+const DECK_SECOND := 0.5
+const DECK_UP := 1.2
+const DECK_DROP := 2.5
+const DECK_REACH := 1.5
 ## Sin suelo a menos de PROBE_DEPTH m por debajo (aún no ha llegado la colisión) no cae; se mira cada
 ## PROBE_INTERVAL s.
 const PROBE_DEPTH := 60.0
@@ -464,6 +475,10 @@ var pose: CombatPose
 var _aim := 0.0
 ## Nadando; la superficie del agua aquí (radio desde el centro del planeta) y ese centro.
 var _swimming := false
+## El barco en cuya cubierta está y del que no se baja solo (DECK_*), o null; y aquel del que una orden
+## le ha dejado bajar (no lo vuelve a retener hasta que se baje y suba otra vez).
+var _kept: DynamicGridBody
+var _released: DynamicGridBody
 var _water_r := 0.0
 var _water_center := Vector3.ZERO
 ## Con el arco fuera; tensándolo, lo que le queda para soltar (s; −1 si no tensa).
@@ -608,6 +623,7 @@ func go_to(spot: Vector3) -> bool:
 	_goto_left = global_position.distance_to(spot) / JOG_SPEED + GOTO_SPARE
 	_stuck = 0.0
 	_path_dest = Vector3.INF
+	_let_off(spot)
 	return true
 
 
@@ -623,6 +639,7 @@ func field_work(job: SettlerWork.Job, spot: Vector3) -> bool:
 	_chatting = false
 	var radius := SettlerWork.CLEAR_RADIUS if job == SettlerWork.Job.CLEAR else SettlerWork.FIELD_RADIUS
 	work.assign(job, _terrain.global_transform.affine_inverse() * spot, radius, 0, true)
+	_let_off(spot)
 	return true
 
 
@@ -684,6 +701,8 @@ func follow() -> void:
 	mode = Mode.FOLLOW
 	_idle = 0.0
 	_slot_held = Vector3.INF
+	if _player != null and is_instance_valid(_player):
+		_let_off(_player.global_position)
 
 
 ## Si tiene una base a la que volver (la que dejó para irse con el jugador).
@@ -696,6 +715,7 @@ func return_to_base() -> bool:
 	if not return_base.is_finite() or dead or mode == Mode.LEAVE:
 		return false
 	var job := return_work
+	_let_off()
 	settle_here(return_base)
 	work.restore(job)
 	homing = true
@@ -713,6 +733,7 @@ func order_attack(creature: NPCController) -> bool:
 	_ordered = true
 	_show_weapon()
 	_to_arms()
+	_let_off(creature.global_position)
 	return true
 
 
@@ -721,6 +742,8 @@ func order_retreat() -> void:
 	_target = null
 	_ordered = false
 	_retreat_left = RETREAT_TIME
+	if _player != null and is_instance_valid(_player):
+		_let_off(_player.global_position)
 
 
 ## Si pelea ahora.
@@ -755,6 +778,7 @@ func go_home() -> void:
 	_goto = Vector3.INF
 	mode = Mode.LEAVE
 	_leave_time = 0.0
+	_let_off()
 
 
 ## Se le puede hablar si no se va, no pelea, no está malherido y no duerme.
@@ -1255,8 +1279,13 @@ func _step(delta: float) -> void:
 		heading = Vector3.ZERO
 		speed = 0.0
 		_blocked_by_ledge()
+	# A bordo no se baja solo: se para donde se acaba la cubierta.
+	if speed > 0.0 and _off_deck(heading):
+		heading = Vector3.ZERO
+		speed = 0.0
 	_moving = speed > 0.0
 	_move(heading, speed, up, delta)
+	_watch_deck(up)
 	if _moving and _dodge_t < 0.0:
 		_face(heading, delta)
 		_unstick(heading, speed, distance, delta)
@@ -1470,6 +1499,9 @@ func _wall_ahead(heading: Vector3) -> bool:
 ## Aparece a BEHIND m del jugador, por detrás de hacia donde va (o del lado por el que viene él), en
 ## un sitio a la vista del jugador y con suelo. Falso si no hay ninguno.
 func _teleport() -> bool:
+	# A bordo, sin el jugador, no se va del barco; con él, aparece en su cubierta.
+	if is_held_aboard():
+		return false
 	var space := get_world_3d().direct_space_state
 	var up := (_player.global_position - _terrain.global_position).normalized()
 	var chest := _player.global_position + up * 1.2
@@ -1490,7 +1522,7 @@ func _teleport() -> bool:
 			continue
 		var down := PhysicsRayQueryParameters3D.create(spot, spot - up * 4.0, PhysicsLayers.WORLD)
 		var hit := space.intersect_ray(down)
-		if hit.is_empty():
+		if hit.is_empty() or (_kept != null and hit.collider != _kept):
 			continue
 		global_position = hit.position as Vector3 + up * 0.05
 		velocity = Vector3.ZERO
@@ -1615,6 +1647,8 @@ func _worth_chasing(creature: NPCController, player_distance: float) -> bool:
 		leash = maxf(leash, work.defend_radius() + 5.0)
 	if not _alive(creature) or (mode == Mode.FOLLOW and player_distance > leash):
 		return false
+	if not _ordered and not _deck_reach(creature):
+		return false
 	return creature.global_position.distance_to(_guard_point()) <= leash
 
 
@@ -1626,7 +1660,8 @@ func _pick() -> NPCController:
 	var reach := work.defend_radius() if settled else ENGAGE
 	var best_distance := reach
 	for creature in CreatureGrid.near(guard, reach):
-		if not _alive(creature) or not (_hostile(creature) or (settled and work.is_threat(creature))):
+		if not _alive(creature) or not (_hostile(creature) or (settled and work.is_threat(creature))) \
+				or not _deck_reach(creature):
 			continue
 		var d := creature.global_position.distance_to(guard)
 		if d < best_distance:
@@ -2716,6 +2751,77 @@ func is_settler() -> bool:
 
 ## Nadando, se lo lleva al fondo [killer] (un esbirro: Minion._try_snatch): muere sin dejar cuerpo, se
 ## hunde forcejeando SINK_TIME s y desaparece. Falso si no está nadando o ya está muerto.
+## Si está a bordo de un barco del que no se baja solo (_kept, que sigue en el mundo).
+func is_kept_aboard() -> bool:
+	if _kept != null and (not is_instance_valid(_kept) or _kept.is_fading()):
+		_kept = null
+	return _kept != null
+
+
+## Si está a bordo y el jugador no: la orden de seguir (SettlementCompanions.order_follow) le hace bajar.
+func is_held_aboard() -> bool:
+	return is_kept_aboard() and _player != null and is_instance_valid(_player) \
+		and not _kept.contains_point(_player.global_position, 0.5)
+
+
+## Una orden del jugador lo lleva a [to] (mundo): si cae fuera del barco en que está (o sin [to]), le deja
+## bajar de él.
+func _let_off(to := Vector3.INF) -> void:
+	if not is_kept_aboard() or (to.is_finite() and _kept.contains_point(to, 0.5)):
+		return
+	_released = _kept
+	_kept = null
+
+
+## Tras moverse: si pisa la cubierta de un barco, no se baja de él (salvo del que una orden le dejó bajar);
+## nadando o en otro suelo, ya no está a bordo (y el próximo barco al que suba lo retiene).
+func _watch_deck(up: Vector3) -> void:
+	if _swimming:
+		_kept = null
+		_released = null
+		return
+	if not is_on_floor():
+		return
+	for i in get_slide_collision_count():
+		var hit := get_slide_collision(i)
+		if hit.get_normal().dot(up) < 0.7:
+			continue
+		var ship := hit.get_collider() as DynamicGridBody
+		if ship == null or ship.movement_type != DynamicGridBody.MovementType.BOAT:
+			_kept = null
+			_released = null
+		elif ship != _released:
+			_kept = ship
+		return
+
+
+## Si andando hacia [heading] se saldría de la cubierta del barco en que está retenido (DECK_*).
+func _off_deck(heading: Vector3) -> bool:
+	if heading == Vector3.ZERO or _swimming or not is_kept_aboard():
+		return false
+	var up := up_direction
+	var pace := velocity.slide(up).length()
+	var look := Villager.BODY_RADIUS + DECK_MARGIN + pace * pace / (2.0 * ACCEL)
+	var space := get_world_3d().direct_space_state
+	for extra: float in [0.0, DECK_SECOND]:
+		var at := global_position + heading * (look + extra)
+		var query := PhysicsRayQueryParameters3D.create(at + up * DECK_UP, at - up * DECK_DROP,
+			PhysicsLayers.WORLD, [get_rid()])
+		query.hit_back_faces = false
+		var hit := space.intersect_ray(query)
+		if hit.is_empty() or hit.collider != _kept:
+			return true
+	return false
+
+
+## Si, retenido a bordo, puede ir a por [creature]: con el arco, siempre; cuerpo a cuerpo, si está en el
+## barco o pegada al casco (DECK_REACH m: la que trepa).
+func _deck_reach(creature: NPCController) -> bool:
+	if not is_kept_aboard() or _can_shoot():
+		return true
+	return _kept.contains_point(creature.global_position, DECK_REACH)
+
+
 func drag_under(killer: Node3D) -> bool:
 	if dead or not _swimming or killer == null:
 		return false
