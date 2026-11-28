@@ -373,6 +373,8 @@ func _register_commands() -> void:
 	_add(ConsoleCommand.new("notarget", "notarget [on|off]", "CON_HELP_NOTARGET", _cmd_notarget))
 	_add(ConsoleCommand.new("noclip", "noclip", "CON_HELP_NOCLIP", _cmd_noclip))
 	_add(ConsoleCommand.new("freebuild", "freebuild [on|off]", "CON_HELP_FREEBUILD", _cmd_freebuild))
+	_add(ConsoleCommand.new("boat", "boat [blueprint] [distance]", "CON_HELP_BOAT", _cmd_boat, 0,
+		func() -> PackedStringArray: return PackedStringArray(GridBlueprint.list_names())))
 	_add(ConsoleCommand.new("sun", "sun <azimuth> [elevation] | sun auto <on|off>", "CON_HELP_SUN", _cmd_sun, 1))
 	_add(ConsoleCommand.new("season", SEASON_USAGE, "CON_HELP_SEASON", _cmd_season, 0, _complete_season))
 	_add(ConsoleCommand.new("time", "time [speed <1-120>]", "CON_HELP_TIME", _cmd_time))
@@ -1045,6 +1047,55 @@ func _cmd_freebuild(args: PackedStringArray) -> String:
 	else:
 		BuildingSystem.free_build = not BuildingSystem.free_build
 	return _paint(COLOR_OK, tr("CON_FREEBUILD") % ("ON" if BuildingSystem.free_build else "OFF"))
+
+
+## Un barco guardado (blueprint) ya hecho y gratis, flotando delante: su popa a [distance] m (8 por
+## defecto) por donde mira la cámara y la proa hacia allí, como al colocarlo. Sin nombre, la lista.
+func _cmd_boat(args: PackedStringArray) -> String:
+	var names := GridBlueprint.list_names()
+	if args.is_empty():
+		return _paint(COLOR_INFO, tr("CON_BOAT_LIST") % ", ".join(names))
+	var player := _get_player() as PlayerController
+	if player == null or player.planet == null:
+		return _paint(COLOR_ERR, tr("CON_NO_PLAYER_PLANET"))
+	var bp_name := args[0]
+	if not GridBlueprint.exists(bp_name):
+		return _paint(COLOR_ERR, tr("CON_BOAT_UNKNOWN") % [bp_name, ", ".join(names)])
+	var data := GridBlueprint.load_from_disk(bp_name)
+	if data.is_empty():
+		return _paint(COLOR_ERR, tr("GRID_CANT_READ") % bp_name)
+	var planet := player.planet
+	if not planet.planet.has_water:
+		return _paint(COLOR_ERR, tr("CON_BOAT_NO_WATER"))
+	# Siempre suelto (un barco), aunque se guardara fijo.
+	data = data.duplicate()
+	data["dynamic"] = true
+	var size := GridBlueprint.get_size(data)
+	var gap := clampf(args[1].to_float(), 0.0, 300.0) if args.size() >= 2 and args[1].is_valid_float() else 8.0
+	var up := -player.gravity_direction.normalized()
+	var forward := -player.camera.global_basis.z
+	forward = (forward - up * forward.dot(up)).normalized()
+	var center: Vector3 = planet.global_position
+	var sea: float = planet.planet.radius - planet.planet.water_radius
+	var guess := player.global_position + forward * (gap + size.z * 0.5)
+	var surface := center + (guess - center).normalized() * sea
+	up = (surface - center).normalized()
+	forward = (forward - up * forward.dot(up)).normalized()
+	var right := up.cross(forward).normalized()
+	# Que quepa la quilla: nada (terreno, otro barco) por encima de lo que cala a lo sumo (media altura).
+	var query := PhysicsRayQueryParameters3D.create(surface + up * 3.0, surface - up * maxf(size.y * 0.5, 1.0))
+	query.collision_mask = PhysicsLayers.WORLD
+	if not player.get_world_3d().direct_space_state.intersect_ray(query).is_empty():
+		return _paint(COLOR_ERR, tr("CON_BOAT_NO_WATER"))
+	# Un poco por encima del agua: cae y se asienta a su calado.
+	var origin := surface + up * 0.3 - right * (size.x * 0.5) - forward * (size.z * 0.5)
+	var grids := GridBlueprint.instantiate(data, planet, origin, Basis(right, up, forward), false, bp_name)
+	if grids.is_empty():
+		return _paint(COLOR_ERR, tr("GRID_CANT_READ") % bp_name)
+	var blocks := 0
+	for grid: GridBase in grids:
+		blocks += grid.get_block_count()
+	return _paint(COLOR_OK, tr("CON_BOAT_SPAWNED") % [bp_name, blocks])
 
 
 ## Las criaturas ignoran al jugador (para mirar peleas con compañeros y aldeanos). Al activarlo, las

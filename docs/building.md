@@ -99,6 +99,13 @@ y blueprints no gastan nada. Quitar o desmontar tampoco devuelve nada, para que 
 material infinita. Un blueprint se construye entero al colocarlo, sin obra y sin límite de distancia, y
 los martillazos en una obra que ya estaba puesta no piden material.
 
+**Barco gratis** (consola: `boat [blueprint] [distancia]`): suelta en el agua, ya construido y sin
+gastar nada (con o sin `freebuild`), un blueprint guardado, siempre como barco suelto aunque se guardara
+fijo. Sale con la proa hacia donde mira la cámara y la popa a `distancia` m (8 por defecto), un poco por
+encima del agua para que caiga y se asiente a su calado. No sale si ahí hay terreno u otro barco a menos
+de media altura del casco bajo la superficie. Sin nombre lista los guardados (el tabulador los
+completa).
+
 ## Blueprints
 
 ### El menú
