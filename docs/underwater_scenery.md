@@ -62,6 +62,32 @@ es lo que las mantiene bajo el agua. Las alturas del JSON son relativas al radio
 del planeta y el mar está en `-water_level`, así que una franja de 2 a 22 m de
 profundidad se escribe como `min_height: -72, max_height: -52`.
 
+**No proyectan sombra** (`"cast_shadow": false`). Como no traen física, el
+planeta les da solo la malla (`set_mesh`), no la escena
+(`Planet._scene_has_physics`). Con `scene`, el módulo de vóxeles toma la sombra
+del `MeshInstance3D` de la escena, que está encendida, e ignora la del item.
+
+Así estuvo hasta el 2026-11-28: la pradera de la costa, unas 45.000 matas,
+proyectaba sombra. En `followers_test_01`, mirando hacia el sol bajo desde el
+barco, salían unos 95 M de triángulos y 16–17 ms de GPU. Con la sombra apagada
+son unos 30 M y 12 ms.
+
+**Desde fuera del agua se pinta menos** (`MarineFloraView`, `"underwater": true`
+en el JSON). Cada especie se coloca en varias bandas del instancer
+(`lod_index`). El planeta pone la banda 0, la cercana (unos 50–60 m alrededor),
+en la capa de render 16 (`RenderLayers.MARINE_NEAR`), y las demás en la 17
+(`MARINE_FAR`). Cada fotograma se cambian solo esos dos bits del `cull_mask` de
+la cámara activa, según su altura sobre el mar en calma:
+
+| Cámara | Se pinta |
+| --- | --- |
+| bajo el agua o a menos de 1 m sobre ella | todo |
+| por encima | solo la banda cercana |
+| a más de 28 m (vuelve al bajar de 25) | nada |
+
+Medido en `followers_test_01`, desde el barco y de cara al sol, con la cámara a
+6 m: GPU de 12,4 a 10–10,7 ms y triángulos de 20 M a 9–12 M.
+
 El material viaja **dentro** de la malla horneada, porque el planeta recoge los
 materiales de item con `surface_get_material`. El shader
 (`shaders/vegetation/marine_flora.gdshader`) mueve la planta con la corriente,

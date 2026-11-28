@@ -1922,7 +1922,8 @@
 					1.0
 				],
 				"instance_as_scene": false,
-				"cast_shadow": false
+				"cast_shadow": false,
+				"underwater": true
 			},
 			{
 				"scene": "res://scenes/planet/planet_items/vegetation/marine/kelp.tscn",
@@ -1935,7 +1936,8 @@
 					2.0
 				],
 				"instance_as_scene": false,
-				"cast_shadow": false
+				"cast_shadow": false,
+				"underwater": true
 			},
 			{
 				"scene": "res://scenes/planet/planet_items/vegetation/marine/sea_fan.tscn",
@@ -1947,7 +1949,8 @@
 					1.0
 				],
 				"instance_as_scene": false,
-				"cast_shadow": false
+				"cast_shadow": false,
+				"underwater": true
 			},
 			{
 				"scene": "res://scenes/planet/planet_items/vegetation/marine/coral.tscn",
@@ -1959,7 +1962,8 @@
 					1.0
 				],
 				"instance_as_scene": false,
-				"cast_shadow": false
+				"cast_shadow": false,
+				"underwater": true
 			},
 			{
 				"scene": "res://scenes/planet/planet_items/vegetation/grass/low_poly_grass.tscn",

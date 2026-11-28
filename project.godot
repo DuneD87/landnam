@@ -290,6 +290,8 @@ locale/translations=PackedStringArray("res://localization/translations.en.transl
 
 [layer_names]
 
+3d_render/layer_16="marine_near"
+3d_render/layer_17="marine_far"
 3d_render/layer_19="notch"
 3d_render/layer_20="stainable"
 3d_physics/layer_1="world"

@@ -82,6 +82,9 @@ var tree_felling: TreeFelling = null
 ## Picar las rocas: se parten en trozos que se pican en piedras.
 var rock_mining: RockMining = null
 var _next_library_id: int = 0
+## Si hay items de flora sumergida ("underwater"): entonces vive un MarineFloraView.
+var _has_marine_flora := false
+var _marine_view: MarineFloraView
 ## Items de impostores lejanos pendientes: se registran al final (ver _register_far_tree_items).
 var _far_tree_items: Array[Callable] = []
 
@@ -351,6 +354,20 @@ func _apply_mesh_lod_distances(multi_mesh_item, lod_index: int, distances_m: Arr
 
 	_set_mesh_lod_ratios(multi_mesh_item, ratios)
 
+## Si [scene] trae algo con física (un cuerpo o una forma de colisión): entonces el item necesita la
+## escena para que el módulo saque sus formas.
+static func _scene_has_physics(scene: PackedScene) -> bool:
+	if scene == null:
+		return false
+	var state := scene.get_state()
+	for i in state.get_node_count():
+		var type := state.get_node_type(i)
+		if type != &"" and (ClassDB.is_parent_class(type, &"CollisionObject3D") \
+				or ClassDB.is_parent_class(type, &"CollisionShape3D")):
+			return true
+	return false
+
+
 func _register_multi_mesh_item(i: int, item, shared_data: Dictionary, generator: VoxelInstanceGenerator, lod_index: int) -> void:
 	var multi_mesh_item := VoxelInstanceLibraryMultiMeshItem.new()
 	multi_mesh_item.generator = generator
@@ -359,6 +376,12 @@ func _register_multi_mesh_item(i: int, item, shared_data: Dictionary, generator:
 	# 'instance_as_scene': false marca decorado estático: hierba y parches, que no se talan ni se
 	# recogen. Los items que no traen la clave son interactivos, como hasta ahora.
 	var interactive: bool = item.get("instance_as_scene", true)
+
+	# Opciones gráficas: sin sombras de vegetación, o solo las de los árboles cercanos (las del
+	# impostor, que es lo que proyecta a partir del LOD2, se quitan; ver TreeDetailRenderer).
+	var shadows_level: int = SettingsManager.vegetation_shadows()
+	var casts: bool = item.get("cast_shadow", true) and shadows_level > 0 \
+		and not (shadows_level == 1 and item.has("tree_lods"))
 
 	var lm: Array = shared_data.get("lod_meshes", [])
 	if lm.size() == 4:
@@ -409,19 +432,24 @@ func _register_multi_mesh_item(i: int, item, shared_data: Dictionary, generator:
 			multi_mesh_item.collision_shapes = [mesh.create_convex_shape(true, true), Transform3D.IDENTITY]
 			multi_mesh_item.collision_layer = PhysicsLayers.PICKUP
 			multi_mesh_item.collision_mask = 0
-		elif item.get("collision", true):
+		elif item.get("collision", true) and (casts or _scene_has_physics(shared_data.packed_scene)):
 			multi_mesh_item.scene = shared_data.packed_scene
 		else:
 			# Decorado sin física: solo la malla. Con la escena, el módulo crea un cuerpo por
 			# instancia al cargar cada bloque: unas 2300 piedras pequeñas solo alrededor del spawn.
+			# También lo que no proyecta sombra y no trae física (la flora sumergida): con 'scene' el
+			# módulo toma la sombra del MeshInstance3D de la escena (encendida) y no la del item, y
+			# las ~45.000 matas de pradera marina junto a la costa la proyectaban (con el sol bajo,
+			# de cara a él, ~60 M de triángulos y 5 ms de GPU más).
 			multi_mesh_item.set_mesh(shared_data.effective_mesh, 0)
 
 
-	# Opciones gráficas: sin sombras de vegetación, o solo las de los árboles cercanos (las del
-	# impostor, que es lo que proyecta a partir del LOD2, se quitan; ver TreeDetailRenderer).
-	var shadows_level: int = SettingsManager.vegetation_shadows()
-	var casts: bool = item.get("cast_shadow", true) and shadows_level > 0 \
-		and not (shadows_level == 1 and item.has("tree_lods"))
+	# Flora sumergida: en su capa (la cercana o la lejana, según la banda), que la cámara deja de pintar
+	# fuera del agua (MarineFloraView).
+	if item.get("underwater", false):
+		multi_mesh_item.render_layer = RenderLayers.MARINE_NEAR if lod_index == 0 else RenderLayers.MARINE_FAR
+		_has_marine_flora = true
+
 	if not casts:
 		if "cast_shadow" in multi_mesh_item:
 			multi_mesh_item.cast_shadow = RenderingServer.SHADOW_CASTING_SETTING_OFF
@@ -528,6 +556,7 @@ func _load_vegetation() -> void:
 	_vegetation_field = {}
 	_next_library_id = 0
 	_far_tree_items.clear()
+	_has_marine_flora = false
 
 	# async: _load_vegetation_item hornea el impostor LOD3 de los árboles con await
 	# (render-to-texture). _load_vegetation se lanza como corrutina desde planet_loader
@@ -537,6 +566,21 @@ func _load_vegetation() -> void:
 		await _load_vegetation_item(i, definition.vegetation.items[i], generators, graph_functions)
 	_register_far_tree_items()
 	rock_mining.prepare()
+	_setup_marine_view()
+
+
+## La flora sumergida se pinta según dónde está la cámara (MarineFloraView): un nodo por planeta, solo
+## en juego y si el planeta tiene mar y flora en él.
+func _setup_marine_view() -> void:
+	if Engine.is_editor_hint():
+		return
+	var wanted := _has_marine_flora and has_water
+	if wanted and _marine_view == null:
+		_marine_view = MarineFloraView.new()
+		_marine_view.name = "MarineFloraView"
+		add_child(_marine_view)
+	if _marine_view != null:
+		_marine_view.setup(voxel_instancer.get_parent() as Node3D, radius - water_radius, wanted)
 
 
 func _load_vegetation_item(i: int, item, generators, graph_functions) -> void:
