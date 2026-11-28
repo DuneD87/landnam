@@ -39,14 +39,36 @@ const BLOOD := Color(0.11, 0.0, 0.004)
 const BONE_COLOR := Color(0.68, 0.58, 0.5)
 
 static var _materials := {}
+## Lo medido de cada malla de cuerpo (wound), por id de la malla y de la piel: no depende de la pose,
+## y los cadáveres de los compañeros y los aldeanos comparten cuerpo.
+static var _wounds := {}
+## Las cavidades ya montadas, por sus medidas: con el mismo cuerpo salen iguales (3,8 ms cada una).
+static var _cavities := {}
 
 
 ## El hueco del cuerpo de [body] (Mesh_0, en [skeleton]): {bone (el hueso del tronco), body_bind (su
 ## bind en la piel del cuerpo), center, radii (el cilindro de frente que se vacía), front y back (la
 ## piel de delante y la de detrás en el centro, en z)}. Vacío si su piel no lleva el tronco.
-static func wound(skeleton: Skeleton3D, body: MeshInstance3D) -> Dictionary:
+## [source]: la malla entera del cuerpo (Dismemberment.source_of), si la que lleva ya está mordida.
+static func wound(skeleton: Skeleton3D, body: MeshInstance3D, source: ArrayMesh = null) -> Dictionary:
 	if body == null or body.skin == null or not (body.mesh is ArrayMesh):
 		return {}
+	var skin := body.skin
+	var mesh: ArrayMesh = source if source != null else body.mesh as ArrayMesh
+	var key := "%d:%d" % [mesh.get_instance_id(), skin.get_instance_id()]
+	if not _wounds.has(key):
+		_wounds[key] = _measure_wound(skeleton, body, mesh)
+	var measured: Dictionary = _wounds[key]
+	if measured.is_empty():
+		return {}
+	var found := measured.duplicate()
+	found.bone = skeleton.find_bone(BONE)
+	return found
+
+
+## Lo de wound() que sale de la malla (todo menos el hueso del esqueleto). Lee los vértices de la caché
+## de LimbCutter: leerlos con surface_get_arrays los trae de la GPU y frena el fotograma.
+static func _measure_wound(skeleton: Skeleton3D, body: MeshInstance3D, mesh: ArrayMesh) -> Dictionary:
 	var skin := body.skin
 	var binds := {}
 	for b in skin.get_bind_count():
@@ -66,9 +88,8 @@ static func wound(skeleton: Skeleton3D, body: MeshInstance3D) -> Dictionary:
 	var front := -INF
 	var back := INF
 	var half_width := 0.0
-	var mesh := body.mesh as ArrayMesh
-	for s in mesh.get_surface_count():
-		var verts: PackedVector3Array = mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]
+	for surface: Dictionary in LimbCutter.source(mesh, body).surfaces:
+		var verts: PackedVector3Array = surface.arrays[Mesh.ARRAY_VERTEX]
 		for v in verts:
 			if v.y < y0 or v.y > y1:
 				continue
@@ -81,7 +102,7 @@ static func wound(skeleton: Skeleton3D, body: MeshInstance3D) -> Dictionary:
 		return {}
 	var radii := Vector3(minf(half_width * WIDTH, MAX_HALF_WIDTH), (y1 - y0) * 0.5, (front - back) * 0.5)
 	return {
-		bone = skeleton.find_bone(BONE), body_bind = skin.get_bind_pose(binds[BONE]),
+		body_bind = skin.get_bind_pose(binds[BONE]),
 		center = Vector3(axis_x, (y0 + y1) * 0.5, (front + back) * 0.5), radii = radii,
 		front = front, back = back,
 	}
@@ -95,12 +116,20 @@ static func cavity(skeleton: Skeleton3D, wound: Dictionary) -> Node3D:
 	skeleton.add_child(attachment)
 	var node := MeshInstance3D.new()
 	node.name = "Cavity"
-	node.mesh = build(wound)
+	node.mesh = cavity_mesh(wound)
 	attachment.add_child(node)
 	# En el espacio de la piel: el bind lo lleva al marco del hueso, como a la propia piel.
 	node.transform = wound.body_bind
 	attachment.on_skeleton_update()
 	return attachment
+
+
+## build(wound), guardada por sus medidas.
+static func cavity_mesh(wound: Dictionary) -> ArrayMesh:
+	var key := var_to_str([wound.center, wound.radii, wound.front, wound.back])
+	if not _cavities.has(key):
+		_cavities[key] = build(wound)
+	return _cavities[key]
 
 
 ## La malla de la cavidad, en el espacio de la piel: carne, sangre y hueso (una superficie cada uno).

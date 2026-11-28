@@ -880,6 +880,16 @@ cortes, los bocados, la canal, las vísceras y dónde quedó cada miembro. Al ca
 con un cuerpo de personaje temporal. Los que salieron después de guardar se van al cargar
 (`discard_on_load`).
 
+**Rendimiento.** Las mallas que se cortan se leen de la GPU una sola vez por malla para todo el juego
+(`LimbCutter.source`), no una por cadáver: los compañeros y los aldeanos comparten cuerpo y prendas. Un
+bocado solo rehace las mallas cuya piel lleva el hueso mordido, y unos restos sin nada en marcha miran si
+ha cambiado alguna malla cada 0,5 s, no cada fotograma. Abrir en canal mide el tronco una vez por malla
+de cuerpo y reutiliza la cavidad montada (`HumanCarcass.cavity_mesh`). La pila de vísceras, la cavidad,
+la carne de las hebras y la tapa de los muñones se dibujan una vez lejos en el menú
+(`CombatFx.prewarm`): montarlas y compilar sus materiales en partida eran ~60 ms de golpe con el primer
+devorado. `perf` lo reparte en `devorar` (`:arrancar`, `:visceras`, `:bocado`), `desgarre:cortes`
+(`:leer`, `:montar`, `:soltar`), `desgarre:restos` y `desgarre:hebras`.
+
 Con menos gore no hay despiece, ni bocados que se lleven la carne, ni hebras (solo sangre, y la fiera
 manchada) o no hay sangre ni desgarros. Si no llega ninguna fiera, o dejan de comer 6 s, se queda
 como esté.

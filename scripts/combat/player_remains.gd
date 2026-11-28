@@ -628,7 +628,8 @@ func sever(zone: StringName, upper: bool, pull: Vector3, fling: Vector3, quiet :
 func open_torso() -> bool:
 	if not built or dismemberment == null or not wound.is_empty():
 		return false
-	var found := HumanCarcass.wound(skeleton, skeleton.get_node_or_null(^"Mesh_0") as MeshInstance3D)
+	var body := skeleton.get_node_or_null(^"Mesh_0") as MeshInstance3D
+	var found := HumanCarcass.wound(skeleton, body, dismemberment.source_of(body))
 	if found.is_empty():
 		return false
 	wound = found
@@ -714,6 +715,12 @@ func _on_limb_dropped(cut: Dictionary, limb: Node3D) -> void:
 
 
 func _process(delta: float) -> void:
+	var start := Time.get_ticks_usec()
+	_remains_step(delta)
+	DebugStats.report_cost(&"desgarre:restos", Time.get_ticks_usec() - start)
+
+
+func _remains_step(delta: float) -> void:
 	for bone: int in _tugs.keys():
 		var tug_state: Dictionary = _tugs[bone]
 		tug_state.time += delta

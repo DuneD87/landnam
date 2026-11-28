@@ -104,6 +104,12 @@ static func on_frame(frame: Callable, point: Vector3) -> Callable:
 
 
 func _process(delta: float) -> void:
+	var start := Time.get_ticks_usec()
+	_strand_step(delta)
+	DebugStats.report_cost(&"desgarre:hebras", Time.get_ticks_usec() - start)
+
+
+func _strand_step(delta: float) -> void:
 	_time += delta
 	var a := _point(_a)
 	var b := _point(_b)

@@ -22,6 +22,10 @@ const CAP_BULGE := 0.16
 ## cortado): solo dicen de qué lado están.
 const FAR := 1.0e9
 
+## Mallas leídas de la GPU (source), por id de la malla; se vacía entera al llegar a tantas.
+const SOURCE_CACHE_MAX := 48
+static var _source_cache := {}
+
 ## Marcas por bind de la piel: ajeno, el hueso cortado, o un hueso que cuelga de él.
 const OTHER := 0
 const OWN := 1
@@ -31,23 +35,43 @@ const BELOW := 2
 ## Lo que hace falta de [mesh] para cortarla: sus superficies (arrays, blend shapes, tipo,
 ## material activo en [instance]) y el hueso dominante de cada vértice, por bind.
 static func source(mesh: ArrayMesh, instance: MeshInstance3D) -> Dictionary:
+	# Leer los arrays trae la malla de la GPU y frena el fotograma: se lee una vez por malla para todo el
+	# juego (los cadáveres de los compañeros y los aldeanos comparten cuerpo y prendas), no una por
+	# cadáver. Los arrays no se tocan (los cortes montan arrays nuevos); lo de cada instancia, el
+	# material activo, se pone aparte.
+	var key := mesh.get_instance_id()
+	var cached: Dictionary = _source_cache.get(key, {})
+	if cached.is_empty() or (cached.mesh as WeakRef).get_ref() != mesh:
+		if _source_cache.size() >= SOURCE_CACHE_MAX:
+			_source_cache.clear()
+		cached = {
+			mesh = weakref(mesh),
+			surfaces = [],
+			blend_names = PackedStringArray(),
+			blend_mode = mesh.blend_shape_mode,
+			name = mesh.resource_name,
+		}
+		for b in mesh.get_blend_shape_count():
+			cached.blend_names.append(mesh.get_blend_shape_name(b))
+		for s in mesh.get_surface_count():
+			cached.surfaces.append({
+				arrays = mesh.surface_get_arrays(s),
+				blend = mesh.surface_get_blend_shape_arrays(s),
+				primitive = mesh.surface_get_primitive_type(s),
+				flags = mesh.surface_get_format(s) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS,
+				material = mesh.surface_get_material(s),
+			})
+		_source_cache[key] = cached
 	var data := {
 		surfaces = [],
-		blend_names = PackedStringArray(),
-		blend_mode = mesh.blend_shape_mode,
-		name = mesh.resource_name,
+		blend_names = cached.blend_names,
+		blend_mode = cached.blend_mode,
+		name = cached.name,
 	}
-	for b in mesh.get_blend_shape_count():
-		data.blend_names.append(mesh.get_blend_shape_name(b))
-	for s in mesh.get_surface_count():
-		data.surfaces.append({
-			arrays = mesh.surface_get_arrays(s),
-			blend = mesh.surface_get_blend_shape_arrays(s),
-			primitive = mesh.surface_get_primitive_type(s),
-			flags = mesh.surface_get_format(s) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS,
-			material = mesh.surface_get_material(s),
-			active = instance.get_active_material(s) if instance != null else mesh.surface_get_material(s),
-		})
+	for s in cached.surfaces.size():
+		var surface: Dictionary = (cached.surfaces[s] as Dictionary).duplicate()
+		surface.active = instance.get_active_material(s) if instance != null else surface.material
+		data.surfaces.append(surface)
 	return data
 
 

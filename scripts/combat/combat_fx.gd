@@ -70,6 +70,13 @@ static func hit_blood(target: Node, point: Vector3, direction: Vector3, info: Da
 ## muerte de la fauna pequeña.)
 static func blood(target: Node, point: Vector3, direction: Vector3,
 		kind := ItemData.DamageKind.SLASH, amount := 25.0, absorbed := 0.0) -> void:
+	var start := Time.get_ticks_usec()
+	_blood(target, point, direction, kind, amount, absorbed)
+	DebugStats.report_cost(&"combate:sangre", Time.get_ticks_usec() - start)
+
+
+static func _blood(target: Node, point: Vector3, direction: Vector3,
+		kind: ItemData.DamageKind, amount: float, absorbed: float) -> void:
 	if SettingsManager.gore_level() == SettingsManager.GORE_OFF:
 		return
 	var host := _host(target)
@@ -144,6 +151,34 @@ static func prewarm(camera: Camera3D) -> void:
 		decal.texture_orm = textures[2]
 		decal.visible = false
 		holder.add_child(decal)
+	_prewarm_gore(host, point)
+
+
+## Lo del devorar, dibujado una vez lejos como lo demás: la pila de vísceras, la cavidad del tronco
+## (carne, sangre y hueso, que también usan los cráteres de los bocados), la carne de las hebras y la
+## tapa de los muñones. Montar sus mallas y compilar sus materiales la primera vez en partida eran unos
+## 60 ms de golpe al sacarle las tripas al primer devorado.
+static func _prewarm_gore(host: Node, point: Vector3) -> void:
+	var holder := Node3D.new()
+	holder.name = "GoreWarmup"
+	host.add_child(holder)
+	holder.global_position = point
+	var meshes: Array[Array] = [
+		[GutPile.mesh(), null],
+		[HumanCarcass.cavity_mesh({center = Vector3(0.0, 1.1, 0.0), radii = Vector3(0.1, 0.18, 0.13),
+			front = 0.13, back = -0.13}), null],
+		[BoxMesh.new(), FleshStrand._flesh()],
+		[SphereMesh.new(), Dismemberment._stump()],
+	]
+	for pair in meshes:
+		var mi := MeshInstance3D.new()
+		mi.mesh = pair[0]
+		if pair[1] != null:
+			mi.material_override = pair[1]
+		holder.add_child(mi)
+	holder.get_tree().create_timer(3.0).timeout.connect(func() -> void:
+		if is_instance_valid(holder):
+			holder.queue_free())
 
 
 ## Al cercenar un miembro: un chorro grande y abierto desde el muñón ([direction], hacia fuera).

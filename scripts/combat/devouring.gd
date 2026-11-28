@@ -193,6 +193,12 @@ func cancel() -> void:
 
 
 func _process(delta: float) -> void:
+	var start := Time.get_ticks_usec()
+	_devour_step(delta)
+	DebugStats.report_cost(&"devorar", Time.get_ticks_usec() - start)
+
+
+func _devour_step(delta: float) -> void:
 	if not is_instance_valid(remains):
 		_over = true
 		_over_time += delta
@@ -217,9 +223,13 @@ func _process(delta: float) -> void:
 	var main := remains.main_feeder()
 	if _gore() == SettingsManager.GORE_FULL:
 		while not _plan.is_empty() and _progress >= float(_plan[0].at):
+			var tear_start := Time.get_ticks_usec()
 			_tear(_plan.pop_front(), main)
+			DebugStats.report_cost(&"devorar:arrancar", Time.get_ticks_usec() - tear_start)
 		if not _guts_done and _progress >= GUTS_AT:
+			var guts_start := Time.get_ticks_usec()
 			_spill_guts(main)
+			DebugStats.report_cost(&"devorar:visceras", Time.get_ticks_usec() - guts_start)
 		# Va a por el miembro que toca arrancar.
 		if _plan.is_empty():
 			remains.set_focus(&"", false)
@@ -228,7 +238,9 @@ func _process(delta: float) -> void:
 	_bite_timer -= delta
 	if _bite_timer <= 0.0:
 		_bite_timer = randf_range(BITE_EVERY.x, BITE_EVERY.y)
+		var bite_start := Time.get_ticks_usec()
 		_bite(eating.pick_random())
+		DebugStats.report_cost(&"devorar:bocado", Time.get_ticks_usec() - bite_start)
 	_update_voice(delta)
 	if _progress >= 1.0:
 		_finish()

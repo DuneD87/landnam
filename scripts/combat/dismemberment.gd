@@ -77,6 +77,12 @@ var _jobs: Array[Dictionary] = []
 var _generation := 0
 ## Cuenta atrás para leer por adelantado la siguiente malla (ver _prewarm).
 var _prewarm_wait := 0.0
+## Con cortes o vaciados y nada en marcha, lo que se comprueba en _process (si alguien ha cambiado una
+## malla) se mira cada IDLE_CHECK s y no cada fotograma: unos restos comidos lo hacían siempre.
+## _dirty lo fuerza en el siguiente.
+const IDLE_CHECK := 0.5
+var _idle_left := 0.0
+var _dirty := true
 ## Mallas sueltas pegadas a lo cortado (cuernos en la cabeza) que se han escondido: se van con el
 ## trozo y vuelven al restaurar.
 var _hidden: Array[Node3D] = []
@@ -85,6 +91,7 @@ static var _stump_material: ShaderMaterial
 
 
 func _ready() -> void:
+	_dirty = true
 	set_process(true)
 
 
@@ -161,6 +168,7 @@ func add_saved(bone_name: StringName, t: float, origin: Vector3, normal: Vector3
 		entry.stale = true
 	if drop:
 		_queue(_candidates(), saved)
+	_dirty = true
 	set_process(true)
 	return saved
 
@@ -176,9 +184,22 @@ func carve(region: Dictionary) -> void:
 	if skeleton == null or region.is_empty():
 		return
 	_carves.append(region)
-	for entry: Dictionary in _entries.values():
-		entry.stale = true
+	# Solo las mallas que llevan el hueso mordido: un bocado en el muslo no rehace la camisa.
+	for inst in _entries:
+		if is_instance_valid(inst) and not _carve_spec((inst as MeshInstance3D).skin, region).is_empty():
+			_entries[inst].stale = true
+	_dirty = true
 	set_process(true)
+
+
+## La malla entera de [inst] (la de antes de cortarla y vaciarla), o null si no la tiene.
+func source_of(inst: MeshInstance3D) -> ArrayMesh:
+	if inst == null:
+		return null
+	var entry: Dictionary = _entries.get(inst, {})
+	if not entry.is_empty() and entry.source != null:
+		return entry.source
+	return inst.mesh as ArrayMesh
 
 
 ## Aún queda algún corte por aplicar a alguna malla (en el hilo, o por rehacer).
@@ -254,20 +275,37 @@ func restore() -> void:
 
 
 func _process(_delta: float) -> void:
+	var start := Time.get_ticks_usec()
+	_step(_delta)
+	DebugStats.report_cost(&"desgarre:cortes", Time.get_ticks_usec() - start)
+
+
+func _step(_delta: float) -> void:
 	for job in _jobs.duplicate():
 		if not WorkerThreadPool.is_task_completed(job.task):
 			continue
 		WorkerThreadPool.wait_for_task_completion(job.task)
 		_jobs.erase(job)
 		_finish(job)
+		_dirty = true
 	if _cuts.is_empty():
 		if _carves.is_empty():
 			_prewarm(_delta)
 			return
+	if _jobs.is_empty() and not _dirty:
+		_idle_left -= _delta
+		if _idle_left > 0.0:
+			return
+	_idle_left = IDLE_CHECK
+	_dirty = false
 	var stale: Array[MeshInstance3D] = []
 	for inst in _candidates():
 		var entry: Dictionary = _entries.get(inst, {})
-		if entry.is_empty() or (entry.pending == 0 and (entry.stale or inst.mesh != entry.result)):
+		if entry.is_empty():
+			# Sin cortes, solo las que lleva algún vaciado (los bocados en una parte no tocan las botas).
+			if not _cuts.is_empty() or _carved(inst):
+				stale.append(inst)
+		elif entry.pending == 0 and (entry.stale or inst.mesh != entry.result):
 			stale.append(inst)
 	if not stale.is_empty():
 		_queue(stale, {})
@@ -346,7 +384,9 @@ func _queue(instances: Array[MeshInstance3D], new_cut: Dictionary) -> void:
 		entry.stale = entry.pending > 0
 		var source: ArrayMesh = entry.source
 		if not _sources.has(source):
+			var read_start := Time.get_ticks_usec()
 			_sources[source] = LimbCutter.source(source, inst)
+			DebugStats.report_cost(&"desgarre:leer", Time.get_ticks_usec() - read_start)
 		var specs := []
 		for c in _cuts:
 			specs.append(_spec(inst.skin, c))
@@ -368,7 +408,16 @@ func _queue(instances: Array[MeshInstance3D], new_cut: Dictionary) -> void:
 	var job := {items = items, cut = new_cut, generation = _generation}
 	job.task = WorkerThreadPool.add_task(_run.bind(job), false, "Dismemberment")
 	_jobs.append(job)
+	_dirty = true
 	set_process(true)
+
+
+## Algún vaciado cae en el esqueleto de [inst] (su piel lleva el hueso).
+func _carved(inst: MeshInstance3D) -> bool:
+	for region in _carves:
+		if not _carve_spec(inst.skin, region).is_empty():
+			return true
+	return false
 
 
 ## El corte [c] visto desde la piel [skin]: qué binds son del hueso cortado y cuáles cuelgan de él,
@@ -501,7 +550,9 @@ func _finish(job: Dictionary) -> void:
 		# vuelve a cortar; el miembro sale igual.
 		if inst.mesh == item.expect:
 			if res.touched:
+				var build_start := Time.get_ticks_usec()
 				inst.mesh = LimbCutter.build(res.surfaces, data.blend_names, data.blend_mode, data.name, true)
+				DebugStats.report_cost(&"desgarre:montar", Time.get_ticks_usec() - build_start)
 			else:
 				inst.mesh = item.source
 			entry.result = inst.mesh
@@ -525,7 +576,9 @@ func _finish(job: Dictionary) -> void:
 				skin = null if res.baked else inst.skin, transform = relative, material_override = _stump(),
 			})
 	if current and drop_parts and not job.cut.is_empty() and not parts.is_empty():
+		var drop_start := Time.get_ticks_usec()
 		_drop(job.cut, parts)
+		DebugStats.report_cost(&"desgarre:soltar", Time.get_ticks_usec() - drop_start)
 
 
 func _set_caps(inst: MeshInstance3D, caps: Array) -> void:
