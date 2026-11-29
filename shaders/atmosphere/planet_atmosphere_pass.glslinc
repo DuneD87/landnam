@@ -14,10 +14,10 @@ layout(rgba16f, set = 0, binding = 0) uniform restrict image2D color_image;
 layout(set = 0, binding = 1) uniform sampler2D depth_texture;
 
 // UBO en vez de SSBO: todos los hilos leen los mismos parámetros, así que van por la
-// constant cache. El tamaño (45) debe coincidir con PARAM_VEC4_COUNT en planet_atmosphere.gd
+// constant cache. El tamaño (46) debe coincidir con PARAM_VEC4_COUNT en planet_atmosphere.gd
 // y con la declaración de god_rays.glsl, que comparte este mismo buffer.
 layout(set = 0, binding = 2, std140) uniform ParamsBuffer {
-	vec4 data[45];
+	vec4 data[46];
 } params_buffer;
 
 // Rejilla de oclusión radial del WeatherOcclusionField (R = altura del techo de cueva). La niebla
@@ -2037,11 +2037,16 @@ void main() {
 		);
 	} else {
 		float mie_g = (has_scene_depth && !sky_ray) ? TERRAIN_MIE_G : sky.g;
+		// Bajo tierra (P(45).x: lo que queda de cielo abierto en la cámara, de SkyLighting): el sol no
+		// llega al aire de la cueva, así que su roca no se vela. Sin esto el fondo de una cueva larga
+		// salía con la bruma clara de la perspectiva aérea, como un valle a pleno sol. El cielo que se
+		// ve por la boca (sky_ray) sigue igual.
+		float cave_scale = (has_scene_depth && !sky_ray) ? clamp(P(45).x, 0.0, 1.0) : 1.0;
 		light = calculate_light(
 			entry_point, ray_dir, max(dst_through_atmo - EPSILON * 2.0, 0.0),
 			scene_color.rgb, sun_direction, planet_center, planet_radius, atmo_radius,
 			density_falloff, sky, sun_intensity, view_from_space, in_scatter_mult,
-			cloud_min_h, cloud_max_h, up_obs, 1.0 / flat_w, 1.0, scatter_scale, mie_g, air_transmittance
+			cloud_min_h, cloud_max_h, up_obs, 1.0 / flat_w, 1.0, scatter_scale * cave_scale, mie_g, air_transmittance
 		);
 	}
 #endif

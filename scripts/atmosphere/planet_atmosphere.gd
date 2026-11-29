@@ -12,7 +12,7 @@ const GOD_RAYS_SHADER_PATH := "res://shaders/atmosphere/god_rays.glsl"
 const GOD_RAYS_CACHE_SHADER_PATH := "res://shaders/atmosphere/god_rays_cache.glsl"
 const GOD_RAYS_COMPOSITE_SHADER_PATH := "res://shaders/atmosphere/god_rays_composite.glsl"
 const LOCAL_SIZE := 8
-const PARAM_VEC4_COUNT := 45
+const PARAM_VEC4_COUNT := 46
 ## Lado de la textura 3D de ruido de nubes (RGBA8 → size³ × 4 bytes; 128 ≈ 8.4 MB de VRAM).
 const NOISE_TEX_SIZE := 128
 ## local_size del generador de ruido (4×4×4, ver cloud_noise_gen.glsl).
@@ -380,6 +380,9 @@ var _shadow_map_size := 0
 var _direct_sun_fraction := 1.0
 ## Cuánto cubre el cielo al observador (0..1, el _shade del clima); activa las bandas del manto.
 var _overcast := 0.0
+## Lo que queda de cielo abierto en la cámara (1 al aire libre, 0 en lo hondo de una cueva): lo pone
+## SkyLighting (set_sky_open). Apaga la perspectiva aérea sobre la roca de la cueva (P(45).x).
+var _sky_open := 1.0
 ## Máscara de oclusión (R8) que escribe el pase de atmósfera y lee el de god rays. Una por vista,
 ## recreadas al cambiar el tamaño interno del render.
 var _mask_textures: Array[RID] = []
@@ -533,6 +536,13 @@ static func _settings_value(raw: Variant, type: int) -> Variant:
 func set_sun_tint(color: Color) -> void:
 	_params_mutex.lock()
 	sun_tint = color
+	_params_mutex.unlock()
+
+
+## Lo que queda de cielo abierto en la cámara (SkyLighting: 1 - lo que está bajo tierra).
+func set_sky_open(value: float) -> void:
+	_params_mutex.lock()
+	_sky_open = clampf(value, 0.0, 1.0)
 	_params_mutex.unlock()
 
 
@@ -1513,6 +1523,7 @@ func _build_params_bytes(
 	var local_shadow_map_steps := maxi(1, roundi(cloud_shadow_map_steps * quality_step_scale))
 	var local_shadow_map_extent := cloud_shadow_map_extent
 	var local_direct_fraction := _direct_sun_fraction
+	var local_sky_open := _sky_open
 	var local_overcast := _overcast
 	var local_banding := cloud_overcast_banding
 	var local_diffusion := cloud_overcast_diffusion
@@ -1740,6 +1751,10 @@ func _build_params_bytes(
 	_append_vec4(floats, Vector4(local_cell_dir.x, local_cell_dir.y, local_cell_dir.z, local_cell_amount))
 	_append_vec4(floats, Vector4(local_cell_cos.x, local_cell_cos.y,
 		local_shadow_map_extent if shadow_map else 0.0, local_direct_fraction))
+
+	# 45: bajo tierra. .x = lo que queda de cielo abierto en la cámara (la perspectiva aérea sobre la
+	# roca de una cueva se apaga con él). .yzw libres.
+	_append_vec4(floats, Vector4(local_sky_open, 0.0, 0.0, 0.0))
 	return floats.to_byte_array()
 
 

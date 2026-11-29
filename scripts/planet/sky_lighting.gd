@@ -188,6 +188,13 @@ var _frames_since_update := 0
 var _last_observer := Vector3.INF
 ## Cuánto está la cámara bajo tierra: 0 = cielo abierto, 1 = el cielo no llega. Suavizado.
 var _underground := 0.0
+## La roca sobre la cámara se lee al generador (Planet.get_underground_depth_generated: el vóxel cargado
+## no trae la capa): como mucho cada UNDERGROUND_EVERY s, o al moverse UNDERGROUND_MOVE m.
+const UNDERGROUND_EVERY := 0.25
+const UNDERGROUND_MOVE := 1.0
+var _underground_depth := 0.0
+var _underground_at := Vector3.INF
+var _underground_clock := INF
 ## Opacidad de sombra de cada luz tal como viene de la escena; bajo tierra sube hacia 1.
 var _sun_shadow_opacity := 1.0
 var _moon_shadow_opacity := 1.0
@@ -661,10 +668,16 @@ func _apply_light(light: DirectionalLight3D, rgb: Vector3) -> void:
 func _update_underground(home: Body, observer: Vector3, delta: float) -> float:
 	var target := 0.0
 	if home.planet != null and is_instance_valid(home.planet):
-		var depth := home.planet.get_underground_depth(observer)
-		if depth > 0.0:
-			target = smoothstep(underground_dark_start, underground_dark_end, depth)
+		_underground_clock += delta
+		if _underground_clock >= UNDERGROUND_EVERY or observer.distance_to(_underground_at) > UNDERGROUND_MOVE:
+			_underground_clock = 0.0
+			_underground_at = observer
+			_underground_depth = home.planet.get_underground_depth_generated(observer)
+		if _underground_depth > 0.0:
+			target = smoothstep(underground_dark_start, underground_dark_end, _underground_depth)
 	_underground = lerpf(_underground, target, 1.0 - exp(-delta * underground_fade_speed)) if _sky_primed else target
+	if home.atmosphere != null:
+		home.atmosphere.set_sky_open(1.0 - _underground)
 	return _underground
 
 

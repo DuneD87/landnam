@@ -103,6 +103,8 @@ var weather_wind_speed_multiplier: float = 1.0
 ## VoxelTool propio de get_underground_depth: cambia de canal en cada lectura y no debe pisar el de
 ## nadie.
 var _depth_tool: VoxelTool = null
+## Vóxeles sueltos pedidos al generador (get_underground_depth_generated).
+var _depth_buffer: VoxelBuffer = null
 
 func _build_generator(generator_config: Dictionary, graph_functions: Array, lod_index: int = 0) -> VoxelInstanceGenerator:
 	var generator : VoxelInstanceGenerator = VoxelInstanceGenerator.new()
@@ -1351,6 +1353,25 @@ func get_underground_depth(world_pos: Vector3) -> float:
 	if _depth_tool == null:
 		_depth_tool = voxel_terrain.get_voxel_tool()
 	return UndergroundDepth.at(voxel_terrain, _depth_tool, world_pos)
+
+
+## Como get_underground_depth, pero si el vóxel cargado no trae la capa (da 0) se la pide al generador
+## en ese punto: lo generado y sin editar no se guarda entero en memoria, y al leerlo solo vuelve la
+## forma (el SDF), sin las capas; la malla sí las lleva (por eso las cuevas se ven oscuras). Un vóxel
+## del grafo cada vez: para consultas sueltas (WraithDirector), no para cada fotograma.
+func get_underground_depth_generated(world_pos: Vector3) -> float:
+	var depth := get_underground_depth(world_pos)
+	if depth != 0.0 or voxel_terrain == null or voxel_terrain.generator == null:
+		return depth
+	if _depth_buffer == null:
+		_depth_buffer = VoxelBuffer.new()
+		_depth_buffer.set_channel_depth(VoxelBuffer.CHANNEL_INDICES, VoxelBuffer.DEPTH_16_BIT)
+		_depth_buffer.set_channel_depth(VoxelBuffer.CHANNEL_WEIGHTS, VoxelBuffer.DEPTH_16_BIT)
+		_depth_buffer.create(1, 1, 1)
+	var origin := Vector3i(voxel_terrain.to_local(world_pos).round())
+	voxel_terrain.generator.generate_block(_depth_buffer, origin, 0)
+	return UndergroundDepth.decode(_depth_buffer.get_voxel(0, 0, 0, VoxelBuffer.CHANNEL_INDICES),
+		_depth_buffer.get_voxel(0, 0, 0, VoxelBuffer.CHANNEL_WEIGHTS))
 
 
 ## El horneado necesita el relieve del propio generador, así que se hace sobre una copia limpia: la

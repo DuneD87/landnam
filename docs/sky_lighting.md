@@ -120,10 +120,22 @@ son superficie y valen 0; solo lo que vació una cueva queda por debajo.
   del vóxel que toca a esa distancia (`underground_lod_distance`, lo pone Planet).
   `debug_underground_view` = 1 la pinta (verde cielo abierto, rojo `underground_dark_end`).
 - **Lo demás** (personajes, fauna, objetos, vegetación de cueva) no lleva la profundidad en su
-  malla: SkyLighting lee la de la cámara (`Planet.get_underground_depth`) y entre
-  `underground_dark_start` (6 m) y `underground_dark_end` (18 m) apaga el ambiente, el rebote del
-  suelo y los reflejos del cielo, y sube la opacidad de sombra del sol y la luna a 1. La exposición
-  no cambia. Mientras dura, las sombras de fuera que se vean por la boca pierden también su relleno.
+  malla: SkyLighting lee la de la cámara (`Planet.get_underground_depth_generated`, cada 0,25 s o al
+  moverse 1 m) y entre `underground_dark_start` (6 m) y `underground_dark_end` (18 m) apaga el
+  ambiente, el rebote del suelo y los reflejos del cielo, y sube la opacidad de sombra del sol y la
+  luna a 1. La exposición no cambia. Mientras dura, las sombras de fuera que se vean por la boca
+  pierden también su relleno.
+  - Se lee al **generador**: con el VoxelTool, el vóxel cargado de lo generado y sin editar no trae las
+    capas (solo la forma) y daba siempre 0, así que hasta 2026-11-29 nada de esto actuaba y las cuevas
+    solo se oscurecían por el shader del terreno. `get_underground_depth_generated` pide ese vóxel al
+    generador (`generate_block` de uno) cuando el cargado da 0.
+- **La bruma del fondo de las cuevas**: la atmósfera suma a cada píxel la luz que dispersa el aire
+  entre la cámara y lo que se ve (perspectiva aérea: Rayleigh, Mie y dispersión múltiple), y da por
+  hecho que ese aire está al sol. En una cueva larga, el fondo a 100 m salía con la bruma clara de un
+  valle a mediodía. Ahora SkyLighting le pasa lo que queda de cielo abierto en la cámara
+  (`PlanetAtmosphere.set_sky_open`, P(45).x) y el shader multiplica la dispersión por él en los píxeles
+  de geometría (no en el cielo que se ve por la boca). Límite: desde lo hondo, el paisaje de fuera que
+  asome por la boca también pierde su bruma.
 - **Límites**: mide la roca en vertical, así que en una boca abierta en un acantilado vertical
   oscurece antes de lo que debería. Excavar no la cambia (solo toca el SDF): un pozo hondo
   oscurece como una cueva. Los bloques guardados en la partida antes de existir no la llevan. Los 4
