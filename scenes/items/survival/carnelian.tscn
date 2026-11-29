@@ -1,0 +1,8 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://data/items/meshes/survival/carnelian.res" id="1_vnmv2"]
+
+[node name="Carnelian" type="Node3D" unique_id=637314939]
+
+[node name="Mesh" type="MeshInstance3D" parent="." unique_id=1385843124]
+mesh = ExtResource("1_vnmv2")

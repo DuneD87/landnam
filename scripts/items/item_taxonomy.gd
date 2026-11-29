@@ -42,6 +42,7 @@ const GROUPS := {
 	&"wood": [ItemData.Category.MATERIAL, "GROUP_WOOD"],
 	&"stone": [ItemData.Category.MATERIAL, "GROUP_STONE"],
 	&"metal": [ItemData.Category.MATERIAL, "GROUP_METAL"],
+	&"gem": [ItemData.Category.MATERIAL, "GROUP_GEM"],
 	&"misc": [ItemData.Category.MATERIAL, "GROUP_MISC"],
 	&"station": [ItemData.Category.BLOCK, "GROUP_STATION"],
 	&"placeable": [ItemData.Category.BLOCK, "GROUP_PLACEABLE"],

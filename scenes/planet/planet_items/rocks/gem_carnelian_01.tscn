@@ -1,0 +1,29 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" uid="uid://5d0srbhbxm76" path="res://scripts/items/item.gd" id="1_item"]
+[ext_resource type="Resource" path="res://data/items/material/carnelian.tres" id="2_gem"]
+[ext_resource type="Script" uid="uid://cvc3hx2a3dbio" path="res://scripts/planet/procedural_rock.gd" id="10_rock"]
+[ext_resource type="Material" path="res://data/resources/rocks/gem_carnelian.tres" id="11_material"]
+
+[node name="GemCarnelian01" type="StaticBody3D" unique_id=246814189]
+script = ExtResource("1_item")
+health = 100
+drop_amount_min = 1
+drop_amount_max = 2
+mining_yield = 0.18
+mining_max = 6
+item_data = ExtResource("2_gem")
+
+[node name="Rock" type="Node3D" parent="." unique_id=234891426]
+script = ExtResource("10_rock")
+rock_seed = 71
+radius = 0.5
+size = Vector3(1.1, 0.8, 1.0)
+lump_amount = 0.3
+facet_count = 5
+facet_depth = 0.12
+facet_variance = 0.5
+facet_upward = 0.5
+crack_depth = 0.02
+sink = 0.3
+material_rock = ExtResource("11_material")

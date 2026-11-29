@@ -1,0 +1,29 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" uid="uid://5d0srbhbxm76" path="res://scripts/items/item.gd" id="1_item"]
+[ext_resource type="Resource" path="res://data/items/material/amethyst.tres" id="2_gem"]
+[ext_resource type="Script" uid="uid://cvc3hx2a3dbio" path="res://scripts/planet/procedural_rock.gd" id="10_rock"]
+[ext_resource type="Material" path="res://data/resources/rocks/gem_amethyst.tres" id="11_material"]
+
+[node name="GemAmethyst01" type="StaticBody3D" unique_id=835782800]
+script = ExtResource("1_item")
+health = 100
+drop_amount_min = 1
+drop_amount_max = 2
+mining_yield = 0.18
+mining_max = 6
+item_data = ExtResource("2_gem")
+
+[node name="Rock" type="Node3D" parent="." unique_id=957285935]
+script = ExtResource("10_rock")
+rock_seed = 67
+radius = 0.55
+size = Vector3(1.3, 0.75, 1.0)
+lump_amount = 0.15
+facet_count = 12
+facet_depth = 0.26
+facet_variance = 0.6
+facet_upward = 0.6
+crack_depth = 0.02
+sink = 0.3
+material_rock = ExtResource("11_material")

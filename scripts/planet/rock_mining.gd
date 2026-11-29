@@ -237,7 +237,7 @@ func _shape_of(rock: Node3D) -> Dictionary:
 	return {"mesh": mesh_node.mesh, "transform": xf, "center": xf * box.get_center(),
 		"radius": maxf(maxf(size.x, size.y), size.z) * 0.5,
 		"size": pow(maxf(size.x * size.y * size.z, 0.001), 1.0 / 3.0), "item": item.item_data,
-		"ore_yield": item.mining_yield}
+		"ore_yield": item.mining_yield, "ore_max": item.mining_max}
 
 
 ## La malla de la roca de la escena [item] (un Item con material), o null.
@@ -283,7 +283,9 @@ func mine(rock: Node3D, point: Vector3, power: float, miner: Node3D) -> bool:
 	_colliders_of(rock, ignore)
 	var fractured := FracturedRock.new()
 	add_child(fractured)
-	var stones := clampi(roundi(STONES_PER_METER * size * float(shape.ore_yield)), STONES.x, STONES.y)
+	var stones := roundi(STONES_PER_METER * size * float(shape.ore_yield))
+	# Con tope (las gemas) va de 1 al tope por el tamaño; sin él, al menos STONES.x.
+	stones = clampi(stones, 1, int(shape.ore_max)) if int(shape.ore_max) > 0 else clampi(stones, STONES.x, STONES.y)
 	fractured.setup(pieces, shape.transform, shape.item, stones, WORK + WORK_PER_METER * size, up, ignore)
 	# Fuera del instancer (y de su guardado, si es un cuerpo suyo).
 	if rock is VoxelInstancerRigidBody:

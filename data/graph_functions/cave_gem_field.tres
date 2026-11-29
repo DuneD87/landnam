@@ -1,0 +1,158 @@
+[gd_resource type="VoxelGraphFunction" format=3]
+
+[ext_resource type="VoxelGraphFunction" path="res://data/graph_functions/earth_relief.tres" id="1_base"]
+[ext_resource type="VoxelGraphFunction" path="res://data/graph_functions/settlement_flatten.tres" id="2_flat"]
+
+[sub_resource type="Image" id="Image_eahiy"]
+data = {
+"data": PackedByteArray(0, 0, 0, 0, 0, 0, 0, 0),
+"format": "Red8",
+"height": 2,
+"mipmaps": false,
+"width": 4
+}
+
+[sub_resource type="Image" id="Image_ogva7"]
+data = {
+"data": PackedByteArray(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+"format": "RFloat",
+"height": 2,
+"mipmaps": false,
+"width": 4
+}
+
+[resource]
+graph_data = {
+"connections": [[1, 0, 29, 0], [1, 0, 30, 0], [1, 0, 35, 0], [2, 0, 29, 1], [2, 0, 30, 1], [2, 0, 35, 1], [10, 0, 38, 0], [11, 0, 14, 0], [14, 0, 15, 0], [29, 0, 31, 1], [3, 0, 29, 2], [3, 0, 30, 2], [3, 0, 35, 2], [30, 0, 31, 0], [31, 0, 32, 0], [32, 0, 36, 0], [35, 0, 37, 0], [36, 0, 37, 1], [37, 0, 39, 0], [38, 0, 40, 3], [40, 0, 11, 0], [40, 0, 41, 0], [41, 0, 14, 1], [39, 0, 38, 1]],
+"nodes": {
+"1": {
+"auto_connect": false,
+"gui_position": Vector2(40, -100),
+"type": "InputX"
+},
+"10": {
+"_function": ExtResource("1_base"),
+"auto_connect": true,
+"gui_position": Vector2(320, -180),
+"name": &"earth_base",
+"type": "Function",
+"x": 0.0,
+"y": 0.0,
+"z": 0.0
+},
+"11": {
+"auto_connect": false,
+"edge0": -9.0,
+"edge1": -11.0,
+"gui_position": Vector2(640, -180),
+"name": &"cave_depth_lo",
+"type": "Smoothstep"
+},
+"14": {
+"auto_connect": false,
+"gui_position": Vector2(960, -80),
+"name": &"cave_depth_band",
+"type": "Multiply"
+},
+"41": {
+"auto_connect": false,
+"edge0": -42.0,
+"edge1": -38.0,
+"gui_position": Vector2(640, 40),
+"name": &"cave_depth_hi",
+"type": "Smoothstep"
+},
+"15": {
+"auto_connect": false,
+"gui_position": Vector2(1260, -80),
+"type": "CustomOutput"
+},
+"2": {
+"auto_connect": false,
+"gui_position": Vector2(40, 60),
+"type": "InputY"
+},
+"29": {
+"auto_connect": true,
+"gui_position": Vector2(320, 760),
+"name": &"river_planet_sdf",
+"radius": 30000.0,
+"type": "SdfSphere"
+},
+"3": {
+"auto_connect": false,
+"gui_position": Vector2(40, 220),
+"type": "InputZ"
+},
+"30": {
+"auto_connect": true,
+"factor": 170.0,
+"gui_position": Vector2(320, 900),
+"image": SubResource("Image_eahiy"),
+"name": &"river_dist_map",
+"radius": 30000.0,
+"type": "SdfSphereHeightmap"
+},
+"31": {
+"auto_connect": false,
+"gui_position": Vector2(560, 850),
+"type": "Subtract"
+},
+"32": {
+"auto_connect": false,
+"b": 170.0,
+"gui_position": Vector2(700, 850),
+"name": &"river_distance_m",
+"type": "Add"
+},
+"35": {
+"auto_connect": true,
+"factor": -1000.0,
+"gui_position": Vector2(320, 300),
+"image": SubResource("Image_ogva7"),
+"name": &"river_bed_map",
+"radius": 30000.0,
+"type": "SdfSphereHeightmap"
+},
+"36": {
+"auto_connect": false,
+"b": 1.0,
+"gui_position": Vector2(640, 420),
+"name": &"river_bank_slope",
+"type": "Multiply"
+},
+"37": {
+"auto_connect": false,
+"gui_position": Vector2(860, 340),
+"name": &"river_valley_surface",
+"type": "Subtract"
+},
+"40": {
+"_function": ExtResource("2_flat"),
+"auto_connect": true,
+"earth_field": 0.0,
+"gui_position": Vector2(700, 300),
+"name": &"settlement_flatten",
+"type": "Function",
+"x": 0.0,
+"y": 0.0,
+"z": 0.0
+},
+"38": {
+"auto_connect": false,
+"gui_position": Vector2(1060, 120),
+"name": &"river_carved_surface",
+"type": "Max"
+},
+"39": {
+"auto_connect": false,
+"b": 34.0,
+"gui_position": Vector2(960, 340),
+"name": &"river_wall_amplitude",
+"type": "Add"
+}
+},
+"version": 2
+}
+input_definitions = [["x", "InputX", 0], ["y", "InputY", 0], ["z", "InputZ", 0]]
+output_definitions = [["", "CustomOutput", 0]]

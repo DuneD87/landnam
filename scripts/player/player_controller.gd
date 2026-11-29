@@ -1314,6 +1314,7 @@ func _update_fp_square(delta: float) -> void:
 
 func _process(_delta: float) -> void:
 	_advance_water_time(_delta)
+	_publish_torch_light(_delta)
 	_perform_raycast()
 	if blueprint_placer and blueprint_placer.is_active():
 		blueprint_placer.update_aim()
@@ -2107,6 +2108,36 @@ func _update_torch_light() -> void:
 	_torch_light.omni_range = _torch_light_range * lerpf(1.0, TORCH_WARD_LIGHT_RANGE, k)
 	if _torch_fire != null and is_instance_valid(_torch_fire):
 		_torch_fire.set(&"boost", lerpf(1.0, TORCH_WARD_LIGHT_ENERGY, k))
+
+
+## Cada cuánto (s) se busca de nuevo el fuego que lleva en las manos.
+const TORCH_LOOKUP_EVERY := 0.5
+var _carried_fire_light: OmniLight3D
+var _carried_fire_clock := 0.0
+
+
+## Publica el fuego que lleva en la mano (cualquiera de las dos) en el global de shader torch_light:
+## xyz su posición, w su brillo (0 sin fuego). Las vetas de gemas (planet_gem.gdshader) lo reflejan
+## desde mucho más lejos de lo que alcanza la luz de verdad.
+func _publish_torch_light(delta: float) -> void:
+	_carried_fire_clock -= delta
+	if _carried_fire_clock <= 0.0 or not is_instance_valid(_carried_fire_light):
+		_carried_fire_clock = TORCH_LOOKUP_EVERY
+		_carried_fire_light = null
+		if player_model != null:
+			for found in player_model.find_children("*", "OmniLight3D", true, false):
+				var light := found as OmniLight3D
+				# Un fuego: la luz con su VolumetricFire al lado (lo que la hace parpadear).
+				if light.get_parent() != null and light.get_parent().get_children().any(
+						func(sibling: Node) -> bool: return &"boost" in sibling):
+					_carried_fire_light = light
+					break
+	var value := Vector4.ZERO
+	var light := _carried_fire_light
+	if light != null and is_instance_valid(light) and light.is_visible_in_tree() and visible:
+		var at := light.global_position
+		value = Vector4(at.x, at.y, at.z, light.light_energy)
+	RenderingServer.global_shader_parameter_set(&"torch_light", value)
 
 
 func _restore_torch_light() -> void:

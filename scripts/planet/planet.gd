@@ -180,6 +180,11 @@ func _build_generator(generator_config: Dictionary, graph_functions: Array, lod_
 		for graph_func in graph_functions:
 			if graph_func.name == generator_config.noise_graph:
 				noise_graph = _load_vegetation_graph(graph_func.path)
+	# Banda de roca encima de un grafo de cueva (cave_gem_field: nodos cave_depth_lo/hi), en metros:
+	# "cave_depth": {"min": 35, "max": 200, "soft": 3}. Es el mismo relieve sin tallar que mide
+	# UndergroundDepth, así que casa con la oscuridad de las cuevas y con los espectros (WraithDirector).
+	if noise_graph != null and generator_config.has("cave_depth"):
+		noise_graph = _with_cave_depth(noise_graph, generator_config.cave_depth)
 	# Con noise_threshold puesto, el módulo deja de aplicar el noise_graph (y el propio ruido): la
 	# máscara de bioma no filtraba nada y la hierba y los árboles del bioma verde salían en el
 	# desierto y en la nieve. Esas manchas se evalúan entonces dentro del grafo.
@@ -211,6 +216,14 @@ func _build_generator(generator_config: Dictionary, graph_functions: Array, lod_
 			generator.voxel_texture_filter_enabled = true
 			generator.voxel_texture_filter_array = PackedInt32Array([TrailGenerator.OPEN_LAYER])
 			generator.voxel_texture_filter_threshold = 0.5
+	# Probabilidad de quedarse con cada instancia: "chance": 0.2. Por área (EMIT_FROM_FACES), el módulo
+	# no sortea: suma el área de los triángulos de cada bloque de malla y pone una instancia cada
+	# 1/density m², con la cuenta a cero en cada bloque; una densidad por debajo de 1 / (área del
+	# bloque) no da ninguna (un bloque de LOD 1 de cueva tiene ~2000-3000 m²). Para lo escaso, density
+	# alta y chance baja. Sin umbral, el módulo se queda con cada una con probabilidad salida²: se
+	# multiplica la salida por √chance.
+	if noise_graph != null and generator_config.has("chance"):
+		noise_graph = _with_chance(noise_graph, float(generator_config.chance))
 	# Se asigna ya terminado: el módulo compila el grafo al asignarlo y no ve cambios posteriores.
 	generator.noise_graph = noise_graph
 
@@ -1636,6 +1649,26 @@ static func _with_patch_noise(source: VoxelGraphFunction, noise_config: Dictiona
 	return graph
 
 
+## [graph] con su salida por √[chance] (ver "chance" en _build_generator).
+static func _with_chance(source: VoxelGraphFunction, chance: float) -> VoxelGraphFunction:
+	var graph := source
+	if graph.resource_path != "":
+		graph = source.duplicate_deep(Resource.DEEP_DUPLICATE_ALL)
+	var output := -1
+	for id in graph.get_node_ids():
+		if graph.get_node_type_id(id) == VoxelGraphFunction.NODE_CUSTOM_OUTPUT:
+			output = id
+	for c in graph.get_connections():
+		if c.dst_node_id == output:
+			graph.remove_connection(c.src_node_id, c.src_port_index, output, c.dst_port_index)
+			var scaled := _graph_op(graph, VoxelGraphFunction.NODE_MULTIPLY, c.src_node_id,
+				sqrt(clampf(chance, 0.0, 1.0)), c.src_port_index)
+			graph.add_connection(scaled, 0, output, 0)
+			return graph
+	push_error("Vegetación: el grafo de densidad no tiene salida; chance sin aplicar.")
+	return source
+
+
 ## Nodo conectado a `a` por su primera entrada; `b` (segunda entrada) es un id de nodo si es int,
 ## una constante si es float y nada en los nodos de una entrada (Sin, Floor).
 static func _graph_op(graph: VoxelGraphFunction, type: int, a: int, b = null, a_port: int = 0) -> int:
@@ -1853,6 +1886,21 @@ func _set_graph_value(functions: Array, node_name: String, setting: String, valu
 	var node_id := fn.find_node_by_name(node_name)
 	_push_param(fn, node_id, fn.get_node_type_id(node_id), setting, value)
 	return true
+
+
+## [graph] con su banda de roca encima (cave_depth_lo/hi) en [band].min..max m, con [band].soft de borde.
+## El SDF del relieve es negativo bajo la superficie: las aristas van con el signo cambiado.
+func _with_cave_depth(graph: VoxelGraphFunction, band: Dictionary) -> VoxelGraphFunction:
+	if graph.resource_path != "":
+		graph = graph.duplicate_deep(Resource.DEEP_DUPLICATE_ALL)
+	var functions: Array = [graph]
+	_gather_subfunctions(graph, functions)
+	var soft := maxf(float(band.get("soft", 1.5)), 0.01)
+	var low := float(band.get("min", 10.0))
+	var high := float(band.get("max", 1000.0))
+	_set_smoothstep(functions, "cave_depth_lo", -(low - soft), -(low + soft))
+	_set_smoothstep(functions, "cave_depth_hi", -(high + soft), -(high - soft))
+	return graph
 
 
 ## Localiza un Smoothstep por nombre en cualquier (sub)función y le fija edge0/edge1.

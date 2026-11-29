@@ -35,6 +35,11 @@ const GALENA := &"galena"
 const GOLD := &"gold"
 const SULFUR := &"sulfur"
 const ORE_ROCK := &"ore_rock"
+# Gemas de las cuevas (gem_chunk).
+const ROCK_CRYSTAL := &"rock_crystal"
+const AMETHYST := &"amethyst"
+const CARNELIAN := &"carnelian"
+const GARNET := &"garnet"
 
 
 static func make_material(kind: StringName) -> StandardMaterial3D:
@@ -122,6 +127,24 @@ static func make_material(kind: StringName) -> StandardMaterial3D:
 		ORE_ROCK:
 			mat.albedo_texture = ProcMesh.noise_texture(Color(0.24, 0.22, 0.2), Color(0.46, 0.43, 0.39), 6.0, 131)
 			mat.roughness = 0.9
+		ROCK_CRYSTAL:
+			mat.albedo_color = Color(0.84, 0.88, 0.93)
+			mat.roughness = 0.05
+			mat.metallic_specular = 0.9
+			mat.rim_enabled = true
+			mat.rim = 0.4
+		AMETHYST:
+			mat.albedo_texture = ProcMesh.noise_texture(Color(0.30, 0.10, 0.48), Color(0.62, 0.36, 0.84), 4.0, 137)
+			mat.roughness = 0.08
+			mat.metallic_specular = 0.8
+		CARNELIAN:
+			mat.albedo_texture = ProcMesh.noise_texture(Color(0.58, 0.14, 0.04), Color(0.92, 0.45, 0.16), 3.0, 139)
+			mat.roughness = 0.22
+			mat.metallic_specular = 0.6
+		GARNET:
+			mat.albedo_color = Color(0.28, 0.012, 0.03)
+			mat.roughness = 0.05
+			mat.metallic_specular = 0.9
 		_:
 			return WeaponMeshes.make_material(kind)
 	return mat
@@ -578,7 +601,93 @@ static func ore_chunk(ore: StringName) -> ArrayMesh:
 				var a := k * 0.9
 				WeaponMeshes.lump(b.st(SULFUR), Vector3(cos(a) * 0.022, 0.012 + 0.004 * (k % 3), sin(a) * 0.022), 0.014,
 					83 + k, 0.8, 0.35)
+		&"rock_crystal":
+			# Una punta de cuarzo grande y dos chicas que salen del mismo pie de roca.
+			WeaponMeshes.lump(b.st(ORE_ROCK), Vector3(0, -0.006, 0), 0.022, 151, 0.5, 0.2)
+			_crystal_point(b.st(ROCK_CRYSTAL), Vector3.ZERO, Vector3(0.1, 1, 0.05), 0.085, 0.014, 0.0)
+			_crystal_point(b.st(ROCK_CRYSTAL), Vector3(0.008, 0, 0.006), Vector3(0.7, 0.8, 0.3), 0.05, 0.009, 0.4)
+			_crystal_point(b.st(ROCK_CRYSTAL), Vector3(-0.007, 0, -0.004), Vector3(-0.6, 0.9, -0.4), 0.042, 0.008, 1.1)
+		&"amethyst":
+			# Un trozo de geoda: costra de roca abajo y puntas cortas y apretadas encima.
+			WeaponMeshes.lump(b.st(ORE_ROCK), Vector3(0, -0.012, 0), 0.04, 157, 0.45, 0.18)
+			for k in 7:
+				var a := k * 2.4
+				var r := 0.004 + 0.003 * float(k % 3)
+				var at := Vector3(cos(a) * r * 2.2, -0.008, sin(a) * r * 2.2)
+				_crystal_point(b.st(AMETHYST), at, Vector3(at.x * 12.0, 1.0, at.z * 12.0),
+					0.032 + 0.006 * float(k % 2), 0.0065, a)
+		&"carnelian":
+			# Un canto de calcedonia: redondeado, sin caras de cristal.
+			WeaponMeshes.lump(b.st(CARNELIAN), Vector3.ZERO, 0.036, 163, 0.72, 0.1)
+			WeaponMeshes.lump(b.st(CARNELIAN), Vector3(0.03, -0.006, 0.012), 0.02, 167, 0.8, 0.1)
+		&"garnet":
+			# Granos de granate sueltos: dodecaedros rómbicos, su cristal de siempre.
+			for k in 4:
+				var a := k * 1.7
+				var at := Vector3(cos(a) * 0.02, 0.0, sin(a) * 0.02) * float(mini(k, 1))
+				_rhombic_dodecahedron(b.st(GARNET), at, 0.016 - 0.002 * float(k),
+					Basis.from_euler(Vector3(a * 0.7, a, a * 0.3)))
 	return b.commit(make_material)
+
+
+## Punta de cuarzo: prisma hexagonal de [length] · 0,72 y pirámide hasta [length], de [radius], desde
+## [base] hacia [direction] y girada [spin] radianes sobre su eje.
+static func _crystal_point(st: SurfaceTool, base: Vector3, direction: Vector3, length: float, radius: float,
+		spin: float) -> void:
+	var axis := direction.normalized()
+	var frame := Basis.looking_at(-axis, Vector3.UP if absf(axis.y) < 0.9 else Vector3.RIGHT)
+	var lo := PackedVector3Array()
+	var hi := PackedVector3Array()
+	for k in 6:
+		var a := spin + TAU * float(k) / 6.0
+		var side := frame * Vector3(cos(a), sin(a), 0.0) * radius
+		lo.append(base + side * 0.85)
+		hi.append(base + side + axis * length * 0.72)
+	var tip := base + axis * length
+	ProcMesh.set_flat(st, true)
+	for k in 6:
+		var j := (k + 1) % 6
+		_outward_quad(st, lo[k], lo[j], hi[j], hi[k], base + axis * length * 0.36)
+		_outward_tri(st, hi[k], hi[j], tip, base + axis * length * 0.72)
+	ProcMesh.set_flat(st, false)
+
+
+## Dodecaedro rómbico de [radius] (de su centro a las puntas de cuatro caras) en [center].
+static func _rhombic_dodecahedron(st: SurfaceTool, center: Vector3, radius: float, basis: Basis) -> void:
+	var scale := radius * 0.5
+	ProcMesh.set_flat(st, true)
+	for i in 3:
+		for j in range(i + 1, 3):
+			var k := 3 - i - j
+			for si in [-1.0, 1.0]:
+				for sj in [-1.0, 1.0]:
+					var tip_i := Vector3.ZERO
+					tip_i[i] = 2.0 * si
+					var tip_j := Vector3.ZERO
+					tip_j[j] = 2.0 * sj
+					var corner_a := Vector3.ZERO
+					corner_a[i] = si
+					corner_a[j] = sj
+					var corner_b := corner_a
+					corner_a[k] = 1.0
+					corner_b[k] = -1.0
+					var quad := [tip_i, corner_a, tip_j, corner_b].map(
+						func(v: Vector3) -> Vector3: return center + basis * (v * scale))
+					_outward_quad(st, quad[0], quad[1], quad[2], quad[3], center)
+	ProcMesh.set_flat(st, false)
+
+
+## Triángulo con la cara hacia fuera de [inside].
+static func _outward_tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, inside: Vector3) -> void:
+	if (b - a).cross(c - a).dot(a - inside) < 0.0:
+		ProcMesh.tri(st, a, b, c)
+	else:
+		ProcMesh.tri(st, a, c, b)
+
+
+static func _outward_quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, inside: Vector3) -> void:
+	_outward_tri(st, a, b, c, inside)
+	_outward_tri(st, a, c, d, inside)
 
 
 ## Odre: una bolsa de cuero con el cuello atado, un tapón de madera y la correa.

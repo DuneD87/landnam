@@ -13,6 +13,7 @@ const BASE := {
 	&"raw_hide": 4.0, &"raw_meat": 3.0, &"raw_fish": 2.5, &"cooked_meat": 5.0, &"cooked_fish": 4.0,
 	&"copper_ore": 3.0, &"tin_ore": 4.0, &"bog_iron": 4.0, &"silver_ore": 8.0, &"iron_01": 10.0,
 	&"gold_01": 25.0, &"glass_01": 2.0,
+	&"rock_crystal": 6.0, &"amethyst": 12.0, &"carnelian": 10.0, &"garnet": 20.0,
 }
 ## Sin valor propio ni receta, por categoría.
 const BY_CATEGORY := {

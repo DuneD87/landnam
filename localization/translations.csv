@@ -1555,6 +1555,7 @@ ATTR_FORTITUDE_TIP,"Hunger and thirst go down more slowly, and you bear more col
 ,,,## Bronze Age
 ERA_BRONZE,Bronze Age,Edad del bronce,
 GROUP_METAL,Metals,Metales,
+GROUP_GEM,Gems,Gemas,
 TRAIT_SMELT_HEAT,Smelting heat,Calor para fundir,
 CARD_HARVEST,Harvesting,Recolección,
 PICK_TOO_WEAK,Too hard for this pickaxe: the vein crumbles into stone. It takes a bronze one.,Demasiado dura para este pico: la veta se desmenuza en piedra. Hace falta uno de bronce.,
@@ -2382,3 +2383,11 @@ CON_DELSAVE_FAILED,Could not delete «%s».,No se pudo borrar «%s».,consola
 ABYSS_DONT_LOOK,"Don't look into his eyes. Look away, or cover them (right click).","No le mires a los ojos. Aparta la vista o tápatelos (clic derecho).",
 ABYSS_OMEN_SILENCE,The sea has gone silent.,El mar se ha quedado en silencio.,
 SLEEP_NIGHTMARE,Nightmares wake you up.,Te despiertan las pesadillas.,
+ITEM_ROCK_CRYSTAL,Rock crystal,Cristal de roca,"Gema de cueva, nivel 1 (la más común)"
+ITEM_ROCK_CRYSTAL_DESC,"Clear quartz in six-sided points, from deep in the caves, past the slope down from the mouth. Beads and seers' stones are made of it.","Cuarzo transparente en puntas de seis caras, de lo hondo de las cuevas, pasada la bajada de la boca. Con él se hacen cuentas y piedras de vidente.",
+ITEM_AMETHYST,Amethyst,Amatista,"Gema de cueva, nivel 1"
+ITEM_AMETHYST_DESC,"Violet quartz that grows in hollows of the cave rock, like teeth inside a nut. Much sought after for necklaces.","Cuarzo violeta que crece en los huecos de la roca de las cuevas, como dientes dentro de una nuez. Muy buscada para los collares.",
+ITEM_CARNELIAN,Carnelian,Cornalina,"Gema de cueva, nivel 1"
+ITEM_CARNELIAN_DESC,"An orange stone with no crystal faces, waxy to the touch. It comes out of the cave in nodules; polished, it makes the reddest beads.","Piedra anaranjada, sin caras de cristal y como de cera al tacto. Sale de las cuevas en nódulos; pulida da las cuentas más rojas.",
+ITEM_GARNET,Garnet,Granate,"Gema de cueva, nivel 1 (la más rara)"
+ITEM_GARNET_DESC,"Dark red grains with many faces, the rarest stone of the first caves. Set in gold, it adorns the brooches and sword hilts of chieftains.","Granos rojo oscuro de muchas caras, la piedra más rara de las primeras cuevas. Engastada en oro adorna los broches y las empuñaduras de los jefes.",

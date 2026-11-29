@@ -359,6 +359,10 @@
 				"path": "res://data/graph_functions/cave_vegetation_field.tres"
 			},
 			{
+				"name": "cave_gem_graph_path",
+				"path": "res://data/graph_functions/cave_gem_field.tres"
+			},
+			{
 				"name": "surface_graph_path",
 				"path": "res://data/graph_functions/earth_terrain_surface.tres"
 			}
@@ -1544,6 +1548,134 @@
 				"climate": {
 					"min": 41.0,
 					"soft": 1.5
+				}
+			},
+			{
+				"name": "gem_rock_crystal_generator",
+				"trail_filter": false,
+				"emit_mode": "EMIT_FROM_FACES",
+				"density": 0.004,
+				"chance": 0.4,
+				"lod_density_falloff": 1.0,
+				"min_height": -400.0,
+				"max_height": 1200.0,
+				"max_slope_degrees": 100.0,
+				"vertical_alignment": 0.0,
+				"min_scale": 0.7,
+				"max_scale": 1.35,
+				"snap_to_sdf": {
+					"search_distance": 3.0,
+					"samples": 6.0
+				},
+				"noise_graph": "cave_gem_graph_path",
+				"cave_depth": {
+					"min": 35.0,
+					"max": 200.0,
+					"soft": 3.0
+				},
+				"noise": {
+					"frequency": 0.015,
+					"octaves": 2.0,
+					"dimension": "3D",
+					"seed": 401.0,
+					"threshold": 0.1,
+					"falloff": 0.15
+				}
+			},
+			{
+				"name": "gem_amethyst_generator",
+				"trail_filter": false,
+				"emit_mode": "EMIT_FROM_FACES",
+				"density": 0.004,
+				"chance": 0.2,
+				"lod_density_falloff": 1.0,
+				"min_height": -400.0,
+				"max_height": 1200.0,
+				"max_slope_degrees": 100.0,
+				"vertical_alignment": 0.0,
+				"min_scale": 0.7,
+				"max_scale": 1.35,
+				"snap_to_sdf": {
+					"search_distance": 3.0,
+					"samples": 6.0
+				},
+				"noise_graph": "cave_gem_graph_path",
+				"cave_depth": {
+					"min": 35.0,
+					"max": 200.0,
+					"soft": 3.0
+				},
+				"noise": {
+					"frequency": 0.015,
+					"octaves": 2.0,
+					"dimension": "3D",
+					"seed": 409.0,
+					"threshold": 0.1,
+					"falloff": 0.15
+				}
+			},
+			{
+				"name": "gem_carnelian_generator",
+				"trail_filter": false,
+				"emit_mode": "EMIT_FROM_FACES",
+				"density": 0.004,
+				"chance": 0.2,
+				"lod_density_falloff": 1.0,
+				"min_height": -400.0,
+				"max_height": 1200.0,
+				"max_slope_degrees": 100.0,
+				"vertical_alignment": 0.0,
+				"min_scale": 0.7,
+				"max_scale": 1.35,
+				"snap_to_sdf": {
+					"search_distance": 3.0,
+					"samples": 6.0
+				},
+				"noise_graph": "cave_gem_graph_path",
+				"cave_depth": {
+					"min": 35.0,
+					"max": 200.0,
+					"soft": 3.0
+				},
+				"noise": {
+					"frequency": 0.015,
+					"octaves": 2.0,
+					"dimension": "3D",
+					"seed": 419.0,
+					"threshold": 0.1,
+					"falloff": 0.15
+				}
+			},
+			{
+				"name": "gem_garnet_generator",
+				"trail_filter": false,
+				"emit_mode": "EMIT_FROM_FACES",
+				"density": 0.004,
+				"chance": 0.08,
+				"lod_density_falloff": 1.0,
+				"min_height": -400.0,
+				"max_height": 1200.0,
+				"max_slope_degrees": 100.0,
+				"vertical_alignment": 0.0,
+				"min_scale": 0.7,
+				"max_scale": 1.35,
+				"snap_to_sdf": {
+					"search_distance": 3.0,
+					"samples": 6.0
+				},
+				"noise_graph": "cave_gem_graph_path",
+				"cave_depth": {
+					"min": 35.0,
+					"max": 200.0,
+					"soft": 3.0
+				},
+				"noise": {
+					"frequency": 0.015,
+					"octaves": 2.0,
+					"dimension": "3D",
+					"seed": 421.0,
+					"threshold": 0.1,
+					"falloff": 0.15
 				}
 			}
 		],
@@ -3349,6 +3481,50 @@
 				"wind_speed": 0.3,
 				"lod_index": [
 					2.0
+				],
+				"material_type": "STONE"
+			},
+			{
+				"scene": "res://scenes/planet/planet_items/rocks/gem_rock_crystal_01.tscn",
+				"generator": [
+					"gem_rock_crystal_generator"
+				],
+				"wind_speed": 0.3,
+				"lod_index": [
+					1.0
+				],
+				"material_type": "STONE"
+			},
+			{
+				"scene": "res://scenes/planet/planet_items/rocks/gem_amethyst_01.tscn",
+				"generator": [
+					"gem_amethyst_generator"
+				],
+				"wind_speed": 0.3,
+				"lod_index": [
+					1.0
+				],
+				"material_type": "STONE"
+			},
+			{
+				"scene": "res://scenes/planet/planet_items/rocks/gem_carnelian_01.tscn",
+				"generator": [
+					"gem_carnelian_generator"
+				],
+				"wind_speed": 0.3,
+				"lod_index": [
+					1.0
+				],
+				"material_type": "STONE"
+			},
+			{
+				"scene": "res://scenes/planet/planet_items/rocks/gem_garnet_01.tscn",
+				"generator": [
+					"gem_garnet_generator"
+				],
+				"wind_speed": 0.3,
+				"lod_index": [
+					1.0
 				],
 				"material_type": "STONE"
 			}

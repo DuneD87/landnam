@@ -76,6 +76,61 @@ Al picar una roca, `RockFracture` conserva el `COLOR` en los trozos y deja las c
 dentro de la roca entera, y `RockFracture.mesh_instance` se lo pasa al shader (`instance uniform`),
 así que la textura no salta al cambiar la roca por sus trozos.
 
+## Vetas de gemas (cuevas, nivel 1)
+
+Rocas que se pican como las de la superficie, pero solo dentro de las cuevas y con gemas dentro
+(`scenes/planet/planet_items/rocks/gem_*_01.tscn`). Salen con **35 m o más de roca encima**: las
+galerías van a 50 ± 9 m bajo la superficie (`CAVE_DEPTH` en `tools/build_terrain_v2.gd`; techo a ~44 m
+y suelo a ~56 m), así que no hay vetas en las rampas de las bocas y aparecen al final de la bajada,
+cuando ya se entra en la galería. Con la primera franja (10–40 m) solo cabían las rampas y salían en
+la boca. Los espectros salen antes, desde 10 m (`WraithDirector.UNDER_DEPTH`).
+
+| Gema | Veta | Se ve | Gemas por veta | `chance` | Una veta cada (estimado) |
+|---|---|---|---|---|---|
+| Cristal de roca | punta alta de muchas caras | celdas blancas azuladas | 3–8 | 0,4 | ~150 m de galería |
+| Amatista | baja y ancha, como una geoda | violeta | 3–6 | 0,2 | ~300 m |
+| Cornalina | nódulo redondeado, pocas caras | naranja, mate de cera | 3–6 | 0,2 | ~300 m |
+| Granate | bloque de caras marcadas | rojo oscuro, granos pequeños | 1–4 | 0,08 | ~750 m |
+
+**Lo escaso va con `chance`, no con `density`.** Por área (`EMIT_FROM_FACES`) el módulo no sortea:
+suma el área de los triángulos de cada bloque de malla y pone una instancia cada `1/density` m², con la
+cuenta a cero en cada bloque. Un bloque de LOD 1 de galería tiene ~2000-3000 m², así que una densidad
+por debajo de ~1/2000 no da ninguna: con 0,0001-0,0005 el granate, la amatista y la cornalina no salían
+nunca y el cristal casi nunca. Las cuatro van con `density` 0,004 (una candidata cada 250 m²) y
+`"chance"` es la probabilidad de quedarse con cada una (`Planet._with_chance`: la salida del grafo por
+√chance, porque el módulo se queda con cada instancia con probabilidad salida²). Las manchas de ruido
+también sortean (dentro de una mancha queda ~1/3) y el filtro de pendiente quita el techo.
+
+- **Dónde.** `data/planet/planet_earth.json`, generadores `gem_*_generator`, por área
+  (`EMIT_FROM_FACES`), en suelo y paredes (`max_slope_degrees` 100, sin techos), alineadas a la normal
+  y pegadas al SDF del generador (`snap_to_sdf`). Cada gema tiene su ruido 3D (manchas de ~70 m), así
+  que una galería puede tener amatistas y la siguiente nada.
+- **Profundidad.** El grafo `data/graph_functions/cave_gem_field.tres` es el de las setas de cueva
+  (relieve sin tallar, ríos y poblados) con una banda en vez de su ruido: nodos `cave_depth_lo` y
+  `cave_depth_hi`. El JSON fija la banda por generador con `"cave_depth": {"min", "max", "soft"}`
+  (`Planet._with_cave_depth`). Los niveles siguientes son otros generadores con otra banda.
+- **Material.** `shaders/planet_gem.gdshader`: la roca madre de las rocas grandes, más oscura, y
+  cristales en celdas de Voronoi 3D en metros de la roca. Por fuera asoma `crystal_amount` de las
+  celdas, y en las caras del corte `core_amount`: al partirla sale el interior lleno, como una geoda.
+  Cada cristal ladea su cara (`facet_tilt`) y tiene destello propio con las luces que no son el sol
+  (la antorcha), porque el `light()` del planeta no calcula especular. `glow` es una brasa muy floja
+  para intuir la veta en la oscuridad. Materiales en `data/resources/rocks/gem_*.tres`.
+- **Reflejo de la antorcha de lejos.** La luz de la antorcha no pasa de 12 m (19 m alzada) y la galería
+  queda negra, así que una veta a 20 m no recibía luz ni destellaba. El jugador publica cada fotograma
+  dónde lleva el fuego, en cualquiera de las dos manos (global de shader `torch_light`: xyz la posición
+  y w el brillo, 0 sin fuego; `PlayerController._publish_torch_light`). Con eso cada cristal emite el
+  reflejo hacia la cámara: un destello por cara (`torch_glint`, `torch_glint_power`) más el tono de la
+  gema a todo brillo (`torch_catch`), que cae a la mitad a `torch_reach` m (22). De lejos se ven puntos
+  de color que centellean al moverse, y la roca de alrededor sigue negra. Al alzar la antorcha el
+  fuego brilla 1,8 veces más y las vetas también. Las antorchas clavadas en la pared no cuentan.
+- **Lo que dan.** `Item.mining_max` pone tope a lo que suelta: con tope, `RockMining` da de 1 al tope
+  según el tamaño, en vez del mínimo de 20 piedras. Las gemas (`data/items/material/`) son del grupo
+  «Gemas» y valen 6 el cristal de roca, 10 la cornalina, 12 la amatista y 20 el granate
+  (`ItemValue`). Sus piezas de mano son de `SurvivalMeshes.ore_chunk` (puntas hexagonales de cuarzo,
+  dodecaedros de granate), horneadas con `tools/combat/bake_weapons.gd`.
+- **Partidas.** Los bloques del instancer que ya se guardaron en una partida (porque se tocó algo en
+  ellos) no se vuelven a generar: ahí no salen vetas hasta una zona nueva.
+
 ## Revisión
 
 - `tests/world/test_procedural_rocks.tscn` (headless): cada escena da su malla plantada por la base,
