@@ -1,122 +1,209 @@
 [gd_resource type="VoxelGraphFunction" format=3]
 
-[ext_resource type="VoxelGraphFunction" path="res://data/graph_functions/cave_mask.tres" id="1_4chf1"]
+[sub_resource type="FastNoise2" id="FastNoise2_3f6uo"]
+noise_type = 1
+seed = 7411
+period = 600.0
+fractal_type = 1
+fractal_octaves = 2
+
+[sub_resource type="FastNoise2" id="FastNoise2_bkewh"]
+noise_type = 1
+seed = 4242
+period = 25.0
+fractal_type = 1
+fractal_octaves = 4
+fractal_gain = 0.4
+
+[sub_resource type="FastNoise2" id="FastNoise2_4chf1"]
+noise_type = 4
+period = 900.0
+cellular_return_type = 2
+cellular_index0 = 1
+cellular_index1 = 0
+
+[sub_resource type="FastNoise2" id="FastNoise2_ynmhr"]
+noise_type = 1
+seed = 73
+period = 437.5
+fractal_type = 1
+fractal_octaves = 2
+
+[sub_resource type="FastNoise2" id="FastNoise2_41vhs"]
+noise_type = 1
+seed = 71
+period = 437.5
+fractal_type = 1
+fractal_octaves = 2
+
+[sub_resource type="FastNoise2" id="FastNoise2_fx84l"]
+noise_type = 1
+seed = 72
+period = 437.5
+fractal_type = 1
+fractal_octaves = 2
 
 [resource]
 graph_data = {
-"connections": [[54, 0, 61, 0], [60, 0, 61, 1], [61, 0, 32, 0], [53, 0, 54, 1], [50, 0, 26, 0], [38, 0, 31, 0], [38, 0, 54, 0], [51, 0, 52, 0], [33, 0, 31, 1], [32, 0, 30, 0], [3, 0, 51, 2], [26, 0, 33, 0], [52, 0, 53, 0], [31, 0, 40, 0], [2, 0, 51, 1], [30, 0, 33, 1], [1, 0, 51, 0]],
+"connections": [[25, 0, 26, 0], [24, 0, 25, 1], [23, 0, 24, 3], [22, 0, 23, 0], [21, 0, 24, 2], [20, 0, 24, 1], [19, 0, 24, 0], [18, 0, 19, 2], [17, 0, 18, 1], [16, 0, 17, 0], [15, 0, 19, 1], [14, 0, 15, 1], [1, 0, 6, 0], [1, 0, 20, 0], [2, 0, 6, 1], [2, 0, 20, 1], [3, 0, 6, 2], [3, 0, 20, 2], [4, 0, 24, 4], [4, 0, 25, 0], [5, 0, 24, 5], [6, 0, 7, 0], [6, 1, 8, 0], [6, 2, 9, 0], [7, 0, 10, 0], [7, 0, 12, 0], [7, 0, 13, 0], [7, 0, 16, 0], [7, 0, 21, 0], [7, 0, 22, 0], [8, 0, 10, 1], [8, 0, 13, 1], [8, 0, 15, 0], [8, 0, 16, 1], [8, 0, 21, 1], [8, 0, 22, 1], [9, 0, 10, 2], [9, 0, 13, 2], [9, 0, 16, 2], [9, 0, 18, 0], [9, 0, 21, 2], [9, 0, 22, 2], [10, 0, 11, 0], [11, 0, 12, 1], [12, 0, 19, 0], [13, 0, 14, 0]],
 "nodes": {
-"60": {
-"auto_connect": false,
-"gui_position": Vector2(-200, 420),
-"name": &"cave_roof",
-"type": "CustomInput"
-},
-"61": {
-"auto_connect": false,
-"gui_position": Vector2(-40, 380),
-"name": &"cave_roof_add",
-"type": "Add"
-},
 "1": {
 "auto_connect": false,
-"gui_position": Vector2(440, -100),
+"gui_position": Vector2(0, 0),
 "type": "InputX"
+},
+"10": {
+"auto_connect": false,
+"gui_position": Vector2(600, 0),
+"noise": SubResource("FastNoise2_41vhs"),
+"type": "FastNoise2_3D"
+},
+"11": {
+"auto_connect": false,
+"b": 35.0,
+"gui_position": Vector2(800, 0),
+"type": "Multiply"
+},
+"12": {
+"auto_connect": false,
+"gui_position": Vector2(1000, 0),
+"type": "Add"
+},
+"13": {
+"auto_connect": false,
+"gui_position": Vector2(600, 100),
+"noise": SubResource("FastNoise2_fx84l"),
+"type": "FastNoise2_3D"
+},
+"14": {
+"auto_connect": false,
+"b": 35.0,
+"gui_position": Vector2(800, 100),
+"type": "Multiply"
+},
+"15": {
+"auto_connect": false,
+"gui_position": Vector2(1000, 100),
+"type": "Add"
+},
+"16": {
+"auto_connect": false,
+"gui_position": Vector2(600, 200),
+"noise": SubResource("FastNoise2_ynmhr"),
+"type": "FastNoise2_3D"
+},
+"17": {
+"auto_connect": false,
+"b": 35.0,
+"gui_position": Vector2(800, 200),
+"type": "Multiply"
+},
+"18": {
+"auto_connect": false,
+"gui_position": Vector2(1000, 200),
+"type": "Add"
+},
+"19": {
+"auto_connect": false,
+"gui_position": Vector2(1200, 100),
+"name": &"cave_tunnels",
+"noise": SubResource("FastNoise2_4chf1"),
+"type": "FastNoise2_3D"
 },
 "2": {
 "auto_connect": false,
-"gui_position": Vector2(440, 60),
+"gui_position": Vector2(0, 100),
 "type": "InputY"
 },
-"26": {
+"20": {
 "auto_connect": false,
-"b": 1.0,
-"gui_position": Vector2(1530, 20),
-"name": &"cave_amplitude",
-"type": "Multiply"
+"gui_position": Vector2(1200, 300),
+"name": &"cave_wall_noise",
+"noise": SubResource("FastNoise2_bkewh"),
+"type": "FastNoise2_3D"
 },
-"3": {
+"21": {
 "auto_connect": false,
-"gui_position": Vector2(440, 220),
-"type": "InputZ"
+"gui_position": Vector2(1200, 500),
+"name": &"cave_depth_noise",
+"noise": SubResource("FastNoise2_3f6uo"),
+"type": "FastNoise2_3D"
 },
-"30": {
+"22": {
 "auto_connect": false,
-"b": 100.0,
-"gui_position": Vector2(1780, 190),
-"name": &"cave_depth_k",
-"type": "Multiply"
+"dynamic_inputs": [["px", null], ["py", null], ["pz", null]],
+"expression": "clamp((sin(3.2120-0.0027468*px-0.0018812*py-0.0061364*pz)+sin(4.7063+0.0010264*px+0.0042781*py+0.0054206*pz)+sin(4.5071+0.0054952*px-0.0022861*py-0.0036489*pz)+sin(1.4070+0.0052186*px+0.0039268*py-0.0024669*pz)+sin(4.1924-0.0026578*px+0.0048585*py+0.0042509*pz)+sin(2.1107-0.0065328*px-0.0024560*py+0.0001726*pz)-2.200)/1.400,0,1)",
+"gui_position": Vector2(1200, 700),
+"name": &"cave_mouth",
+"type": "Expression"
 },
-"31": {
+"23": {
 "auto_connect": false,
-"gui_position": Vector2(2150, -110),
+"dynamic_inputs": [["t", null]],
+"expression": "t*t*(3-2*t)",
+"gui_position": Vector2(1400, 700),
+"type": "Expression"
+},
+"24": {
+"auto_connect": false,
+"dynamic_inputs": [["h", null], ["w", null], ["n", null], ["m", null], ["e", null], ["r", null]],
+"expression": "sqrt((h*900.0)*(h*900.0) + ((0 - e - (50.0+9.0*n)*(1-m))/0.70)*((0 - e - (50.0+9.0*n)*(1-m))/0.70)) - (8.750+6.125*w) + 100*max(0, e + r + max(0, (50.0+9.0*n)*(1-m) - 12.0))",
+"gui_position": Vector2(1700, 300),
+"name": &"cave_sum",
+"type": "Expression"
+},
+"25": {
+"auto_connect": false,
+"gui_position": Vector2(1900, 300),
 "name": &"cave_carve",
 "smoothness": 1.0,
 "type": "SdfSmoothSubtract"
 },
-"32": {
+"26": {
 "auto_connect": false,
-"b": 0.0,
-"gui_position": Vector2(1608.8889, 186.66667),
-"name": &"cave_depth_gate",
-"type": "Max"
-},
-"33": {
-"auto_connect": false,
-"gui_position": Vector2(1950, 20),
-"name": &"cave_sum",
-"type": "Add"
-},
-"38": {
-"auto_connect": false,
-"gui_position": Vector2(1270, -330),
-"name": &"earth_field",
-"type": "CustomInput"
-},
-"40": {
-"auto_connect": false,
-"gui_position": Vector2(2620, -110),
+"gui_position": Vector2(2100, 300),
 "name": &"cave_field",
 "type": "CustomOutput"
 },
-"50": {
-"_function": ExtResource("1_4chf1"),
-"auto_connect": true,
-"gui_position": Vector2(700, 20),
-"name": &"cave_mask",
-"type": "Function",
-"x": 0.0,
-"y": 0.0,
-"z": 0.0
-},
-"51": {
-"auto_connect": true,
-"cell_size": 350.0,
-"gui_position": Vector2(-500, 400),
-"jitter": 0.9,
-"name": &"cave_entrance_spots",
-"seed": 909,
-"spot_radius": 45.0,
-"type": "Spots3D"
-},
-"52": {
+"3": {
 "auto_connect": false,
-"b": -30.0,
-"gui_position": Vector2(-350, 400),
-"name": &"cave_min_depth",
+"gui_position": Vector2(0, 200),
+"type": "InputZ"
+},
+"4": {
+"auto_connect": false,
+"gui_position": Vector2(0, 400),
+"name": &"earth_field",
+"type": "CustomInput"
+},
+"5": {
+"auto_connect": false,
+"gui_position": Vector2(0, 500),
+"name": &"cave_roof",
+"type": "CustomInput"
+},
+"6": {
+"auto_connect": true,
+"gui_position": Vector2(200, 100),
+"type": "Normalize"
+},
+"7": {
+"auto_connect": false,
+"b": 30000.0,
+"gui_position": Vector2(400, 0),
 "type": "Multiply"
 },
-"53": {
+"8": {
 "auto_connect": false,
-"b": 30.0,
-"gui_position": Vector2(-200, 400),
-"type": "Add"
+"b": 30000.0,
+"gui_position": Vector2(400, 100),
+"type": "Multiply"
 },
-"54": {
+"9": {
 "auto_connect": false,
-"gui_position": Vector2(-100, 300),
-"name": &"cave_depth_shift",
-"type": "Add"
+"b": 30000.0,
+"gui_position": Vector2(400, 200),
+"type": "Multiply"
 }
 },
 "version": 2

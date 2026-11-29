@@ -3,11 +3,11 @@ extends SceneTree
 ## Construye el SDF del terreno v2 junto al viejo, sin tocarlo:
 ## - data/graph_functions/earth_relief.tres: earth_field = relieve grande horneado (PlanetRelief) +
 ##   octavas 3-6 de la montaña en vivo, solo donde hay montaña.
-## - data/graph_functions/cave_field_v2.tres: cave_field con las cuevas a más de CAVE_MIN_DEPTH metros
-##   bajo la superficie, salvo en las bocas (Spots3D).
+## - data/graph_functions/cave_field_v2.tres: cave_field con galerías que siguen el relieve y bocas en
+##   rampa (ver _build_caves).
 ## - data/graph_functions/earth_terrain_v2.tres: earth_terrain_terraces con esas dos funciones y el
 ##   tallado de ríos v2 (river_carve_v2.tres, de tools/build_river_carve_v2.gd: ejecutarlo antes).
-##   godot --headless --path . -s res://tools/build_terrain_v2.gd
+##   godot --headless --path . -s res://tools/build_terrain_v2.gd   (-- caves: solo las cuevas)
 ##
 ## Por qué así (medido con build/ab/relief_proto.gd, bloques de superficie 16^3): la base vieja cuesta
 ## ~450 us (6 octavas de ruido celular 3D en cada vóxel) y las cuevas otros ~235 us en todo bloque que
@@ -23,13 +23,13 @@ const OUT_MAIN := "res://data/graph_functions/earth_terrain_v2.tres"
 const RIVER := "res://data/graph_functions/river_carve.tres"
 const OUT_RIVER := "res://data/graph_functions/river_carve_v2.tres"
 
-const CAVE_MIN_DEPTH := 30.0
-const ENTRANCE_CELL := 350.0
-const ENTRANCE_RADIUS := 45.0
-const ENTRANCE_SEED := 909
-
 
 func _initialize() -> void:
+	# "-- caves": solo cave_field_v2.tres (no toca el relieve ni el grafo principal).
+	if "caves" in OS.get_cmdline_user_args():
+		_build_caves()
+		quit()
+		return
 	_build_relief()
 	_build_caves()
 	_build_main()
@@ -112,38 +112,150 @@ func _build_relief() -> void:
 		PlanetRelief.detail_amplitude(mountains), " m, periodo ", detail_noise.period)
 
 
+## --- Cuevas: galerías que siguen el relieve ---
+## Antes (cave_field.tres) eran las aristas de una red de Voronoi 3D: la franja jugable (30-100 m de
+## hondo) la cortaba en trozos sueltos y solo salía al exterior el que pasaba por una boca, así que la
+## mayoría quedaban cerradas. Ahora son los bordes de las celdas de Voronoi SOBRE LA ESFERA (ruido
+## celular F2-F1 en el punto proyectado a radio PLANET_RADIUS): una red de galerías casi horizontales
+## de una sola pieza, a CAVE_DEPTH ± CAVE_DEPTH_VAR metros bajo la superficie. Toda galería conecta
+## con todas, y en las zonas de boca la galería sube en rampa hasta salir fuera.
+const PLANET_RADIUS := 30000.0          # planet_earth.json: solo fija la escala de la proyección
+const CAVE_CELL := 900.0                # periodo del ruido celular: celdas de ~800 m entre galerías
+const CAVE_WARP_PERIOD := 437.5
+const CAVE_WARP_AMP := 35.0
+const CAVE_RADIUS := 8.75               # radio horizontal (×1,75 del de antes: 5)
+const CAVE_WALL_AMP := 6.125            # rugosidad de pared (×1,75: 3,5), periodo 25 como antes
+const CAVE_HEIGHT := 0.7                # alto / ancho de la galería
+const CAVE_DEPTH := 50.0                # centro de la galería bajo la superficie
+const CAVE_DEPTH_VAR := 9.0             # sube y baja ± esto (ruido de periodo CAVE_DEPTH_PERIOD)
+const CAVE_DEPTH_PERIOD := 600.0
+## Roca que el gate siempre deja sobre el centro de la galería: más que el techo más alto (0,7 ×
+## 14,9 m), para que no lo aplane; y con CAVE_DEPTH - CAVE_DEPTH_VAR - esto = 29 m la poda sigue
+## saltándose las cuevas en los bloques de superficie (lo que medía la puerta de 30 m de antes).
+const CAVE_GATE_MARGIN := 12.0
+## Zonas de boca: suma de MOUTH_WAVES senos 3D de longitud de onda MOUTH_WAVELENGTH en direcciones
+## fijas (no ruido: su rango se acota bien por bloque y la poda sabe que fuera de ellas no hay boca).
+## Entre q = MOUTH_Q0 y MOUTH_Q1 la galería sube suave de su hondura a la superficie.
+const MOUTH_WAVES := 6
+const MOUTH_WAVELENGTH := 900.0
+const MOUTH_Q0 := 2.2
+const MOUTH_Q1 := 3.6
+const MOUTH_SEED := 909
+
+
 func _build_caves() -> void:
-	var f: VoxelGraphFunction = load(CAVE).duplicate(false)
-	var ids := {}
-	for id in f.get_node_ids():
-		ids[f.get_node_type_id(id)] = id
-	var earth := f.find_node_by_name("earth_field")
-	var gate := f.find_node_by_name("cave_depth_gate")
-	# Profundidad mínima: CAVE_MIN_DEPTH fuera de las bocas, 0 dentro (Spots3D vale 1 en la boca).
-	var spots := f.create_node(VoxelGraphFunction.NODE_SPOTS_3D, Vector2(-500, 400))
-	f.set_node_name(spots, "cave_entrance_spots")
-	f.set_node_param_by_name(spots, "cell_size", ENTRANCE_CELL)
-	f.set_node_param_by_name(spots, "jitter", 0.9)
-	f.set_node_param_by_name(spots, "seed", ENTRANCE_SEED)
-	f.set_node_default_input_by_name(spots, "spot_radius", ENTRANCE_RADIUS)
-	f.add_connection(ids[VoxelGraphFunction.NODE_INPUT_X], 0, spots, 0)
-	f.add_connection(ids[VoxelGraphFunction.NODE_INPUT_Y], 0, spots, 1)
-	f.add_connection(ids[VoxelGraphFunction.NODE_INPUT_Z], 0, spots, 2)
-	var depth := f.create_node(VoxelGraphFunction.NODE_MULTIPLY, Vector2(-350, 400))
-	f.set_node_name(depth, "cave_min_depth")
-	f.set_node_default_input_by_name(depth, "b", -CAVE_MIN_DEPTH)
-	f.add_connection(spots, 0, depth, 0)
-	var depth2 := f.create_node(VoxelGraphFunction.NODE_ADD, Vector2(-200, 400))
-	f.set_node_default_input_by_name(depth2, "b", CAVE_MIN_DEPTH)
-	f.add_connection(depth, 0, depth2, 0)
-	# earth_field + profundidad mínima: el Max del gate ya no deja cuevas por encima de ella.
-	var shifted := f.create_node(VoxelGraphFunction.NODE_ADD, Vector2(-100, 300))
-	f.set_node_name(shifted, "cave_depth_shift")
-	f.add_connection(earth, 0, shifted, 0)
-	f.add_connection(depth2, 0, shifted, 1)
-	f.remove_connection(earth, 0, gate, 0)
-	f.add_connection(shifted, 0, gate, 0)
-	print("cuevas: ", error_string(ResourceSaver.save(f, OUT_CAVE)))
+	var mask: VoxelGraphFunction = load("res://data/graph_functions/cave_mask.tres")
+	var f := VoxelGraphFunction.new()
+	var ix := f.create_node(VoxelGraphFunction.NODE_INPUT_X, Vector2(0, 0))
+	var iy := f.create_node(VoxelGraphFunction.NODE_INPUT_Y, Vector2(0, 100))
+	var iz := f.create_node(VoxelGraphFunction.NODE_INPUT_Z, Vector2(0, 200))
+	var earth := f.create_node(VoxelGraphFunction.NODE_CUSTOM_INPUT, Vector2(0, 400))
+	f.set_node_name(earth, "earth_field")
+	var roof := f.create_node(VoxelGraphFunction.NODE_CUSTOM_INPUT, Vector2(0, 500))
+	f.set_node_name(roof, "cave_roof")
+	# Punto proyectado a la esfera: lo de las galerías no depende de la hondura (paredes verticales).
+	var nrm := f.create_node(VoxelGraphFunction.NODE_NORMALIZE_3D, Vector2(200, 100))
+	f.add_connection(ix, 0, nrm, 0)
+	f.add_connection(iy, 0, nrm, 1)
+	f.add_connection(iz, 0, nrm, 2)
+	var proj: Array[int] = []
+	for a in 3:
+		var m := f.create_node(VoxelGraphFunction.NODE_MULTIPLY, Vector2(400, a * 100))
+		f.set_node_default_input_by_name(m, "b", PLANET_RADIUS)
+		f.add_connection(nrm, a, m, 0)
+		proj.append(m)
+	# Serpenteo: las tres FastNoise2 de cave_mask (periodo ×1,75).
+	var warped: Array[int] = []
+	for a in 3:
+		var src: FastNoise2 = mask.get_node_param(mask.find_node_by_name("cave_warp_%d" % a), 0)
+		var nz: FastNoise2 = src.duplicate()
+		nz.period = CAVE_WARP_PERIOD
+		var n := _noise_node(f, nz, proj, Vector2(600, a * 100))
+		var amp := f.create_node(VoxelGraphFunction.NODE_MULTIPLY, Vector2(800, a * 100))
+		f.set_node_default_input_by_name(amp, "b", CAVE_WARP_AMP)
+		f.add_connection(n, 0, amp, 0)
+		var add := f.create_node(VoxelGraphFunction.NODE_ADD, Vector2(1000, a * 100))
+		f.add_connection(proj[a], 0, add, 0)
+		f.add_connection(amp, 0, add, 1)
+		warped.append(add)
+	# Distancia a la galería: F2-F1 (las caras de Voronoi; cortadas por la esfera, una red de curvas).
+	var cell: FastNoise2 = (mask.get_node_param(mask.find_node_by_name("cave_tunnels"), 0) as FastNoise2).duplicate()
+	cell.period = CAVE_CELL
+	cell.cellular_index0 = 1
+	cell.cellular_index1 = 0
+	var tunnels := _noise_node(f, cell, warped, Vector2(1200, 100))
+	f.set_node_name(tunnels, "cave_tunnels")
+	# Rugosidad en el punto real (3D), como antes.
+	var wall: FastNoise2 = mask.get_node_param(mask.find_node_by_name("cave_wall_noise"), 0)
+	var wall_n := _noise_node(f, wall, [ix, iy, iz], Vector2(1200, 300))
+	f.set_node_name(wall_n, "cave_wall_noise")
+	# Hondura de la galería.
+	var dn := FastNoise2.new()
+	dn.noise_type = 1
+	dn.seed = 7411
+	dn.period = CAVE_DEPTH_PERIOD
+	dn.fractal_type = 1
+	dn.fractal_octaves = 2
+	var depth_n := _noise_node(f, dn, proj, Vector2(1200, 500))
+	f.set_node_name(depth_n, "cave_depth_noise")
+	# Zonas de boca.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = MOUTH_SEED
+	var k := TAU / MOUTH_WAVELENGTH
+	var terms := PackedStringArray()
+	for i in MOUTH_WAVES:
+		var d := Vector3(rng.randfn(), rng.randfn(), rng.randfn()).normalized() * k
+		# Sin menos unario: el parser de Expression no lo admite.
+		terms.append("sin(%.4f%s%.7f*px%s%.7f*py%s%.7f*pz)" % [rng.randf() * TAU,
+			"-" if d.x < 0 else "+", absf(d.x), "-" if d.y < 0 else "+", absf(d.y),
+			"-" if d.z < 0 else "+", absf(d.z)])
+	var mouth := f.create_node(VoxelGraphFunction.NODE_EXPRESSION, Vector2(1200, 700))
+	f.set_node_name(mouth, "cave_mouth")
+	f.set_node_param(mouth, 0, "clamp((%s-%.3f)/%.3f,0,1)" % ["+".join(terms), MOUTH_Q0, MOUTH_Q1 - MOUTH_Q0])
+	f.set_expression_node_inputs(mouth, PackedStringArray(["px", "py", "pz"]))
+	for a in 3:
+		f.add_connection(proj[a], 0, mouth, a)
+	# t -> smoothstep -> m
+	var sm := f.create_node(VoxelGraphFunction.NODE_EXPRESSION, Vector2(1400, 700))
+	f.set_node_param(sm, 0, "t*t*(3-2*t)")
+	f.set_expression_node_inputs(sm, PackedStringArray(["t"]))
+	f.add_connection(mouth, 0, sm, 0)
+	# Galería y gate.
+	var sdf := f.create_node(VoxelGraphFunction.NODE_EXPRESSION, Vector2(1700, 300))
+	f.set_node_name(sdf, "cave_sum")
+	var expr := ("sqrt((h*%.1f)*(h*%.1f) + ((0 - e - (%.1f+%.1f*n)*(1-m))/%.2f)*((0 - e - (%.1f+%.1f*n)*(1-m))/%.2f))"
+		+ " - (%.3f+%.3f*w) + 100*max(0, e + r + max(0, (%.1f+%.1f*n)*(1-m) - %.1f))") % [
+		CAVE_CELL, CAVE_CELL, CAVE_DEPTH, CAVE_DEPTH_VAR, CAVE_HEIGHT, CAVE_DEPTH, CAVE_DEPTH_VAR, CAVE_HEIGHT,
+		CAVE_RADIUS, CAVE_WALL_AMP, CAVE_DEPTH, CAVE_DEPTH_VAR, CAVE_GATE_MARGIN]
+	f.set_node_param(sdf, 0, expr)
+	f.set_expression_node_inputs(sdf, PackedStringArray(["h", "w", "n", "m", "e", "r"]))
+	f.add_connection(tunnels, 0, sdf, 0)
+	f.add_connection(wall_n, 0, sdf, 1)
+	f.add_connection(depth_n, 0, sdf, 2)
+	f.add_connection(sm, 0, sdf, 3)
+	f.add_connection(earth, 0, sdf, 4)
+	f.add_connection(roof, 0, sdf, 5)
+	var carve := f.create_node(VoxelGraphFunction.NODE_SDF_SMOOTH_SUBTRACT, Vector2(1900, 300))
+	f.set_node_name(carve, "cave_carve")
+	f.set_node_param_by_name(carve, "smoothness", 1.0)
+	f.add_connection(earth, 0, carve, 0)
+	f.add_connection(sdf, 0, carve, 1)
+	var out := f.create_node(VoxelGraphFunction.NODE_CUSTOM_OUTPUT, Vector2(2100, 300))
+	f.set_node_name(out, "cave_field")
+	f.add_connection(carve, 0, out, 0)
+	f.set("input_definitions", [["x", "InputX", 0], ["y", "InputY", 0], ["z", "InputZ", 0],
+		["earth_field", "CustomInput", 0], ["cave_roof", "CustomInput", 0]])
+	f.set("output_definitions", [["cave_field", "CustomOutput", 0]])
+	print("cuevas: ", error_string(ResourceSaver.save(f, OUT_CAVE)), "  ", expr.length(), " car.")
+
+
+func _noise_node(f: VoxelGraphFunction, noise: FastNoise2, xyz: Array, pos: Vector2) -> int:
+	var n := f.create_node(VoxelGraphFunction.NODE_FAST_NOISE_2_3D, pos)
+	f.set_node_param_by_name(n, "noise", noise)
+	f.set_node_default_inputs_autoconnect(n, false)
+	for a in 3:
+		f.add_connection(xyz[a], 0, n, a)
+	return n
 
 
 ## El grafo principal se copia como TEXTO cambiando solo las rutas de la base y de las cuevas: cambiar
