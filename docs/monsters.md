@@ -1,7 +1,8 @@
 # Monstruos
 
 Además de las fieras, el mundo tiene monstruos. Algunos no se pueden matar hasta llegar a eras
-futuras: el peligro es topárselos. El primero es Cthulhu.
+futuras: el peligro es topárselos. El primero es Cthulhu. Los espectros de las cuevas sí se pueden
+matar, pero son duros y van en grupo: al principio lo que sirve es el fuego.
 
 ## Cthulhu
 
@@ -288,3 +289,113 @@ Con la comuna entera (entonces 80; ahora 40) todo lo de cada esbirro se multipli
 - **Clips que faltan**: la muerte (en tierra y en el agua) y la carrera con una zancada más larga (el
   clip avanza ~1,1 m/s a ritmo 1; para correr a 5 m/s patina aunque se acelere al doble).
 - **Voz propia**.
+
+## Espectros de las cuevas (Three Eyed Wraith)
+
+Criaturas de 1,9 m con tres ojos en la cara y uno en cada palma. Viven bajo tierra, en grupos de 3 a 5.
+Son fieras más (`Wraith`, `scripts/monsters/wraith.gd`, escena `scenes/monsters/Wraith.tscn`, sobre
+`NPCController`): persiguen con `CombatState` (perfil `data/fauna/combat/wraith_combat.tres`), en corro
+como los lobos, y si matan a alguien se lo comen (`Devouring`, clip `feed`).
+
+### Cuándo salen
+
+Los saca `WraithDirector` (`scripts/monsters/wraith_director.gd`, lo crea `PlanetLoader`):
+
+- Solo con el jugador **dentro de una cueva**: con 10 m de roca encima o más (`UndergroundDepth`, la
+  roca contra la superficie sin cuevas, la misma que oscurece las cuevas: la boca no cuenta; vale a
+  cualquier altura, también en una montaña) durante 45 s seguidos. Se lee en la cámara (donde la lee
+  la luz del cielo), en la cabeza y a un metro de los pies, y vale la mayor; `wraith status` da las tres.
+  Se lee con `Planet.get_underground_depth_generated`: el vóxel cargado de lo generado y sin editar no
+  trae las capas (al leerlo con el VoxelTool solo vuelve la forma, y daba siempre 0), así que entonces
+  se le pide ese vóxel al generador (`generate_block` de un vóxel), el mismo que hace la malla.
+- Entonces, cada 3 s, un 20 % de que salga un **grupo de 3 a 5**. A 14–45 m en línea recta, donde el
+  jugador no lo vea (más de 75° fuera de donde mira la cámara, o con roca en medio), en suelo de pie con
+  1,9 m libres encima y también bajo tierra (8 m de roca o más). Suena el susurro de la cordura desde
+  donde salen.
+  - El sitio se busca **recorriendo la cueva** desde el pecho del jugador (`_walk`): 10 recorridos (la
+    mitad hacia su espalda) de hasta 9 pasos de 3 a 8 m, cada uno hacia donde hay más aire de 9 rayos
+    de 14 m abiertos 80° a cada lado, pegado a 1,2 m del suelo. Así sigue el túnel y dobla sus recodos.
+    (Con rayos rectos al azar, en un túnel casi todos chocaban con la pared a 1-3 m y no salía nada.)
+  - Prueba: `tests/monsters/test_wraith_spawn.tscn` (un túnel de cajas con un recodo).
+- Lo han olido: **van a por él** desde que salen (sin verlo, a donde estaba, y lo buscan).
+- **Un grupo vivo a la vez.** Cuando no queda ninguno (muertos o idos), 5 min bajo tierra sin otro.
+- Mientras el jugador sigue bajo tierra, el que pierde la presa (dejó de verlo y se le pasó el
+  recuerdo) lo vuelve a oler y va a por él otra vez. Antes se quedaban quietos tras un recodo y se
+  quitaban sin haber llegado: el grupo salía y nadie lo veía.
+- Se quitan los que no cazan a nadie cuando el jugador ya ha salido (a más de 90 m y fuera de su
+  vista), y cualquiera a más de 260 m. Cada salida va al log con su motivo. **No se guardan**: al
+  cargar no hay ninguno.
+- En el log (`[Espectros]`): al crearse, cuando ya pueden salir, cada grupo que sale y, como mucho cada
+  30 s, cuando quiere sacar uno y no encuentra sitio.
+
+### El espectro
+
+- **Vida** 150 (armadura 6 de corte, 4 de golpe, 3 de perforación) y guardia 60: un golpe suelto no los
+  tambalea. Ven a 45 m (110° a cada lado, con línea de visión), oyen a 14 m y recuerdan 25 s. Avisan al
+  grupo a 60 m.
+- **Andan** acechando (`stalk`, 1,3 m/s) y **corren** (`run`) a 4,2 m/s, hasta 7 m/s en carrera.
+- **Ataques**:
+  - Zarpazo izquierdo y derecho (`claw_left` / `claw_right`): 18 cada uno, encadenados hasta tres.
+  - Salto (`pounce`): de 3 a 8 m, cae con las dos zarpas y la cabeza (34, no se para con el escudo) y
+    puede seguir con un zarpazo. Al clip se le quita el avance de la raíz (lo hace el cuerpo, 5 m); el
+    arco hacia arriba se queda.
+  - **La mirada de las palmas** (`gaze`): de 3,5 a 18 m, cada 18 s como mucho. Se planta, alza las manos
+    y, con las palmas hacia su presa (~5 s), la paraliza. Necesita verla (de sus palmas a los ojos de
+    ella, sin roca en medio).
+    - Al **jugador**: la mirada del abismo de Cthulhu (`AbyssStare`), con menos sangría (`stare_drain`):
+      mirándole de lleno quita ~30 % de cordura; con la vista apartada, casi nada. Como con Cthulhu, se
+      puede apartar la vista o taparse los ojos (clic derecho).
+    - A un **compañero** (`Companion.transfix`): quieto mirándole, sin pelear, sin alzar el escudo ni
+      esquivar.
+    - Con la presa paralizada, el que mira cede su turno (`CombatDirector`): entran otros dos. Los
+      demás ataques valen el triple contra quien está paralizado (`CombatRead`: `transfixed`).
+    - Si le hieren y se tambalea, o muere, suelta la mirada. Tras una mirada, ningún otro espectro
+      mira a esa misma presa en 7 s (`GAZE_GAP`).
+- **Solo chocan con el mundo** (como los esbirros): en una cueva estrecha se empujarían sin parar.
+- **Sonido**: el del puma más grave (siseo, gruñido, herida), el lince al morir y el susurro de la
+  cordura (`sanity_whisper`) al alzar las palmas. De momento.
+- Mueren cayéndose de lado (muerte de reserva hecha por código: no hay clip).
+
+### El fuego: la antorcha alzada
+
+Manteniendo el ataque (clic izquierdo) con la antorcha en la mano derecha, el personaje la **alza**
+(`idle_torch_focus`) y **anda** con ella en alto (no corre ni esprinta; `Anim.WALK_TORCH_FOCUS`: las
+piernas andan y el brazo derecho la sostiene). Alzada, se abre un **círculo de luz** de 6 m alrededor
+del jugador (`PlayerController.torch_ward`, en 0,6 s; se cierra en 0,35 al bajarla) y la luz de la
+antorcha llega 1,6 veces más lejos y brilla 1,8 veces más (`VolumetricFire.boost`).
+
+- Ningún espectro entra en el círculo (`Wraith._steer`, `PlayerController.torch_ward_at`): el que está
+  dentro suelta lo que hacía y sale corriendo; el que llega lo rodea por el borde, siseando.
+- A quien está dentro (el jugador o un compañero) no lo atacan ni lo miran; desde dentro tampoco.
+- Nadando, trepando o paralizado no se sostiene. Se empieza quieto (como cualquier ataque); ya alzada,
+  se puede andar. La antorcha de la mano izquierda no la alza (su clic es el del arma).
+
+### Clips
+
+`models/monsters/three_eyed_wraith/three_eyed_wraith.glb` (10k triángulos, 46 huesos, mira a +Z):
+`idle`, `stalk`, `run`, `claw_left`, `claw_right`, `pounce`, `palm_gaze`, `feed` y `climb_up/down/left/right`
+(los ciclos con `-loop` en el nombre los pone en bucle Godot). Medidas, a ritmo 1: `stalk` avanza
+0,9 m/s, `run` 3,6 m/s; los zarpazos hieren entre 0,5 y 0,81 s; el salto despega a 0,5 s y cae a 1,47
+(sube 2,35 m); en `palm_gaze` las palmas miran al frente de 1,1 a 2,7 s. `feed` dura 3,7 s:
+el espectro hinca una rodilla, se apoya en una mano, da dos bocados y levanta la cabeza un momento.
+`BiteReach` ajusta la boca a la posición de los restos. Hechos en el juego
+(`Wraith.prepare_clips`, una vez para todos):
+
+- `gaze`: `palm_gaze` con el gesto sostenido prolongado 3,4 s, incluido el movimiento de cabeza y manos.
+- `feed` de reserva para las versiones del modelo que aún carecen del clip.
+- `death`: se cae de lado girando la raíz.
+
+### Consola
+
+`wraith [cantidad] [distancia]` suelta un grupo (6 si no se dice; 1-12) delante, a 12 m, en el suelo a
+la altura del jugador: dentro de una cueva, en ella (el `spawn` de los animales los pondría encima, en la
+superficie). `wraith spawn [cantidad]` saca un grupo como salen solos (bajo tierra, fuera de la vista, a por el
+jugador), sin esperas ni azar. `wraith status` dice cuánto lleva bajo tierra, la roca que tiene encima, la
+espera y cuántos quedan vivos. `wraith clear` los quita. Prueba: `tests/monsters/test_wraith.tscn`.
+
+### Pendiente de los espectros
+
+- **Trepar** por las paredes y el techo de la cueva en cualquier sentido (`climb_*`), y saltar desde
+  ellos sobre la presa.
+- Los **ojos que brillan** en la oscuridad.
+- **Voz propia** y clips de comer, encajar un golpe y morir.

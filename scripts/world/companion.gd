@@ -386,6 +386,9 @@ var _pause_left := 0.0
 var _flinch_left := 0.0
 ## Malherido: lo que le queda en el suelo.
 var _down_left := 0.0
+## Paralizado por una mirada (Wraith): lo que le queda, y quien le mira.
+var _transfix_left := 0.0
+var _transfix_from: Node3D
 var _since_hit := INF
 var _eat_left := 0.0
 var _shape: CollisionShape3D
@@ -651,6 +654,52 @@ func is_field_working() -> bool:
 ## Si está malherido en el suelo (se levanta al rato).
 func is_down() -> bool:
 	return _down_left > 0.0
+
+
+## Le paraliza la mirada de [source] (Wraith) [seconds] s: se queda quieto mirándole, sin pelear, sin
+## alzar el escudo ni esquivar, y encaja lo que le den. false si no puede (muerto, malherido, trepando,
+## sentado en una bancada).
+func transfix(source: Node3D, seconds: float) -> bool:
+	if dead or _down_left > 0.0 or _climbing or _seated or health.is_dead:
+		return false
+	_transfix_left = seconds
+	_transfix_from = source
+	_attack_left = 0.0
+	_hit_at = -1.0
+	_chatting = false
+	_lower_guard()
+	_cancel_draw()
+	if _dodge_t >= 0.0:
+		_end_dodge()
+	_play(Villager.ANIM_IDLE, 0.25)
+	return true
+
+
+## Le suelta la mirada de [source], si es la que le tiene.
+func release_transfix(source: Node3D) -> void:
+	if _transfix_from == source:
+		_transfix_left = 0.0
+		_transfix_from = null
+
+
+## Si una mirada le tiene paralizado (CombatRead: "transfixed").
+func is_transfixed() -> bool:
+	return _transfix_left > 0.0
+
+
+func _transfixed(up: Vector3, delta: float) -> void:
+	_transfix_left -= delta
+	if _transfix_from == null or not is_instance_valid(_transfix_from):
+		_transfix_left = 0.0
+	_move(Vector3.ZERO, 0.0, up, delta)
+	if _transfix_from != null and is_instance_valid(_transfix_from):
+		_face(_transfix_from.global_position - global_position, delta)
+	_pose(up)
+	# Tras el respingo de un golpe, vuelve a quedarse quieto.
+	if not _anim_player.is_playing():
+		_play(Villager.ANIM_IDLE, 0.2, true)
+	if _transfix_left <= 0.0:
+		_transfix_from = null
 
 
 ## Si las fieras pueden ir a por él (Perception, como al jugador): no malherido, ni trepando, ni sentado
@@ -1135,6 +1184,9 @@ func _step(delta: float) -> void:
 		return
 	if _down_left > 0.0:
 		_lie(up, delta)
+		return
+	if _transfix_left > 0.0:
+		_transfixed(up, delta)
 		return
 	# Trepando detrás del jugador lo lleva la ruta: ni pelea ni se para.
 	if _climbing:
@@ -2170,6 +2222,8 @@ func _on_down() -> void:
 	stand_up()
 	_end_climb(false)
 	_down_left = DOWN_TIME
+	_transfix_left = 0.0
+	_transfix_from = null
 	_target = null
 	_ordered = false
 	_lower_guard()

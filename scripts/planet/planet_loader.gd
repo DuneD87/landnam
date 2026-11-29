@@ -76,6 +76,7 @@ var weather_controller: WeatherController
 var _pending_weather_data: Dictionary = {}
 ## Cthulhu: cuándo y dónde sale (solo en planetas con mar, mapa del mundo y clima).
 var cthulhu_director: CthulhuDirector
+var wraith_director: WraithDirector
 var _pending_abyss_data: Dictionary = {}
 
 func get_gravity_direction(_global_position: Vector3) -> Vector3:
@@ -302,6 +303,7 @@ func _load_planet() -> void:
 		_setup_ambient_fauna()
 		_setup_ground_fauna(planet_parser)
 		_setup_cthulhu()
+		_setup_wraiths()
 		GroundPickup.setup(planet)
 		_setup_settlements()
 
@@ -527,6 +529,20 @@ func _setup_cthulhu() -> void:
 	cthulhu_director.add_to_group(&"cthulhu_director")
 	add_child(cthulhu_director)
 	cthulhu_director.setup(voxel_terrain, water_sphere, world_map, weather_controller, player)
+
+
+## Los espectros de las cuevas: salen bajo tierra, cerca del jugador.
+func _setup_wraiths() -> void:
+	if players.is_empty() or planet == null or planet.voxel_terrain == null:
+		return
+	var player := players[0] as PlayerController
+	if player == null:
+		return
+	wraith_director = WraithDirector.new()
+	wraith_director.name = "WraithDirector"
+	wraith_director.add_to_group(&"wraith_director")
+	add_child(wraith_director)
+	wraith_director.setup(planet, player)
 
 
 ## Un spawner por especie de superficie, con la misma maquinaria de pool que peces y pájaros.

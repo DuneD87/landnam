@@ -1,0 +1,44 @@
+[gd_resource type="Resource" script_class="CreatureAttack" format=3]
+
+[ext_resource type="Script" path="res://scripts/npc/ai/combat/creature_hit.gd" id="1_hit"]
+[ext_resource type="Script" path="res://scripts/npc/ai/combat/creature_attack.gd" id="2_attack"]
+
+[sub_resource type="Resource" id="Resource_hit"]
+script = ExtResource("1_hit")
+from = 1.2
+to = 1.55
+bones = Array[StringName]([&"MiddleTip.L", &"MiddleTip.R", &"Head"])
+radius = 0.3
+damage = 34.0
+poise = 70.0
+knockback = 2.6
+kind = 1
+parryable = false
+
+[resource]
+script = ExtResource("2_attack")
+id = &"pounce"
+anim = &"pounce"
+distance = Vector2(3, 8)
+cooldown = 4.0
+max_angle = 35.0
+situations = Dictionary[StringName, float]({
+&"aiming": 2.0,
+&"back_turned": 2.0,
+&"fleeing": 3.0,
+&"transfixed": 3.0,
+&"guarding": 0.5
+})
+tell = 0.15
+windup_speed = 1.0
+end = 2.65
+track_windup = 300.0
+track_active = 30.0
+lead = 0.4
+lunge = Vector3(0.5, 1.45, 5)
+lunge_min_distance = 1.0
+armor = Vector3(0.4, 1.5, 40)
+follow_ups = Array[StringName]([&"claw_l", &"claw_r"])
+follow_up_chance = 0.5
+follow_up_at = 2.45
+hits = Array[ExtResource("1_hit")]([SubResource("Resource_hit")])

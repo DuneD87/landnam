@@ -1,9 +1,10 @@
 class_name AbyssStare
 extends Node
 
-## La mirada del abismo vista desde el jugador (la echa Cthulhu). Mientras dura, el cuerpo no responde
-## (PlayerController da el paso con el input en reposo: gravedad, agua y barco siguen), la vista tira
-## sola hacia los ojos que lo miran y cierra el encuadre, el mundo se retuerce y la cordura se va.
+## La mirada del abismo vista desde el jugador (la echan Cthulhu y los espectros de las cuevas, Wraith).
+## Mientras dura, el cuerpo no responde (PlayerController da el paso con el input en reposo: gravedad,
+## agua y barco siguen), la vista tira sola hacia los ojos que lo miran y cierra el encuadre, el mundo
+## se retuerce y la cordura se va.
 ##
 ## No le mires: la cordura cae deprisa con sus ojos en el centro de la vista y casi nada con la vista
 ## apartada. El ratón aún gira la cámara (más despacio, contra el tirón), y el botón de la guardia
@@ -43,8 +44,10 @@ const AFTERMATH_FULL := 0.6
 var exposure := 0.0
 
 var _player: PlayerController
-## Quien mira: un nodo con eye_position() -> Vector3 (mundo) y, si lo tiene, target_visible.
+## Quien mira: un nodo con eye_position() -> Vector3 (mundo) y, si los tiene, target_visible y
+## stare_drain() -> Vector2 (cordura por segundo de lleno y con la vista apartada; sin él, las de Cthulhu).
 var _source: Node = null
+var _drain := Vector2(DRAIN_FULL, DRAIN_AWAY)
 var _duration := 4.0
 var _time := 0.0
 var _lost := 0.0
@@ -80,6 +83,7 @@ func begin(source: Node, duration: float) -> void:
 	if _player == null or _player.combat.is_dead():
 		return
 	_source = source
+	_drain = source.stare_drain() if source.has_method(&"stare_drain") else Vector2(DRAIN_FULL, DRAIN_AWAY)
 	_duration = maxf(duration, 0.5)
 	_time = 0.0
 	_lost = 0.0
@@ -98,6 +102,12 @@ func release() -> void:
 		_player.camera_controller.stare_point = null
 		_player.camera_controller.stare_pull = 1.0
 		_player.camera_controller.stare_resist = 1.0
+
+
+## Suelta al jugador si quien le mira es [source] (si ya le mira otro, sigue con ese).
+func release_from(source: Node) -> void:
+	if _source == source:
+		release()
 
 
 func is_transfixed() -> bool:
@@ -126,7 +136,7 @@ func _process(delta: float) -> void:
 		_cover = move_toward(_cover, 1.0 if covering else 0.0, delta / COVER_TIME)
 		exposure = _exposure()
 		var before := _player.needs.sanity
-		_player.needs.sanity = maxf(0.0, before - lerpf(DRAIN_AWAY, DRAIN_FULL, exposure) * delta)
+		_player.needs.sanity = maxf(0.0, before - lerpf(_drain.y, _drain.x, exposure) * delta)
 		_lost += before - _player.needs.sanity
 		camera.stare_point = _source.eye_position()
 		camera.stare_pull = lerpf(1.0, PULL_COVERED, _cover)

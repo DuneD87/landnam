@@ -5,7 +5,7 @@ class_name AnimationController
 ## árbol (animation_states).
 enum Anim {IDLE, RUN, JUMP_START, JUMP_IDLE, JUMP_LAND, ATTACK_1,
 ATTACK_2, SPRINT, FALLING, SWIM, SWIM_IDLE, DEATH, HIT, IDLE_TORCH, RUNNING_TORCH, TORCH_FOCUS,
-WALK, WALK_TORCH, SPRINT_TORCH}
+WALK, WALK_TORCH, SPRINT_TORCH, WALK_TORCH_FOCUS}
 
 ## Si no se asigna, busca la ruta por defecto del Player; los NPCs lo apuntan a su propio modelo.
 @export var animator: AnimationPlayer
@@ -134,6 +134,12 @@ var animation_states = {
 	Anim.SPRINT_TORCH: {
 		"bSprint": 1.0,
 		"bRunningTorch": 1.0
+	},
+	# La antorcha alzada andando (PlayerController.torch_ward): las piernas andan y el brazo derecho
+	# la sostiene en alto.
+	Anim.WALK_TORCH_FOCUS: {
+		"bWalk": 1.0,
+		"bTorchFocus": 1.0
 	}
 }
 

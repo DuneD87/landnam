@@ -13,6 +13,7 @@ extends RefCounted
 ##   fleeing     se aleja deprisa
 ##   back_turned da la espalda
 ##   weak        le queda poca vida
+##   transfixed  paralizado por una mirada (Wraith): no se defiende
 
 ## Velocidad de alejamiento (m/s) a partir de la que huye.
 const FLEE_SPEED := 2.5
@@ -28,6 +29,8 @@ static func situations(observer: Node3D, target: Node3D, target_velocity: Vector
 		var own: StringName = target.get_combat_situation()
 		if own != &"":
 			found.append(own)
+	if target.has_method(&"is_transfixed") and target.is_transfixed():
+		found.append(&"transfixed")
 	var away := target.global_position - observer.global_position
 	if away.length_squared() > 1e-6:
 		away = away.normalized()

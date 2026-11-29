@@ -393,16 +393,16 @@ func _play_next(channel: CreatureActionChannel) -> void:
 	var span := profile.feed_range(index)
 	var speed := maxf(profile.feed_anim_speed, 0.05)
 	channel.play(_anim, speed, CLIP_OVERLAP, CLIP_OVERLAP, span.x)
-	var length := span.y - span.x if span.y > span.x else _clip_length(_anim) - span.x
+	# Un ciclo completo que ya cierra puede repetirse sin saltarse el final.
+	var player: AnimationPlayer = npc().animation_controller.animator if npc().animation_controller != null else null
+	var clip: Animation = player.get_animation(_anim) if player != null and player.has_animation(_anim) else null
+	if profile.feed_anims.size() == 1 and span == Vector2.ZERO and clip != null \
+			and clip.loop_mode == Animation.LOOP_LINEAR:
+		_clip_left = INF
+		return
+	var end := span.y if span.y > span.x else (clip.length if clip != null else 0.0)
+	var length := end - span.x
 	_clip_left = maxf(length / speed - CLIP_OVERLAP, 0.3) if length > 0.0 else INF
-
-
-func _clip_length(anim: StringName) -> float:
-	var anim_controller := npc().animation_controller
-	var player: AnimationPlayer = anim_controller.animator if anim_controller != null else null
-	if player == null or not player.has_animation(anim):
-		return 0.0
-	return player.get_animation(anim).length
 
 
 func _stop_eating() -> void:

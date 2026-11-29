@@ -11,6 +11,8 @@ var _holder: PlanetaryBody
 var _light: OmniLight3D
 var _base_energy := 0.0
 var _wants_shadow := false
+## Lo que brilla de más la luz (veces): la antorcha alzada (PlayerController.torch_ward).
+var boost := 1.0
 
 ## Cuántos fuegos proyectan sombra a la vez: los más cercanos a la cámara. Cada sombra de fuego
 ## repinta terreno, hierba y personajes de su radio, y una base con 9 fuegos gastaba en ellas
@@ -77,7 +79,7 @@ func _flicker_light() -> void:
 		return
 	var t := Time.get_ticks_msec() / 1000.0
 	var f := 0.9 + 0.08 * sin(t * 11.3) + 0.05 * sin(t * 27.7 + 1.7) + 0.04 * sin(t * 5.1 + 4.0)
-	_light.light_energy = _base_energy * f
+	_light.light_energy = _base_energy * boost * f
 
 
 ## Reparte las sombras entre los fuegos encendidos: solo los MAX_SHADOWED más cercanos a la

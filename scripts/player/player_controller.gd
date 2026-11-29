@@ -2030,6 +2030,94 @@ func is_transfixed() -> bool:
 	return abyss_stare != null and abyss_stare.is_transfixed()
 
 
+# --- La antorcha alzada ---------------------------------------------------------------------------
+
+## Radio (m) del círculo de luz de la antorcha alzada del todo: los espectros (Wraith) no entran.
+const TORCH_WARD_RADIUS := 6.0
+## Lo que tarda en abrirse del todo al alzarla y en cerrarse al bajarla (s).
+const TORCH_WARD_RISE := 0.6
+const TORCH_WARD_FALL := 0.35
+## La luz de la antorcha alzada: cuánto crece su alcance y su brillo (veces).
+const TORCH_WARD_LIGHT_RANGE := 1.6
+const TORCH_WARD_LIGHT_ENERGY := 1.8
+
+## Radio (m) del círculo de luz ahora: crece al alzar la antorcha (mantener el ataque con ella en la
+## derecha) y se cierra al bajarla.
+var torch_ward := 0.0
+var _torch_light: OmniLight3D
+var _torch_light_range := 0.0
+## El fuego de la antorcha (VolumetricFire, que hace parpadear la luz): lleva el brillo de más.
+var _torch_fire: Node
+
+
+## El círculo de luz de un jugador con la antorcha alzada que cubre [point] (más [margin] m), en el
+## plano del suelo: {center, radius}, o vacío si no hay ninguno.
+static func torch_ward_at(point: Vector3, margin: float) -> Dictionary:
+	for node in Engine.get_main_loop().get_nodes_in_group(&"player"):
+		var player := node as PlayerController
+		# Trepando, nadando o paralizado no la sostiene (y su paso no la cierra: lo hace aquí).
+		if player == null or player.torch_ward <= 0.05 or player.is_transfixed() \
+				or player.movement.is_swimming or player.climb.is_active():
+			continue
+		var up := -player.gravity_direction.normalized()
+		var flat := (point - player.global_position).slide(up)
+		if flat.length() < player.torch_ward + margin and absf((point - player.global_position).dot(up)) < 6.0:
+			return {"center": player.global_position, "radius": player.torch_ward}
+	return {}
+
+
+## Si mantiene alzada la antorcha de la derecha (el ataque con ella; ver docs/monsters.md, Espectros).
+func _torch_raise_held() -> bool:
+	return right_hand_equipped and equiped_weapon != null and equiped_weapon.tool_type == ItemData.ToolType.TORCH \
+		and is_holding_atack and not is_transfixed() and not movement.is_swimming and not climb.is_active()
+
+
+func _update_torch_ward(delta: float) -> void:
+	var raised := current_animation == AnimationController.Anim.TORCH_FOCUS \
+		or current_animation == AnimationController.Anim.WALK_TORCH_FOCUS
+	if raised and not _torch_raise_held():
+		raised = false
+	var wanted := TORCH_WARD_RADIUS if raised else 0.0
+	var rate := TORCH_WARD_RADIUS / (TORCH_WARD_RISE if raised else TORCH_WARD_FALL)
+	torch_ward = move_toward(torch_ward, wanted, rate * delta)
+	_update_torch_light()
+
+
+## La luz de la antorcha de la mano crece con el círculo: más alcance y más brillo.
+func _update_torch_light() -> void:
+	var node := combat.weapon_node() if right_hand_equipped else null
+	var light: OmniLight3D = null
+	if node != null and is_instance_valid(node):
+		if _torch_light != null and is_instance_valid(_torch_light) and node.is_ancestor_of(_torch_light):
+			light = _torch_light
+		else:
+			var found := node.find_children("*", "OmniLight3D", true, false)
+			light = found[0] as OmniLight3D if not found.is_empty() else null
+	if light != _torch_light:
+		_restore_torch_light()
+		_torch_light = light
+		if light != null:
+			_torch_light_range = light.omni_range
+			for sibling in light.get_parent().get_children():
+				if &"boost" in sibling:
+					_torch_fire = sibling
+	if _torch_light == null:
+		return
+	var k := torch_ward / TORCH_WARD_RADIUS
+	_torch_light.omni_range = _torch_light_range * lerpf(1.0, TORCH_WARD_LIGHT_RANGE, k)
+	if _torch_fire != null and is_instance_valid(_torch_fire):
+		_torch_fire.set(&"boost", lerpf(1.0, TORCH_WARD_LIGHT_ENERGY, k))
+
+
+func _restore_torch_light() -> void:
+	if _torch_light != null and is_instance_valid(_torch_light):
+		_torch_light.omni_range = _torch_light_range
+	if _torch_fire != null and is_instance_valid(_torch_fire):
+		_torch_fire.set(&"boost", 1.0)
+	_torch_light = null
+	_torch_fire = null
+
+
 ## Con el menú de pausa, la consola o una ventana abiertos el jugador no manda, pero el cuerpo
 ## sigue en el mundo: cae, nada y va con el barco. No al entrar en partida ni al reaparecer (el
 ## suelo aún no tiene colisión), muerto, trepando (se queda agarrado) ni en vuelo libre.
@@ -2212,6 +2300,13 @@ func update_normal_movement(delta: float) -> void:
 	locomotion.pre_update()
 	var idle_animation = AnimationController.Anim.IDLE if !right_hand_equipped else equiped_weapon.idle_animation
 	var run_animation = AnimationController.Anim.RUN if !right_hand_equipped else equiped_weapon.running_animation
+	# Con la antorcha alzada anda: ni corre ni esprinta (lo que eligió con walk_toggle vuelve después).
+	var torch_up := _torch_raise_held()
+	var chosen_walk := movement.walking
+	var chosen_brisk := movement.brisk_blocked
+	if torch_up:
+		movement.walking = true
+		movement.brisk_blocked = true
 	var input_dir = movement.handle_run_movement(delta, action_controller.is_attacking, gravity_direction, camera, idle_animation, run_animation)
 	movement.handle_jump_movement(delta, planet.gravity_strength, gravity_direction, is_on_floor())
 
@@ -2229,12 +2324,17 @@ func update_normal_movement(delta: float) -> void:
 			current_animation = AnimationController.Anim.WALK_TORCH
 		elif current_animation == AnimationController.Anim.SPRINT:
 			current_animation = AnimationController.Anim.SPRINT_TORCH
+		if torch_up and current_animation == AnimationController.Anim.WALK_TORCH:
+			current_animation = AnimationController.Anim.WALK_TORCH_FOCUS
+	_update_torch_ward(delta)
 	_hold_left_torch()
 
 	combat.physics_update(delta, input_dir)
 	_update_fp_square(delta)
 	animation_controller.handle_animations(delta, current_animation, free_flight_enabled)
 	locomotion.update(delta)
+	movement.walking = chosen_walk
+	movement.brisk_blocked = chosen_brisk
 	velocity = combat.apply_motion(movement.velocity)
 
 	if fishing.is_active():

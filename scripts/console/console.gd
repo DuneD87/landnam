@@ -361,6 +361,8 @@ func _register_commands() -> void:
 	_add(ConsoleCommand.new("tp", "tp <x> <y> <z>", "CON_HELP_TP", _cmd_tp, 3))
 	_add(ConsoleCommand.new("cthulhu", "cthulhu [spawn | omen | gaze [distance] | minions | leave | reset | off <part>]", "CON_HELP_CTHULHU",
 		_cmd_cthulhu, 0, func() -> PackedStringArray: return PackedStringArray(["spawn", "omen", "gaze", "minions", "leave", "reset", "off"])))
+	_add(ConsoleCommand.new("wraith", "wraith [amount] [distance] | spawn [amount] | status | clear", "CON_HELP_WRAITH", _cmd_wraith, 0,
+		func() -> PackedStringArray: return PackedStringArray(["spawn", "status", "clear"])))
 	_add(ConsoleCommand.new("trail", "trail [tp]", "CON_HELP_TRAIL", _cmd_trail, 0,
 		func() -> PackedStringArray: return PackedStringArray(["tp"])))
 	_add(ConsoleCommand.new("village", "village [tp [granja|aldea|poblado|villa] | trust <0-100> | grudge <0-100> | quest <fetch|hunt|rescue|escort|errand|beast>]", "CON_HELP_VILLAGE", _cmd_village, 0,
@@ -676,6 +678,70 @@ func _cmd_weather(args: PackedStringArray) -> String:
 		return _paint(COLOR_ERR, tr("CON_UNKNOWN_WEATHER") % args[0])
 	wc.force_weather(sub)
 	return _paint(COLOR_OK, tr("CON_WEATHER_FORCED") % sub)
+
+
+## Espectros (Wraith). Con un número (o nada) suelta un grupo delante, en el suelo a la altura del
+## jugador: dentro de una cueva, en ella (no encima, en la superficie). spawn se lo pide al
+## WraithDirector (fuera de la vista, como cuando salen solos), status dice cómo va su cuenta y clear
+## los quita a todos.
+func _cmd_wraith(args: PackedStringArray) -> String:
+	var player := _get_player() as PlayerController
+	if player == null or player.planet == null:
+		return _paint(COLOR_ERR, tr("CON_NO_PLAYER_PLANET"))
+	if args.size() > 0 and args[0].to_lower() == "clear":
+		var gone := 0
+		for node in get_tree().get_nodes_in_group(Wraith.WRAITH_GROUP):
+			node.queue_free()
+			gone += 1
+		return _paint(COLOR_OK, tr("CON_WRAITH_CLEARED") % gone)
+	var director := get_tree().get_first_node_in_group(&"wraith_director") as WraithDirector
+	if args.size() > 0 and args[0].to_lower() in ["spawn", "status"]:
+		if director == null:
+			return _paint(COLOR_ERR, tr("CON_WRAITH_NO_DIRECTOR"))
+		if args[0].to_lower() == "status":
+			return _paint(COLOR_OK, director.describe())
+		var wanted := clampi(args[1].to_int(), 1, 12) if args.size() > 1 and args[1].is_valid_int() else -1
+		var made := director.spawn_group(wanted)
+		if made == 0:
+			return _paint(COLOR_ERR, tr("CON_WRAITH_NO_SPOT"))
+		return _paint(COLOR_OK, tr("CON_WRAITH_SPAWNED") % made)
+	var count := clampi(args[0].to_int(), 1, 12) if args.size() > 0 and args[0].is_valid_int() else 6
+	var distance := clampf(args[1].to_float(), 3.0, 60.0) if args.size() > 1 and args[1].is_valid_float() else 12.0
+	var scene: PackedScene = load(Wraith.SCENE_PATH)
+	var up := -player.gravity_direction.normalized()
+	var forward := (-player.camera.global_basis.z).slide(up).normalized()
+	var side := up.cross(forward)
+	var space := player.get_world_3d().direct_space_state
+	var chest := player.global_position + up * 1.2
+	var leader: Wraith = null
+	var placed := 0
+	for i in count:
+		var spread := (float(i) - (count - 1) * 0.5) * 1.8
+		var aim := chest + forward * (distance + randf_range(-1.5, 1.5)) + side * spread
+		# Hasta donde llega sin atravesar roca (la pared de la cueva), y de ahí al suelo.
+		var query := PhysicsRayQueryParameters3D.create(chest, aim, PhysicsLayers.WORLD)
+		var hit := space.intersect_ray(query)
+		if not hit.is_empty():
+			aim = hit.position - (aim - chest).normalized() * 0.8
+		query = PhysicsRayQueryParameters3D.create(aim, aim - up * 25.0, PhysicsLayers.WORLD)
+		hit = space.intersect_ray(query)
+		if hit.is_empty():
+			continue
+		var wraith := scene.instantiate() as Wraith
+		get_tree().current_scene.add_child(wraith)
+		wraith.planets = player.planets
+		wraith.corpse_duration = 120.0
+		wraith.global_position = hit.position + up * 0.3
+		wraith.look_at(wraith.global_position - (player.global_position - wraith.global_position).slide(up), up)
+		wraith.add_to_group("floating_origin")
+		if leader == null:
+			leader = wraith
+		else:
+			wraith.join_group(leader)
+		placed += 1
+	if placed == 0:
+		return _paint(COLOR_ERR, tr("CON_WRAITH_NO_ROOM"))
+	return _paint(COLOR_OK, tr("CON_WRAITH_SPAWNED") % placed)
 
 
 ## Cthulhu (CthulhuDirector): sin argumento dice dónde está; spawn trae la tormenta y lo saca en unos
