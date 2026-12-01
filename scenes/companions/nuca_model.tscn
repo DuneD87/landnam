@@ -1,0 +1,26 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://models/animals/nuca/nuca.scn" id="1_model"]
+[ext_resource type="Material" path="res://models/animals/nuca/nuca_fur.tres" id="2_fur"]
+[ext_resource type="Material" path="res://models/animals/nuca/nuca_mouth.tres" id="3_mouth"]
+[ext_resource type="Material" path="res://models/animals/nuca/nuca_ears_tail.tres" id="4_ears"]
+[ext_resource type="Material" path="res://models/animals/nuca/nuca_tongue.tres" id="5_tongue"]
+
+[node name="NucaModel" instance=ExtResource("1_model")]
+transform = Transform3D(0.6, 0, 0, 0, 0.6, 0, 0, 0, 0.6, 0, 0, 0)
+
+[node name="Perro · pelaje" parent="Perro · rig/Skeleton3D" index="4"]
+surface_material_override/0 = ExtResource("2_fur")
+surface_material_override/1 = ExtResource("3_mouth")
+
+[node name="Perro · cola" parent="Perro · rig/Skeleton3D" index="0"]
+surface_material_override/0 = ExtResource("4_ears")
+
+[node name="Perro · oreja_L" parent="Perro · rig/Skeleton3D" index="2"]
+surface_material_override/0 = ExtResource("4_ears")
+
+[node name="Perro · oreja_R" parent="Perro · rig/Skeleton3D" index="3"]
+surface_material_override/0 = ExtResource("4_ears")
+
+[node name="Perro · lengua" parent="Perro · rig/Skeleton3D" index="1"]
+surface_material_override/0 = ExtResource("5_tongue")

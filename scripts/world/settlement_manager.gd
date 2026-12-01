@@ -108,6 +108,12 @@ func setup(planet: Node3D, terrain: Node3D, player: Node3D, field: Dictionary, c
 	_companions.entity_id = entity_id + "_companions"
 	add_child(_companions)
 	_companions.setup(self, planet, terrain, player, field, _prefabs, cfg)
+	# Las mascotas del jugador (el perro Nuca): con él desde el principio.
+	var pets := AnimalCompanions.new()
+	pets.name = "Pets"
+	pets.entity_id = entity_id + "_pets"
+	add_child(pets)
+	pets.setup(planet, terrain, player)
 	_people = SettlementVillagers.new()
 	_people.name = "Villagers"
 	add_child(_people)

@@ -2391,3 +2391,14 @@ ITEM_CARNELIAN,Carnelian,Cornalina,"Gema de cueva, nivel 1"
 ITEM_CARNELIAN_DESC,"An orange stone with no crystal faces, waxy to the touch. It comes out of the cave in nodules; polished, it makes the reddest beads.","Piedra anaranjada, sin caras de cristal y como de cera al tacto. Sale de las cuevas en nódulos; pulida da las cuentas más rojas.",
 ITEM_GARNET,Garnet,Granate,"Gema de cueva, nivel 1 (la más rara)"
 ITEM_GARNET_DESC,"Dark red grains with many faces, the rarest stone of the first caves. Set in gold, it adorns the brooches and sword hilts of chieftains.","Granos rojo oscuro de muchas caras, la piedra más rara de las primeras cuevas. Engastada en oro adorna los broches y las empuñaduras de los jefes.",
+PET_DOWN,%s is badly hurt and lies down. It will get up in a while.,%s está malherido y se tumba. Se levantará al rato.,mascotas
+PET_GUARDS_KILL,%s has brought it down and is waiting by the body.,%s la ha abatido y te espera junto al cuerpo.,mascotas
+PET_STATE_HUNT,hunts,caza,mascotas
+PET_STATE_FETCH,brings the prey,trae la presa,mascotas
+PET_STATE_GUARD,guards the prey,guarda la presa,mascotas
+PET_SAID_FOLLOW,%s follows you.,%s te sigue.,mascotas
+PET_SAID_WAIT,%s waits here.,%s espera aquí.,mascotas
+PET_SAID_ATTACK,%s goes for it!,¡%s va a por ella!,mascotas
+PET_SAID_REFUSE,%s won't take that on.,%s no se atreve con eso.,mascotas
+PET_SAID_RETREAT,%s comes back to you.,%s vuelve contigo.,mascotas
+PET_SAID_GOTO,%s heads over there.,%s va para allá.,mascotas

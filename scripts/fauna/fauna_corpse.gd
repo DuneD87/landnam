@@ -46,6 +46,8 @@ var body_size := 1.0
 var inventory: Inventory
 ## El color de sus plumas, si es un ave (transparente si no).
 var plume := Color.TRANSPARENT
+## La mascota que lo lleva en la boca (AnimalCompanion: carry), o null.
+var carried_by: Node3D
 ## El grueso (radio) y el largo del cuerpo (m).
 var _shape := Vector2(0.1, 0.3)
 ## Encogiéndose al irse: la escala de partida de cada cosa que se encoge.
@@ -269,7 +271,29 @@ static func _play_death(skeleton: Skeleton3D, death: Animation) -> bool:
 	return true
 
 
+## Lo coge en la boca [by] (una mascota, AnimalCompanion), que lo coloca cada paso: quieto (cuerpo
+## cinemático), sin chocar, sin dejar charco y sin irse; con null lo suelta donde está y vuelve a caer
+## (y a contar LIFETIME desde ahí).
+func carry(by: Node3D) -> void:
+	carried_by = by
+	_time = 0.0
+	_still = 0.0
+	freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+	freeze = by != null
+	collision_mask = 0 if by != null else _world_mask
+	if by == null:
+		linear_velocity = Vector3.ZERO
+		angular_velocity = Vector3.ZERO
+		sleeping = false
+
+
 func _physics_process(delta: float) -> void:
+	if carried_by != null:
+		if not is_instance_valid(carried_by):
+			carry(null)
+		else:
+			_time = 0.0
+			return
 	_time += delta
 	if _time >= LIFETIME:
 		queue_free()

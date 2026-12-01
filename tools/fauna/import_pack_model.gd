@@ -10,6 +10,8 @@ extends SceneTree
 ##     los alias de --alias ("Idle:Idle_Breathing": el mismo clip con el nombre común de las
 ##     escenas de criatura, aunque el pack traiga uno con ese nombre) y, con --root, colgando las
 ##     pistas del nodo del modelo bajo NPCModel.
+## --in_place="Raíz" quita la pista de posición de esos huesos (separados por comas): el clip se queda en
+## el sitio y lo que avanza, salta o cae lo pone el código (las mascotas, AnimalCompanion).
 ## --add="Death:res://models/animals/horse/horse_death.res" añade a la librería clips sacados de otro
 ## animal con tools/fauna/retarget_clip.gd (con --track_root al nodo del modelo bajo NPCModel).
 ## El FBX se copia antes a models/_pack/ (fuera de git) para que Godot lo importe.
@@ -89,6 +91,11 @@ func _library(player: AnimationPlayer, args: Dictionary) -> AnimationLibrary:
 		if not keep:
 			continue
 		var anim := player.get_animation(take).duplicate(true) as Animation
+		for bone in String(args.get("in_place", "")).split(",", false):
+			for track in range(anim.get_track_count() - 1, -1, -1):
+				if anim.track_get_type(track) == Animation.TYPE_POSITION_3D \
+						and String(anim.track_get_path(track)).ends_with(":" + bone.strip_edges()):
+					anim.remove_track(track)
 		for pattern in loops:
 			if clip_name.match(pattern.strip_edges()):
 				anim.loop_mode = Animation.LOOP_LINEAR

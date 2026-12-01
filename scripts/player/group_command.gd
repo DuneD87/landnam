@@ -17,6 +17,11 @@ extends Node
 ## del grupo, solo ese; con la rueda abierta, las teclas 1-9 y 0 cambian la elección (GroupOrderWheel).
 ## Mientras está abierta, cada uno lleva su número encima, encendido si está elegido, y abajo, tapando
 ## la hotbar, sale el grupo en tarjetas (CompanionCards) con su retrato, su vida, su comida y su agua.
+##
+## Las mascotas (AnimalCompanions: el perro Nuca) van en la rueda detrás de los compañeros, con su
+## número, y reciben las mismas órdenes: seguidme, esperad, id allí, atacad (a lo que se atreven: también
+## a la fauna pequeña, que los compañeros no persiguen) y retirada. Lo demás (a casa, a los bancos,
+## trabajad, la formación) es solo de los compañeros.
 
 ## A lo que mira el jugador: la criatura viva a menos de AIM_RANGE m que queda a menos de AIM_ANGLE
 ## grados del centro de la vista.
@@ -48,6 +53,8 @@ var wheel: GroupOrderWheel
 var _player: PlayerController
 ## El grupo tal como salió en la rueda (su puesto en la lista) y su número encima.
 var _members: Array[Companion] = []
+## Las mascotas, detrás de [_members] en la rueda (su puesto: _members.size() + el suyo).
+var _pets: Array[AnimalCompanion] = []
 var _marks: Array[Label3D] = []
 var _portraits: CompanionPortraits
 var _refresh_left := 0.0
@@ -94,17 +101,22 @@ func _unhandled_input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 	var companions := _companions()
 	var group := companions.party() if companions != null else ([] as Array[Companion])
-	if group.is_empty():
+	var pets := _pet_list()
+	if group.is_empty() and pets.is_empty():
 		_player.hotbar.notify(tr("GROUP_NOBODY"))
 		return
-	var following := companions.followers().size()
-	var summary := tr("GROUP_SUMMARY") % [following, group.size() - following]
+	var following := companions.followers().size() if companions != null else 0
+	for pet in pets:
+		if pet.mode == AnimalCompanion.Mode.FOLLOW:
+			following += 1
+	var summary := tr("GROUP_SUMMARY") % [following, group.size() + pets.size() - following]
 	var names: Array[String] = []
 	var glyphs: Array[StringName] = []
 	for f in SettlementCompanions.Formation.size():
 		names.append(tr(SettlementCompanions.FORMATION_NAMES[f]))
 		glyphs.append(SettlementCompanions.FORMATION_GLYPHS[f])
 	_members = group
+	_pets = pets
 	for c in group:
 		_portraits.request(c)
 	var jobs: Array[String] = []
@@ -113,14 +125,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		jobs.append(tr(WORK_LABELS[job]))
 		job_glyphs.append(SettlerOrders.find(job).get("glyph", &"work"))
 	wheel.set_jobs(jobs, job_glyphs)
-	var mate := aimed_companion(group)
+	var mate := aimed_member()
 	var strip := _player.hotbar.get_panel().get_global_rect() if _player.hotbar != null else Rect2()
 	# Los ocupados (trabajando o de camino) no se eligen solos al abrir.
 	var busy: Array[bool] = []
 	for c in group:
 		busy.append(c.is_field_working() or c.is_going())
-	wheel.open(summary, names, glyphs, int(companions.formation),
-		tr("GROUP_HINT_PREY") if aimed_creature() != null else "", _roster(), group.find(mate), strip, busy)
+	for pet in pets:
+		busy.append(pet.is_going() or pet.is_fetching())
+	wheel.open(summary, names, glyphs, int(companions.formation) if companions != null else 0,
+		tr("GROUP_HINT_PREY") if aimed_prey() != null else "", _roster(), mate, strip, busy)
 	_show_hotbar(false)
 	_refresh_left = ROSTER_EVERY
 	_show_marks(wheel.selection())
@@ -165,6 +179,26 @@ func _roster() -> Array[Dictionary]:
 		roster.append({"name": String(c.resident.get("name", "")), "state": state,
 			"bars": CompanionCards.bars_of(c), "down": c.dead or c.is_down(),
 			"portrait": CompanionPortraits.cached(c)})
+	for pet in _pets:
+		if not is_instance_valid(pet):
+			roster.append({"name": "", "state": "", "bars": [], "down": true})
+			continue
+		var state := tr("GROUP_STATE_FOLLOW")
+		if pet.is_down():
+			state = tr("GROUP_STATE_DOWN")
+		elif pet.is_hunting():
+			state = tr("PET_STATE_HUNT")
+		elif pet.is_fetching():
+			state = tr("PET_STATE_FETCH")
+		elif pet.is_guarding():
+			state = tr("PET_STATE_GUARD")
+		elif pet.is_going():
+			state = tr("GROUP_STATE_GOING")
+		elif pet.mode == AnimalCompanion.Mode.WAIT:
+			state = tr("GROUP_STATE_WAIT")
+		roster.append({"name": pet.profile.display_name, "state": state,
+			"bars": [[pet.health / maxf(pet.profile.max_health, 1.0), CompanionCards.HEALTH_COLOR]],
+			"down": pet.is_down(), "portrait": null})
 	return roster
 
 
@@ -185,12 +219,22 @@ func _show_hotbar(shown: bool) -> void:
 
 func _on_order(order: GroupOrderWheel.Order, picked: Array[int]) -> void:
 	var who: Array[Companion] = []
+	var pets: Array[AnimalCompanion] = []
 	for k in picked:
 		if k < _members.size() and is_instance_valid(_members[k]) and not _members[k].dead:
 			who.append(_members[k])
-	if who.is_empty():
+		elif k >= _members.size() and k - _members.size() < _pets.size() and is_instance_valid(_pets[k - _members.size()]):
+			pets.append(_pets[k - _members.size()])
+	if who.is_empty() and pets.is_empty():
 		return
-	give(order, who)
+	var said: Array[String] = []
+	if not who.is_empty():
+		said.append(_give(order, who, pets.size()))
+	if not pets.is_empty():
+		said.append(_give_pets(order, pets, who.size()))
+	var text := " ".join(said.filter(func(t: String) -> bool: return t != "")).strip_edges()
+	if text != "":
+		_player.hotbar.notify(text)
 
 
 ## Trabajad: el oficio [index] de WORK_JOBS a los puestos [picked], alrededor de lo que mira el jugador.
@@ -225,9 +269,9 @@ func _on_formation(index: int) -> void:
 ## El número de cada uno del grupo sobre su cabeza, encendido si está elegido ([selected]).
 func _show_marks(selected: Array[bool]) -> void:
 	_clear_marks()
-	for k in _members.size():
-		var c := _members[k]
-		if not is_instance_valid(c) or c.dead:
+	for k in _members.size() + _pets.size():
+		var c: Node3D = _members[k] if k < _members.size() else _pets[k - _members.size()]
+		if not is_instance_valid(c) or (c is Companion and (c as Companion).dead):
 			continue
 		var on := k < selected.size() and selected[k]
 		var mark := Label3D.new()
@@ -242,7 +286,7 @@ func _show_marks(selected: Array[bool]) -> void:
 		mark.outline_modulate = Color(0.08, 0.06, 0.04, 0.9 if on else 0.3)
 		mark.render_priority = 10
 		mark.outline_render_priority = 9
-		mark.position = Vector3.UP * MARK_HEIGHT
+		mark.position = Vector3.UP * (MARK_HEIGHT if c is Companion else (c as AnimalCompanion).profile.mark_height)
 		c.add_child(mark)
 		_marks.append(mark)
 
@@ -252,6 +296,28 @@ func _clear_marks() -> void:
 		if is_instance_valid(mark):
 			mark.queue_free()
 	_marks.clear()
+
+
+## El puesto en la rueda (compañeros y luego mascotas) del que mira el jugador, o -1.
+func aimed_member() -> int:
+	var mate := aimed_companion(_members)
+	if mate != null:
+		return _members.find(mate)
+	var camera := _player.camera
+	if camera == null:
+		return -1
+	var forward := -camera.global_basis.z
+	var best := -1
+	var best_angle := deg_to_rad(MATE_ANGLE * 1.5)
+	for k in _pets.size():
+		var to := _pets[k].get_lock_point() - camera.global_position
+		if to.length() > MATE_RANGE:
+			continue
+		var angle := forward.angle_to(to)
+		if angle < best_angle:
+			best = _members.size() + k
+			best_angle = angle
+	return best
 
 
 ## Al del grupo [group] al que mira el jugador (el más centrado en la vista), o null.
@@ -275,9 +341,17 @@ func aimed_companion(group: Array[Companion]) -> Companion:
 
 ## Da [order] a [who] (vacío: a todo el grupo) y lo dice en la barra.
 func give(order: GroupOrderWheel.Order, who: Array[Companion] = []) -> void:
+	var said := _give(order, who)
+	if said != "":
+		_player.hotbar.notify(said)
+
+
+## Da [order] a los compañeros [who] (vacío: a todo el grupo) y devuelve lo que se dice. [pets]: cuántas
+## mascotas la reciben a la vez (_give_pets): si atacan a una fauna pequeña, lo dicen ellas.
+func _give(order: GroupOrderWheel.Order, who: Array[Companion] = [], pets := 0) -> String:
 	var companions := _companions()
 	if companions == null:
-		return
+		return ""
 	var said := ""
 	match order:
 		GroupOrderWheel.Order.FOLLOW:
@@ -289,7 +363,11 @@ func give(order: GroupOrderWheel.Order, who: Array[Companion] = []) -> void:
 		GroupOrderWheel.Order.ATTACK:
 			var prey := aimed_creature()
 			var count := companions.order_attack(prey, who) if prey != null else 0
-			said = tr("GROUP_SAID_ATTACK") % count if count > 0 else tr("GROUP_HINT_NO_PREY")
+			# A la fauna pequeña solo van las mascotas: que lo digan ellas.
+			if count > 0:
+				said = tr("GROUP_SAID_ATTACK") % count
+			elif pets == 0 or aimed_prey() == null:
+				said = tr("GROUP_HINT_NO_PREY")
 		GroupOrderWheel.Order.RETREAT:
 			companions.order_retreat(who)
 			said = tr("GROUP_SAID_RETREAT")
@@ -319,8 +397,62 @@ func give(order: GroupOrderWheel.Order, who: Array[Companion] = []) -> void:
 				said = tr("GROUP_SAID_GOTO") % count
 		GroupOrderWheel.Order.FORMATION:
 			said = tr("GROUP_SAID_FORMATION") % tr(SettlementCompanions.FORMATION_NAMES[companions.next_formation()])
-	if said != "":
-		_player.hotbar.notify(said)
+	return said
+
+
+## Da [order] a las mascotas [pets] y devuelve lo que se dice. [humans]: los compañeros que la reciben
+## a la vez (en «id allí» ocupan los primeros sitios alrededor). Lo que no es para ellas (a casa, a los
+## bancos, la formación) no lo hacen: siguen como estaban.
+func _give_pets(order: GroupOrderWheel.Order, pets: Array[AnimalCompanion], humans := 0) -> String:
+	var keeper := _pet_keeper()
+	if keeper == null:
+		return ""
+	var names := _names(pets)
+	match order:
+		GroupOrderWheel.Order.FOLLOW:
+			keeper.order_follow(pets)
+			return tr("PET_SAID_FOLLOW") % names
+		GroupOrderWheel.Order.WAIT:
+			return tr("PET_SAID_WAIT") % names if keeper.order_wait(pets) > 0 else ""
+		GroupOrderWheel.Order.ATTACK:
+			var prey := aimed_prey()
+			if prey == null:
+				return tr("GROUP_HINT_NO_PREY") if humans == 0 else ""
+			var answer := keeper.order_attack(prey, pets)
+			var parts: Array[String] = []
+			var going: Array[AnimalCompanion] = answer.going
+			var refused: Array[AnimalCompanion] = answer.refused
+			if not going.is_empty():
+				parts.append(tr("PET_SAID_ATTACK") % _names(going))
+			if not refused.is_empty():
+				parts.append(tr("PET_SAID_REFUSE") % _names(refused))
+			return " ".join(parts)
+		GroupOrderWheel.Order.RETREAT:
+			keeper.order_retreat(pets)
+			return tr("PET_SAID_RETREAT") % names if humans == 0 else ""
+		GroupOrderWheel.Order.GOTO:
+			var spot := aimed_spot()
+			if not spot.is_finite():
+				return tr("GROUP_SAID_NO_SPOT") if humans == 0 else ""
+			var spots := SettlementCompanions.goto_spots(spot, _player.up_direction, humans + pets.size())
+			return tr("PET_SAID_GOTO") % names if keeper.order_goto(spots.slice(humans), pets) > 0 else ""
+	return ""
+
+
+static func _names(pets: Array[AnimalCompanion]) -> String:
+	var out: Array[String] = []
+	for pet in pets:
+		out.append(pet.profile.display_name)
+	return ", ".join(out)
+
+
+func _pet_keeper() -> AnimalCompanions:
+	return get_tree().get_first_node_in_group(AnimalCompanions.GROUP) as AnimalCompanions
+
+
+func _pet_list() -> Array[AnimalCompanion]:
+	var keeper := _pet_keeper()
+	return keeper.pets() if keeper != null else ([] as Array[AnimalCompanion])
 
 
 ## El suelo (o lo construido) al que mira el jugador, a menos de GOTO_RANGE m de la vista, o INF.
@@ -354,6 +486,34 @@ func aimed_creature() -> NPCController:
 		var angle := forward.angle_to(to)
 		if angle < best_angle:
 			best = creature
+			best_angle = angle
+	return best
+
+
+## Lo que atacarían las mascotas: la fiera de aimed_creature o, más centrada en la vista, una fauna
+## pequeña del suelo viva (conejo, zorro... AmbientSmallGroundAnimal) a menos de AIM_RANGE m.
+func aimed_prey() -> Node3D:
+	var creature := aimed_creature()
+	var locked := _player.combat.lock_target as NPCController if _player.combat != null else null
+	if creature != null and creature == locked:
+		return creature
+	var camera := _player.camera
+	if camera == null:
+		return creature
+	var forward := -camera.global_basis.z
+	var best: Node3D = creature
+	var best_angle := forward.angle_to(creature.get_lock_point() - camera.global_position) if creature != null \
+		else deg_to_rad(AIM_ANGLE)
+	for node in get_tree().get_nodes_in_group(AmbientAnimal.GROUP):
+		var animal := node as AmbientSmallGroundAnimal
+		if animal == null or not animal.active:
+			continue
+		var to := animal.global_position - camera.global_position
+		if to.length() > AIM_RANGE:
+			continue
+		var angle := forward.angle_to(to)
+		if angle < best_angle:
+			best = animal
 			best_angle = angle
 	return best
 

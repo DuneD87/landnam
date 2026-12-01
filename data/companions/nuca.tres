@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="AnimalCompanionProfile" format=3]
+
+[ext_resource type="Script" path="res://scripts/companions/animal_companion_profile.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://scenes/companions/nuca_model.tscn" id="2_model"]
+[ext_resource type="AnimationLibrary" path="res://models/animals/nuca/nuca_anims.res" id="3_anims"]
+
+[resource]
+script = ExtResource("1_script")
+id = &"nuca"
+display_name = "Nuca"
+model_scene = ExtResource("2_model")
+animations = ExtResource("3_anims")
+body_radius = 0.17
+body_length = 0.8
+body_height = 0.33
+mouth_bone = &"Mandíbula"
+mark_height = 0.95
+walk_speed = 0.9
+trot_speed = 2.5
+run_speed = 5.5
+sprint_speed = 8.0
+walk_clip_speed = 0.33
+trot_clip_speed = 1.6
+run_clip_speed = 2.7
+swim_clip_speed = 0.68
+prey_species = Array[StringName]([&"Deer", &"Hind", &"Goat", &"MountainGoat", &"Bighorn", &"Pronghorn", &"Calf"])
