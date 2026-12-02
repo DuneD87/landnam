@@ -1,7 +1,7 @@
 # Mascotas (AnimalCompanion)
 
 Las mascotas van con el jugador desde el principio de la partida y para siempre. La primera es **Nuca**,
-un perro blanco pequeño o mediano. Más adelante vendrá un gato. El código es común
+un perro blanco pequeño (unos 33 cm a la cruz). Más adelante vendrá un gato. El código es común
 (`scripts/companions/`) y lo que distingue a cada animal está en su perfil (`data/companions/<id>.tres`,
 `AnimalCompanionProfile`).
 
@@ -48,7 +48,7 @@ Una partida de antes de que existieran las mascotas las saca junto al jugador en
 
 ```
 tools/fauna/import_pet.sh "<mascota>.blend" "<nombre del esqueleto>" <id>
-tools/fauna/import_pet.sh "/home/drive/Documents/Codex/2026-11-29/be/outputs/Perro - Rig y doce animaciones.blend" "Perro · rig" nuca
+tools/fauna/import_pet.sh "/home/drive/Documents/Codex/2026-11-29/be/outputs/Perro - Rig y dieciocho animaciones.blend" "Perro · rig" nuca
 ```
 
 1. `export_pet_blend.py`, con el Blender portable 5.2 (el del sistema no trae numpy):
@@ -61,21 +61,131 @@ tools/fauna/import_pet.sh "/home/drive/Documents/Codex/2026-11-29/be/outputs/Per
    - modelo `.scn` y clips `<id>_anims.res`;
    - quita la pista de posición de la raíz (`--in_place`), así que lo que avanza o salta lo pone el
      código;
-   - pone en bucle los clips de marcha, idle, sentado y nado (`LOOPS`).
+   - pone en bucle los clips de marcha, idle, sentado, tumbado, malherido en el suelo y nado (`LOOPS`; las
+     transiciones no).
 
-Los materiales y la escala de juego (0,6) están en `scenes/companions/<id>_model.tscn`. Los nombres de
-los clips van en el perfil (`clip_*`). Si falta un clip, se usa otro: el trote cae en el galope, el
-herido en nada, el malherido en tumbado o sentado. Así, las animaciones nuevas del `.blend` solo
-necesitan reimportar y, si se llaman distinto, su nombre en el perfil.
+Los materiales y la escala de juego (0,4: unos 33 cm a la cruz) están en `scenes/companions/<id>_model.tscn`. Los nombres de
+los clips van en el perfil (`clip_*`); el nombre de cada acción del `.blend`, en `CLIP_NAMES`
+(`export_pet_blend.py`). Si falta un clip, se usa otro: el trote cae en el galope, el herido en nada, el
+malherido en tumbado o sentado.
 
-Las velocidades de clip (`*_clip_speed`, m/s a ritmo 1 y a tamaño de juego) se miden con
-`tools/fauna/measure_gait.gd` y se multiplican por la escala del modelo. Para Nuca:
+## Animaciones del cuerpo
+
+Las de Nuca no son las del `.blend`: las hace `tools/fauna/pet_anims.py` (el motor) con
+`tools/fauna/nuca_anims.py` (el perro) al exportar (`import_pet.sh` pasa `--anims` si existe
+`tools/fauna/<id>_anims.py`). Sustituyen a las acciones con el mismo nombre de juego y añaden las que
+faltan. Para otra mascota (el gato): su propio `<id>_anims.py` con su `SPEC` (qué hueso es qué) y sus
+clips.
+
+- **Marchas** (`Gait`): salen del patrón de pisadas de cada pata (cuándo apoya, cuánto rato, cuánto
+  levanta, cuánto dobla la mano). La punta de la pata apoyada no se mueve respecto al suelo. El tronco
+  sube lo que dejan las patas apoyadas, con la extensión que toca, y gira y se inclina con ellas.
+  - Paso: secuencia lateral de cuatro tiempos, con la cabeza que asiente.
+  - Trote: diagonales, con un instante en el aire; el cuerpo se hunde al apoyar y la cabeza va estable.
+  - Galope rotatorio: la columna se recoge y se estira.
+- **El resto** (`keyed`): poses clave suavizadas, con capas encima: respiración, jadeo y el peso que
+  pasa de una pata a otra.
+- **La cola** tiene inercia (un muelle por vértebra) en todos los clips.
+- **La cabeza y la cola** del modelo vienen giradas a un lado: el motor las endereza.
+
+Nuca tiene 22 clips del cuerpo:
+
+- **Marcha:** paso, trote y galope, según la velocidad. Cambia de uno a otro antes de que el clip
+  patine.
+- **Agua:** nado y flotar, con brazadas de perro.
+- **Saltos:** saltar y caer.
+- **Ataque:** mordisco (cierra al 45 % del clip, `bite_hit`) y mordisco con salto (al 55 %,
+  `leap_hit`; el salto lo da el código al empezar).
+- **Quieto:**
+  - de pie en alerta (mira alrededor y jadea), o el reposo herido con poca vida (`hurt_idle_below`):
+    cabeza baja, cola recogida y una mano sin apoyar;
+  - de vez en cuando olfatea el suelo (`sniff_every`);
+  - sentado pasado un rato, y tumbado si lleva mucho esperando (`lie_after`). Para los dos hay una
+    entrada (`sit_down`, `lie_down`; ver `clip_intros`) antes del bucle.
+- **Daño:** respingo al recibirlo. Cae malherido de costado (`down`), respira en el suelo
+  (`down_idle`) y se levanta con su clip (`rise`).
+- **Negarse:** gruñe cuando no se atreve con algo.
+
+Vista previa sin ventana, en hojas de fotogramas (Workbench, unos segundos):
+
+```
+~/tools/blender-5.2.3-linux-x64/blender -b "<mascota>.blend" --factory-startup -P tools/fauna/pet_anims.py -- \
+    --rig="Perro · rig" --anims=tools/fauna/nuca_anims.py --sheet=build/pet/anims [--clips=walk,sit] \
+    [--n=8] [--views=side,three,front,top] [--size=320x260]
+```
+
+La línea `ANIM` de cada clip avisa si alguna pata no llega a su sitio ("no llega"): si pasa de 1 o 2 cm,
+la pose pide más de lo que da la pata.
+
+Velocidades de clip (`*_clip_speed`, m/s a ritmo 1 y a tamaño de juego): la velocidad del clip en
+unidades del esqueleto (la línea `SPEED` al exportar) por la escala del modelo. Para Nuca:
 
 | Clip | Velocidad |
 | --- | --- |
-| Paso | 0,33 m/s |
-| Galope | 2,7 m/s |
-| Nado | 0,68 m/s |
+| Paso | 0,52 m/s |
+| Trote | 1,28 m/s |
+| Galope | 2,48 m/s |
+| Nado | 1,1 m/s (sin apoyos: el ritmo de brazada que queda natural a 1,3 m/s) |
+
+## Orejas
+
+Las orejas van en una capa aparte, con un segundo `AnimationPlayer` sobre el mismo esqueleto:
+
+- **Siempre** están caídas, a los lados de la cabeza, con un leve vaivén (`clip_ears`).
+- **De vez en cuando**, cada 25 a 70 s (`ear_every`), alza solo la izquierda o las dos (`ear_clips`), y
+  vuelven a caer. No lo hace nadando ni malherido.
+
+Los tres clips (`ears_down`, `ear_left_up` y `ears_up`) los crea `tools/fauna/pet_ears.py` al exportar,
+con las poses de `tools/fauna/pet_ears.json`: giros en grados de cada hueso en el marco del esqueleto. La
+oreja alzada es la del modelo en reposo. `import_pack_model.gd --layer` deja esos clips solo con los
+huesos de las orejas y se los quita a los del cuerpo, que ya no las mueven.
+
+## Pelo
+
+El modelo de Meshy es una malla cerrada con los mechones esculpidos y pintados, y se ve liso, "de
+plástico". Encima lleva mechones de verdad: tarjetas de pelo como las de las prendas de piel.
+`tools/fauna/pet_fur.py` los hace crecer al exportar, con lo que dice `tools/fauna/pet_fur.json` para
+cada mascota. Para Nuca son unos 10.700 mechones y unos 58.000 triángulos:
+
+- Salen del cuerpo, las orejas (solo por fuera) y la cola, repartidos por área.
+- Las mechas esculpidas del modelo (placas lisas que asomaban entre los mechones, sobre todo en la
+  cabeza) se funden con el cuerpo al exportar (`flatten`): la piel se alisa donde va pelo, sin borrar
+  nada (es una malla cerrada). La cara (lo oscuro de la textura, buscado también dentro de los
+  triángulos, y 11 cm alrededor) y el morro se quedan como están, para no entornar los ojos.
+- La raíz no va en la piel sino encima de las mechas esculpidas del modelo, que sobresalen hasta 5 cm
+  (`envelope`): en la piel quedaban tapados y en el lomo se veía el pelo liso de Meshy.
+- Más tupidos donde el modelo asomaba más: la cabeza (el doble), el cuello y las orejas por fuera
+  (`density` por región y por malla). La coronilla va peinada hacia atrás, no de punta.
+- La piel del modelo no brilla (sin especular ni borde de luz): lo poco que asoma entre mechones se lee
+  como subpelo, no como plástico.
+- No hay pelo donde la textura es oscura (ojos, nariz, boca), cerca de los ojos ni en las plantas.
+- Cada zona tiene su peinado y su largo, según el hueso que mueve la raíz y su posición:
+  - lomo hacia la cola y costados y patas hacia abajo;
+  - morro corto, coronilla de punta, cejas hacia atrás y barba colgando;
+  - orejas y cola a lo largo, con la cola en penacho.
+- Cada mechón lleva el color de la textura bajo su raíz (promediado por zonas) y los pesos de la piel,
+  así que sigue la animación.
+
+En el juego usan el shader de las pieles (`fur_card` y su pasada de flecos) con
+`models/animals/nuca/nuca_fur_cards.tres`:
+
+- **Atlas propio** (`models/animals/pet_fur/pet_fur_cards.png`, de
+  `render_fur_maps.py --only=cards --style=pet`): mechones lanudos que ondean enteros.
+- **Más luz que atraviesa el pelo** (`backlight`) y raíces menos oscuras que en las pieles, para que el
+  lado en sombra del pelo blanco no salga gris.
+- **Solo de cerca:** se dibujan a menos de 45 m (`visibility_range_end` en la escena del modelo); de
+  lejos basta el cuerpo.
+
+Para verlo sin jugar, una ventana que se cierra sola y guarda capturas en `build/pet/captures/`:
+
+```
+godot --path . res://build/pet/fur_capture.tscn -- [--tag=a] [--studio] [--clip=gallop --at=0.2] [--views=front,three,face,side]
+```
+
+`--studio` pone una luz como la del visor de Meshy. `--nofur` quita los mechones y `--onlyfur` deja
+solo ellos, para ver cuál es cuál. Con la luz del juego (carga la partida, pone a Nuca al sol y la
+fotografía de cerca, con ventana): `godot --path . res://build/pet/game_shot.tscn -- --tag=a [--nofur|--onlyfur] [--headonly]`. Otras vistas: `top` (el lomo) y `mouth`/`mouth_side` (primer plano
+de la boca, sigue a la mandíbula). La escena está en `build/`, fuera de git.
 
 ## Prueba
 
