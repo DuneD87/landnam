@@ -67,7 +67,7 @@ const DECK_UP := 0.8
 const DECK_DROP := 2.5
 ## La marcha por la velocidad real: el clip a velocidad / su velocidad de clip, entre CLIP_RATE.x y .y;
 ## cambia de marcha con un margen (GAIT_MARGIN) para no ir y venir.
-const CLIP_RATE := Vector2(0.6, 3.0)
+const CLIP_RATE := Vector2(0.6, 3.5)
 const GAIT_MARGIN := 0.3
 const BLEND := 0.2
 ## En el aire más de FALL_AFTER s: el clip de caer.
@@ -512,7 +512,7 @@ func _go(delta: float) -> Array:
 	if far < GOTO_REACH or (_path_tries >= PATH_TRIES and _stuck > STUCK_TELEPORT):
 		_goto = Vector3.INF
 		return [Vector3.ZERO, 0.0]
-	var speed := profile.walk_speed if far < 4.0 else (profile.trot_speed if far < 15.0 else profile.run_speed)
+	var speed := profile.walk_speed if far < GOTO_REACH + 0.3 else (profile.trot_speed if far < 6.0 else profile.run_speed)
 	return [steer(spot, GOTO_REACH * 0.8, delta), speed]
 
 
@@ -672,7 +672,7 @@ func _fetch(up: Vector3, delta: float) -> Array:
 		_proud_left = SIT_PROUD
 		_idle = profile.sit_after
 		return [Vector3.ZERO, 0.0]
-	var speed := profile.trot_speed if distance < 10.0 else profile.run_speed
+	var speed := profile.trot_speed if distance < 4.0 else profile.run_speed
 	return [steer(_player.global_position, DROP_AT, delta, true), speed]
 
 
@@ -1240,9 +1240,10 @@ func _animate(delta: float) -> void:
 		var trot := p.pick_clip(_anim_player, p.clip_trot)
 		# Cambia de marcha a medio camino entre una y otra, o antes si el clip ya no da para más sin patinar.
 		var top := Vector2(minf((p.walk_speed + p.trot_speed) * 0.5, p.walk_clip_speed * CLIP_RATE.y * 0.85),
-			(p.trot_speed + p.run_speed) * 0.5)
+			minf((p.trot_speed + p.run_speed) * 0.5, p.trot_clip_speed * CLIP_RATE.y * 0.85))
 		if trot == &"":
 			top.y = top.x
+		top.y = maxf(top.y, top.x)
 		var gait := 2 if speed > top.y else (1 if speed > top.x else 0)
 		if gait < _gait and speed > top[gait] - GAIT_MARGIN:
 			gait = _gait

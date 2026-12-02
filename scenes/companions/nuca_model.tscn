@@ -8,7 +8,7 @@
 [ext_resource type="Material" path="res://models/animals/nuca/nuca_fur_cards.tres" id="6_cards"]
 
 [node name="NucaModel" instance=ExtResource("1_model")]
-transform = Transform3D(0.6, 0, 0, 0, 0.6, 0, 0, 0, 0.6, 0, 0, 0)
+transform = Transform3D(0.4, 0, 0, 0, 0.4, 0, 0, 0, 0.4, 0, 0, 0)
 
 [node name="Perro · pelaje" parent="Perro · rig/Skeleton3D" index="4"]
 surface_material_override/0 = ExtResource("2_fur")
