@@ -2415,3 +2415,11 @@ CON_GUARDIAN_WOKEN,The guardian awakens.,El guardián despierta.,consola
 CON_GUARDIAN_NO_WAKE,"No seal nearby (or it is already out, or dead).","No hay ningún sello cerca (o ya está fuera, o muerto).",consola
 CON_GUARDIAN_KILLED,"Guardian dead: the seals break.","Guardián muerto: los sellos se rompen.",consola
 CON_GUARDIAN_RESET,"Guardian alive again: the descents are sealed.","Guardián vivo otra vez: las bajadas, selladas.",consola
+ITEM_SAPPHIRE,Sapphire,Zafiro,"Gema de cueva, nivel 2"
+ITEM_SAPPHIRE_DESC,"Deep blue corundum in double-pointed barrels, from the caves below the obsidian seals. Harder than any stone but diamond.","Corindón azul intenso en barriles de dos puntas, de las cuevas que hay bajo los sellos de obsidiana. Más duro que cualquier piedra salvo el diamante.",
+ITEM_EMERALD,Emerald,Esmeralda,"Gema de cueva, nivel 2"
+ITEM_EMERALD_DESC,"Green beryl in flat-ended six-sided prisms, still set in its mother rock. Only the deep caves give it.","Berilo verde en prismas de seis caras y punta plana, aún en su roca madre. Solo la dan las cuevas hondas.",
+ITEM_RUBY,Ruby,Rubí,"Gema de cueva, nivel 2"
+ITEM_RUBY_DESC,"Blood-red corundum in flat hexagonal plates. Kings pay for it with land.","Corindón rojo sangre en tablas hexagonales. Los reyes la pagan con tierras.",
+ITEM_DIAMOND,Diamond,Diamante,"Gema de cueva, nivel 2 (la más rara)"
+ITEM_DIAMOND_DESC,"A clear octahedron that scratches every other stone and catches the torchlight like a spark. The rarest thing the deep caves hold.","Un octaedro transparente que raya cualquier otra piedra y recoge la luz de la antorcha como una chispa. Lo más raro que guardan las cuevas hondas.",

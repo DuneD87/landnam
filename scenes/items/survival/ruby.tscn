@@ -1,0 +1,8 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://data/items/meshes/survival/ruby.res" id="1_la66i"]
+
+[node name="Ruby" type="Node3D" unique_id=903402339]
+
+[node name="Mesh" type="MeshInstance3D" parent="." unique_id=60537414]
+mesh = ExtResource("1_la66i")

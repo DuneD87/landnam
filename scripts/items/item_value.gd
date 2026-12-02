@@ -14,6 +14,7 @@ const BASE := {
 	&"copper_ore": 3.0, &"tin_ore": 4.0, &"bog_iron": 4.0, &"silver_ore": 8.0, &"iron_01": 10.0,
 	&"gold_01": 25.0, &"glass_01": 2.0,
 	&"rock_crystal": 6.0, &"amethyst": 12.0, &"carnelian": 10.0, &"garnet": 20.0,
+	&"sapphire": 30.0, &"emerald": 35.0, &"ruby": 40.0, &"diamond": 60.0,
 }
 ## Sin valor propio ni receta, por categoría.
 const BY_CATEGORY := {

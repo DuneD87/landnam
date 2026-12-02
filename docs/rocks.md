@@ -128,6 +128,12 @@ también sortean (dentro de una mancha queda ~1/3) y el filtro de pendiente quit
   «Gemas» y valen 6 el cristal de roca, 10 la cornalina, 12 la amatista y 20 el granate
   (`ItemValue`). Sus piezas de mano son de `SurvivalMeshes.ore_chunk` (puntas hexagonales de cuarzo,
   dodecaedros de granate), horneadas con `tools/combat/bake_weapons.gd`.
+- **Nivel 2 (tier 2).** Pasado el sello del guardián (`docs/caves.md`), con 92 m de roca o más: zafiro
+  (barriles de corindón azul, 1–5 por veta, `chance` 0,3, vale 30), esmeralda (prismas de berilo en su roca,
+  1–4, 0,22, vale 35), rubí (tablas hexagonales, 1–4, 0,16, vale 40) y diamante (un octaedro, 1–2, 0,06, vale
+  60). Las del nivel 1 llegan hasta 85 m, así que abajo solo salen estas. Mismo shader y mismas reglas; los
+  iconos de las cuatro son provisionales (el del granate recoloreado) hasta hornearlos con
+  `tools/combat/bake_weapons.gd -- --only=sapphire,emerald,ruby,diamond` (con ventana).
 - **Partidas.** Los bloques del instancer que ya se guardaron en una partida (porque se tocó algo en
   ellos) no se vuelven a generar: ahí no salen vetas hasta una zona nueva.
 

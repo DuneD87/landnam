@@ -40,6 +40,11 @@ const ROCK_CRYSTAL := &"rock_crystal"
 const AMETHYST := &"amethyst"
 const CARNELIAN := &"carnelian"
 const GARNET := &"garnet"
+# Gemas del nivel 2 de las cuevas, pasado el guardián.
+const SAPPHIRE := &"sapphire"
+const EMERALD := &"emerald"
+const RUBY := &"ruby"
+const DIAMOND := &"diamond"
 
 
 static func make_material(kind: StringName) -> StandardMaterial3D:
@@ -145,6 +150,29 @@ static func make_material(kind: StringName) -> StandardMaterial3D:
 			mat.albedo_color = Color(0.28, 0.012, 0.03)
 			mat.roughness = 0.05
 			mat.metallic_specular = 0.9
+		SAPPHIRE:
+			mat.albedo_texture = ProcMesh.noise_texture(Color(0.04, 0.1, 0.42), Color(0.16, 0.34, 0.86), 3.0, 173)
+			mat.roughness = 0.04
+			mat.metallic_specular = 0.95
+			mat.rim_enabled = true
+			mat.rim = 0.25
+		EMERALD:
+			mat.albedo_texture = ProcMesh.noise_texture(Color(0.02, 0.26, 0.11), Color(0.12, 0.62, 0.32), 4.0, 179)
+			mat.roughness = 0.07
+			mat.metallic_specular = 0.85
+		RUBY:
+			mat.albedo_color = Color(0.5, 0.01, 0.06)
+			mat.roughness = 0.04
+			mat.metallic_specular = 0.95
+			mat.rim_enabled = true
+			mat.rim = 0.2
+		DIAMOND:
+			mat.albedo_color = Color(0.9, 0.93, 0.98)
+			mat.roughness = 0.0
+			mat.metallic = 0.25
+			mat.metallic_specular = 1.0
+			mat.rim_enabled = true
+			mat.rim = 0.6
 		_:
 			return WeaponMeshes.make_material(kind)
 	return mat
@@ -627,7 +655,59 @@ static func ore_chunk(ore: StringName) -> ArrayMesh:
 				var at := Vector3(cos(a) * 0.02, 0.0, sin(a) * 0.02) * float(mini(k, 1))
 				_rhombic_dodecahedron(b.st(GARNET), at, 0.016 - 0.002 * float(k),
 					Basis.from_euler(Vector3(a * 0.7, a, a * 0.3)))
+		&"sapphire":
+			# Corindón: barriles hexagonales con punta a los dos lados, dos cruzados.
+			_crystal_point(b.st(SAPPHIRE), Vector3.ZERO, Vector3(0.2, 1, 0.1), 0.05, 0.015, 0.0)
+			_crystal_point(b.st(SAPPHIRE), Vector3.ZERO, Vector3(-0.2, -1, -0.1), 0.05, 0.015, 0.0)
+			_crystal_point(b.st(SAPPHIRE), Vector3(0.014, -0.004, 0.01), Vector3(1, 0.3, 0.4), 0.028, 0.009, 0.5)
+			_crystal_point(b.st(SAPPHIRE), Vector3(0.014, -0.004, 0.01), Vector3(-1, -0.3, -0.4), 0.028, 0.009, 0.5)
+		&"emerald":
+			# Berilo: prismas hexagonales de punta plana que salen de su roca madre.
+			WeaponMeshes.lump(b.st(ORE_ROCK), Vector3(0, -0.01, 0), 0.032, 181, 0.5, 0.2)
+			_hex_prism(b.st(EMERALD), Vector3(0, -0.006, 0), Vector3(0.1, 1, 0), 0.06, 0.013, 0.2)
+			_hex_prism(b.st(EMERALD), Vector3(0.01, -0.008, 0.008), Vector3(0.8, 0.7, 0.4), 0.036, 0.009, 0.9)
+		&"ruby":
+			# Corindón rojo en tabla: hexágonos chatos apilados.
+			_hex_prism(b.st(RUBY), Vector3(0, -0.006, 0), Vector3(0.05, 1, 0.1), 0.014, 0.024, 0.0)
+			_hex_prism(b.st(RUBY), Vector3(0.012, 0.006, -0.006), Vector3(0.3, 1, -0.2), 0.011, 0.015, 0.6)
+		&"diamond":
+			# Un octaedro, el cristal natural del diamante.
+			_octahedron(b.st(DIAMOND), Vector3.ZERO, 0.024, Basis.from_euler(Vector3(0.3, 0.5, 0.15)))
 	return b.commit(make_material)
+
+
+## Prisma hexagonal de punta plana: de [base] hacia [direction], de [length] y [radius], girado [spin].
+static func _hex_prism(st: SurfaceTool, base: Vector3, direction: Vector3, length: float, radius: float,
+		spin: float) -> void:
+	var axis := direction.normalized()
+	var frame := Basis.looking_at(-axis, Vector3.UP if absf(axis.y) < 0.9 else Vector3.RIGHT)
+	var lo := PackedVector3Array()
+	var hi := PackedVector3Array()
+	for k in 6:
+		var a := spin + TAU * float(k) / 6.0
+		var side := frame * Vector3(cos(a), sin(a), 0.0) * radius
+		lo.append(base + side)
+		hi.append(base + side * 0.94 + axis * length)
+	var mid := base + axis * length * 0.5
+	ProcMesh.set_flat(st, true)
+	for k in 6:
+		var j := (k + 1) % 6
+		_outward_quad(st, lo[k], lo[j], hi[j], hi[k], mid)
+		_outward_tri(st, hi[k], hi[j], base + axis * length, mid)
+		_outward_tri(st, lo[j], lo[k], base, mid)
+	ProcMesh.set_flat(st, false)
+
+
+## Octaedro de [radius] (del centro a cada vértice) en [center].
+static func _octahedron(st: SurfaceTool, center: Vector3, radius: float, basis: Basis) -> void:
+	var v := [Vector3.RIGHT, Vector3.LEFT, Vector3.UP, Vector3.DOWN, Vector3.BACK, Vector3.FORWARD].map(
+		func(d: Vector3) -> Vector3: return center + basis * (d * radius))
+	ProcMesh.set_flat(st, true)
+	for x in [0, 1]:
+		for y in [2, 3]:
+			for z in [4, 5]:
+				_outward_tri(st, v[x], v[y], v[z], center)
+	ProcMesh.set_flat(st, false)
 
 
 ## Punta de cuarzo: prisma hexagonal de [length] · 0,72 y pirámide hasta [length], de [radius], desde

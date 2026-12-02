@@ -1,0 +1,24 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/planet_gem.gdshader" id="1_shader"]
+[ext_resource type="Texture2D" uid="uid://bof3io0b6tmqx" path="res://textures/terrain/bumpy-worn-ground-bl/bumpy_worn_ground_albedo.png" id="2_albedo"]
+[ext_resource type="Texture2D" uid="uid://dhijdayb5nt0r" path="res://textures/terrain/bumpy-worn-ground-bl/bumpy_worn_ground_normal-ogl.png" id="3_normal"]
+[ext_resource type="Texture2D" uid="uid://c2s2xk2mpcsyo" path="res://textures/terrain/bumpy-worn-ground-bl/material_rah.png" id="4_rah"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_shader")
+shader_parameter/texture_albedo = ExtResource("2_albedo")
+shader_parameter/texture_normal = ExtResource("3_normal")
+shader_parameter/texture_rah = ExtResource("4_rah")
+shader_parameter/texture_scale = 0.4
+shader_parameter/albedo_gain = 0.42
+shader_parameter/gem_color = Color(0.94, 0.96, 1.0, 1)
+shader_parameter/gem_color_alt = Color(0.78, 0.84, 0.96, 1)
+shader_parameter/crystal_size = 0.12
+shader_parameter/crystal_amount = 0.3
+shader_parameter/core_amount = 0.75
+shader_parameter/facet_tilt = 0.8
+shader_parameter/gem_roughness = 0.03
+shader_parameter/sparkle_strength = 12.0
+shader_parameter/glow = 0.04

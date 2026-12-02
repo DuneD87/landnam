@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://textures/icons/items/survival/ruby.png" id="1_icon"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_item"]
+
+[resource]
+script = ExtResource("2_item")
+id = &"ruby"
+display_name = "ITEM_RUBY"
+description = "ITEM_RUBY_DESC"
+icon = ExtResource("1_icon")
+scene_path = "res://scenes/items/survival/ruby.tscn"
+max_stack = 50
+group = &"gem"
