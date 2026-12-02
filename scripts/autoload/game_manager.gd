@@ -402,11 +402,21 @@ func _live_dir() -> String:
 ## Al arrancar, con nada abierto todavía: borra los terrenos vivos de procesos que ya no existen y
 ## copia a la carpeta de este el terreno de [slot], para que el planeta arranque ya con él y
 ## Continuar no tenga que recargarlo.
+## Si sigue vivo el proceso [pid]. OS.is_process_running solo sabe de los procesos hijos (en Linux
+## hace waitpid, que con cualquier otro da ECHILD y false): con él, cada test headless borraba el
+## terreno vivo de la partida abierta en otra ventana, que se quedaba sin cargar terreno. En Linux se
+## mira /proc.
+static func _process_alive(pid: int) -> bool:
+	if DirAccess.dir_exists_absolute("/proc/self"):
+		return DirAccess.dir_exists_absolute("/proc/%d" % pid)
+	return OS.is_process_running(pid)
+
+
 func _prepare_live_terrain(slot: String) -> void:
 	for f in DirAccess.get_files_at(SaveSlots.LIVE):
 		DirAccess.remove_absolute(SaveSlots.LIVE + f)
 	for sub in DirAccess.get_directories_at(SaveSlots.LIVE):
-		if not sub.is_valid_int() or not OS.is_process_running(sub.to_int()) or sub.to_int() == OS.get_process_id():
+		if not sub.is_valid_int() or not _process_alive(sub.to_int()) or sub.to_int() == OS.get_process_id():
 			SaveSlots.remove_tree(SaveSlots.LIVE + sub)
 	DirAccess.make_dir_recursive_absolute(_live_dir())
 	_terrain_generation = 0
