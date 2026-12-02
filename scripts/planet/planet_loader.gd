@@ -77,6 +77,7 @@ var _pending_weather_data: Dictionary = {}
 ## Cthulhu: cuándo y dónde sale (solo en planetas con mar, mapa del mundo y clima).
 var cthulhu_director: CthulhuDirector
 var wraith_director: WraithDirector
+var cave_guardian: CaveGuardian
 var _pending_abyss_data: Dictionary = {}
 
 func get_gravity_direction(_global_position: Vector3) -> Vector3:
@@ -304,6 +305,7 @@ func _load_planet() -> void:
 		_setup_ground_fauna(planet_parser)
 		_setup_cthulhu()
 		_setup_wraiths()
+		_setup_cave_guardian()
 		GroundPickup.setup(planet)
 		_setup_settlements()
 
@@ -543,6 +545,20 @@ func _setup_wraiths() -> void:
 	wraith_director.add_to_group(&"wraith_director")
 	add_child(wraith_director)
 	wraith_director.setup(planet, player)
+
+
+## El guardián de las bajadas al nivel 2 de las cuevas (sellos, jefe y el estado guardado).
+func _setup_cave_guardian() -> void:
+	if players.is_empty() or planet == null or planet.voxel_terrain == null:
+		return
+	var player := players[0] as PlayerController
+	if player == null:
+		return
+	cave_guardian = CaveGuardian.new()
+	cave_guardian.name = "CaveGuardian"
+	cave_guardian.entity_id = "cave_guardian_%s" % (planet.entity_id if planet.entity_id != "" else "planet")
+	add_child(cave_guardian)
+	cave_guardian.setup(planet, player)
 
 
 ## Un spawner por especie de superficie, con la misma maquinaria de pool que peces y pájaros.

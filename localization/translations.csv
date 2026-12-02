@@ -2402,3 +2402,16 @@ PET_SAID_ATTACK,%s goes for it!,¡%s va a por ella!,mascotas
 PET_SAID_REFUSE,%s won't take that on.,%s no se atreve con eso.,mascotas
 PET_SAID_RETREAT,%s comes back to you.,%s vuelve contigo.,mascotas
 PET_SAID_GOTO,%s heads over there.,%s va para allá.,mascotas
+CAVE_ROCK_SEALED,"The rock down here is black and glassy, harder than any pick: something guards these depths.","La roca aquí abajo es negra y vidriosa, más dura que cualquier pico: algo guarda estas honduras.",Mensaje al picar lo hondo de las cuevas o junto a un sello mientras vive el guardián
+CAVE_GUARDIAN_SLAIN,"The Obsidian Winged Terror has fallen. The obsidian seals crack: the way down to the deep caves is open.","Ha caído el Terror Alado de Obsidiana. Los sellos de obsidiana se resquebrajan: el paso a las cuevas hondas queda abierto.",Primer jefe muerto
+CON_HELP_GUARDIAN,"Guardian of the descents to the deep caves (level 2): status (default) says whether it lives, how much rock is above you, where you are on the descent and the seals; find says how far the nearest descent is; tp takes you to its hall; wake brings it out in front of the nearest seal; kill kills it (and breaks the seals); reset brings it back to life with the descents sealed.","Guardián de las bajadas a las cuevas hondas (nivel 2): status (por defecto) dice si vive, la roca que tienes encima, dónde estás de la bajada y los sellos; find dice a cuánto está la bajada más cercana; tp te lleva a su sala; wake lo saca delante del sello más cercano; kill lo mata (y rompe los sellos); reset lo devuelve a la vida con las bajadas selladas.",consola
+CON_GUARDIAN_NONE,There is no cave guardian on this planet.,En este planeta no hay guardián de las cuevas.,consola
+CON_GUARDIAN_NO_DESCENT,No descent to the deep caves within 3 km.,No hay ninguna bajada a las cuevas hondas a menos de 3 km.,consola
+CON_GUARDIAN_FOUND,"Nearest descent: %.0f m away (%s).","Bajada más cercana: a %.0f m (%s).",consola
+CON_GUARDIAN_CONNECTS,it reaches the deep caves,llega a las cuevas hondas,consola
+CON_GUARDIAN_DEAD_END,its gallery turns back before reaching the bottom,su galería se vuelve antes de llegar abajo,consola
+CON_GUARDIAN_TP_DONE,In the guardian's hall. Its seal appears in a moment.,En la sala del guardián. Su sello aparece en un momento.,consola
+CON_GUARDIAN_WOKEN,The guardian awakens.,El guardián despierta.,consola
+CON_GUARDIAN_NO_WAKE,"No seal nearby (or it is already out, or dead).","No hay ningún sello cerca (o ya está fuera, o muerto).",consola
+CON_GUARDIAN_KILLED,"Guardian dead: the seals break.","Guardián muerto: los sellos se rompen.",consola
+CON_GUARDIAN_RESET,"Guardian alive again: the descents are sealed.","Guardián vivo otra vez: las bajadas, selladas.",consola

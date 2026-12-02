@@ -1551,8 +1551,11 @@ func _harvest(data: ItemData) -> void:
 		done = TreeFelling.chop_any(tree.body, tree.point, TreeFelling.chop_power(data) * mult, player)
 	elif RockMining.mines(data):
 		var origin: Vector3 = player.get_node("PlayerModel").global_position - player.gravity_direction * 2.5
-		if player.action_controller.dig_ahead(player.camera, origin, RockMining.mine_power(data) * mult, data) == &"too_hard":
-			player.survival.notify(tr("PICK_TOO_WEAK"))
+		match player.action_controller.dig_ahead(player.camera, origin, RockMining.mine_power(data) * mult, data):
+			&"too_hard":
+				player.survival.notify(tr("PICK_TOO_WEAK"))
+			&"sealed":
+				player.survival.notify(tr("CAVE_ROCK_SEALED"))
 	if not done:
 		return
 	var weight := (1.6 if _heavy else 1.0) * (1.3 if data.two_handed else 1.0)

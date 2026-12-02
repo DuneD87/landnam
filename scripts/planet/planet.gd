@@ -105,6 +105,9 @@ var weather_wind_speed_multiplier: float = 1.0
 var _depth_tool: VoxelTool = null
 ## Vóxeles sueltos pedidos al generador (get_underground_depth_generated).
 var _depth_buffer: VoxelBuffer = null
+## El generador sin cuevas (get_rock_depth) y su vóxel suelto, con el SDF en float.
+var _ground_generator: VoxelGeneratorGraph = null
+var _ground_buffer: VoxelBuffer = null
 
 func _build_generator(generator_config: Dictionary, graph_functions: Array, lod_index: int = 0) -> VoxelInstanceGenerator:
 	var generator : VoxelInstanceGenerator = VoxelInstanceGenerator.new()
@@ -1315,6 +1318,16 @@ func setup_voxel_generator() -> void:
 	if settlements == 0:
 		_trace_settlements(graph_generator)
 
+	# El mismo terreno sin cuevas, para medir la roca encima más allá del tope de la capa de
+	# profundidad (get_rock_depth). Antes de colgar el generador: compilar la copia rehace los ruidos
+	# que comparte con él, y con el terreno ya generando en sus hilos eso no se puede tocar.
+	_ground_generator = WorldMapBaker._ground_only_generator(graph_generator)
+	if _ground_generator == graph_generator:
+		_ground_generator = null
+	else:
+		# Sin recorte: un vóxel suelto muy por debajo de la superficie volvería con el SDF recortado.
+		_ground_generator.set_sdf_clip_threshold(1e9)
+
 	voxel_terrain.generator = graph_generator
 
 	if not definition.ore_settings.is_empty():
@@ -1385,6 +1398,34 @@ func get_underground_depth_generated(world_pos: Vector3) -> float:
 	voxel_terrain.generator.generate_block(_depth_buffer, origin, 0)
 	return UndergroundDepth.decode(_depth_buffer.get_voxel(0, 0, 0, VoxelBuffer.CHANNEL_INDICES),
 		_depth_buffer.get_voxel(0, 0, 0, VoxelBuffer.CHANNEL_WEIGHTS))
+
+
+## Metros de roca sobre [world_pos], como get_underground_depth_generated pero sin su tope
+## (UndergroundDepth.RANGE, 64 m): más abajo se le pide el SDF al generador sin cuevas, que es lo
+## que mide la capa (la superficie sin cuevas y con los ríos ya tallados). Para consultas sueltas (el
+## pico, CaveGuardian), no para cada fotograma. -1 si no se sabe.
+func get_rock_depth(world_pos: Vector3) -> float:
+	var depth := get_underground_depth_generated(world_pos)
+	if depth < UndergroundDepth.RANGE * 0.85 and depth >= 0.0:
+		return depth
+	var deep := get_ground_sdf(world_pos)
+	if is_nan(deep):
+		return depth
+	return maxf(0.0, -deep)
+
+
+## SDF del terreno sin cuevas en [world_pos] (m; negativo bajo la superficie), o NAN si no hay
+## generador de grafo.
+func get_ground_sdf(world_pos: Vector3) -> float:
+	if _ground_generator == null or voxel_terrain == null:
+		return NAN
+	if _ground_buffer == null:
+		_ground_buffer = VoxelBuffer.new()
+		_ground_buffer.set_channel_depth(VoxelBuffer.CHANNEL_SDF, VoxelBuffer.DEPTH_32_BIT)
+		_ground_buffer.create(1, 1, 1)
+	var origin := Vector3i(voxel_terrain.to_local(world_pos).round())
+	_ground_generator.generate_block(_ground_buffer, origin, 0)
+	return _ground_buffer.get_voxel_f(0, 0, 0, VoxelBuffer.CHANNEL_SDF)
 
 
 ## El horneado necesita el relieve del propio generador, así que se hace sobre una copia limpia: la

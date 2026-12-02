@@ -80,7 +80,7 @@ así que la textura no salta al cambiar la roca por sus trozos.
 
 Rocas que se pican como las de la superficie, pero solo dentro de las cuevas y con gemas dentro
 (`scenes/planet/planet_items/rocks/gem_*_01.tscn`). Salen con **35 m o más de roca encima**: las
-galerías van a 50 ± 9 m bajo la superficie (`CAVE_DEPTH` en `tools/build_terrain_v2.gd`; techo a ~44 m
+galerías van a 50 ± 9 m bajo la superficie (`CaveLevels.L1_DEPTH`, ver `docs/caves.md`; techo a ~44 m
 y suelo a ~56 m), así que no hay vetas en las rampas de las bocas y aparecen al final de la bajada,
 cuando ya se entra en la galería. Con la primera franja (10–40 m) solo cabían las rampas y salían en
 la boca. Los espectros salen antes, desde 10 m (`WraithDirector.UNDER_DEPTH`).

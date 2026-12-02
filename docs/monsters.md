@@ -399,3 +399,47 @@ espera y cuántos quedan vivos. `wraith clear` los quita. Prueba: `tests/monster
   ellos sobre la presa.
 - Los **ojos que brillan** en la oscuridad.
 - **Voz propia** y clips de comer, encajar un golpe y morir.
+
+## El Terror Alado de Obsidiana (primer jefe)
+
+Guarda las bajadas al nivel 2 de las cuevas (`docs/caves.md`): sale una sola vez por partida en la sala del
+guardián de la primera bajada a la que llega el jugador, delante del sello de obsidiana. Al morir se rompen
+todos los sellos y el nivel 2 queda abierto para siempre. Lo saca `CaveGuardian`; script
+`scripts/monsters/obsidian_terror.gd`, escena `scenes/monsters/ObsidianTerror.tscn`, perfil
+`data/fauna/combat/obsidian_terror_combat.tres`.
+
+- **Tamaño**: el modelo mide 0,95 m y la escena lo escala ×4,5: la cabeza a ~3,3 m, las alas abiertas ~8,6 m.
+  Cápsula de 0,95 × 3,9 m. Choca con el mundo y con los cuerpos: no atraviesa al jugador.
+- **Vida** 900 (armadura 6 de corte, 4 de golpe y 8 de perforación: las flechas le hacen poco) y guardia
+  260: un golpe suelto no lo tambalea; al romperla, 1,25 s vendido. Ve a 60 m, oye a 25 y recuerda 40 s. Territorial: no persigue más de
+  70 m lejos de donde salió (`leash_distance`).
+- **Anda** a 1,4 m/s y **corre** a 4,4 (los clips avanzan 0,32 y 0,98 m/s sin escalar).
+- **Ataques**:
+  - Zarpazo derecho (`claw`, clip `claw_right`): hasta 4,2 m, 38 de corte, se para con la guardia. Carga el
+    brazo de 0,1 a 0,5 s y barre de 0,5 a 0,76.
+  - Salto y golpe doble (`slam`, clip `jump_slam`): de 3,5 a 12 m, cada 7 s como mucho. Despega a ~0,5 s,
+    avanza hasta 8 m hacia su presa y cae con los dos puños a 1,27 s: 60 de golpe a quien pillan las manos (no
+    se para con la guardia) y una **onda** de 6,5 m que quita de 12 (borde) a 30 (centro), empuja y hace
+    temblar la cámara. Aguanta los golpes en el aire (armadura 250 de 0,3 a 1,45 s). Lo prefiere contra quien
+    se cubre, apunta o huye.
+- **Clips** (`models/monsters/obsidian_terror/obsidian_terror.glb`, del v8 del .blend): `idle`, `walk`,
+  `run`, `claw_right`, `jump_slam`, `hurt` (Hit_React, 1,03 s: retrocede, se apoya y vuelve) y `death` (2,57 s:
+  cae en diagonal y queda tendido). Se exporta con
+  `~/tools/blender-5.2.3-linux-x64/blender -b <Obsidian_Winged_Terror_Rig_vN.blend> -P
+  tools/monsters/blender/export_obsidian_terror.py -- models/monsters/obsidian_terror/obsidian_terror.glb` (el
+  Blender del sistema no trae numpy). Las acciones con hit/hurt/damage/daño/golpe en el nombre salen como
+  `hurt` y las de death/die/muerte/morir como `death`. `-- --measure` saca la velocidad de la garra y la altura
+  de las manos por fotograma para ajustar los golpes. La malla aparte con los dedos entrelazados del
+  Jump_Slam no se exporta.
+  - `hurt` es el tambaleo (al romperle la guardia o pararle un golpe): `stagger_time` 1,25 s, lo que dura el
+    clip y un respiro. Un golpe suelto no lo hace reaccionar entero, solo el respingo del pecho y la cabeza.
+  - Un modelo sin `death` se cae de espaldas girando la raíz (hecho en el juego).
+- **Sonido**: el oso más grave (rugido, gruñido, herida), el mamut al morir, el rugido de Cthulhu al
+  despertar y golpes de casco y roca en el golpe doble. De momento.
+
+### Pendiente del jefe
+
+- Voz propia y un clip de rugir al despertar.
+- Volar: tiene alas y ningún clip de vuelo.
+- Barra de vida de jefe en el HUD.
+

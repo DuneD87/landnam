@@ -82,13 +82,19 @@ func needs_better_pick(type_id: int, tier: int) -> bool:
 
 ## Pica el terreno que se mira desde [origin], en el impacto del golpe del pico (PlayerCombat),
 ## con la fuerza [power] del golpe y el pico [tool] (su nivel y lo que saca: ItemData.mining_power y
-## harvest_multiplier). Devuelve &"dug", &"too_hard" si era una veta que pide mejor pico (da piedra)
-## o &"" si no había terreno al alcance.
+## harvest_multiplier). Devuelve &"dug", &"too_hard" si era una veta que pide mejor pico (da piedra),
+## &"sealed" si es roca que no se puede picar mientras viva el guardián de las cuevas
+## (CaveGuardian.dig_locked: lo hondo y lo de alrededor de sus sellos) o &"" si no había terreno al
+## alcance.
 func dig_ahead(camera: Camera3D, origin: Vector3, power: float, tool: ItemData = null) -> StringName:
 	var result := perform_raycast(origin, camera.global_rotation)
 	var terrain := result.target_node as VoxelLodTerrain
 	if terrain == null or power <= 0.0:
 		return &""
+	var guardian := CaveGuardian.of(get_tree())
+	if guardian != null and guardian.dig_locked(result.hit_pos):
+		_dig_effects(result.hit_pos, result.hit_normal, 1, DIG_RADIUS_RANGE.x)
+		return &"sealed"
 	current_voxel = terrain
 	current_origin = origin
 	current_direction = -camera.global_transform.basis.z

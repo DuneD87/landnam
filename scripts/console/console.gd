@@ -363,6 +363,8 @@ func _register_commands() -> void:
 		_cmd_cthulhu, 0, func() -> PackedStringArray: return PackedStringArray(["spawn", "omen", "gaze", "minions", "leave", "reset", "off"])))
 	_add(ConsoleCommand.new("wraith", "wraith [amount] [distance] | spawn [amount] | status | clear", "CON_HELP_WRAITH", _cmd_wraith, 0,
 		func() -> PackedStringArray: return PackedStringArray(["spawn", "status", "clear"])))
+	_add(ConsoleCommand.new("guardian", "guardian [status | find | tp | wake | kill | reset]", "CON_HELP_GUARDIAN", _cmd_guardian, 0,
+		func() -> PackedStringArray: return PackedStringArray(["status", "find", "tp", "wake", "kill", "reset"])))
 	_add(ConsoleCommand.new("trail", "trail [tp]", "CON_HELP_TRAIL", _cmd_trail, 0,
 		func() -> PackedStringArray: return PackedStringArray(["tp"])))
 	_add(ConsoleCommand.new("village", "village [tp [granja|aldea|poblado|villa] | trust <0-100> | grudge <0-100> | quest <fetch|hunt|rescue|escort|errand|beast>]", "CON_HELP_VILLAGE", _cmd_village, 0,
@@ -772,6 +774,35 @@ func _cmd_cthulhu(args: PackedStringArray) -> String:
 			director.dismiss(true)
 			director.restore_save_data({})
 	return _paint(COLOR_INFO, director.describe())
+
+
+## El guardián de las bajadas al nivel 2 de las cuevas (CaveGuardian): estado, la bajada más cercana
+## (find, o tp para ir a su sala), sacarlo (wake), matarlo (kill) o devolverlo a la vida (reset).
+func _cmd_guardian(args: PackedStringArray) -> String:
+	var guardian := CaveGuardian.of(get_tree())
+	if guardian == null:
+		return _paint(COLOR_ERR, tr("CON_GUARDIAN_NONE"))
+	var sub := args[0].to_lower() if args.size() > 0 else "status"
+	match sub:
+		"find", "tp":
+			var found := guardian.find_descent()
+			if found.is_empty():
+				return _paint(COLOR_ERR, tr("CON_GUARDIAN_NO_DESCENT"))
+			if sub == "tp":
+				if not guardian.teleport_to(found):
+					return _paint(COLOR_ERR, tr("CON_GUARDIAN_NO_DESCENT"))
+				return _paint(COLOR_OK, tr("CON_GUARDIAN_TP_DONE"))
+			return _paint(COLOR_INFO, tr("CON_GUARDIAN_FOUND") % [found.distance,
+				tr("CON_GUARDIAN_CONNECTS") if found.connects else tr("CON_GUARDIAN_DEAD_END")])
+		"wake":
+			return _paint(COLOR_OK, tr("CON_GUARDIAN_WOKEN")) if guardian.wake() else _paint(COLOR_ERR, tr("CON_GUARDIAN_NO_WAKE"))
+		"kill":
+			guardian.debug_kill()
+			return _paint(COLOR_OK, tr("CON_GUARDIAN_KILLED"))
+		"reset":
+			guardian.debug_reset()
+			return _paint(COLOR_OK, tr("CON_GUARDIAN_RESET"))
+	return _paint(COLOR_OK, guardian.describe())
 
 
 func _cmd_tp(args: PackedStringArray) -> String:
