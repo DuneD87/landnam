@@ -1,0 +1,68 @@
+{
+	"nuca": {
+		"bones": [
+			"Oreja.L",
+			"Punta de oreja.L",
+			"Oreja.R",
+			"Punta de oreja.R"
+		],
+		"left": [
+			"Oreja.L",
+			"Punta de oreja.L"
+		],
+		"clips": {
+			"down": "Orejas · caídas",
+			"left_up": "Oreja izquierda · alzada",
+			"both_up": "Orejas · alzadas"
+		},
+		"down": {
+			"Oreja.L": [
+				80,
+				45,
+				0
+			],
+			"Punta de oreja.L": [
+				40,
+				0,
+				0
+			],
+			"Oreja.R": [
+				80,
+				-45,
+				0
+			],
+			"Punta de oreja.R": [
+				40,
+				0,
+				0
+			]
+		},
+		"sway": {
+			"Oreja.L": [
+				74,
+				40,
+				0
+			],
+			"Punta de oreja.L": [
+				36,
+				0,
+				0
+			],
+			"Oreja.R": [
+				76,
+				-42,
+				0
+			],
+			"Punta de oreja.R": [
+				37,
+				0,
+				0
+			]
+		},
+		"loop_seconds": 4.0,
+		"rise": 0.35,
+		"hold": 2.2,
+		"fall": 0.7,
+		"twitch": 0.25
+	}
+}

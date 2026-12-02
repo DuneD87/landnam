@@ -45,7 +45,19 @@ extends Resource
 @export var clip_hurt := &"hurt"
 @export var clip_down := &"down"
 @export var clip_eat := &"eat"
-@export var clip_bark := &"bark"
+@export var clip_bark := &"growl"
+## De pie con poca vida (por debajo de [hurt_idle_below] de la vida), en vez de clip_idle.
+@export var clip_idle_hurt := &"idle_hurt"
+@export var hurt_idle_below := 0.35
+## De pie y quieta, olfatea el suelo cada [sniff_every] s (entre x e y).
+@export var clip_sniff := &"sniff"
+@export var sniff_every := Vector2(8.0, 18.0)
+## Las orejas, una capa aparte (tools/fauna/pet_ears.py): [clip_ears] siempre (las caídas, en bucle) y
+## de vez en cuando, cada [ear_every] s (entre x e y), uno de [ear_clips] (alzar una o las dos). Sin
+## [clip_ears] en los clips, las orejas van con los del cuerpo.
+@export var clip_ears := &"ears_down"
+@export var ear_clips: Array[StringName] = [&"ear_left_up", &"ears_up"]
+@export var ear_every := Vector2(25.0, 70.0)
 ## Lo que avanza cada clip de marcha a ritmo 1 (m/s, ya a su tamaño: tools/fauna/measure_gait.gd por la
 ## escala del modelo). La marcha se reproduce a velocidad / esto, entre CLIP_RATE.x y CLIP_RATE.y.
 @export var walk_clip_speed := 0.5

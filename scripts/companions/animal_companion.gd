@@ -155,7 +155,14 @@ var _carry: FaunaCorpse
 var _kill: Node3D
 var _guard_left := 0.0
 var _proud_left := 0.0
+## Lo que le queda a un clip de una vez (el respingo, olfatear, gruñir), que nada corta salvo moverse.
 var _hurt_left := 0.0
+## Lo que falta para volver a olfatear.
+var _sniff_left := 0.0
+## La capa de las orejas (otro AnimationPlayer sobre el mismo esqueleto, o null) y lo que falta para
+## alzarlas.
+var _ears: AnimationPlayer
+var _ear_left := 0.0
 
 
 ## Con su perfil, el terreno (su vertical: hacia fuera desde su centro) y el jugador al que sigue.
@@ -190,11 +197,20 @@ func setup(p: AnimalCompanionProfile, terrain: Node3D, player: Node3D) -> void:
 	if p.animations != null and not _anim_player.has_animation_library(&""):
 		_anim_player.add_animation_library(&"", p.animations)
 	_anim_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
+	if p.clip_ears != &"" and _anim_player.has_animation(p.clip_ears):
+		_ears = AnimationPlayer.new()
+		_ears.name = "Ears"
+		_anim_player.get_parent().add_child(_ears)
+		_ears.root_node = _anim_player.root_node
+		_ears.add_animation_library(&"", p.animations)
+		_ears.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
+		_ears.animation_finished.connect(func(_clip: StringName) -> void: _ears.play(profile.clip_ears, 0.3))
 	var skeletons := _model.find_children("*", "Skeleton3D", true, false)
 	_skeleton = skeletons[0] as Skeleton3D if not skeletons.is_empty() else null
 	if _skeleton != null and p.mouth_bone != &"":
 		_mouth_bone = _skeleton.find_bone(String(p.mouth_bone))
 	_rng.seed = hash([p.id, "pet"])
+	_ear_left = _rng.randf_range(p.ear_every.x, p.ear_every.y)
 
 
 func _ready() -> void:
@@ -202,6 +218,8 @@ func _ready() -> void:
 	if _forward == Vector3.ZERO:
 		_forward = _tangent(Vector3.FORWARD)
 	_play(_clip_idle(), 0.0)
+	if _ears != null:
+		_ears.play(profile.clip_ears)
 
 
 func _exit_tree() -> void:
@@ -443,7 +461,7 @@ func _step(delta: float) -> void:
 			_face(to_player, delta)
 	_pose(up)
 	_hold_carry()
-	_animate()
+	_animate(delta)
 
 
 ## Un paso siguiendo al jugador: [hacia dónde, a qué velocidad]. Suelta, a su lado: se para a
@@ -694,7 +712,7 @@ func _refuse(creature: Node3D) -> void:
 	_face(creature.global_position - global_position, 1.0)
 	var clip := profile.pick_clip(_anim_player, profile.clip_bark, [profile.clip_idle])
 	if clip != &"" and _attack_left <= 0.0:
-		_hurt_left = minf(_anim_player.get_animation(clip).length, 1.5)
+		_hurt_left = _anim_player.get_animation(clip).length
 		_play(clip, 0.1, true)
 
 
@@ -1172,15 +1190,38 @@ func _notify(text: String) -> void:
 
 # --- Animación ------------------------------------------------------------------------------------
 
+## De pie y quieta: la de alerta o, con poca vida (hurt_idle_below), la de herida.
 func _clip_idle() -> StringName:
+	if health < profile.max_health * profile.hurt_idle_below:
+		var hurt := profile.pick_clip(_anim_player, profile.clip_idle_hurt)
+		if hurt != &"":
+			return hurt
 	return profile.pick_clip(_anim_player, profile.clip_idle, [profile.clip_sit, profile.clip_walk])
 
 
 ## La marcha a la velocidad a la que va; quieta, de pie o (un rato) sentada o tumbada. El mordisco, el
 ## respingo y la caída los pone quien los empieza.
-func _animate() -> void:
-	if _attack_left > 0.0 or _hurt_left > 0.0:
+## De vez en cuando alza una oreja o las dos (poco: cada ear_every s), si no nada ni está malherida.
+func _animate_ears(delta: float) -> void:
+	if _ears == null or profile.ear_clips.is_empty():
 		return
+	_ear_left -= delta
+	if _ear_left > 0.0 or _swimming or is_down() or _ears.current_animation != profile.clip_ears:
+		return
+	_ear_left = _rng.randf_range(profile.ear_every.x, profile.ear_every.y)
+	var clip := profile.ear_clips[_rng.randi() % profile.ear_clips.size()]
+	if _ears.has_animation(clip):
+		_ears.play(clip, 0.2)
+
+
+func _animate(delta: float) -> void:
+	_animate_ears(delta)
+	if _attack_left > 0.0:
+		return
+	if _hurt_left > 0.0:
+		if not _moving:
+			return
+		_hurt_left = 0.0
 	var p := profile
 	var up := up_direction
 	var real := get_real_velocity()
@@ -1224,8 +1265,24 @@ func _animate() -> void:
 		_play(lie, 0.5)
 	elif _idle > p.sit_after or _proud_left > 0.0 or task == Task.GUARD:
 		_play(p.pick_clip(_anim_player, p.clip_sit, [p.clip_idle]), 0.4)
+	elif _sniff(delta):
+		pass
 	else:
 		_play(_clip_idle())
+
+
+## De pie y quieta un rato, de vez en cuando olfatea el suelo (una vez el clip entero). Cierto si empieza.
+func _sniff(delta: float) -> bool:
+	_sniff_left -= delta
+	if _sniff_left > 0.0 or _idle < 1.5 or task != Task.NONE:
+		return false
+	_sniff_left = _rng.randf_range(profile.sniff_every.x, profile.sniff_every.y)
+	var clip := profile.pick_clip(_anim_player, profile.clip_sniff)
+	if clip == &"":
+		return false
+	_hurt_left = _anim_player.get_animation(clip).length
+	_play(clip, 0.3, true)
+	return true
 
 
 ## Si hay suelo a poco más de un palmo bajo los pies (un escalón, una cuesta abajo): no es una caída.

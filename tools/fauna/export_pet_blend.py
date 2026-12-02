@@ -40,6 +40,16 @@ CLIP_NAMES = {
     "Saltar · impulso y aterrizaje": "jump",
     "Ataque · mordisco corto": "bite",
     "Ataque · mordisco con salto": "bite_leap",
+    "Trote": "trot",
+    "Herido · reacción al daño": "hurt",
+    "Caer malherido": "down",
+    "Idle · herido": "idle_hurt",
+    "Gruñir · recelo": "growl",
+    "Olfatear": "sniff",
+    # Las orejas (pet_ears.py): una capa aparte sobre los clips del cuerpo.
+    "Orejas · caídas": "ears_down",
+    "Oreja izquierda · alzada": "ear_left_up",
+    "Orejas · alzadas": "ears_up",
 }
 
 

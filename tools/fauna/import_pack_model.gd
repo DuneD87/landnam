@@ -12,6 +12,9 @@ extends SceneTree
 ##     pistas del nodo del modelo bajo NPCModel.
 ## --in_place="Raíz" quita la pista de posición de esos huesos (separados por comas): el clip se queda en
 ## el sitio y lo que avanza, salta o cae lo pone el código (las mascotas, AnimalCompanion).
+## --layer="ear*=Oreja*|Punta de oreja*": los clips que casan con el patrón de la izquierda se quedan
+## solo con las pistas de esos huesos (una capa aparte: las orejas de las mascotas, AnimalCompanion) y
+## a los demás se les quitan.
 ## --add="Death:res://models/animals/horse/horse_death.res" añade a la librería clips sacados de otro
 ## animal con tools/fauna/retarget_clip.gd (con --track_root al nodo del modelo bajo NPCModel).
 ## El FBX se copia antes a models/_pack/ (fuera de git) para que Godot lo importe.
@@ -91,6 +94,7 @@ func _library(player: AnimationPlayer, args: Dictionary) -> AnimationLibrary:
 		if not keep:
 			continue
 		var anim := player.get_animation(take).duplicate(true) as Animation
+		_split_layer(anim, clip_name, String(args.get("layer", "")))
 		for bone in String(args.get("in_place", "")).split(",", false):
 			for track in range(anim.get_track_count() - 1, -1, -1):
 				if anim.track_get_type(track) == Animation.TYPE_POSITION_3D \
@@ -133,3 +137,18 @@ func _library(player: AnimationPlayer, args: Dictionary) -> AnimationLibrary:
 			push_error("--clips: ninguno casa con %s" % pattern)
 			return null
 	return library
+
+
+## --layer: deja en [anim] solo las pistas de los huesos de la capa si [clip] es de ella, o se las quita.
+func _split_layer(anim: Animation, clip: String, spec: String) -> void:
+	if spec == "" or not spec.contains("="):
+		return
+	var clip_pattern := spec.get_slice("=", 0).strip_edges()
+	var bones := Array(spec.get_slice("=", 1).split("|", false))
+	var in_layer := clip.match(clip_pattern)
+	for track in range(anim.get_track_count() - 1, -1, -1):
+		var path := String(anim.track_get_path(track))
+		var bone := path.get_slice(":", 1) if path.contains(":") else ""
+		var of_layer := bones.any(func(p: String) -> bool: return bone.match(p.strip_edges()))
+		if of_layer != in_layer:
+			anim.remove_track(track)
