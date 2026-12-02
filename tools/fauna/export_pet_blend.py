@@ -276,8 +276,9 @@ def save_images(meshes, folder, prefix):
                 print("IMAGE", img.name, img.colorspace_settings.name, "->", path)
 
 
-def main():
-    a = args()
+def prepare(a):
+    """Lo común a exportar y a la vista previa del pelo (pet_fur.py): el esqueleto y sus mallas solos,
+    los clips con su nombre, los materiales procedurales y la oclusión horneados. (rig, meshes)."""
     rig = bpy.data.objects[a["rig"]]
     prefix = a.get("prefix", "pet")
     meshes = [o for o in bpy.data.objects if o.type == "MESH" and o.parent == rig]
@@ -302,11 +303,39 @@ def main():
         print("CLIP %s <- %s (%d-%d)" % (new, act.name, act.frame_range[0], act.frame_range[1]))
         act.name = new
         act.use_fake_user = True
+    # Las mechas esculpidas del modelo, fundidas con el cuerpo donde va nuestro pelo (pet_fur.flatten):
+    # antes de hornear la oclusión, que no se quede con su sombra.
+    if a.get("fur"):
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import pet_fur
+        pet_fur.flatten(rig, meshes, pet_fur.load_config(a["fur"], prefix))
     flat_colors(meshes)
     bake_procedural(meshes, prefix)
     bake_ao(meshes)
+    return rig, meshes
+
+
+def main():
+    a = args()
+    rig, meshes = prepare(a)
+    prefix = a.get("prefix", "pet")
     if a.get("textures"):
         save_images(meshes, a["textures"], prefix)
+    keep = [rig] + meshes
+    # Las orejas (pet_ears.py): sus clips, con el nombre del juego.
+    if a.get("ears"):
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import pet_ears
+        for act in pet_ears.build(rig, pet_ears.load_config(a["ears"], prefix)):
+            act.name = CLIP_NAMES.get(act.name, slug(act.name))
+            print("CLIP %s (orejas)" % act.name)
+    # El pelo (pet_fur.py): mechones sobre el cuerpo, si la mascota los tiene en --fur.
+    if a.get("fur"):
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import pet_fur
+        fur = pet_fur.grow(rig, meshes, pet_fur.load_config(a["fur"], prefix))
+        if fur is not None:
+            keep.append(fur)
     deselect_all()
     for obj in keep:
         obj.select_set(True)
@@ -322,7 +351,8 @@ def main():
         export_frame_step=1,
         export_anim_slide_to_zero=True,
         export_def_bones=False,
-        export_vertex_color="NONE",
+        # El color de los mechones (pet_fur): las demás mallas no llevan.
+        export_vertex_color="ACTIVE",
         export_yup=True,
         export_apply=False,
         export_image_format="NONE",
@@ -330,4 +360,5 @@ def main():
     print("EXPORTED", out, "fps", bpy.context.scene.render.fps)
 
 
-main()
+if __name__ == "__main__":
+    main()

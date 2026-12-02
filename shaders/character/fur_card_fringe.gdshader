@@ -19,8 +19,8 @@ void fragment() {
 	ALPHA = texel.a * 1.4;
 	NORMAL = FRONT_FACING ? NORMAL : -NORMAL;
 	ROUGHNESS = 0.72;
-	SPECULAR = 0.3;
+	SPECULAR = specular_amount;
 	ANISOTROPY = 0.5;
 	ANISOTROPY_FLOW = vec2(0.0, 1.0);
-	BACKLIGHT = color * 0.3;
+	BACKLIGHT = color * backlight;
 }

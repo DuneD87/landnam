@@ -8,13 +8,11 @@
 resource_name = "M_nuca_fur"
 diffuse_mode = 2
 albedo_texture = ExtResource("1_albedo")
-metallic_specular = 0.2
+albedo_color = Color(1, 0.96, 0.89, 1)
+metallic_specular = 0.0
 roughness = 0.9
 normal_enabled = true
 normal_texture = ExtResource("2_normal")
-rim_enabled = true
-rim = 0.3
-rim_tint = 0.6
 ao_enabled = true
 ao_light_affect = 0.5
 ao_texture = ExtResource("3_ao")

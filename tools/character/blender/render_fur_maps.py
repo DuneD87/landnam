@@ -32,6 +32,18 @@ OUT = os.path.join(ROOT, "models/equipable/stone_age/fur")
 OPTIONS = dict(a[2:].split("=", 1) for a in sys.argv[sys.argv.index("--") + 1:] if a.startswith("--")) \
     if "--" in sys.argv else {}
 SAMPLES = int(OPTIONS.get("samples", "64"))
+## --style=pet: el atlas de las mascotas (pet_fur.py, el perro Nuca) en models/animals/pet_fur/pet_fur_cards.png:
+## mechones lanudos que ondean enteros (cada uno con su onda, como los de un terrier), algo menos densos
+## (se ve pelo, no una lámina) y con las puntas más abiertas.
+PET = OPTIONS.get("style") == "pet"
+if PET:
+    OUT = os.path.join(ROOT, "models/animals/pet_fur")
+## Mascotas: lo que ondea un mechón (parte del ancho de la celda), cuántas ondas a lo largo, la parte de
+## pelos de guarda que se queda y lo que se abren las puntas.
+PET_WAVE = (0.16, 0.3)
+PET_WAVES = (0.8, 1.8)
+PET_GUARD = 0.6
+PET_TIPS = 1.8
 
 ## A card cell, in metres: 1.6 cm across, 6.4 cm from root to tip.
 CELL = (0.016, 0.064)
@@ -112,11 +124,17 @@ def lock(strands, rng, origin, kind):
     bend a little, over crimped underfur. Nothing leaves the cell."""
     w, l = CELL
     guard, reach, points, width, bend, under, under_reach = LOCKS[kind]
+    if PET:
+        guard = int(guard * PET_GUARD)
+        points += 1
+    wave_amp = rng.uniform(*PET_WAVE) * w if PET else 0.0
+    wave_cycles = rng.uniform(*PET_WAVES)
+    wave_phase = rng.uniform(0.0, 2.0 * np.pi)
     left, right = origin[0] + w * 0.06, origin[0] + w * 0.94
     cx = origin[0] + w * 0.5
     top = origin[1] - l * 0.02
     span = l * reach
-    offsets = np.linspace(-1.0, 1.0, points) * w * 0.2 if points > 1 else np.zeros(1)
+    offsets = np.linspace(-1.0, 1.0, points) * w * (0.2 * PET_TIPS if PET else 0.2) if points > 1 else np.zeros(1)
     tips = np.stack([cx + offsets + bend * w + rng.normal(0.0, w * 0.03, points),
                      top - span * rng.uniform(0.85, 1.0, points)], axis=1)
     t = np.linspace(0.0, 1.0, POINTS)
@@ -131,6 +149,10 @@ def lock(strands, rng, origin, kind):
         u = t * end
         xy = ((1 - u) ** 2)[:, None] * root + (2 * (1 - u) * u)[:, None] * control + (u ** 2)[:, None] * tip
         xy[:, 0] += rng.normal(0.0, 0.00025) * np.sin(u * np.pi * rng.uniform(1.0, 2.5) + rng.uniform(0, 6)) * u
+        if PET:
+            # El mechón entero ondea (la misma onda para todos sus pelos, por lo lejos de la raíz).
+            along = np.clip((top - xy[:, 1]) / span, 0.0, 1.0)
+            xy[:, 0] += wave_amp * np.sin(along * wave_cycles * 2.0 * np.pi + wave_phase) * np.minimum(along * 3.0, 1.0)
         z = rng.uniform(-0.0012, 0.0012) + rng.normal(0.0, 0.0004) * u
         p = np.column_stack([np.clip(xy[:, 0], left, right), xy[:, 1], np.full(POINTS, z)])
         strands.add(p, RADIUS * rng.uniform(0.9, 1.4) * (1.0 - 0.9 * u ** 1.2))
@@ -162,7 +184,7 @@ def cards():
         for column, kind in enumerate(names):
             lock(strands, rng, np.array([column * w, -row * l]), kind)
     size = (COLUMNS * w, 2 * l)
-    render("fur_cards", strands, None, centre=(size[0] * 0.5, -size[1] * 0.5 + l * 0.0), span=size,
+    render("pet_fur_cards" if PET else "fur_cards", strands, None, centre=(size[0] * 0.5, -size[1] * 0.5 + l * 0.0), span=size,
            pixels=(COLUMNS * CELL_PIXELS[0], 2 * CELL_PIXELS[1]))
 
 

@@ -1,0 +1,30 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/character/fur_card.gdshader" id="1_card"]
+[ext_resource type="Shader" path="res://shaders/character/fur_card_fringe.gdshader" id="2_fringe"]
+[ext_resource type="Texture2D" path="res://models/animals/pet_fur/pet_fur_cards.png" id="3_locks"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_fringe"]
+render_priority = 1
+shader = ExtResource("2_fringe")
+shader_parameter/root_shade = 0.75
+shader_parameter/tip_shade = 0.9
+shader_parameter/strand_contrast = 0.5
+shader_parameter/strand_occlusion = 0.6
+shader_parameter/backlight = 0.7
+shader_parameter/coat_tint = Color(1, 0.96, 0.89, 1)
+shader_parameter/specular_amount = 0.12
+shader_parameter/lock_map = ExtResource("3_locks")
+
+[resource]
+resource_name = "M_nuca_fur_cards"
+next_pass = SubResource("ShaderMaterial_fringe")
+shader = ExtResource("1_card")
+shader_parameter/root_shade = 0.75
+shader_parameter/tip_shade = 0.9
+shader_parameter/strand_contrast = 0.5
+shader_parameter/strand_occlusion = 0.6
+shader_parameter/backlight = 0.7
+shader_parameter/coat_tint = Color(1, 0.96, 0.89, 1)
+shader_parameter/specular_amount = 0.12
+shader_parameter/lock_map = ExtResource("3_locks")

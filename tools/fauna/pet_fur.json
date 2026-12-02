@@ -1,0 +1,48 @@
+{
+	"nuca": {
+		"name": "Perro · pelo",
+		"seed": 11,
+		"locks": 5600,
+		"tufts": 2400,
+		"surfaces": {"Perro · pelaje": [0], "Perro · cola": [0], "Perro · oreja.L": [0], "Perro · oreja.R": [0]},
+		"bare": {"Perro · oreja.L": [0.0, -1.0, 0.0, 0.15], "Perro · oreja.R": [0.0, -1.0, 0.0, 0.15]},
+		"density": {"Perro · cola": 1.8, "Perro · oreja.L": 3.5, "Perro · oreja.R": 3.5},
+		"smooth_normals": 12,
+		"albedo_blur": 16,
+		"dark": 0.3,
+		"clear_dark": 0.085,
+		"clear_bones": ["Cabeza", "Mandíbula"],
+		"soles": 0.1,
+		"shade": 1.1,
+		"tuft_shade": 0.9,
+		"tuft_length": 0.5,
+		"width": 0.7,
+		"noise": 0.3,
+		"lift": [0.15, 0.45],
+		"droop": 0.35,
+		"top": {"lift": 0.5, "noise": 0.45, "droop": 1.4},
+		"sink": 0.004,
+		"envelope": {"radius": 0.05, "cap": 0.06, "keep": 0.9},
+		"flatten": {
+			"Perro · pelaje": {"rounds": 30, "keep_radius": 0.11, "feather": 4,
+				"keep": [{"bones": ["Cabeza", "Mandíbula"], "where": {"y": [-2.0, -0.93]}}]},
+			"Perro · cola": {"rounds": 20, "keep_radius": 0.0}
+		},
+		"default": {"comb": [0.0, 0.7, -1.0], "length": 0.13},
+		"regions": [
+			{"bones": ["Cabeza", "Mandíbula"], "where": {"y": [-2.0, -0.95]}, "comb": [0.0, -1.0, -0.6], "length": 0.05, "lift": [0.05, 0.2]},
+			{"bones": "Cabeza", "where": {"z": [1.16, 3.0]}, "comb": [0.0, 0.8, 0.2], "length": 0.13, "lift": [0.1, 0.3], "density": 2.4},
+			{"bones": "Cabeza", "where": {"y": [-0.95, -0.8], "z": [1.02, 1.16]}, "comb": [0.0, 0.6, 0.4], "length": 0.06, "lift": [0.2, 0.5], "density": 1.6},
+			{"bones": "Cabeza", "comb": [0.0, 0.2, -1.0], "length": 0.12, "density": 2.2},
+			{"bones": "Mandíbula", "comb": [0.0, -0.15, -1.0], "length": 0.13},
+			{"bones": ["Cuello", "Pecho"], "comb": [0.0, 0.3, -1.0], "length": 0.15, "density": 1.5},
+			{"bones": "Hombro.*", "comb": [0.0, 0.15, -1.0], "length": 0.13},
+			{"bones": "Antebrazo.*", "comb": [0.0, 0.1, -1.0], "length": 0.12},
+			{"bones": ["Mano.*", "Corvejón.*"], "comb": [0.0, -0.3, -1.0], "length": 0.08},
+			{"bones": "Muslo.*", "comb": [0.0, 0.3, -1.0], "length": 0.13},
+			{"bones": "Pierna.*", "comb": [0.0, 0.1, -1.0], "length": 0.12},
+			{"bones": ["Oreja.*", "Punta de oreja.*"], "comb": "along", "length": 0.11},
+			{"bones": "Cola.*", "comb": "along", "length": 0.14, "width": 0.6, "lift": [0.05, 0.3], "droop": 0.5}
+		]
+	}
+}
