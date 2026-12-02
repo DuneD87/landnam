@@ -628,9 +628,17 @@ func _fetch(up: Vector3, delta: float) -> Array:
 		if _proud_left <= 0.0:
 			_end_task()
 		return [Vector3.ZERO, 0.0]
+	# El cadáver puede irse en cualquier momento (FaunaCorpse.MAX_ALIVE): antes de nada, si sigue ahí.
+	if _carry != null and not is_instance_valid(_carry):
+		_carry = null
+		_end_task()
+		return [Vector3.ZERO, 0.0]
 	if _carry == null:
+		if _kill == null or not is_instance_valid(_kill):
+			_end_task()
+			return [Vector3.ZERO, 0.0]
 		var body := _kill as FaunaCorpse
-		if body == null or not is_instance_valid(body) or body.is_queued_for_deletion() or body.carried_by != null:
+		if body == null or body.is_queued_for_deletion() or body.carried_by != null:
 			_end_task()
 			return [Vector3.ZERO, 0.0]
 		var to := body.global_position - global_position
@@ -639,9 +647,6 @@ func _fetch(up: Vector3, delta: float) -> Array:
 			body.carry(self)
 			return [Vector3.ZERO, 0.0]
 		return [steer(body.global_position, PICK_REACH, delta, true), profile.run_speed]
-	if not is_instance_valid(_carry):
-		_end_task()
-		return [Vector3.ZERO, 0.0]
 	var to_player := _player.global_position - global_position
 	var distance := to_player.slide(up).length()
 	if distance <= DROP_AT + profile.body_length * 0.5:
@@ -657,6 +662,8 @@ func _fetch(up: Vector3, delta: float) -> Array:
 func _guard(delta: float) -> Array:
 	_guard_left -= delta
 	# Un cuerpo de un pool que vuelve a la vida en otro sitio ya no es el suyo.
+	if _kill != null and not is_instance_valid(_kill):
+		_kill = null
 	if _kill is NPCController and not (_kill as NPCController).is_dead:
 		_kill = null
 	if _kill == null or not is_instance_valid(_kill) or _guard_left <= 0.0 \
