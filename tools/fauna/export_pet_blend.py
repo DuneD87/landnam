@@ -329,6 +329,13 @@ def main():
         for act in pet_ears.build(rig, pet_ears.load_config(a["ears"], prefix)):
             act.name = CLIP_NAMES.get(act.name, slug(act.name))
             print("CLIP %s (orejas)" % act.name)
+    # Las animaciones del cuerpo (pet_anims.py con el módulo de la mascota): sustituyen a las del .blend
+    # con el mismo nombre de juego y añaden las que falten.
+    if a.get("anims"):
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import pet_anims
+        for act in pet_anims.build(rig, a["anims"]):
+            print("CLIP %s (pet_anims)" % act.name)
     # El pelo (pet_fur.py): mechones sobre el cuerpo, si la mascota los tiene en --fur.
     if a.get("fur"):
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

@@ -44,6 +44,11 @@ extends Resource
 @export var clip_leap := &"bite_leap"
 @export var clip_hurt := &"hurt"
 @export var clip_down := &"down"
+## Malherido en el suelo tras [clip_down] (en bucle: respira), y el que se levanta al acabar.
+@export var clip_down_idle := &"down_idle"
+@export var clip_rise := &"rise"
+## Transiciones: antes de un clip en bucle, el que lleva a él desde estar de pie ({clip: entrada}).
+@export var clip_intros := {&"sit": &"sit_down", &"lie": &"lie_down"}
 @export var clip_eat := &"eat"
 @export var clip_bark := &"growl"
 ## De pie con poca vida (por debajo de [hurt_idle_below] de la vida), en vez de clip_idle.

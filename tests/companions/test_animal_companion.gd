@@ -187,7 +187,7 @@ func _check_wait(pet: AnimalCompanion) -> void:
 	pet.order_follow()
 	await _wait(8.0)
 	check(_flat(pet.global_position, _player.global_position) < pet.profile.follow_start + 0.6,
-		"a la orden de seguir vuelve con el jugador")
+		"a la orden de seguir vuelve con el jugador (%.1f m)" % _flat(pet.global_position, _player.global_position))
 
 
 func _creature(path: String, at: Vector3) -> NPCController:
@@ -293,7 +293,8 @@ func _check_down(pet: AnimalCompanion) -> void:
 	pet.take_damage(pet.profile.max_health * 3.0)
 	check(pet.is_down() and is_instance_valid(pet), "sin vida cae malherido y sigue ahí")
 	check(pet.order_attack(null) == AnimalCompanion.Answer.CANNOT, "malherido no acepta órdenes de ataque")
-	await _wait(pet.profile.down_time + 1.0)
+	# Más lo que tarda en levantarse (clip_rise, ~2 s).
+	await _wait(pet.profile.down_time + 3.0)
 	check(not pet.is_down(), "se levanta pasado el rato")
 	check(pet.health > 0.0 and pet.health <= pet.profile.max_health * pet.profile.rise_health + 5.0,
 		"con parte de la vida (%.0f)" % pet.health)

@@ -118,6 +118,8 @@ var _ground := true
 var _probe_left := 0.0
 var _since_hit := INF
 var _down_left := 0.0
+## Levantándose (clip_rise) al acabar el tiempo de malherido.
+var _rising := false
 var _swimming := false
 var _water_r := 0.0
 var _water_center := Vector3.ZERO
@@ -1155,8 +1157,13 @@ func _fall_down(say := true) -> void:
 	_leaping = false
 	_hurt_left = 0.0
 	_down_left = profile.down_time
+	_rising = false
 	health = 0.0
-	_play(profile.pick_clip(_anim_player, profile.clip_down, [profile.clip_lie, profile.clip_sit]), 0.15)
+	var clip := profile.pick_clip(_anim_player, profile.clip_down, [profile.clip_lie, profile.clip_sit])
+	# Al cargar la partida ya está en el suelo: sin la caída.
+	if not say and _anim_player.has_animation(profile.clip_down_idle):
+		clip = profile.clip_down_idle
+	_play(clip, 0.15, true, profile.clip_down_idle if clip == profile.clip_down else &"")
 	if say:
 		_notify(tr("PET_DOWN") % profile.display_name)
 	downed.emit()
@@ -1168,11 +1175,20 @@ func _lie(up: Vector3, delta: float) -> void:
 	_pose(up)
 	if _down_left > 0.0:
 		return
+	# Se levanta (sigue en el suelo mientras dura el clip) y luego vuelve en sí.
+	if not _rising:
+		var rise := profile.pick_clip(_anim_player, profile.clip_rise)
+		if rise != &"":
+			_rising = true
+			_down_left = _anim_player.get_animation(rise).length * 0.9
+			_play(rise, 0.25, true)
+			return
+	_rising = false
 	_down_left = 0.0
 	health = profile.max_health * profile.rise_health
 	_since_hit = 0.0
 	_idle = 0.0
-	_play(_clip_idle(), 0.6)
+	_play(_clip_idle(), 0.3 if profile.clip_rise != &"" else 0.6)
 	risen.emit()
 
 
@@ -1293,11 +1309,21 @@ func _ground_close() -> bool:
 	return not get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 
-func _play(anim: StringName, blend := BLEND, again := false) -> void:
+## Pone [anim] (si no está ya, o de nuevo con [again]); si tiene entrada (profile.clip_intros), primero
+## ella y luego el clip. [then] va detrás de [anim] cuando acaba (uno sin bucle).
+func _play(anim: StringName, blend := BLEND, again := false, then := &"") -> void:
 	if anim == &"" or (_anim == anim and not again):
 		return
 	_anim = anim
 	_anim_player.speed_scale = 1.0
+	_anim_player.clear_queue()
+	var intro: StringName = profile.clip_intros.get(anim, &"")
+	if intro != &"" and not again and _anim_player.has_animation(intro):
+		_anim_player.play(intro, blend)
+		_anim_player.queue(anim)
+		return
 	_anim_player.play(anim, blend)
 	if again:
 		_anim_player.seek(0.0, true)
+	if then != &"" and _anim_player.has_animation(then):
+		_anim_player.queue(then)
