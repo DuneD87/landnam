@@ -1,0 +1,18 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/character/fur_shell.gdshader" id="1_shell"]
+
+[resource]
+resource_name = "M_nuca_fur_shells"
+shader = ExtResource("1_shell")
+shader_parameter/root_shade = 0.75
+shader_parameter/tip_shade = 0.9
+shader_parameter/strand_contrast = 0.5
+shader_parameter/strand_occlusion = 0.6
+shader_parameter/backlight = 0.7
+shader_parameter/coat_tint = Color(1, 0.96, 0.89, 1)
+shader_parameter/specular_amount = 0.12
+shader_parameter/hair_radius = 0.4
+shader_parameter/min_length = 0.35
+shader_parameter/min_cell_pixels = 1.2
+shader_parameter/base_shade = 0.95

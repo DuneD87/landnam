@@ -145,13 +145,21 @@ huesos de las orejas y se los quita a los del cuerpo, que ya no las mueven.
 El modelo de Meshy es una malla cerrada con los mechones esculpidos y pintados, y se ve liso, "de
 plástico". Encima lleva mechones de verdad: tarjetas de pelo como las de las prendas de piel.
 `tools/fauna/pet_fur.py` los hace crecer al exportar, con lo que dice `tools/fauna/pet_fur.json` para
-cada mascota. Para Nuca son unos 10.700 mechones y unos 58.000 triángulos:
+cada mascota. Para Nuca son unos 11.000 mechones (60.000 triángulos) y tres capas de subpelo (39.000):
 
 - Salen del cuerpo, las orejas (solo por fuera) y la cola, repartidos por área.
 - Las mechas esculpidas del modelo (placas lisas que asomaban entre los mechones, sobre todo en la
   cabeza) se funden con el cuerpo al exportar (`flatten`): la piel se alisa donde va pelo, sin borrar
   nada (es una malla cerrada). La cara (lo oscuro de la textura, buscado también dentro de los
   triángulos, y 11 cm alrededor) y el morro se quedan como están, para no entornar los ojos.
+- **Capas de subpelo** (`shells`, `shaders/character/fur_shell.gdshader`): copias de la piel del cuerpo
+  y las orejas separadas hasta 1,2 cm hacia fuera, la primera opaca con el color del pelaje y las demás
+  con pelos sueltos que se afinan. Entre los mechones ya no se ve el cuerpo del modelo, sino subpelo
+  (medido pintando la piel de magenta: del 3–5 % de la imagen a casi nada, salvo la cara, que se deja
+  a propósito). De lejos, cuando un pelo mide menos de un píxel, quedan solo la capa opaca y los
+  mechones. Sin capas en la cara (que se vea la pintada del modelo) ni en lo que mira hacia abajo
+  bajo la barbilla (el modelo tiene ahí pocos polígonos y salían placas): ahí, barba de mechones
+  largos que cuelgan de la mandíbula y del cuello y nacen pegados al labio (`clear_skip`).
 - La raíz no va en la piel sino encima de las mechas esculpidas del modelo, que sobresalen hasta 5 cm
   (`envelope`): en la piel quedaban tapados y en el lomo se veía el pelo liso de Meshy.
 - Más tupidos donde el modelo asomaba más: la cabeza (el doble), el cuello y las orejas por fuera
@@ -184,7 +192,7 @@ godot --path . res://build/pet/fur_capture.tscn -- [--tag=a] [--studio] [--clip=
 
 `--studio` pone una luz como la del visor de Meshy. `--nofur` quita los mechones y `--onlyfur` deja
 solo ellos, para ver cuál es cuál. Con la luz del juego (carga la partida, pone a Nuca al sol y la
-fotografía de cerca, con ventana): `godot --path . res://build/pet/game_shot.tscn -- --tag=a [--nofur|--onlyfur] [--headonly]`. Otras vistas: `top` (el lomo) y `mouth`/`mouth_side` (primer plano
+fotografía de cerca, con ventana): `godot --path . res://build/pet/game_shot.tscn -- --tag=a [--nofur|--onlyfur|--magenta] [--headonly]`; `--magenta` pinta la piel del modelo de magenta y `build/pet/magenta.py <tag>` cuenta cuánto asoma. Otras vistas: `top` (el lomo) y `mouth`/`mouth_side` (primer plano
 de la boca, sigue a la mandíbula). La escena está en `build/`, fuera de git.
 
 ## Prueba

@@ -15,7 +15,8 @@ Cómo crece (lo que se ajusta en pet_fur.json, por mascota; medidas en metros de
    mechones largos y "tufts" cortos entre ellos (la capa de debajo).
  - Sin pelo donde el albedo es oscuro ("dark", luminancia sRGB): ojos, nariz, boca; ni a menos de
    "clear_dark" de esos puntos en los huesos de "clear_bones" (que el flequillo no tape los ojos), ni en
-   las plantas de las patas (normal hacia abajo a menos de "soles" del suelo).
+   las plantas de las patas (normal hacia abajo a menos de "soles" del suelo). Salvo en los huesos de
+   "clear_skip" (la mandíbula: la barba nace pegada al labio).
  - "density" (por malla): más o menos mechones que lo que le toca por área (la cola, más poblada).
  - "top" ({"lift", "noise", "droop", "width"}): multiplica eso donde la superficie mira hacia arriba (lomo,
    cuello, coronilla), para que el pelo de arriba vaya peinado y pegado.
@@ -28,6 +29,9 @@ Cómo crece (lo que se ajusta en pet_fur.json, por mascota; medidas en metros de
    a lo largo de su hueso) y lo largo ("length"). La dirección va por la superficie (con las normales
    suavizadas: el modelo de Meshy lleva mechones esculpidos que apuntan a todas partes) y un poco al azar
    ("noise"); el mechón se levanta "lift" radianes y cae "droop" de su largo por su peso.
+ - "shells" ({"surfaces", "layers", "height", "spacing", "base", "clear", "skip_bones", "skip", "min_luma"}): capas de pelo sobre la piel
+   (segundo material de la malla, fur_shell.gdshader en el juego): que entre los mechones no se vea el
+   cuerpo del modelo, sino subpelo.
  - "envelope" ({"radius", "cap", "keep"}): la raíz sube hasta lo alto de las mechas esculpidas que tenga
    alrededor (si no, quedan debajo y se ve el pelo liso del modelo).
  - Color: el albedo bajo la raíz (lineal) por "shade". Pesos: los de la piel bajo la raíz, los 4 mayores.
@@ -50,6 +54,7 @@ ATLAS = "models/animals/pet_fur/pet_fur_cards.png"
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 GRAVITY = np.array([0.0, 0.0, -1.0])
 MATERIAL = "fur_card"
+SHELL_MATERIAL = "fur_shell"
 
 
 def load_config(path, prefix):
@@ -459,6 +464,116 @@ def _envelope(roots, normals, surfaces, cfg):
     return out
 
 
+def _shells(surfaces, cfg, clear, bones):
+    """Capas de pelo ("shells") sobre las mallas de cfg["shells"]["surfaces"]: copias de la superficie
+    (alisada) separadas hacia fuera hasta "height", la primera opaca (tapa la piel del modelo con color
+    de pelo) y las demás con pelos sueltos (fur_shell.gdshader: la altura de la capa va en la segunda
+    UV). Fuera de ojos, nariz y boca (lo oscuro y "clear_dark" alrededor), del interior de las orejas
+    ("bare") y de las plantas. (verts, tris, uv, uv2, color lineal, normales, pesos) o None."""
+    sh = cfg.get("shells")
+    if not sh:
+        return None
+    layers = sh.get("layers", 4)
+    height = sh.get("height", 0.035)
+    spacing = sh.get("spacing", 0.006)
+    out = {k: [] for k in ("verts", "tris", "uv", "uv2", "color", "normal", "weight")}
+    base = 0
+    for surface in surfaces:
+        if surface.name not in sh.get("surfaces", [surface.name]):
+            continue
+        P, N, T, TUV = surface.points, surface.normals, surface.tris, surface.tri_uv
+        cent = P[T].mean(axis=1)
+        cnorm = normalized(N[T].mean(axis=1))
+        cuv = TUV.mean(axis=1)
+        luma = np.full(len(T), 1.0)
+        for mat in np.unique(surface.tri_mat):
+            pixels = surface.sharp.get(int(mat))
+            if pixels is None:
+                continue
+            mine = surface.tri_mat == mat
+            h, w = pixels.shape[:2]
+            x = np.clip((cuv[mine, 0] % 1.0) * w, 0, w - 1).astype(int)
+            y = np.clip((cuv[mine, 1] % 1.0) * h, 0, h - 1).astype(int)
+            luma[mine] = pixels[y, x, :3] @ np.array([0.2126, 0.7152, 0.0722])
+        keep = luma >= cfg.get("dark", 0.3)
+        if len(clear) and cfg.get("clear_dark", 0.0) > 0.0:
+            reach = sh.get("clear", cfg["clear_dark"])
+            for start in range(0, len(cent), 512):
+                d = np.min(np.linalg.norm(cent[start:start + 512, None, :] - clear[None, :, :], axis=2), axis=1)
+                keep[start:start + 512] &= d > reach
+        keep &= ~((cnorm[:, 2] < -0.6) & (cent[:, 2] < cfg.get("soles", 0.1)))
+        bare = cfg.get("bare", {}).get(surface.name)
+        if bare is not None:
+            keep &= cnorm @ np.array(bare[:3], dtype=float) < bare[3]
+        # Sin capas donde manda alguno de "skip_bones" (la mandíbula: su textura es oscura y el modelo,
+        # de pocos polígonos, dejaba placas planas bajo la boca).
+        skip = [i for i, name in enumerate(bones) if name in sh.get("skip_bones", [])]
+        owner = np.argmax(surface.weights[T].sum(axis=1), axis=1)
+        if skip:
+            keep &= ~np.isin(owner, skip)
+        # Y en las cajas de "skip" ({"bones", "where", "facing_down"}): la cara (que se vea la pintada
+        # del modelo) y lo que mira hacia abajo bajo la barbilla (ahí, barba de mechones).
+        axes = {"x": 0, "y": 1, "z": 2}
+        for box in sh.get("skip", []):
+            pats = box.get("bones", ["*"])
+            pats = pats if isinstance(pats, list) else [pats]
+            hit = np.array([any(fnmatch.fnmatchcase(bones[b], pat) for pat in pats) for b in owner], bool)
+            for axis, (lo, hi) in box.get("where", {}).items():
+                hit &= (cent[:, axes[axis]] >= lo) & (cent[:, axes[axis]] <= hi)
+            if "facing_down" in box:
+                hit &= cnorm[:, 2] < -box["facing_down"]
+            keep &= ~hit
+        T, TUV, tmat = T[keep], TUV[keep], surface.tri_mat[keep]
+        if len(T) == 0:
+            continue
+        # Un vértice por (vértice, uv): las costuras de UV se cortan, el resto se comparte.
+        key = np.concatenate([T.reshape(-1, 1).astype(np.float64), np.round(TUV.reshape(-1, 2), 5)], axis=1)
+        uniq, inverse = np.unique(key, axis=0, return_inverse=True)
+        inverse = inverse.ravel()
+        vid = uniq[:, 0].astype(np.int64)
+        vuv = uniq[:, 1:]
+        tri = inverse.reshape(-1, 3)
+        # Pelos de "spacing" de lado: la UV del modelo escalada por su densidad media (uv por metro).
+        a3 = 0.5 * np.linalg.norm(np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]), axis=1).sum()
+        e1, e2 = TUV[:, 1] - TUV[:, 0], TUV[:, 2] - TUV[:, 0]
+        auv = 0.5 * np.abs(e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0]).sum()
+        scale = 1.0 / (spacing * math.sqrt(max(auv, 1e-12) / max(a3, 1e-12)))
+        # Color: el albedo (por zonas) bajo cada vértice.
+        mat_of = np.zeros(len(uniq), dtype=np.int64)
+        mat_of[inverse] = np.repeat(tmat, 3)
+        albedo = np.full((len(uniq), 3), 0.8)
+        for mat in np.unique(mat_of):
+            pixels = surface.albedo.get(int(mat))
+            if pixels is None:
+                continue
+            mine = mat_of == mat
+            h, w = pixels.shape[:2]
+            x = np.clip((vuv[mine, 0] % 1.0) * w, 0, w - 1).astype(int)
+            y = np.clip((vuv[mine, 1] % 1.0) * h, 0, h - 1).astype(int)
+            albedo[mine] = pixels[y, x, :3]
+        linear = np.clip(albedo, 0.0, 1.0) ** 2.2 * cfg.get("shade", 1.0)
+        # Nunca más oscuras que "min_luma" (lineal): manchas pintadas de la textura (la barba, la boca)
+        # no son pelo oscuro.
+        luma_lin = linear @ np.array([0.2126, 0.7152, 0.0722])
+        floor = sh.get("min_luma", 0.0)
+        low = luma_lin < floor
+        linear[low] *= (floor / np.maximum(luma_lin[low], 1e-4))[:, None]
+        for i in range(layers + 1):
+            t = i / layers
+            lift = sh.get("base", 0.002) + height * t
+            out["verts"].append(P[vid] + N[vid] * lift)
+            out["tris"].append(tri + base)
+            out["uv"].append(vuv * scale)
+            out["uv2"].append(np.tile([t, 1.0], (len(vid), 1)))
+            out["color"].append(linear)
+            out["normal"].append(N[vid])
+            out["weight"].append(surface.weights[vid])
+            base += len(vid)
+    if not out["verts"]:
+        return None
+    return {k: np.concatenate(v) for k, v in out.items()}
+
+
 def grow(rig, meshes, cfg):
     """Los mechones de [cfg] (pet_fur.json) sobre las mallas de [meshes]: un objeto nuevo, hijo de [rig]
     con su modificador de esqueleto, o None si [cfg] no trae pelo."""
@@ -520,13 +635,18 @@ def grow(rig, meshes, cfg):
                 chunk = points[start:start + 512]
                 d = np.min(np.linalg.norm(chunk[:, None, :] - clear[None, :, :], axis=2), axis=1)
                 keep[start:start + 512] = d > reach
+            # Los huesos de "clear_skip" (la mandíbula) no: la barba nace pegada al labio (lo oscuro
+            # mismo ya se queda sin pelo).
+            skip = [bones.index(b) for b in cfg.get("clear_skip", []) if b in bones]
+            if skip:
+                keep |= np.isin(owner_bone, skip)
         points, normals, albedo, weights, owner_bone = (a[keep] for a in (points, normals, albedo, weights, owner_bone))
         count = len(points)
         if count == 0:
             continue
         dirs, lengths, lift, width_scale, droop = _directions(cfg, rig, bones, owner_bone, points, normals, rng)
         lengths = lengths * scale * rng.uniform(0.6, 1.3, count)
-        widths = lengths * rng.uniform(0.4, 0.55, count) * cfg.get("width", 1.0) * width_scale * (1.4 if row == 1 else 1.0)
+        widths = lengths * rng.uniform(0.4, 0.55, count) * cfg.get("width", 1.0) * width_scale * (cfg.get("tuft_width", 1.4) if row == 1 else 1.0)
         roll = rng.uniform(0.1, 0.6, count) * rng.choice([-1, 1], count) if row == 0 else rng.uniform(-0.3, 0.3, count)
         lift_out = _envelope(points, normals, surfaces, cfg)
         if cfg.get("envelope"):
@@ -553,12 +673,31 @@ def grow(rig, meshes, cfg):
     colors = np.concatenate(color_all)
     vnormals = np.concatenate(normal_all)
     weights = np.concatenate(weight_all)
+    # uv va por esquina de triángulo (cards); la segunda UV, la altura de la capa (0 en los mechones).
+    uv2 = np.zeros((len(uv), 2))
+    tri_mat = np.zeros(len(tris), dtype=np.int64)
+    shells = _shells(surfaces, cfg, clear, bones)
+    if shells is not None:
+        offset = len(verts)
+        corner = shells["tris"].ravel()
+        verts = np.concatenate([verts, shells["verts"]])
+        tris = np.concatenate([tris, shells["tris"] + offset])
+        uv = np.concatenate([uv, shells["uv"][corner]])
+        uv2 = np.concatenate([uv2, shells["uv2"][corner]])
+        colors = np.concatenate([colors, shells["color"]])
+        vnormals = np.concatenate([vnormals, shells["normal"]])
+        weights = np.concatenate([weights, shells["weight"]])
+        tri_mat = np.concatenate([tri_mat, np.ones(len(shells["tris"]), dtype=np.int64)])
+        print("FUR capas: %d vértices, %d triángulos" % (len(shells["verts"]), len(shells["tris"])))
     body = cfg.get("name", "pelo")
     me = bpy.data.meshes.new(body)
     me.from_pydata(verts.tolist(), [], tris.tolist())
     me.update()
     layer = me.uv_layers.new(name="UVMap")
     layer.data.foreach_set("uv", uv.ravel())
+    # La segunda UV: la altura de la capa (fur_shell); en los mechones, 0.
+    layer2 = me.uv_layers.new(name="Capa")
+    layer2.data.foreach_set("uv", uv2.ravel())
     attr = me.color_attributes.new(name="Pelo", type="FLOAT_COLOR", domain="POINT")
     rgba = np.concatenate([colors, np.ones((len(colors), 1))], axis=1)
     attr.data.foreach_set("color", rgba.astype(np.float32).ravel())
@@ -566,6 +705,9 @@ def grow(rig, meshes, cfg):
     me.color_attributes.render_color_index = me.color_attributes.find("Pelo")
     me.normals_split_custom_set_from_vertices([tuple(n) for n in vnormals])
     me.materials.append(_material())
+    if shells is not None:
+        me.materials.append(_shell_material())
+        me.polygons.foreach_set("material_index", tri_mat.astype(np.int32))
     obj = bpy.data.objects.new(body, me)
     bpy.context.scene.collection.objects.link(obj)
     obj.parent = rig
@@ -621,6 +763,21 @@ def _material():
     links.new(occ.outputs["Result"], mul.inputs["B"])
     links.new(mul.outputs["Result"], bsdf.inputs["Base Color"])
     links.new(tex.outputs["Alpha"], bsdf.inputs["Alpha"])
+    links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    return mat
+
+
+def _shell_material():
+    """En Blender, solo el color de los vértices (la vista previa); en el juego, fur_shell.gdshader."""
+    mat = bpy.data.materials.get(SHELL_MATERIAL) or bpy.data.materials.new(SHELL_MATERIAL)
+    mat.use_nodes = True
+    nodes, links = mat.node_tree.nodes, mat.node_tree.links
+    nodes.clear()
+    out = nodes.new("ShaderNodeOutputMaterial")
+    bsdf = nodes.new("ShaderNodeBsdfPrincipled")
+    attr = nodes.new("ShaderNodeVertexColor")
+    attr.layer_name = "Pelo"
+    links.new(attr.outputs["Color"], bsdf.inputs["Base Color"])
     links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
     return mat
 

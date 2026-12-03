@@ -6,6 +6,7 @@
 [ext_resource type="Material" path="res://models/animals/nuca/nuca_ears_tail.tres" id="4_ears"]
 [ext_resource type="Material" path="res://models/animals/nuca/nuca_tongue.tres" id="5_tongue"]
 [ext_resource type="Material" path="res://models/animals/nuca/nuca_fur_cards.tres" id="6_cards"]
+[ext_resource type="Material" path="res://models/animals/nuca/nuca_fur_shells.tres" id="7_shells"]
 
 [node name="NucaModel" instance=ExtResource("1_model")]
 transform = Transform3D(0.4, 0, 0, 0, 0.4, 0, 0, 0, 0.4, 0, 0, 0)
@@ -31,3 +32,4 @@ visibility_range_end = 45.0
 visibility_range_end_margin = 5.0
 visibility_range_fade_mode = 1
 surface_material_override/0 = ExtResource("6_cards")
+surface_material_override/1 = ExtResource("7_shells")
