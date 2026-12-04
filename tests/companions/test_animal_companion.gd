@@ -6,6 +6,7 @@ extends Node
 ## jugador, que trae a los pies del jugador una presa pequeña que mata, que cae malherido sin morir y se
 ## levanta, y que AnimalCompanions la guarda y la vuelve a sacar donde estaba.
 ##   godot --headless --path . --audio-driver Dummy res://tests/companions/test_animal_companion.tscn [-- --only=follow,hunt]
+##       [--profile=res://data/companions/tuna.tres]  (otra mascota; las comprobaciones de caza son las de Nuca)
 
 const RADIUS := 10000.0
 const SPEEDUP := 6.0
@@ -70,7 +71,7 @@ func _run() -> void:
 	GameManager.current_state = GameManager.State.PLAYING
 	_build_world()
 	await _wait(1.5)
-	check(_keeper.pets().size() == 1, "Nuca sale sola junto al jugador al pisar este suelo")
+	check(_keeper.pets().size() == 1, "sale sola junto al jugador al pisar este suelo")
 	var pet := _pet()
 	if pet == null:
 		_finish()
@@ -133,7 +134,15 @@ func _build_world() -> void:
 	_keeper.name = "Pets"
 	_keeper.entity_id = "test_pets"
 	add_child(_keeper)
-	_keeper.setup(_host, _terrain, _player)
+	_keeper.setup(_host, _terrain, _player, [_profile_path()])
+
+
+## PROFILE, u otra con --profile=.
+func _profile_path() -> String:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--profile="):
+			return arg.trim_prefix("--profile=")
+	return PROFILE
 
 
 func _pet() -> AnimalCompanion:

@@ -8,7 +8,7 @@ extends Node
 ## (GroupCommand) les llegan por aquí, con las de los compañeros. Ver docs/animal_companions.md.
 
 ## Las que trae la partida.
-const STARTING: Array[String] = ["res://data/companions/nuca.tres"]
+const STARTING: Array[String] = ["res://data/companions/nuca.tres", "res://data/companions/tuna.tres"]
 ## Para que GroupCommand las encuentre.
 const GROUP := &"animal_companions"
 
@@ -25,12 +25,12 @@ var _saved := {}
 
 
 ## [host]: de quien cuelgan (el planeta, por el origen flotante); [terrain]: su vertical y el marco en
-## que se guardan; [player]: a quien siguen.
-func setup(host: Node3D, terrain: Node3D, player: Node3D) -> void:
+## que se guardan; [player]: a quien siguen; [starting]: los perfiles que trae (las pruebas sacan una sola).
+func setup(host: Node3D, terrain: Node3D, player: Node3D, starting: Array[String] = STARTING) -> void:
 	_host = host
 	_terrain = terrain
 	_player = player
-	for path in STARTING:
+	for path in starting:
 		var p := load(path) as AnimalCompanionProfile
 		if p != null:
 			_profiles.append(p)

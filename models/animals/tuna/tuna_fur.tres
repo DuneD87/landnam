@@ -1,0 +1,17 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://models/animals/tuna/tuna_fur.jpg" id="1_albedo"]
+[ext_resource type="Texture2D" path="res://models/animals/tuna/tuna_fur_normal.png" id="2_normal"]
+[ext_resource type="Texture2D" path="res://models/animals/tuna/tuna_fur_ao.png" id="3_ao"]
+
+[resource]
+resource_name = "M_tuna_fur"
+diffuse_mode = 2
+albedo_texture = ExtResource("1_albedo")
+metallic_specular = 0.0
+roughness = 0.9
+normal_enabled = true
+normal_texture = ExtResource("2_normal")
+ao_enabled = true
+ao_light_affect = 0.5
+ao_texture = ExtResource("3_ao")

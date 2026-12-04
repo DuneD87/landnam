@@ -10,8 +10,9 @@ BLEND="$1"
 RIG="$2"
 PREFIX="$3"
 ROOT_BONE="${ROOT_BONE:-Raíz}"
-# La capa de las orejas (pet_ears.py): sus clips solo con sus huesos, y los demás sin ellos.
-LAYER="${LAYER:-ear*=Oreja*|Punta de oreja*}"
+# La capa de las orejas (pet_ears.py): sus clips solo con sus huesos, y los demás sin ellos. LAYER=""
+# (definida y vacía) la quita: las orejas van en los clips del cuerpo (Tuna, tuna_anims.py).
+LAYER="${LAYER-ear*=Oreja*|Punta de oreja*}"
 # sit_down, lie_down, down y rise son transiciones: no van en bucle.
 LOOPS="${LOOPS:-ears_down,sit,sit_still,idle*,walk*,trot*,gallop*,run*,swim*,eat*,pant*,lie,down_idle,sleep*,carry*}"
 # Las animaciones del cuerpo hechas por código (pet_anims.py), si la mascota tiene módulo.

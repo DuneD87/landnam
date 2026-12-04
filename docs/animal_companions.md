@@ -140,6 +140,127 @@ con las poses de `tools/fauna/pet_ears.json`: giros en grados de cada hueso en e
 oreja alzada es la del modelo en reposo. `import_pack_model.gd --layer` deja esos clips solo con los
 huesos de las orejas y se los quita a los del cuerpo, que ya no las mueven.
 
+## Tuna, la gata
+
+Gata negra de ojos dorados. Va con el jugador desde el principio, como Nuca (`AnimalCompanions.STARTING`).
+Perfil `data/companions/tuna.tres`; modelo `scenes/companions/tuna_model.tscn` a escala 0,26 (~25 cm a la
+cruz), con la piel mate (`models/animals/tuna/tuna_fur.tres`, rugosidad 0,9, sin el ORM de Meshy).
+
+En qué se diferencia de Nuca por ahora, solo con el perfil:
+- Es más lenta: anda a 0,45 m/s, trota a 1,2, corre a 3,5 y esprinta a 6. A 6 m/s el galope va al tope
+  de ritmo (3,5×) y patina un poco.
+- No caza nada grande (`prey_species` vacío): solo fauna pequeña, que trae a los pies del jugador.
+- Tiene 40 de vida.
+- Es muda.
+- No tiene capa de orejas: las orejas van en los clips del cuerpo.
+
+Falta su comportamiento propio, el pelo y la voz.
+
+`tests/companions/test_animal_companion.tscn -- --profile=res://data/companions/tuna.tres` la prueba. Fallan,
+como se espera, las comprobaciones de voz y de ir a por un ciervo.
+
+**Rig.** El `.blend` de Meshy (`~/Downloads/Meshy_AI_Golden_Eyed_Midnight_20261201_texture.blend`) trae
+solo la malla. Está de pie a media zancada, con el tronco curvado y la cabeza girada ~90° a su izquierda.
+`tools/fauna/tuna_rig.py` hace el esqueleto entero, repetible:
+
+```
+~/tools/blender-5.2.3-linux-x64/blender -b ~/Downloads/Meshy_AI_Golden_Eyed_Midnight_20261201_texture.blend \
+    --factory-startup -P tools/fauna/tuna_rig.py -- --out=~/Documents/Tuna/tuna_rig.blend [--preview=build/pet/tuna]
+```
+
+1. Pone la malla de pie en z = 0, mirando a -y.
+2. Crea el esqueleto con los nombres del de Nuca y seis vértebras de cola. Lo coloca en la pose del modelo:
+   - las patas siguen su eje, medido por conectividad, con la misma longitud a cada lado;
+   - la cabeza sigue los ojos (el dorado de la textura), la nariz y las orejas.
+3. Pone pesos de calor y los suaviza entre columna, cuello y cabeza, para que no quede un pliegue al
+   girar el cuello.
+4. Endereza la pose con el propio esqueleto (columna y cabeza al frente, patas simétricas) y la aplica
+   como reposo. Las manos quedan bajo el pecho (`STANCE`): un poco más atrás, al andar y correr, parecían
+   ir arrastradas.
+5. Alisa el surco esculpido detrás del hombro izquierdo (`CREASES`).
+6. Acorta los pies a la mitad (`shorten_feet`, `FOOT_SCALE`): lo que apoya, la almohadilla y los dedos,
+   pasa de ~0,155 a ~0,078 unidades. Los de Meshy eran largos y, al levantar la pata, parecían pezuñas.
+   Solo se acerca al talón en horizontal, y el efecto se apaga por encima de los dedos: las piernas no
+   cambian.
+7. Recorta los pesos de la cabeza (`clean_head_weights`). Los de calor se desbordaban: las orejas llegaban
+   a los ojos (15-30 %), la mandíbula a la nariz y el cuello casi a los ojos. En los reposos, cada
+   sacudida de oreja o giro brusco de cabeza deformaba un ojo o la cara entera. Ahora:
+   - cada oreja mueve solo la oreja y su base;
+   - la mandíbula, solo la de abajo;
+   - el cuello acaba en la nuca;
+   - todo, solo cerca de la cabeza: por delante de la nuca, muy abajo, quedan también las manos y el
+     pecho.
+
+   Lo que sobra pasa a la cabeza, o, lejos de ella, a los huesos que ya mueven ese vértice. Se hace ya
+   en reposo, así que la malla no cambia.
+8. Añade los controles de Nuca: IK de dos huesos con polo, con el ángulo del polo buscado para que el
+   reposo no se mueva.
+
+La cruz queda a ~0,97 unidades. El `.blend` va fuera del proyecto: dentro, el editor de Godot intenta
+importarlo y falla la importación del GLB.
+
+**Animaciones.** `tools/fauna/tuna_anims.py` tiene 29 clips:
+
+- Los 22 del perfil, con carácter de gato:
+  - paso bajo y deslizado, con la cola alta en gancho;
+  - galope con mucha flexión de columna;
+  - sentada con la cola enroscada al lado;
+  - tumbada como una esfinge;
+  - bufido de lado con el lomo arqueado y las orejas aplastadas (`growl`);
+  - zarpazo y mordisco (`bite`);
+  - salto de caza con las manos por delante (`bite_leap`);
+  - nado a disgusto, con la cabeza alta y las orejas atrás.
+- Siete propios:
+  - `groom`: lame la mano y se lava la cara;
+  - `groom_flank`: se lame el costado;
+  - `stretch`: se despereza;
+  - `knead`: amasa;
+  - `circle_lie`: da una vuelta sobre sí misma y se tumba en ovillo;
+  - `curl`: el ovillo, en bucle;
+  - `stalk`: acecha meneando el trasero.
+
+El juego todavía no usa los siete propios: falta una lista de clips de reposo en el perfil.
+
+Lo que el motor tiene para ella (Nuca no lo usa y sale igual, comprobado curva a curva):
+
+- `tail_dyn`: cola de N vértebras.
+- `tail.wrap`: la cola curvada de lado.
+- `tail_axes: "bone"`: lo lateral gira sobre el eje dorsal de cada vértebra. Así la cola se enrosca sobre
+  el suelo aunque la grupa esté inclinada.
+- `tail_settle`: los clips sueltos empiezan con la cola ya asentada, sin latigazo.
+- `tail_erect` con el canal `tail.erect`: la cola erguida de gato al andar, trotar y galopar. Es vertical
+  desde la base, con un gancho suave en la punta. Con ella, la inercia empuja cada vértebra según hacia
+  dónde apunta. Las marchas la llevan tiesa (`tail.stiff` 2,4-3,2): con menos, el bote del paso entra en
+  resonancia con la punta y la cola cabecea.
+- Las orejas van en los clips del cuerpo (`ears.*`, `earL.*`, `earR.*`) en vez de en una capa aparte.
+
+```
+LAYER="" LOOPS="sit,lie,idle*,walk*,trot*,gallop*,swim*,eat*,down_idle,curl,knead,stalk" \
+    tools/fauna/import_pet.sh ~/Documents/Tuna/tuna_rig.blend "Gata · rig" tuna
+```
+
+`LAYER=""` deja las orejas en los clips del cuerpo.
+
+Velocidades de clip en unidades del esqueleto:
+
+| Clip | Unidades/s |
+| --- | --- |
+| Paso | 1,1 |
+| Trote | 2,7 |
+| Galope | 6,4 |
+
+A escala ~0,26 (25 cm a la cruz) son 0,29, 0,70 y 1,66 m/s.
+
+Para revisar las animaciones a ojo:
+
+- `pet_anims.py --save=<.blend>` guarda el esqueleto con todas las acciones.
+- `tools/fauna/pet_video.py` hace un vídeo con todos los clips seguidos y rotulados, sin ventana:
+  - en gris (Workbench), que es como mejor se lee el movimiento;
+  - con `--look=color`, con su textura (EEVEE con sol y cielo, la piel mate como en el juego).
+
+Ya hechos, en `~/Documents/Tuna/`: `Tuna - rig y animaciones.blend`, `Tuna - repaso de animaciones.mp4` y
+`Tuna - repaso en color.mp4`.
+
 ## Pelo
 
 El modelo de Meshy es una malla cerrada con los mechones esculpidos y pintados, y se ve liso, "de

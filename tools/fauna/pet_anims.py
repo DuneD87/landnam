@@ -21,12 +21,24 @@ sus marchas) va en ese módulo; aquí solo el motor, que no sabe de perros:
   punta si <leg>.piv = 1, de la muñeca si 0); <leg>.rel = 1 la lleva pegada al cuerpo (en el aire, al
   nadar) en vez de al suelo.
 - Cola: tail.up/side (la base), tail.curl (lo que se curva hacia la punta), tail.wag (amplitud del
-  meneo, grados) a tail.hz; tail.stiff escala sus muelles.
+  meneo, grados) a tail.hz; tail.stiff escala sus muelles; tail.wrap la curva de lado (enroscada alrededor
+  de las patas o del cuerpo), repartida como tail.curl. Cuántas vértebras y cómo se reparten la base,
+  la curva y el meneo entre ellas: spec["tail_dyn"] (ver TAIL_DYN; por defecto, la cola de tres de Nuca).
+  tail.erect (0-1) lleva la cola hacia la forma de spec["tail_erect"] (el ángulo de cada vértebra sobre la
+  horizontal, hacia atrás: 90 = vertical); tail.up y tail.curl suman encima. Con spec["tail_erect"], la
+  inercia empuja a cada vértebra según hacia dónde apunta (a una cola tiesa no la dobla el bote).
+  Con spec["tail_axes"] = "bone", lo de lado (side, wrap, meneo) gira sobre el eje dorsal de cada vértebra
+  y no sobre la vertical del esqueleto: así una cola alzada se mece de lado y una tendida en el suelo se
+  enrosca sobre el suelo (con la vertical, con la grupa inclinada, se enrosca hacia arriba).
+- Orejas (solo si spec["ears"] = {"L": [base, punta], "R": [...]}; si no, van en su capa, pet_ears.py):
+  ears.back (hacia atrás, aplastadas), ears.out (abiertas a los lados), ears.turn (el pabellón girado hacia
+  fuera y atrás), en grados alrededor de la base y en los ejes del esqueleto; earL.* y earR.* suman a cada una.
 
 Vista previa sin ventana (Workbench, una hoja de fotogramas por clip):
     ~/tools/blender-5.2.3-linux-x64/blender -b <mascota.blend> --factory-startup -P tools/fauna/pet_anims.py -- \\
         --rig="Perro · rig" --anims=tools/fauna/nuca_anims.py --sheet=build/pet/anims [--clips=walk,trot] \\
         [--n=10] [--views=side,front]
+Con --save=<ruta.blend> guarda el esqueleto con todas las acciones (para verlas en Blender).
 """
 
 import importlib.util
@@ -160,6 +172,11 @@ class PetRig:
         if hinge.cross(tip).z > 0:
             hinge = -hinge
         self.jaw_hinge = hinge
+        # El eje dorsal de cada vértebra (ver tail_axes): perpendicular a ella y al eje x.
+        self.tail_dorsal = {}
+        for name in s["tail"]:
+            d = (self.tail[name] - self.head[name]).normalized()
+            self.tail_dorsal[name] = Vector((1.0, 0.0, 0.0)).cross(d).normalized()
         # Enderezar: la cabeza y la cola del modelo vienen giradas a un lado; guiñada por hueso para que
         # la pose "0" mire al frente.
         self.neutral = {}
@@ -223,11 +240,25 @@ def solve(rig, c, stats=None):
     # La boca no cierra más allá del reposo (el jadeo oscila alrededor de lo que abre).
     opening = math.radians(max(ch(c, "jaw"), 0.0))
     posed_turn[jaw] = posed_turn[head] @ about(rig.head[jaw], Matrix.Rotation(opening, 4, rig.jaw_hinge))
+    for side, (base, *rest_bones) in s.get("ears", {}).items():
+        sg = 1.0 if side == "L" else -1.0
+        back = ch(c, "ears.back") + ch(c, "ear%s.back" % side)
+        out_ = ch(c, "ears.out") + ch(c, "ear%s.out" % side)
+        turn = ch(c, "ears.turn") + ch(c, "ear%s.turn" % side)
+        m = (Matrix.Rotation(math.radians(sg * turn), 4, "Z") @ Matrix.Rotation(math.radians(sg * out_), 4, "Y")
+             @ Matrix.Rotation(math.radians(-back), 4, "X"))
+        posed_turn[base] = posed_turn[head] @ about(rig.head[base], m)
+        for name in rest_bones:
+            posed_turn[name] = posed_turn[base]
     # La cola: ya resuelta por vértebra (tail.<i>.up/side), ver tail_dynamics.
     parent = s["pelvis"]
     for i, name in enumerate(s["tail"]):
         up, side = ch(c, "tail.%d.up" % i), ch(c, "tail.%d.side" % i)
-        m = Matrix.Rotation(math.radians(-side), 4, "Z") @ Matrix.Rotation(math.radians(up), 4, "X")
+        if s.get("tail_axes") == "bone":
+            m = (Matrix.Rotation(math.radians(up), 4, "X")
+                 @ Matrix.Rotation(math.radians(-side), 4, rig.tail_dorsal[name]))
+        else:
+            m = Matrix.Rotation(math.radians(-side), 4, "Z") @ Matrix.Rotation(math.radians(up), 4, "X")
         posed_turn[name] = posed_turn[parent] @ about(rig.head[name], m @ rig.neutral.get(name, Matrix.Identity(4)))
         parent = name
     out = {name: turn @ rig.rest[name] for name, turn in posed_turn.items()}
@@ -281,6 +312,23 @@ def local_bases(rig, posed):
 # Grados/s² de giro de la cola por unidad/s² que se acelera la cadera (un péndulo de ~0,2 unidades).
 TAIL_INERTIA = 250.0
 
+# Cómo se reparte la cola entre sus vértebras (spec["tail_dyn"] para otra): weights (el peso de cada una:
+# de él salen las demás por defecto), freqs (Hz de su muelle, más blando hacia la punta), lag (retraso del
+# meneo por vértebra, en vueltas); y, si no, de los pesos: up (la parte de tail.up de cada una), curl (de
+# tail.curl), side (de tail.side) y wag (de tail.wag).
+TAIL_DYN = {"weights": [0.45, 0.33, 0.22], "freqs": [3.0, 2.6, 2.2], "lag": 0.16}
+
+
+def tail_shares(spec):
+    dyn = dict(TAIL_DYN, **spec.get("tail_dyn", {}))
+    n = len(spec["tail"])
+    w = dyn["weights"]
+    up = dyn.get("up") or [w[k] / w[0] * (1.0 if k == 0 else 0.6) for k in range(n)]
+    curl = dyn.get("curl") or [k / max(1, n - 1) for k in range(n)]
+    side = dyn.get("side") or [1.0 if k == 0 else 0.5 for k in range(n)]
+    wag = dyn.get("wag") or [w[k] / w[0] * 0.8 for k in range(n)]
+    return dyn["freqs"], dyn["lag"], up, curl, side, wag
+
 def tail_dynamics(rig, frames, loop):
     """Rellena tail.<i>.up/side de cada fotograma: la base (tail.up/side/curl), el meneo (tail.wag a
     tail.hz, una onda que baja hacia la punta) y la inercia: cada vértebra es un muelle que sigue a la
@@ -306,7 +354,17 @@ def tail_dynamics(rig, frames, loop):
     for i in range(count):
         a = (at(pos, i + 1) - 2 * at(pos, i) + at(pos, i - 1)) / (dt * dt)
         acc.append(a)
-    weights = [0.45, 0.33, 0.22][:n_seg]
+    freqs, lag_k, up_share, curl_share, side_share, wag_share = tail_shares(rig.spec)
+    # La cola erguida (tail.erect): lo que gira cada vértebra respecto a la anterior para tener la forma de
+    # spec["tail_erect"], desde su reposo. rest_ang: el ángulo de cada una en reposo (para la inercia).
+    names = rig.spec["tail"]
+    rest_ang = [math.degrees(math.atan2(rig.tail[nm].z - rig.head[nm].z, rig.tail[nm].y - rig.head[nm].y))
+                for nm in names]
+    erect = rig.spec.get("tail_erect")
+    erect_rel = [0.0] * n_seg
+    if erect:
+        for k in range(n_seg):
+            erect_rel[k] = (erect[k] - rest_ang[k]) - ((erect[k - 1] - rest_ang[k - 1]) if k else 0.0)
     state = [[0.0, 0.0, 0.0, 0.0] for _ in range(n_seg)]  # up, side, v_up, v_side (mundo)
     passes = 3 if loop else 1
     results = None
@@ -317,24 +375,32 @@ def tail_dynamics(rig, frames, loop):
         total = sum(ch(c, "tail.hz") * dt for c in frames[:-1])
         if total > 0:
             wag_scale = max(1, round(total)) / total
+    # Un clip suelto (no en bucle) empieza con la cola ya asentada en su primera pose, si la mascota lo
+    # pide (spec["tail_settle"]): si no, sale del reposo del modelo y da un latigazo al empezar.
+    pre = round(1.5 * FPS) if (not loop and rig.spec.get("tail_settle")) else 0
+    still = Vector((0.0, 0.0, 0.0))
     for p in range(passes):
         results = []
-        for i, c in enumerate(frames if not loop else frames[:-1]):
-            t = i * dt
+        seq = frames[:-1] if loop else [frames[0]] * pre + frames
+        for i_seq, c in enumerate(seq):
+            i = max(0, i_seq - pre)
+            a_i = acc[i] if i_seq >= pre else still
+            t = i_seq * dt
             hz = ch(c, "tail.hz") * wag_scale
             stiff = ch(c, "tail.stiff")
             inertia = TAIL_INERTIA * ch(c, "tail.inertia")
             base_up, base_side, curl = ch(c, "tail.up"), ch(c, "tail.side"), ch(c, "tail.curl")
             wag = ch(c, "tail.wag")
+            wrap = ch(c, "tail.wrap")
             parent_up, parent_side = ang[i][0], ang[i][1]
             seg_out = []
             for k in range(n_seg):
-                lag = k * 0.16
-                wave = wag * weights[k] / weights[0] * 0.8 * math.sin(2 * math.pi * (t_wag - lag))
-                tgt_up = base_up * weights[k] / 0.45 * (1.0 if k == 0 else 0.6) + curl * (k / max(1, n_seg - 1))
-                tgt_side = base_side * (1.0 if k == 0 else 0.5) + wave
+                lag = k * lag_k
+                wave = wag * wag_share[k] * math.sin(2 * math.pi * (t_wag - lag))
+                tgt_up = base_up * up_share[k] + curl * curl_share[k] + ch(c, "tail.erect") * erect_rel[k]
+                tgt_side = base_side * side_share[k] + wrap * curl_share[k] + wave
                 # El muelle: más blando hacia la punta.
-                f = (3.0, 2.6, 2.2)[k] * stiff
+                f = freqs[k] * stiff
                 kk = (2 * math.pi * f) ** 2
                 damp = 2 * 0.32 * (2 * math.pi * f)
                 sub = 6
@@ -344,8 +410,14 @@ def tail_dynamics(rig, frames, loop):
                     w_side = parent_side + tgt_side
                     s = state[k]
                     # La cadera sube: la cola se queda abajo; se va a un lado: la cola al otro.
-                    a_up = kk * (w_up - s[0]) - damp * s[2] - acc[i].z * inertia
-                    a_side = kk * (w_side - s[1]) - damp * s[3] - acc[i].x * inertia
+                    if erect:
+                        # Hacia donde apunta la vértebra: el empuje que la hace girar es el perpendicular.
+                        th = math.radians(rest_ang[k] + s[0])
+                        push = a_i.y * math.sin(th) - a_i.z * math.cos(th)
+                    else:
+                        push = -a_i.z
+                    a_up = kk * (w_up - s[0]) - damp * s[2] + push * inertia
+                    a_side = kk * (w_side - s[1]) - damp * s[3] - a_i.x * inertia
                     s[2] += a_up * h
                     s[3] += a_side * h
                     s[0] += s[2] * h
@@ -359,6 +431,7 @@ def tail_dynamics(rig, frames, loop):
             t_wag = 0.0
     if loop:
         results.append(results[0])
+    results = results[pre:]
     for c, segs in zip(frames, results):
         for k, (u, sd) in enumerate(segs):
             c["tail.%d.up" % k] = u
@@ -604,6 +677,8 @@ def write_action(rig, clip, stats=None):
     keyed_bones.update([s["pelvis"], s["loin"], s["chest"], s["jaw"]] + list(s["neck_chain"]) + list(s["tail"]))
     for d in s["legs"].values():
         keyed_bones.update([d["ik"], d["pole"]])
+    for bones in s.get("ears", {}).values():
+        keyed_bones.update(bones)
     still = [n for n in s.get("still", [])]
     prev_q = {}
     for i, c in enumerate(clip.frames):
@@ -768,6 +843,14 @@ def main():
         track.mute = True
     only = set(a["clips"].split(",")) if a.get("clips") else None
     made = build(obj, a["anims"], only)
+    if a.get("save"):
+        bpy.context.scene.render.fps = FPS
+        ad.action = made[0] if made else None
+        if made and getattr(made[0], "slots", None) and len(made[0].slots):
+            ad.action_slot = made[0].slots[0]
+        out = os.path.abspath(os.path.expanduser(a["save"]))
+        bpy.ops.wm.save_as_mainfile(filepath=out)
+        print("SAVED", out)
     if a.get("sheet"):
         size = tuple(int(v) for v in a.get("size", "320x260").split("x"))
         target = tuple(float(v) for v in a["target"].split(",")) if a.get("target") else None
