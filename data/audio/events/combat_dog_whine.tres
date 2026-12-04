@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="SoundEvent" format=3]
+
+[ext_resource type="Script" path="res://scripts/audio/sound_event.gd" id="1_edbtg"]
+[ext_resource type="AudioStream" path="res://audio/combat/dog_whine/dog_whine_01.ogg" id="2_2fat3"]
+[ext_resource type="AudioStream" path="res://audio/combat/dog_whine/dog_whine_02.ogg" id="3_c4308"]
+[ext_resource type="AudioStream" path="res://audio/combat/dog_whine/dog_whine_03.ogg" id="4_al3im"]
+[ext_resource type="AudioStream" path="res://audio/combat/dog_whine/dog_whine_04.ogg" id="5_15cur"]
+[ext_resource type="AudioStream" path="res://audio/combat/dog_whine/dog_whine_05.ogg" id="6_gl15g"]
+[ext_resource type="AudioStream" path="res://audio/combat/dog_whine/dog_whine_06.ogg" id="7_vvmbb"]
+
+[resource]
+script = ExtResource("1_edbtg")
+event_id = &"combat_dog_whine"
+streams = Array[AudioStream]([ExtResource("2_2fat3"), ExtResource("3_c4308"), ExtResource("4_al3im"), ExtResource("5_15cur"), ExtResource("6_gl15g"), ExtResource("7_vvmbb")])
+volume_db = -7.0
+volume_jitter_db = 1.5
+pitch = 1.05
+pitch_jitter = 0.05
+max_distance = 25.0
+unit_size = 2.5
+max_voices = 1
+cooldown = 0.5

@@ -131,6 +131,27 @@ extends Resource
 @export var fall_safe := 9.0
 @export var fall_damage := 8.0
 
+@export_group("Voz")
+## Sus sonidos: eventos de CombatFx (los SoundEvent "combat_<id>", tools/audio/build_combat_events.gd);
+## vacío, mudo. Ladra ([sound_bark]) al lanzarse a por una presa y al dejar lo cazado a los pies del
+## jugador; gruñe ([sound_growl]) al negarse; enseña los dientes ([sound_snarl]) al morder; gaña
+## ([sound_hurt]) al hacerse daño y al caer; malherida gime ([sound_whine]) cada [whine_every] s (y de
+## pie con poca vida, el doble de espaciado); olfatea ([sound_sniff]) con su clip y jadea
+## ([sound_pant]) tras correr. Con algo en la boca no ladra, ni gime, ni jadea. Todo con su tono
+## ([voice_pitch]).
+@export var voice_pitch := 1.0
+@export var sound_bark := &""
+@export var sound_growl := &""
+@export var sound_snarl := &""
+@export var sound_hurt := &""
+@export var sound_whine := &""
+@export var sound_sniff := &""
+@export var sound_pant := &""
+@export var whine_every := Vector2(4.0, 9.0)
+## Jadea tras [pant_after] s corriendo (más deprisa que al trote) y hasta [pant_for] s sin correr.
+@export var pant_after := 5.0
+@export var pant_for := 14.0
+
 
 ## El clip [wanted] si lo tiene; si no, el primero de [fallbacks] que tenga; si ninguno, &"".
 func pick_clip(player: AnimationPlayer, wanted: StringName, fallbacks: Array[StringName] = []) -> StringName:

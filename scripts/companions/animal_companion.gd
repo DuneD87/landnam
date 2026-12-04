@@ -165,6 +165,12 @@ var _sniff_left := 0.0
 ## alzarlas.
 var _ears: AnimationPlayer
 var _ear_left := 0.0
+## Su voz (la última que suena: la sigue mientras dura), lo que falta para volver a gemir y el
+## jadeo: lo que lleva corriendo y lo que le queda jadeando.
+var _voice: AudioStreamPlayer3D
+var _whine_left := 0.0
+var _run_time := 0.0
+var _pant_left := 0.0
 
 
 ## Con su perfil, el terreno (su vertical: hacia fuera desde su centro) y el jugador al que sigue.
@@ -276,6 +282,7 @@ func order_attack(creature: Node3D) -> Answer:
 	_no_gain = 0.0
 	_retreat_left = 0.0
 	_let_off(creature.global_position)
+	_say(profile.sound_bark, true)
 	return Answer.GOES
 
 
@@ -340,6 +347,7 @@ func take_damage(amount: float, _source: Node = null) -> void:
 	if health <= 0.0:
 		_fall_down()
 		return
+	_say(profile.sound_hurt)
 	if _attack_left <= 0.0:
 		var hurt := profile.pick_clip(_anim_player, profile.clip_hurt)
 		if hurt != &"":
@@ -375,6 +383,7 @@ func save_data() -> Dictionary:
 func _physics_process(delta: float) -> void:
 	var start := Time.get_ticks_usec()
 	_step(delta)
+	_follow_voice()
 	DebugStats.report_cost(&"mascotas", Time.get_ticks_usec() - start)
 
 
@@ -393,6 +402,7 @@ func _step(delta: float) -> void:
 		_lie(up, delta)
 		return
 	_recover(delta)
+	_voice_tick(delta)
 	if _retreat_left > 0.0:
 		_retreat_left -= delta
 	if _hurt_left > 0.0:
@@ -581,6 +591,7 @@ func _bite(leap: bool) -> void:
 	if leap:
 		_leap_cool = profile.leap_cooldown
 		_jump = true
+	_say(profile.sound_snarl)
 	if clip != &"":
 		_play(clip, 0.08, true)
 
@@ -671,6 +682,7 @@ func _fetch(up: Vector3, delta: float) -> Array:
 	var distance := to_player.slide(up).length()
 	if distance <= DROP_AT + profile.body_length * 0.5:
 		_drop_carry()
+		_say(profile.sound_bark, true)
 		_proud_left = SIT_PROUD
 		_idle = profile.sit_after
 		return [Vector3.ZERO, 0.0]
@@ -713,6 +725,7 @@ func _end_task() -> void:
 func _refuse(creature: Node3D) -> void:
 	_face(creature.global_position - global_position, 1.0)
 	var clip := profile.pick_clip(_anim_player, profile.clip_bark, [profile.clip_idle])
+	_say(profile.sound_growl)
 	if clip != &"" and _attack_left <= 0.0:
 		_hurt_left = _anim_player.get_animation(clip).length
 		_play(clip, 0.1, true)
@@ -1164,7 +1177,10 @@ func _fall_down(say := true) -> void:
 	if not say and _anim_player.has_animation(profile.clip_down_idle):
 		clip = profile.clip_down_idle
 	_play(clip, 0.15, true, profile.clip_down_idle if clip == profile.clip_down else &"")
+	_whine_left = _rng.randf_range(1.5, 3.0)
+	_pant_left = 0.0
 	if say:
+		_say(profile.sound_hurt)
 		_notify(tr("PET_DOWN") % profile.display_name)
 	downed.emit()
 
@@ -1173,6 +1189,10 @@ func _lie(up: Vector3, delta: float) -> void:
 	_down_left -= delta
 	_move(Vector3.ZERO, 0.0, up, delta)
 	_pose(up)
+	_whine_left -= delta
+	if _whine_left <= 0.0 and not _rising:
+		_whine_left = _rng.randf_range(profile.whine_every.x, profile.whine_every.y)
+		_say(profile.sound_whine, true)
 	if _down_left > 0.0:
 		return
 	# Se levanta (sigue en el suelo mientras dura el clip) y luego vuelve en sí.
@@ -1196,6 +1216,61 @@ func _recover(delta: float) -> void:
 	if health >= profile.max_health or _since_hit < profile.regen_after:
 		return
 	health = minf(health + profile.regen * delta, profile.max_health)
+
+
+# --- Voz ------------------------------------------------------------------------------------------
+
+## Suena [id] (un evento de CombatFx: "combat_<id>") en su cabeza, con su tono; la voz la sigue
+## mientras dura. [mouth]: es con la boca abierta (ladrar, gemir, jadear) y con algo en ella no puede.
+func _say(id: StringName, mouth := false) -> void:
+	if id == &"" or not is_inside_tree() or (mouth and _carry != null):
+		return
+	var ev := AudioManager.get_event(StringName("combat_" + String(id)))
+	if ev == null:
+		return
+	var voice := AudioManager.play_event_3d(ev, _voice_spot(),
+		{"source_id": get_instance_id(), "pitch": ev.roll_pitch() * profile.voice_pitch})
+	if voice != null:
+		_voice = voice
+
+
+func _speaking() -> bool:
+	return is_instance_valid(_voice) and _voice.playing and _voice.get_meta(&"source_id", 0) == get_instance_id()
+
+
+## Su cabeza, oída desde los ojos del jugador (AudioManager.heard_from_player): va con él, y en
+## tercera persona no tiene que oírse más flojo que en primera solo porque la cámara se aleje.
+func _voice_spot() -> Vector3:
+	return AudioManager.heard_from_player(global_position + up_direction * profile.body_height
+		+ _forward * profile.body_length * 0.5)
+
+
+func _follow_voice() -> void:
+	if _speaking():
+		_voice.global_position = _voice_spot()
+
+
+## De pie: jadea tras correr un rato (una vez y otra mientras le dura, sin pisar otra voz suya) y, con
+## poca vida y quieta, gime de vez en cuando.
+func _voice_tick(delta: float) -> void:
+	var speed := get_real_velocity().slide(up_direction).length()
+	var running := speed > profile.trot_speed * 1.2 and not _swimming
+	if running:
+		_run_time += delta
+		if _run_time > profile.pant_after:
+			_pant_left = profile.pant_for
+	else:
+		_run_time = maxf(_run_time - delta * 2.0, 0.0)
+		if _pant_left > 0.0:
+			_pant_left -= delta
+			if not _swimming and not _speaking():
+				_say(profile.sound_pant, true)
+	if not _moving and health < profile.max_health * profile.hurt_idle_below:
+		_whine_left -= delta
+		if _whine_left <= 0.0:
+			_whine_left = 2.0 * _rng.randf_range(profile.whine_every.x, profile.whine_every.y)
+			if not _speaking():
+				_say(profile.sound_whine, true)
 
 
 func _notify(text: String) -> void:
@@ -1299,6 +1374,7 @@ func _sniff(delta: float) -> bool:
 		return false
 	_hurt_left = _anim_player.get_animation(clip).length
 	_play(clip, 0.3, true)
+	_say(profile.sound_sniff)
 	return true
 
 

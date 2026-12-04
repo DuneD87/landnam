@@ -64,6 +64,16 @@ const MIX := {
 	# Perros (labrador, sabueso): los gañidos y gemidos de perro del lobo, a su tono de perro.
 	&"dog_hurt": {"clips": &"wolf_hurt", "volume": -2.0, "pitch_jitter": 0.06, "max": 45.0, "unit": 4.0, "voices": 3, "cooldown": 0.3},
 	&"dog_death": {"clips": &"wolf_death", "volume": -1.0, "pitch_jitter": 0.04, "max": 50.0, "unit": 5.0, "voices": 2, "cooldown": 1.0},
+	# La mascota (Nuca, un perro mediano): el ladrido se oye lejos; gemir, jadear y olfatear, solo de
+	# cerca. Gruñe y enseña los dientes con los perros del lobo, más agudos (pesa la mitad que
+	# un perro grande); olfatea con golpes de nariz de una persona, más agudos aún.
+	&"dog_bark": {"volume": -2.0, "pitch": 1.04, "pitch_jitter": 0.05, "max": 70.0, "unit": 4.0, "voices": 2, "cooldown": 0.25},
+	&"dog_growl": {"clips": &"wolf_growl", "volume": -4.0, "pitch": 1.1, "pitch_jitter": 0.05, "max": 30.0, "unit": 3.0, "voices": 2, "cooldown": 0.4},
+	&"dog_snarl": {"clips": &"wolf_snarl", "volume": -3.0, "pitch": 1.12, "pitch_jitter": 0.05, "max": 35.0, "unit": 3.0, "voices": 2, "cooldown": 0.3},
+	&"dog_yelp": {"volume": -2.0, "pitch": 1.08, "pitch_jitter": 0.06, "max": 40.0, "unit": 3.0, "voices": 2, "cooldown": 0.3},
+	&"dog_whine": {"volume": -7.0, "pitch": 1.05, "pitch_jitter": 0.05, "max": 25.0, "unit": 2.5, "voices": 1, "cooldown": 0.5},
+	&"dog_pant": {"volume": -12.0, "pitch": 1.12, "pitch_jitter": 0.03, "max": 12.0, "unit": 1.5, "voices": 1, "cooldown": 0.05},
+	&"dog_sniff": {"volume": -9.0, "pitch": 1.25, "pitch_jitter": 0.06, "max": 10.0, "unit": 1.5, "voices": 1, "cooldown": 0.3},
 	# Especies del pack. Las muertes, algo más graves que los quejidos de la misma voz.
 	&"deer_hurt": {"volume": -2.0, "pitch_jitter": 0.06, "max": 50.0, "unit": 4.0, "voices": 3, "cooldown": 0.3},
 	&"deer_death": {"volume": -1.0, "pitch": 0.85, "pitch_jitter": 0.04, "max": 60.0, "unit": 5.0, "voices": 2, "cooldown": 1.0},

@@ -1810,6 +1810,166 @@
     "source": 574751,
     "dur": 0.6
    }
+  ],
+  "dog_bark": [
+   {
+    "file": "audio/combat/dog_bark/dog_bark_01.ogg",
+    "source": "bsb:612",
+    "dur": 0.84
+   },
+   {
+    "file": "audio/combat/dog_bark/dog_bark_02.ogg",
+    "source": "bsb:612",
+    "dur": 0.79
+   },
+   {
+    "file": "audio/combat/dog_bark/dog_bark_03.ogg",
+    "source": "bsb:612",
+    "dur": 0.87
+   },
+   {
+    "file": "audio/combat/dog_bark/dog_bark_04.ogg",
+    "source": "bsb:612",
+    "dur": 0.77
+   },
+   {
+    "file": "audio/combat/dog_bark/dog_bark_05.ogg",
+    "source": "bsb:612",
+    "dur": 0.81
+   },
+   {
+    "file": "audio/combat/dog_bark/dog_bark_06.ogg",
+    "source": "bsb:612",
+    "dur": 0.66
+   },
+   {
+    "file": "audio/combat/dog_bark/dog_bark_07.ogg",
+    "source": "bsb:612",
+    "dur": 0.65
+   },
+   {
+    "file": "audio/combat/dog_bark/dog_bark_08.ogg",
+    "source": "bsb:612",
+    "dur": 0.77
+   },
+   {
+    "file": "audio/combat/dog_bark/dog_bark_09.ogg",
+    "source": "bsb:612",
+    "dur": 0.45
+   },
+   {
+    "file": "audio/combat/dog_bark/dog_bark_10.ogg",
+    "source": "bsb:612",
+    "dur": 0.46
+   }
+  ],
+  "dog_whine": [
+   {
+    "file": "audio/combat/dog_whine/dog_whine_01.ogg",
+    "source": 675407,
+    "dur": 0.9
+   },
+   {
+    "file": "audio/combat/dog_whine/dog_whine_02.ogg",
+    "source": 675407,
+    "dur": 1.5
+   },
+   {
+    "file": "audio/combat/dog_whine/dog_whine_03.ogg",
+    "source": 675407,
+    "dur": 1.3
+   },
+   {
+    "file": "audio/combat/dog_whine/dog_whine_04.ogg",
+    "source": 505827,
+    "dur": 1.3
+   },
+   {
+    "file": "audio/combat/dog_whine/dog_whine_05.ogg",
+    "source": 505827,
+    "dur": 0.7
+   },
+   {
+    "file": "audio/combat/dog_whine/dog_whine_06.ogg",
+    "source": 505827,
+    "dur": 1.1
+   }
+  ],
+  "dog_pant": [
+   {
+    "file": "audio/combat/dog_pant/dog_pant_01.ogg",
+    "source": "bsb:1547",
+    "dur": 2.0
+   },
+   {
+    "file": "audio/combat/dog_pant/dog_pant_02.ogg",
+    "source": "bsb:1547",
+    "dur": 2.0
+   },
+   {
+    "file": "audio/combat/dog_pant/dog_pant_03.ogg",
+    "source": "bsb:1547",
+    "dur": 1.8
+   }
+  ],
+  "dog_sniff": [
+   {
+    "file": "audio/combat/dog_sniff/dog_sniff_01.ogg",
+    "source": "bsb:1095",
+    "dur": 1.07
+   },
+   {
+    "file": "audio/combat/dog_sniff/dog_sniff_02.ogg",
+    "source": "bsb:1095",
+    "dur": 0.98
+   },
+   {
+    "file": "audio/combat/dog_sniff/dog_sniff_03.ogg",
+    "source": "bsb:1095",
+    "dur": 1.03
+   },
+   {
+    "file": "audio/combat/dog_sniff/dog_sniff_04.ogg",
+    "source": "bsb:1095",
+    "dur": 1.08
+   },
+   {
+    "file": "audio/combat/dog_sniff/dog_sniff_05.ogg",
+    "source": "bsb:1095",
+    "dur": 1.06
+   }
+  ],
+  "dog_yelp": [
+   {
+    "file": "audio/combat/dog_yelp/dog_yelp_01.ogg",
+    "source": 160478,
+    "dur": 0.35
+   },
+   {
+    "file": "audio/combat/dog_yelp/dog_yelp_02.ogg",
+    "source": 160478,
+    "dur": 0.4
+   },
+   {
+    "file": "audio/combat/dog_yelp/dog_yelp_03.ogg",
+    "source": 160478,
+    "dur": 0.4
+   },
+   {
+    "file": "audio/combat/dog_yelp/dog_yelp_04.ogg",
+    "source": 160478,
+    "dur": 0.35
+   },
+   {
+    "file": "audio/combat/dog_yelp/dog_yelp_05.ogg",
+    "source": 160478,
+    "dur": 0.35
+   },
+   {
+    "file": "audio/combat/dog_yelp/dog_yelp_06.ogg",
+    "source": 160478,
+    "dur": 0.35
+   }
   ]
  },
  "sources": {
@@ -2994,6 +3154,24 @@
    "author": "ericnorcross81",
    "license": "http://creativecommons.org/publicdomain/zero/1.0/",
    "url": "https://freesound.org/s/574751/"
+  },
+  "bsb:612": {
+   "title": "Small dog barking",
+   "author": "Joseph Sardin",
+   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "url": "https://bigsoundbank.com/s0612.html"
+  },
+  "bsb:1547": {
+   "title": "Dogs Breathing",
+   "author": "Joseph Sardin",
+   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "url": "https://bigsoundbank.com/s1547.html"
+  },
+  "bsb:1095": {
+   "title": "Man sniffing",
+   "author": "Joseph Sardin",
+   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "url": "https://bigsoundbank.com/s1095.html"
   }
  }
 }

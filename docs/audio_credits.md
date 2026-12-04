@@ -1,6 +1,7 @@
 # Créditos del audio de combate
 
-Los clips de `audio/combat/` salen de grabaciones de [Freesound](https://freesound.org) con licencia
+Los clips de `audio/combat/` salen de grabaciones de [Freesound](https://freesound.org) y, los de
+la mascota, también de [BigSoundBank](https://bigsoundbank.com), todas con licencia
 [CC0](https://creativecommons.org/publicdomain/zero/1.0/): no exigen atribución, pero se listan para
 saber de dónde viene cada uno. Se usa la previsualización de calidad alta (OGG) de cada sonido,
 recortada, pasada a mono e igualada en volumen por `tools/audio/build_combat_sounds.py`, que deja
@@ -50,6 +51,11 @@ de 2026.
 | Lobo herido (`wolf_hurt`) | [Dog's Yelping 7](https://freesound.org/s/160478/) (unfa) |
 | Muerte del lobo (`wolf_death`) | [S02-06 Dog whines, whimpers, snarls.wav](https://freesound.org/s/675407/) (craigsmith), [dog whine.wav](https://freesound.org/s/505827/) (jedg) |
 | Aullido de lobo (`wolf_howl`) | [Cooper Creek 20160313_014852 solitary wolf howl very clear.wav](https://freesound.org/s/500646/) (betchkal), [wolfs.wav](https://freesound.org/s/143568/) (ondrosik) |
+| Ladrido de perro (Nuca) (`dog_bark`) | [Small dog barking](https://bigsoundbank.com/s0612.html) (Joseph Sardin) |
+| Gemido de perro (Nuca) (`dog_whine`) | [S02-06 Dog whines, whimpers, snarls.wav](https://freesound.org/s/675407/) (craigsmith), [dog whine.wav](https://freesound.org/s/505827/) (jedg) |
+| Gañido de perro (Nuca) (`dog_yelp`) | [Dog's Yelping 7](https://freesound.org/s/160478/) (unfa) |
+| Jadeo de perro (Nuca) (`dog_pant`) | [Dogs Breathing](https://bigsoundbank.com/s1547.html) (Joseph Sardin) |
+| Perro olfateando (Nuca) (`dog_sniff`) | [Man sniffing](https://bigsoundbank.com/s1095.html) (Joseph Sardin) |
 | Ciervo herido (`deer_hurt`) | [Roe Deer calls Forest of Saou](https://freesound.org/s/724578/) (Sacha.Julien), [two roe-deers](https://freesound.org/s/850406/) (bruno.auzet), [Deer Meewing 01.wav](https://freesound.org/s/351113/) (msantoro11) |
 | Muerte del ciervo (`deer_death`) | [Deer Meewing 01.wav](https://freesound.org/s/351113/) (msantoro11), [Roe Deer calls Forest of Saou](https://freesound.org/s/724578/) (Sacha.Julien) |
 | Cabra herida (`goat_hurt`) | [Single Goat Bleating 2x](https://freesound.org/s/581240/) (Kinoton), [mini Goat Baa](https://freesound.org/s/677218/) (satoristudios3), [Nigerian Dwarf Buck Goat](https://freesound.org/s/677220/) (satoristudios3), [Goat Baa.mp3](https://freesound.org/s/677217/) (satoristudios3), [Goat bleating](https://freesound.org/s/842964/) (papimre) |
@@ -84,6 +90,11 @@ subidos por Nivatius), un oso negro en Whistler (celldroid) y una librería anti
 son de lobos de verdad (uno salvaje en Alaska y un coro de cinco); los gruñidos, gañidos y
 gemidos de cerca, de perros. Cada voz del
 jugador es de una sola persona: MrFossy la de hombre y Reitanna la de mujer, sin palabras.
+
+Nuca, la mascota, ladra con una sola voz (un mudi, grabado por Joseph Sardin en BigSoundBank;
+bajados en diciembre de 2026, cuando Freesound ya no dejaba descargar a los scripts). Su
+olfateo son golpes cortos de nariz de una persona, juntados en ráfagas y más agudos: no hay
+perros olfateando con licencia libre. Gruñe con los perros del lobo, a su tono.
 
 Las especies del pack WildMesh también suenan a animales de verdad: corzos en el bosque y ciervos
 de un parque (cierva, berrendo, ciervo, caribú), cabras, ovejas (el muflón), vacas y terneros,

@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Sonidos del combate a partir de grabaciones CC0 de Freesound.
+"""Sonidos del combate (y las voces de las criaturas y de las mascotas) a partir de grabaciones CC0
+de Freesound y de BigSoundBank.
 
-Descarga la previsualización de calidad alta (OGG) de cada fuente, la recorta y la deja en
+Descarga la previsualización de calidad alta (OGG) de cada fuente (de Freesound, por su id; de
+BigSoundBank, "bsb:<número>", el OGG de su página), la recorta y la deja en
 audio/combat/<evento>/ como OGG mono, con las variantes de cada evento igualadas en volumen.
 Escribe también audio/combat/credits.json (de dónde sale cada clip), docs/audio_credits.md y, con
 --sheets, un espectrograma por evento en build/audio/ para revisar los cortes a ojo.
@@ -18,6 +20,9 @@ Modos de recorte:
             Cada trozo empieza en su ataque, y su parte fuerte llega en MAX_LEAD como mucho: el
             juego lo dispara con la acción, y lo que va delante se oiría como un retraso.
             Una fuente (id, "whole") es una sola llamada corta: entra entera, hasta dur[1]
+  spans     tramos fijos de una grabación continua (un jadeo): (id, [(desde, hasta), ...]) en s
+  train     ráfagas de golpes cortos (olfatear): trocea la grabación en sus golpes, se queda con el
+            arranque de cada uno (hit s) y los junta de [hits] en [hits] cada [gap] s; n ráfagas
 
 "band": (lo, hi) en Hz filtra la grabación antes de cortarla: en las de campo, la detección ya no
 confunde los grillos (agudos) o el viento (graves) con una llamada, y el clip sale sin ellos.
@@ -31,6 +36,9 @@ import soundfile as sf
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CACHE = os.path.join(ROOT, "build", "audio", "freesound")
+BSB_CACHE = os.path.join(ROOT, "build", "audio", "bigsoundbank")
+## BigSoundBank deja bajar sin más: con un agente que diga quién es.
+BSB_UA = "landnam-audio-fetch/1.0"
 OUT = os.path.join(ROOT, "audio", "combat")
 SHEETS = os.path.join(ROOT, "build", "audio")
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
@@ -105,6 +113,23 @@ EVENTS = {
     "wolf_hurt": {"mode": "segments", "dur": (0.15, 0.6), "take": "start", "sources": [(160478, 5)]},
     "wolf_death": {"mode": "segments", "dur": (0.8, 3.0), "sources": [(675407, 2), (505827, 1)]},
     "wolf_howl": {"mode": "segments", "dur": (2.0, 8.0), "sources": [(500646, 3), (143568, 1)]},
+    # Las mascotas: Nuca, un perro mediano. Una sola voz para los ladridos (un mudi, un pastor
+    # húngaro de su tamaño, de BigSoundBank), los gemidos de dos perros (jedg y craigsmith), el
+    # jadeo de dos perros sin aliento y el olfateo, de golpes cortos de nariz (BigSoundBank: un
+    # hombre que olfatea deprisa; no hay perros olfateando en CC0), más agudo en su SoundEvent.
+    # Gruñe con los gruñidos de perro del lobo (build_combat_events, a su tono).
+    "dog_bark": {"mode": "segments", "dur": (0.15, 1.0), "sources": [("bsb:612", 10)]},
+    # Los gemidos, a mano (spans): entre ellos hay gruñidos y chasquidos que la detección cogería.
+    "dog_whine": {"mode": "spans", "band": (500, 6000), "sources": [
+        (675407, [(3.0, 3.9), (13.3, 14.8), (18.7, 20.0)]),
+        (505827, [(0.1, 1.4), (3.0, 3.7), (10.4, 11.5)])]},
+    # Los gañidos (al hacerse daño): los del lobo son solo dos; aquí, cada gañido de su grabación.
+    "dog_yelp": {"mode": "spans", "sources": [(160478, [(2.95, 3.3), (3.45, 3.85), (4.2, 4.6), (7.15, 7.5),
+        (7.72, 8.07), (7.95, 8.3)])]},
+    "dog_pant": {"mode": "spans", "band": (250, 8000),
+        "sources": [("bsb:1547", [(3.0, 5.0), (5.0, 7.0), (6.6, 8.4)])]},
+    "dog_sniff": {"mode": "train", "hit": 0.1, "hits": (4, 6), "gap": (0.12, 0.17), "n": 5,
+        "sources": ["bsb:1095"]},
     # Ciervos (cierva, berrendo, ciervo y caribú): llamadas de corzos en el bosque (Sacha.Julien,
     # bruno.auzet) y de ciervos en un parque (msantoro11), sin los grillos de la noche; la muerte, las
     # más largas, que su SoundEvent baja de tono. Los ladridos de Spamanator, mattl83 y Katerios y los
@@ -187,6 +212,8 @@ NAMES = {
     "lion_growl": "Gruñido de león", "lion_hurt": "León herido", "lion_death": "Muerte del león",
     "wolf_growl": "Gruñido de lobo", "wolf_snarl": "Lobo enseñando los dientes", "wolf_hurt": "Lobo herido",
     "wolf_death": "Muerte del lobo", "wolf_howl": "Aullido de lobo",
+    "dog_bark": "Ladrido de perro (Nuca)", "dog_whine": "Gemido de perro (Nuca)",
+    "dog_yelp": "Gañido de perro (Nuca)", "dog_pant": "Jadeo de perro (Nuca)", "dog_sniff": "Perro olfateando (Nuca)",
     "deer_hurt": "Ciervo herido", "deer_death": "Muerte del ciervo", "goat_hurt": "Cabra herida",
     "goat_death": "Muerte de la cabra", "sheep_hurt": "Oveja herida (muflón)", "sheep_death": "Muerte de la oveja (muflón)",
     "cow_hurt": "Vaca herida", "cow_death": "Muerte de la vaca", "calf_hurt": "Ternero herido",
@@ -212,12 +239,41 @@ MAX_LEAD = 0.3
 LEAD_KEEP = 0.15
 
 
-def fetch(url):
-    return subprocess.run(["wget", "-q", "-U", UA, "-T", "30", "-O", "-", url], capture_output=True).stdout
+def fetch(url, ua=UA):
+    return subprocess.run(["wget", "-q", "-U", ua, "-T", "30", "-O", "-", url], capture_output=True).stdout
+
+
+def source_bsb(num):
+    """Descarga (una vez) el OGG y los datos de la página de un sonido de BigSoundBank."""
+    os.makedirs(BSB_CACHE, exist_ok=True)
+    meta_path = os.path.join(BSB_CACHE, "%04d.json" % num)
+    audio_path = os.path.join(BSB_CACHE, "%04d.ogg" % num)
+    if not os.path.exists(meta_path):
+        url = "https://bigsoundbank.com/s%04d.html" % num
+        page = fetch(url, BSB_UA).decode("utf-8", "replace")
+        title = re.search(r"<title>(.*?) — ", page)
+        user = re.search(r"Author\s*(?:<[^>]*>)?\s*:\s*(?:<[^>]*>\s*)*([^<]+)", page)
+        if "CC0" not in page:
+            sys.exit("bsb:%d no es CC0" % num)
+        meta = {"id": "bsb:%d" % num, "title": html.unescape(title.group(1)).strip() if title else "?",
+            "author": html.unescape(user.group(1)).strip().title() if user else "?",
+            "license": "https://creativecommons.org/publicdomain/zero/1.0/", "url": url,
+            "preview": "https://bigsoundbank.com/UPLOAD/ogg/%04d.ogg" % num}
+        json.dump(meta, open(meta_path, "w"), indent=1)
+    meta = json.load(open(meta_path))
+    if not os.path.exists(audio_path):
+        data = fetch(meta["preview"], BSB_UA)
+        if len(data) < 1000:
+            sys.exit("Descarga vacía de bsb:%d" % num)
+        open(audio_path, "wb").write(data)
+    audio, rate = sf.read(audio_path, always_2d=True)
+    return meta, audio.mean(axis=1), rate
 
 
 def source(sid):
     """Descarga (una vez) la previsualización HQ y los datos de la página del sonido."""
+    if isinstance(sid, str) and sid.startswith("bsb:"):
+        return source_bsb(int(sid[4:]))
     os.makedirs(CACHE, exist_ok=True)
     meta_path = os.path.join(CACHE, "%d.json" % sid)
     audio_path = os.path.join(CACHE, "%d.ogg" % sid)
@@ -360,6 +416,35 @@ def cut_segments(x, rate, n, dur, take="loudest"):
     return clips
 
 
+def cut_spans(x, rate, spans):
+    return [fade(x[int(a * rate):int(b * rate)], rate, 0.05, 0.12) for a, b in spans]
+
+
+def cut_train(x, rate, spec, rng):
+    """Ráfagas de golpes cortos: el arranque (spec["hit"] s) de cada golpe de la grabación, de
+    spec["hits"] en spec["hits"] cada spec["gap"] s, con algo de variación de volumen."""
+    env = envelope(x, rate)
+    active = env > env.max() - 30.0
+    onsets = [i for i in range(1, len(active)) if active[i] and not active[i - 1]]
+    hits = []
+    for i in onsets:
+        s = max(0, int((i * HOP - 0.005) * rate))
+        hits.append(fade(x[s:s + int(spec["hit"] * rate)], rate, 0.004, 0.04))
+    clips = []
+    for _ in range(spec["n"]):
+        count = int(rng.integers(spec["hits"][0], spec["hits"][1] + 1))
+        gaps = rng.uniform(*spec["gap"], size=count)
+        out = np.zeros(int((gaps.sum() + spec["hit"] + 0.1) * rate))
+        t = 0.0
+        for k in range(count):
+            h = hits[int(rng.integers(len(hits)))] * rng.uniform(0.6, 1.0)
+            s = int(t * rate)
+            out[s:s + len(h)] += h[:len(out) - s]
+            t += gaps[k]
+        clips.append(out)
+    return clips
+
+
 def level(clips):
     """Iguala las variantes de un evento: misma energía (RMS de la parte fuerte) y pico ≤ -1 dBFS."""
     def loud_rms(c):
@@ -401,12 +486,17 @@ def sheet(name, clips, rates):
 
 def build(name, spec, sheets):
     clips, rates, used = [], [], []
+    rng = np.random.default_rng(7)
     for entry in spec["sources"]:
         sid, n = entry if isinstance(entry, tuple) else (entry, 1)
         meta, x, rate = source(sid)
         if "band" in spec:
             x = bandpass(x, rate, *spec["band"])
-        if n == "whole":
+        if spec["mode"] == "spans":
+            got = cut_spans(x, rate, n)
+        elif spec["mode"] == "train":
+            got = cut_train(x, rate, spec, rng)
+        elif n == "whole":
             got = cut_whole(x, rate, spec["dur"][1])
         elif spec["mode"] == "whole":
             got = cut_whole(x, rate, spec["max_dur"])
@@ -441,7 +531,8 @@ def build(name, spec, sheets):
 
 def write_credits_doc(credits):
     lines = ["# Créditos del audio de combate", "",
-        "Los clips de `audio/combat/` salen de grabaciones de [Freesound](https://freesound.org) con licencia",
+        "Los clips de `audio/combat/` salen de grabaciones de [Freesound](https://freesound.org) y, los de",
+        "la mascota, también de [BigSoundBank](https://bigsoundbank.com), todas con licencia",
         "[CC0](https://creativecommons.org/publicdomain/zero/1.0/): no exigen atribución, pero se listan para",
         "saber de dónde viene cada uno. Se usa la previsualización de calidad alta (OGG) de cada sonido,",
         "recortada, pasada a mono e igualada en volumen por `tools/audio/build_combat_sounds.py`, que deja",
@@ -462,6 +553,10 @@ def write_credits_doc(credits):
         "son de lobos de verdad (uno salvaje en Alaska y un coro de cinco); los gruñidos, gañidos y",
         "gemidos de cerca, de perros. Cada voz del",
         "jugador es de una sola persona: MrFossy la de hombre y Reitanna la de mujer, sin palabras.", "",
+        "Nuca, la mascota, ladra con una sola voz (un mudi, grabado por Joseph Sardin en BigSoundBank;",
+        "bajados en diciembre de 2026, cuando Freesound ya no dejaba descargar a los scripts). Su",
+        "olfateo son golpes cortos de nariz de una persona, juntados en ráfagas y más agudos: no hay",
+        "perros olfateando con licencia libre. Gruñe con los perros del lobo, a su tono.", "",
         "Las especies del pack WildMesh también suenan a animales de verdad: corzos en el bosque y ciervos",
         "de un parque (cierva, berrendo, ciervo, caribú), cabras, ovejas (el muflón), vacas y terneros,",
         "caballos y burros de granja, cerdos grabados de cerca (el jabalí), elefantes (el mamut, con su",

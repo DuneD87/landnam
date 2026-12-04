@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="SoundEvent" format=3]
+
+[ext_resource type="Script" path="res://scripts/audio/sound_event.gd" id="1_dj0wb"]
+[ext_resource type="AudioStream" path="res://audio/combat/dog_sniff/dog_sniff_01.ogg" id="2_coubc"]
+[ext_resource type="AudioStream" path="res://audio/combat/dog_sniff/dog_sniff_02.ogg" id="3_p0h6j"]
+[ext_resource type="AudioStream" path="res://audio/combat/dog_sniff/dog_sniff_03.ogg" id="4_7o3o7"]
+[ext_resource type="AudioStream" path="res://audio/combat/dog_sniff/dog_sniff_04.ogg" id="5_3y3n7"]
+[ext_resource type="AudioStream" path="res://audio/combat/dog_sniff/dog_sniff_05.ogg" id="6_7yx1o"]
+
+[resource]
+script = ExtResource("1_dj0wb")
+event_id = &"combat_dog_sniff"
+streams = Array[AudioStream]([ExtResource("2_coubc"), ExtResource("3_p0h6j"), ExtResource("4_7o3o7"), ExtResource("5_3y3n7"), ExtResource("6_7yx1o")])
+volume_db = -9.0
+volume_jitter_db = 1.5
+pitch = 1.25
+pitch_jitter = 0.06
+max_distance = 10.0
+unit_size = 1.5
+max_voices = 1
+cooldown = 0.3

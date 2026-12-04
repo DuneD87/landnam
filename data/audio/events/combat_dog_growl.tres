@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="SoundEvent" format=3]
+
+[ext_resource type="Script" path="res://scripts/audio/sound_event.gd" id="1_npckk"]
+[ext_resource type="AudioStream" path="res://audio/combat/wolf_growl/wolf_growl_01.ogg" id="2_k3tk0"]
+[ext_resource type="AudioStream" path="res://audio/combat/wolf_growl/wolf_growl_02.ogg" id="3_d07fj"]
+[ext_resource type="AudioStream" path="res://audio/combat/wolf_growl/wolf_growl_03.ogg" id="4_l4i4u"]
+[ext_resource type="AudioStream" path="res://audio/combat/wolf_growl/wolf_growl_04.ogg" id="5_n6puy"]
+[ext_resource type="AudioStream" path="res://audio/combat/wolf_growl/wolf_growl_05.ogg" id="6_vlmy3"]
+
+[resource]
+script = ExtResource("1_npckk")
+event_id = &"combat_dog_growl"
+streams = Array[AudioStream]([ExtResource("2_k3tk0"), ExtResource("3_d07fj"), ExtResource("4_l4i4u"), ExtResource("5_n6puy"), ExtResource("6_vlmy3")])
+volume_db = -4.0
+volume_jitter_db = 1.5
+pitch = 1.1
+pitch_jitter = 0.05
+max_distance = 30.0
+unit_size = 3.0
+max_voices = 2
+cooldown = 0.4

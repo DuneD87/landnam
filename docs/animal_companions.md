@@ -316,6 +316,36 @@ solo ellos, para ver cuál es cuál. Con la luz del juego (carga la partida, pon
 fotografía de cerca, con ventana): `godot --path . res://build/pet/game_shot.tscn -- --tag=a [--nofur|--onlyfur|--magenta] [--headonly]`; `--magenta` pinta la piel del modelo de magenta y `build/pet/magenta.py <tag>` cuenta cuánto asoma. Otras vistas: `top` (el lomo) y `mouth`/`mouth_side` (primer plano
 de la boca, sigue a la mandíbula). La escena está en `build/`, fuera de git.
 
+## Voz
+
+Los sonidos de la mascota son eventos de CombatFx (`combat_<id>`), uno por campo del grupo «Voz» del
+perfil; uno vacío la deja muda en eso. Suenan en su cabeza y la voz la sigue mientras dura. Se oyen
+como desde los ojos del jugador (`AudioManager.heard_from_player`): en tercera persona, con la cámara
+metros detrás, suenan igual de fuerte que en primera.
+
+| Cuándo | Campo | Nuca |
+| --- | --- | --- |
+| Se lanza a por una presa; deja lo cazado a los pies del jugador | `sound_bark` | `dog_bark` |
+| Se niega a atacar | `sound_growl` | `dog_growl` |
+| Muerde | `sound_snarl` | `dog_snarl` |
+| Se hace daño o cae malherida | `sound_hurt` | `dog_yelp` |
+| En el suelo, cada `whine_every` s; de pie con poca vida y quieta, el doble de espaciado | `sound_whine` | `dog_whine` |
+| Olfatea (con su clip) | `sound_sniff` | `dog_sniff` |
+| Tras correr `pant_after` s, hasta `pant_for` s sin correr | `sound_pant` | `dog_pant` |
+
+Con algo en la boca no ladra, ni gime, ni jadea. `voice_pitch` sube o baja todo (el gato, más
+adelante).
+
+Los clips salen de `tools/audio/build_combat_sounds.py` (carpetas `audio/combat/dog_*`) y los
+eventos, con su mezcla, de `tools/audio/build_combat_events.gd`. Las fuentes son CC0: los ladridos,
+el jadeo y el olfateo, de [BigSoundBank](https://bigsoundbank.com); los gemidos y los gañidos, de
+Freesound. Gruñido y dientes son los clips de perro del lobo, a su tono. El detalle está en
+[audio_credits.md](audio_credits.md).
+
+Freesound ya no deja bajar a los scripts (403, también su API sin clave): lo que está en
+`build/audio/freesound/` se puede volver a cortar, pero una fuente nueva de allí hay que bajarla a
+mano. BigSoundBank (`"bsb:<número>"` en las fuentes) sí deja.
+
 ## Prueba
 
 ```
@@ -330,4 +360,5 @@ Comprueba:
 - que muerde al ciervo y lo guarda;
 - que trae el conejo a los pies del jugador;
 - que cae malherido y se levanta;
+- su voz al negarse, al lanzarse a por la presa y al caer malherido;
 - el guardado y la carga.

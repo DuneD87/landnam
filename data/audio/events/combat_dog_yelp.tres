@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="SoundEvent" format=3]
+
+[ext_resource type="Script" path="res://scripts/audio/sound_event.gd" id="1_4umr3"]
+[ext_resource type="AudioStream" path="res://audio/combat/dog_yelp/dog_yelp_01.ogg" id="2_ddymf"]
+[ext_resource type="AudioStream" path="res://audio/combat/dog_yelp/dog_yelp_02.ogg" id="3_tv403"]
+[ext_resource type="AudioStream" path="res://audio/combat/dog_yelp/dog_yelp_03.ogg" id="4_ut5c4"]
+[ext_resource type="AudioStream" path="res://audio/combat/dog_yelp/dog_yelp_04.ogg" id="5_n1vqc"]
+[ext_resource type="AudioStream" path="res://audio/combat/dog_yelp/dog_yelp_05.ogg" id="6_1ro07"]
+[ext_resource type="AudioStream" path="res://audio/combat/dog_yelp/dog_yelp_06.ogg" id="7_0ehvp"]
+
+[resource]
+script = ExtResource("1_4umr3")
+event_id = &"combat_dog_yelp"
+streams = Array[AudioStream]([ExtResource("2_ddymf"), ExtResource("3_tv403"), ExtResource("4_ut5c4"), ExtResource("5_n1vqc"), ExtResource("6_1ro07"), ExtResource("7_0ehvp")])
+volume_db = -2.0
+volume_jitter_db = 1.5
+pitch = 1.08
+pitch_jitter = 0.06
+max_distance = 40.0
+unit_size = 3.0
+max_voices = 2
+cooldown = 0.3

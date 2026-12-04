@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="SoundEvent" format=3]
+
+[ext_resource type="Script" path="res://scripts/audio/sound_event.gd" id="1_efoi7"]
+[ext_resource type="AudioStream" path="res://audio/combat/dog_bark/dog_bark_01.ogg" id="2_maxun"]
+[ext_resource type="AudioStream" path="res://audio/combat/dog_bark/dog_bark_02.ogg" id="3_6jgyp"]
+[ext_resource type="AudioStream" path="res://audio/combat/dog_bark/dog_bark_03.ogg" id="4_y1aok"]
+[ext_resource type="AudioStream" path="res://audio/combat/dog_bark/dog_bark_04.ogg" id="5_g5lbv"]
+[ext_resource type="AudioStream" path="res://audio/combat/dog_bark/dog_bark_05.ogg" id="6_op6pu"]
+[ext_resource type="AudioStream" path="res://audio/combat/dog_bark/dog_bark_06.ogg" id="7_jl4ls"]
+[ext_resource type="AudioStream" path="res://audio/combat/dog_bark/dog_bark_07.ogg" id="8_dkp55"]
+[ext_resource type="AudioStream" path="res://audio/combat/dog_bark/dog_bark_08.ogg" id="9_b7uln"]
+[ext_resource type="AudioStream" path="res://audio/combat/dog_bark/dog_bark_09.ogg" id="10_4x5yp"]
+[ext_resource type="AudioStream" path="res://audio/combat/dog_bark/dog_bark_10.ogg" id="11_uufrl"]
+
+[resource]
+script = ExtResource("1_efoi7")
+event_id = &"combat_dog_bark"
+streams = Array[AudioStream]([ExtResource("2_maxun"), ExtResource("3_6jgyp"), ExtResource("4_y1aok"), ExtResource("5_g5lbv"), ExtResource("6_op6pu"), ExtResource("7_jl4ls"), ExtResource("8_dkp55"), ExtResource("9_b7uln"), ExtResource("10_4x5yp"), ExtResource("11_uufrl")])
+volume_db = -2.0
+volume_jitter_db = 1.5
+pitch = 1.04
+pitch_jitter = 0.05
+max_distance = 70.0
+max_voices = 2
+cooldown = 0.25

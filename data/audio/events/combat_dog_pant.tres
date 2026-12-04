@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="SoundEvent" format=3]
+
+[ext_resource type="Script" path="res://scripts/audio/sound_event.gd" id="1_hit7g"]
+[ext_resource type="AudioStream" path="res://audio/combat/dog_pant/dog_pant_01.ogg" id="2_lg88c"]
+[ext_resource type="AudioStream" path="res://audio/combat/dog_pant/dog_pant_02.ogg" id="3_wt3st"]
+[ext_resource type="AudioStream" path="res://audio/combat/dog_pant/dog_pant_03.ogg" id="4_bwtnu"]
+
+[resource]
+script = ExtResource("1_hit7g")
+event_id = &"combat_dog_pant"
+streams = Array[AudioStream]([ExtResource("2_lg88c"), ExtResource("3_wt3st"), ExtResource("4_bwtnu")])
+volume_db = -12.0
+volume_jitter_db = 1.5
+pitch = 1.12
+pitch_jitter = 0.03
+max_distance = 12.0
+unit_size = 1.5
+max_voices = 1

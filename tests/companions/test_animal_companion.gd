@@ -215,6 +215,7 @@ func _check_refuse(pet: AnimalCompanion) -> void:
 	await _wait(0.2)
 	var answer := _keeper.order_attack(wolf, [pet])
 	check((answer.refused as Array).has(pet) and (answer.going as Array).is_empty(), "no se atreve con un lobo")
+	check(_said(pet) == &"combat_dog_growl", "y le gruñe (%s)" % _said(pet))
 	await _wait(1.0)
 	check(not pet.is_hunting(), "y no va a por él")
 	var bear := _creature("res://scenes/animals/Bear.tscn", _player.global_position + Vector3(-8.0, 0.0, 0.0))
@@ -233,6 +234,7 @@ func _check_hunt(pet: AnimalCompanion) -> void:
 	await _wait(0.2)
 	var start_health := deer.health_component.health
 	check(pet.order_attack(deer) == AnimalCompanion.Answer.GOES, "a un ciervo sí va")
+	check(_said(pet) == &"combat_dog_bark", "ladrando (%s)" % _said(pet))
 	var bites := 0
 	var last := start_health
 	for i in 60:
@@ -302,11 +304,20 @@ func _check_down(pet: AnimalCompanion) -> void:
 	pet.take_damage(pet.profile.max_health * 3.0)
 	check(pet.is_down() and is_instance_valid(pet), "sin vida cae malherido y sigue ahí")
 	check(pet.order_attack(null) == AnimalCompanion.Answer.CANNOT, "malherido no acepta órdenes de ataque")
+	check(_said(pet) == &"combat_dog_yelp", "cae con un gañido (%s)" % _said(pet))
+	await _wait(4.0)
+	check(_said(pet) == &"combat_dog_whine", "y en el suelo gime (%s)" % _said(pet))
 	# Más lo que tarda en levantarse (clip_rise, ~2 s).
-	await _wait(pet.profile.down_time + 3.0)
+	await _wait(pet.profile.down_time - 1.0)
 	check(not pet.is_down(), "se levanta pasado el rato")
 	check(pet.health > 0.0 and pet.health <= pet.profile.max_health * pet.profile.rise_health + 5.0,
 		"con parte de la vida (%.0f)" % pet.health)
+
+
+## El evento de lo último que ha dicho (su voz, AnimalCompanion._say), o &"".
+func _said(pet: AnimalCompanion) -> StringName:
+	var voice: AudioStreamPlayer3D = pet._voice
+	return voice.get_meta(&"event_id", &"") if is_instance_valid(voice) else &""
 
 
 ## Se guarda (dónde está, esperando, su vida) y sale donde estaba al cargar.

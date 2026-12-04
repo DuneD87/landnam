@@ -23,6 +23,8 @@ const UNDERWATER_FADE_TIME := 0.35
 ## Cada cuánto se revisa qué sonidos continuos siguen al alcance del oyente. Un barrido
 ## central sale mucho más barato que un _process por cada antorcha del mundo.
 const LOOP_CULL_INTERVAL := 0.4
+## Los ojos del jugador sobre sus pies (m), como CamController.fp_eye_height: heard_from_player.
+const PLAYER_EYES := 1.7
 
 var _events: Dictionary = {}
 var _pool_3d: Array[AudioStreamPlayer3D] = []
@@ -362,6 +364,20 @@ func _on_voice_finished(player: Node) -> void:
 		player.remove_meta(&"event_id")
 	if player is AudioStreamPlayer3D:
 		player.remove_from_group(&"floating_origin")
+
+
+## Dónde hacer sonar algo que está en [pos] para que se oiga como desde los ojos del jugador: en
+## tercera persona los oídos (la cámara) van metros detrás de él, y lo que suena a su lado (su
+## mascota) se oiría flojo solo por alejar la vista. Lo desplaza lo que la cámara se separa de sus
+## ojos: en primera persona queda donde está; en tercera, a la misma distancia y lado que del
+## jugador. (Lo del propio cuerpo del jugador va sin posición: play_material_flat.)
+func heard_from_player(pos: Vector3) -> Vector3:
+	var body := GameManager.player
+	var listener := _get_listener()
+	if body == null or not is_instance_valid(body) or listener == null:
+		return pos
+	var eyes := body.global_position + body.up_direction * PLAYER_EYES
+	return pos + (listener.global_position - eyes)
 
 
 ## Los oídos están en la cámara activa, no en el jugador (la tercera persona los separa metros).
