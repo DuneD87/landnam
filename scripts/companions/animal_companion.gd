@@ -136,6 +136,8 @@ var _swimming := false
 var _water_r := 0.0
 var _water_center := Vector3.ZERO
 var _kept: DynamicGridBody
+## Su cápsula (tumbada a lo largo del cuerpo), para mirar si cabe donde va a aparecer (_fits_at).
+var _capsule: CapsuleShape3D
 var _released: DynamicGridBody
 var _retreat_left := 0.0
 var _rng := RandomNumberGenerator.new()
@@ -208,6 +210,7 @@ func setup(p: AnimalCompanionProfile, terrain: Node3D, player: Node3D) -> void:
 	capsule.radius = p.body_radius
 	capsule.height = maxf(p.body_length, p.body_radius * 2.0)
 	shape.shape = capsule
+	_capsule = capsule
 	# Tumbada a lo largo del cuerpo (+Z) y tocando el suelo: los pies del modelo, en el origen, pisan.
 	shape.transform = Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0.0, p.body_radius, 0.0))
 	add_child(shape)
@@ -413,7 +416,9 @@ func _step(delta: float) -> void:
 	var to_player := _player.global_position - global_position
 	var distance := to_player.slide(up).length()
 	_since_hit += delta
-	if distance <= FREEZE:
+	# A bordo de un barco que se sigue simulando no se congela lejos del jugador (_ride).
+	var riding := distance > FREEZE and _riding()
+	if distance <= FREEZE or riding:
 		_update_swim()
 	if is_down():
 		_lie(up, delta)
@@ -429,6 +434,9 @@ func _step(delta: float) -> void:
 	if mode == Mode.FOLLOW and task != Task.GUARD and distance > TELEPORT and _teleport():
 		return
 	if distance > FREEZE:
+		if riding:
+			_ride(up, delta)
+			return
 		velocity = Vector3.ZERO
 		return
 	# El mordisco sigue hasta el final aunque la presa caiga o se vaya.
@@ -929,9 +937,14 @@ func _teleport() -> bool:
 		var hit := space.intersect_ray(down)
 		if hit.is_empty() or (_kept != null and hit.collider != _kept):
 			continue
-		global_position = hit.position as Vector3 + up * 0.05
+		var feet := hit.position as Vector3 + up * 0.05
+		var facing := _tangent(_player.global_position - feet)
+		# Pegada a una borda, un mástil o una pared, la cápsula quedaría metida dentro (_fits_at).
+		if not _fits_at(feet, up, facing):
+			continue
+		global_position = feet
 		velocity = Vector3.ZERO
-		_forward = _tangent(_player.global_position - global_position)
+		_forward = facing
 		_ground = true
 		_path = PackedVector3Array()
 		_path_dest = Vector3.INF
@@ -948,11 +961,51 @@ func appear_near_player() -> bool:
 	return _teleport()
 
 
+## Si su cápsula cabe con los pies en [feet] (mundo), mirando a [facing], sin meterse en el mundo:
+## terreno, construcciones, barcos. Como Companion._fits_at: metida en un casco, el barco o ella salen
+## despedidos.
+func _fits_at(feet: Vector3, up: Vector3, facing: Vector3) -> bool:
+	if _capsule == null:
+		return true
+	if facing == Vector3.ZERO:
+		facing = _tangent(Vector3.FORWARD if absf(up.z) < 0.9 else Vector3.RIGHT)
+	var probe := CapsuleShape3D.new()
+	probe.radius = _capsule.radius * 0.9
+	probe.height = maxf(_capsule.height - 0.1, probe.radius * 2.0)
+	# Tumbada a lo largo de [facing], como en setup.
+	var frame := Basis(up.cross(facing).normalized(), up, facing) * Basis(Vector3.RIGHT, PI * 0.5)
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = probe
+	query.transform = Transform3D(frame, feet + up * (_capsule.radius + 0.05))
+	query.collision_mask = PhysicsLayers.WORLD
+	query.exclude = [get_rid()]
+	return get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
+
+
 func _ground_below(up: Vector3) -> bool:
 	var from := global_position + up * 0.4
 	var query := PhysicsRayQueryParameters3D.create(from, from - up * PROBE_DEPTH, PhysicsLayers.WORLD)
 	query.exclude = [get_rid()]
-	return not get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+	if not get_world_3d().direct_space_state.intersect_ray(query).is_empty():
+		return true
+	return _sea_below()
+
+
+## Si debajo tiene mar abierto: el agua la recoge aunque el fondo quede a más de PROBE_DEPTH m (o aún no
+## tenga colisión). Sin esto, la que caía de un barco en alta mar se quedaba parada en el aire.
+func _sea_below() -> bool:
+	var loader: Node3D = _player.get("planet") if _player != null else null
+	var core: Variant = loader.get("planet") if loader != null else null
+	if core == null or not core.has_water:
+		return false
+	var center := loader.global_position
+	var sea: float = core.radius - core.water_radius
+	var offset := global_position - center
+	var r := offset.length()
+	if r <= sea:
+		return false
+	# El terreno (sin cuevas) en el punto del nivel del mar que tiene debajo: si queda por encima, es mar.
+	return core.get_ground_sdf(center + offset / r * sea) > 0.0
 
 
 func _face(direction: Vector3, delta: float) -> void:
@@ -1012,6 +1065,8 @@ func _ground_height(offset: Vector3, up: Vector3) -> float:
 
 
 ## Lo que la aparta de los compañeros y de las otras mascotas que tiene encima (en el plano, o cero).
+## Sin normalizar: crece desde cero al entrar a APART m; normalizado, rozar el borde ya daba el empujón
+## entero y el rumbo saltaba de un lado a otro al entrar y salir (las dos mascotas, juntas, temblaban).
 func _apart() -> Vector3:
 	var push := Vector3.ZERO
 	for group in [Companion.GROUP, GROUP]:
@@ -1023,7 +1078,7 @@ func _apart() -> Vector3:
 			var d := away.length()
 			if d > 0.01 and d < APART:
 				push += away / d * (1.0 - d / APART)
-	return _tangent(push) if push != Vector3.ZERO else Vector3.ZERO
+	return push.slide(up_direction)
 
 
 ## Como Companion.steer: en línea recta y, si una pared se lo impide (o no avanza), por un camino de
@@ -1129,7 +1184,8 @@ func _update_swim() -> void:
 	var r := global_position.distance_to(center)
 	var sampler := _player.get("water_sampler") as WaterHeightSampler
 	var reach := sea + (sampler.max_wave_height() if sampler != null else 0.0)
-	if r > reach:
+	# En una cueva bajo tierra firme el mar no llega (Planet.is_sea_blocked).
+	if r > reach or core.is_sea_blocked(global_position):
 		_set_swimming(false)
 		return
 	var surface := sea
@@ -1165,6 +1221,21 @@ func is_kept_aboard() -> bool:
 	if _kept != null and (not is_instance_valid(_kept) or _kept.is_fading()):
 		_kept = null
 	return _kept != null
+
+
+## Si va de pie en un barco que se sigue simulando (no congelado de lejos, set_far_frozen).
+func _riding() -> bool:
+	return is_kept_aboard() and not _kept.far_frozen
+
+
+## Lejos del jugador pero a bordo de un barco que se mueve: quieta en cubierta, con física, para que el
+## barco la lleve (como Companion._ride).
+func _ride(up: Vector3, delta: float) -> void:
+	_moving = false
+	_move(Vector3.ZERO, 0.0, up, delta)
+	_watch_deck(up)
+	_pose(up)
+	_animate(delta)
 
 
 func is_held_aboard() -> bool:
