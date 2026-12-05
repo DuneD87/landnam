@@ -14,6 +14,11 @@ un perro blanco pequeño (unos 38 cm a la cruz). Más adelante vendrá un gato. 
   (`follow_*`, `*_from`) y nunca va más lento que el jugador. Salta lo bajo y busca camino con
   `GroundPath` si una pared se lo impide. No se tira por un precipicio, salvo si el jugador baja por
   él. Si se queda atascado o muy atrás (50 m), aparece detrás del jugador.
+- **Se inclina con el suelo.** En una cuesta, el modelo (no el cuerpo físico, que sigue recto con la
+  gravedad) sube o baja el morro y se ladea con ella. Lo mide con cuatro rayos cortos, bajo el pecho, la
+  cadera y los lados (`_tilt`, constantes `TILT_*`: hasta 35° de cabeceo y 20° de alabeo). Además baja
+  hasta el suelo bajo su centro, porque en una cuesta la cápsula tumbada se apoya por un extremo. En el
+  aire, nadando o al borde de un escalón vuelve a recto, y a más de 40 m del jugador no sondea.
 - **Nada** si el agua le cubre (`swim_*`). No se baja solo de un barco, igual que `Companion`.
 - **Órdenes** con la rueda del grupo (`GroupCommand`). Las mascotas van detrás de los compañeros, con
   su número. Atienden a seguidme, esperad, id allí, atacad y retirada. A casa, a los bancos, trabajad
