@@ -166,12 +166,67 @@ static func _ground_only_generator(generator: Object) -> Object:
 
 	if bypassed == 0:
 		return generator
+	_isolate_fast_noise2(fn, {})
 	var result: Dictionary = copy.compile()
 	if not result.get("success", false):
 		push_warning("[world-map] el generador sin cuevas no compila (%s); se hornea con ellas."
 			% result.get("message", ""))
 		return generator
 	return copy
+
+
+## Da a [fn] y a sus subfunciones sus propios FastNoise2. Compilar un grafo llama a update_generator
+## en cada FastNoise2, que rehace su generador interno: con la copia superficial esos ruidos eran los
+## del terreno vivo, y los hilos del módulo que los estaban evaluando (el terreno, o las instancias con
+## snap_to_sdf) podían usar memoria ya liberada (Planet hace esta copia en cada carga, para
+## get_ground_sdf). Las subfunciones se copian superficialmente (las imágenes
+## de ríos siguen compartidas: solo se leen) y [copies] lleva las ya copiadas, para que una
+## subfunción usada en dos sitios siga siendo una.
+static func _isolate_fast_noise2(fn: Object, copies: Dictionary) -> void:
+	var noise_types := []
+	var function_type := -1
+	for i in fn.get_node_type_count():
+		match String(fn.get_node_type_info(i).get("name", "")):
+			"FastNoise2_2D", "FastNoise2_3D": noise_types.append(i)
+			"Function": function_type = i
+	for id in fn.get_node_ids():
+		var type: int = fn.get_node_type_id(id)
+		if type in noise_types:
+			var noise: Resource = fn.get_node_param(id, 0)
+			if noise != null:
+				fn.set_node_param(id, 0, noise.duplicate(false))
+		elif type == function_type:
+			var sub: Resource = fn.get_node_param(id, 0)
+			if sub == null:
+				continue
+			if not copies.has(sub):
+				var sub_copy: Resource = sub.duplicate(false)
+				copies[sub] = sub_copy
+				_isolate_fast_noise2(sub_copy, copies)
+			_replace_function(fn, id, copies[sub])
+
+
+## Cambia la subfunción de un nodo Function sin perder nada: el módulo, al cambiarla, rehace los
+## puertos del nodo (se pierden sus conexiones) y pone a 0 sus entradas por defecto.
+static func _replace_function(fn: Object, id: int, sub: Resource) -> void:
+	var links := []
+	for c in fn.get_connections():
+		if c.src_node_id == id or c.dst_node_id == id:
+			links.append(c)
+	var defaults := []
+	var input_count: int = (sub.get("input_definitions") as Array).size()
+	for port in input_count:
+		defaults.append(fn.get_node_default_input(id, port))
+	var autoconnect: bool = fn.get_node_default_inputs_autoconnect(id)
+	# Fuera antes: el módulo solo vacía los puertos de este nodo y el otro extremo las conservaría.
+	for c in links:
+		fn.remove_connection(c.src_node_id, c.src_port_index, c.dst_node_id, c.dst_port_index)
+	fn.set_node_param(id, 0, sub)
+	for port in input_count:
+		fn.set_node_default_input(id, port, defaults[port])
+	fn.set_node_default_inputs_autoconnect(id, autoconnect)
+	for c in links:
+		fn.add_connection(c.src_node_id, c.src_port_index, c.dst_node_id, c.dst_port_index)
 
 
 ## True si la función de grafo declara alguna de esas salidas.
