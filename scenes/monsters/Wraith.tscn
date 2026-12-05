@@ -28,10 +28,10 @@ animation = &"stalk"
 animation = &"run"
 
 [sub_resource type="AnimationNodeAnimation" id="Anim_swim_idle"]
-animation = &"idle"
+animation = &"climb_up"
 
 [sub_resource type="AnimationNodeAnimation" id="Anim_swim"]
-animation = &"run"
+animation = &"climb_up"
 
 [sub_resource type="AnimationNodeAnimation" id="Anim_attack"]
 animation = &"claw_left"
@@ -103,10 +103,10 @@ sprint_clip_speed = 3.6
 head_bone = &"Head"
 head_radius = 0.14
 flinch_bones = Array[String](["Spine", "Chest", "Neck", "Head"])
-hurt_sound = &"puma_hurt"
-death_sound = &"lynx_death"
+hurt_sound = &"wraith_hurt"
+death_sound = &"wraith_death"
 alert_radius = 60.0
-alert_sound = &"puma_hiss"
+alert_sound = &"wraith_shriek"
 
 [node name="Movement" type="Node" parent="."]
 script = ExtResource("2_move")

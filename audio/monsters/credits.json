@@ -83,7 +83,71 @@
    "player_agony",
    "player_agony_female",
    "player_hurt"
-  ]
+  ],
+  "wraith/rattle_01": [
+   "player_gurgle"
+  ],
+  "wraith/rattle_02": [
+   "player_gurgle"
+  ],
+  "wraith/rattle_03": [
+   "player_gurgle"
+  ],
+  "wraith/rattle_04": [
+   "player_gurgle"
+  ],
+  "wraith/rattle_05": [
+   "player_gurgle"
+  ],
+  "wraith/hiss_01": [],
+  "wraith/hiss_02": [],
+  "wraith/hiss_03": [],
+  "wraith/hiss_04": [],
+  "wraith/hiss_05": [],
+  "wraith/shriek_01": [
+   "player_agony"
+  ],
+  "wraith/shriek_02": [
+   "player_agony"
+  ],
+  "wraith/shriek_03": [
+   "player_agony"
+  ],
+  "wraith/shriek_04": [
+   "player_agony"
+  ],
+  "wraith/shriek_05": [
+   "player_agony"
+  ],
+  "wraith/hurt_01": [
+   "player_hurt"
+  ],
+  "wraith/hurt_02": [
+   "player_hurt"
+  ],
+  "wraith/hurt_03": [
+   "player_hurt"
+  ],
+  "wraith/hurt_04": [
+   "player_hurt"
+  ],
+  "wraith/hurt_05": [
+   "player_hurt"
+  ],
+  "wraith/death_01": [
+   "player_gurgle"
+  ],
+  "wraith/death_02": [
+   "player_gurgle"
+  ],
+  "wraith/death_03": [
+   "player_gurgle"
+  ],
+  "wraith/crawl_01": [],
+  "wraith/crawl_02": [],
+  "wraith/crawl_03": [],
+  "wraith/crawl_04": [],
+  "wraith/crawl_05": []
  },
  "sources": {
   "437933": {
@@ -275,6 +339,30 @@
    "author": "MrFossy",
    "license": "http://creativecommons.org/publicdomain/zero/1.0/",
    "url": "https://freesound.org/s/547209/"
+  },
+  "476437": {
+   "title": "ThroatCutGurgle.mp3",
+   "author": "shelbyshark",
+   "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+   "url": "https://freesound.org/s/476437/"
+  },
+  "654044": {
+   "title": "Man making drown noises",
+   "author": "hetsumani",
+   "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+   "url": "https://freesound.org/s/654044/"
+  },
+  "826999": {
+   "title": "Gurgling-Choking",
+   "author": "JadeW40",
+   "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+   "url": "https://freesound.org/s/826999/"
+  },
+  "830016": {
+   "title": "death rattle - sound samples",
+   "author": "Moss___6",
+   "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+   "url": "https://freesound.org/s/830016/"
   }
  }
 }

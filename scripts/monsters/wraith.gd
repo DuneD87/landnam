@@ -13,13 +13,23 @@ extends NPCController
 ##   - El fuego lo aparta: con la antorcha alzada (PlayerController.torch_ward), nada entra en el
 ##     círculo de luz (_steer): quien está dentro sale y quien llega lo rodea por el borde. A quien
 ##     está dentro no lo ataca ni lo mira.
-## Más adelante: trepar por las paredes y el techo de la cueva (los clips climb_*) y salir de ellos.
+##   - Trepa por las paredes y el techo: mientras se agarra, su gravedad es la de la superficie
+##     (_gravity_here) y anda por ella como por el suelo, con la misma IA. Los trepadores del grupo
+##     (CLIMBER_SHARE) buscan pared cuando su presa está lejos y van al techo sobre ella; cualquiera
+##     sube si tiene la pared delante y la presa por encima. Desde arriba se deja caer sobre ella
+##     (_drop_onto: el ataque drop, con su chillido). Se suelta al llegar al suelo, si le hieren en el
+##     techo o pasado CLIMB_TIME, y sin daño por la caída.
+##   - Los ojos le brillan en la oscuridad (los de la cara y los de las palmas: una máscara de emisión
+##     sacada de la textura), más durante la mirada; se apagan al morir.
+##   - Voz propia (audio/monsters/wraith, tools/audio/build_wraith_sounds.py): estertor, bufido,
+##     chillido, quejido, muerte y los chasquidos de cuando trepa.
 ##
 ## Clips (models/monsters/three_eyed_wraith/three_eyed_wraith.glb): idle, stalk, run, claw_left,
 ## claw_right, pounce, palm_gaze, feed y climb_up/down/left/right. Aquí se prolonga palm_gaze
-## para sacar gaze y se genera death. Los modelos antiguos sin feed conservan el ciclo provisional.
-## Al salto (pounce) se le quita el avance de la raíz: lo hace el cuerpo (el lunge del ataque);
-## el arco hacia arriba se queda.
+## para sacar gaze, se recorta pounce para sacar drop y se genera death. Los modelos antiguos sin
+## feed conservan el ciclo provisional. Al salto (pounce) se le quita el avance de la raíz: lo hace
+## el cuerpo (el lunge del ataque); el arco hacia arriba se queda. Al drop, también el arco: cae el
+## cuerpo. Trepando suena climb_up (el hueco swim del árbol): siempre mira hacia donde va.
 
 const WRAITH_GROUP := &"wraith"
 const SCENE_PATH := "res://scenes/monsters/Wraith.tscn"
@@ -60,6 +70,57 @@ const WARD_FLEE_SPEED := 6.5
 ## Un siseo, como mucho cada tanto (s), al toparse con la luz.
 const WARD_HISS_EVERY := 3.0
 
+## Trepar. Parte del grupo que va por paredes y techo cuando la presa está lejos (los demás solo suben
+## si tienen la pared delante y la presa por encima).
+const CLIMBER_SHARE := 0.6
+const CLIMB_SPEED := 2.6
+## Distancia a la presa (m) en la que un trepador busca pared.
+const CLIMB_DISTANCE := Vector2(7.0, 35.0)
+## Alcance de la búsqueda de pared (m), cada cuánto (s) y cuánto la persigue antes de rendirse (s).
+const WALL_SEARCH := 9.0
+const WALL_SEARCH_EVERY := 0.5
+const WALL_GOAL_TIME := 4.0
+## A cuánto de la pared (m, en el plano del suelo) se agarra.
+const ATTACH_DISTANCE := 1.0
+## Pared: la normal casi horizontal (|normal·arriba| por debajo). Suelo: la normal casi vertical.
+const STEEP_DOT := 0.5
+const FLOOR_DOT := 0.75
+## Con la presa más alta que esto (m), sube por la pared que tenga delante.
+const CLIMB_RISE := 1.5
+## Trepando apunta a tantos m por encima de su presa: en la pared casi todo es subir, así que llega al
+## techo, y en el techo lo vertical no cuenta y va derecho sobre ella.
+const CEILING_AIM := 40.0
+## Lo que aguanta agarrado (s) y lo que espera en el suelo antes de volver a subir (s).
+const CLIMB_TIME := 14.0
+const CLIMB_REST := Vector2(5.0, 9.0)
+## Lo deprisa que se endereza al agarrarse y al soltarse (veces por segundo).
+const ALIGN_RATE := 10.0
+const REALIGN_TIME := 1.0
+## Se deja caer sobre la presa si la tiene a menos de DROP_REACH m en horizontal (más medio metro
+## por metro de altura) y está al menos DROP_MIN_HEIGHT m más arriba.
+const DROP_REACH := 4.5
+const DROP_MIN_HEIGHT := 1.6
+const DROP_CHECK_EVERY := 0.25
+## Lo que tarda la caída (s): de la distancia, entre estos.
+const DROP_TIME := Vector2(0.35, 0.75)
+const DROP_ATTACK := preload("res://data/fauna/combat/attacks/wraith_drop.tres")
+## El clip drop: pounce desde aquí (s), con las garras ya por delante.
+const DROP_CLIP := &"drop"
+const DROP_FROM := 0.8
+## Sin daño por caer al soltarse (ms).
+const FALL_GRACE_MS := 3000
+## Chasquidos trepando, cada tanto (s).
+const CRAWL_EVERY := Vector2(1.2, 2.6)
+
+## Ojos: la máscara de emisión (los ojos rojos de la textura) y lo que brillan.
+const EYE_MASK := preload("res://models/monsters/three_eyed_wraith/three_eyed_wraith_eyes.png")
+const EYE_COLOR := Color(1.0, 0.1, 0.03)
+const EYE_GLOW := 2.5
+const EYE_GAZE_GLOW := 10.0
+## Lo que tardan en encenderse del todo y en apagarse al morir (energía por segundo).
+const EYE_RISE := 20.0
+const EYE_FADE := 1.5
+
 const MODEL := preload("res://models/monsters/three_eyed_wraith/three_eyed_wraith.glb")
 
 ## Presa (instance_id) → msec desde el que se la puede volver a mirar.
@@ -80,6 +141,28 @@ var _victim: Node3D
 var _sight_clock := 0.0
 var _hiss_left := 0.0
 
+## Si va por paredes y techo cuando la presa está lejos (se sortea al nacer).
+var climber := false
+var _climbing := false
+## La normal de la superficie a la que se agarra (su arriba mientras trepa).
+var _surface_up := Vector3.ZERO
+## La pared que busca (punto y normal) y lo que le queda para llegar.
+var _wall_goal := Vector3.INF
+var _wall_normal := Vector3.ZERO
+var _wall_goal_left := 0.0
+var _wall_search_clock := 0.0
+var _climb_left := 0.0
+var _climb_rest := 0.0
+var _realign_left := 0.0
+var _drop_clock := 0.0
+## La caída sobre la presa: su velocidad (con la gravedad del planeta) y lo que le queda.
+var _leap_velocity := Vector3.ZERO
+var _leap_left := 0.0
+var _leap_time := 0.0
+var _crawl_clock := 0.0
+var _eye_material: StandardMaterial3D
+var _eye_glow := 0.0
+
 
 ## Los clips de [player], listos: los ciclos en bucle, el salto sin avance de raíz y los hechos aquí.
 ## Las animaciones del modelo las comparten todos los espectros: lo hecho una vez ya está.
@@ -94,6 +177,8 @@ static func prepare_clips(player: AnimationPlayer, skel: Skeleton3D) -> void:
 			pounce.set_meta(&"wraith_advance_stripped", true)
 		if not player.has_animation(&"feed"):
 			library.add_animation(&"feed", _make_feed(pounce, skel))
+		if not player.has_animation(DROP_CLIP):
+			library.add_animation(DROP_CLIP, _make_drop(pounce))
 	var gaze := player.get_animation(&"palm_gaze")
 	if gaze != null and not player.has_animation(GAZE_CLIP):
 		library.add_animation(GAZE_CLIP, _make_gaze(gaze))
@@ -116,6 +201,33 @@ static func _strip_root_advance(anim: Animation) -> void:
 		for key in anim.track_get_key_count(track):
 			var value: Vector3 = anim.track_get_key_value(track, key)
 			anim.track_set_key_value(track, key, Vector3(value.x, value.y, 0.0))
+
+
+## pounce desde DROP_FROM, con el tiempo desde 0 y la raíz quieta donde empieza el salto: la caída
+## la hace el cuerpo.
+static func _make_drop(pounce: Animation) -> Animation:
+	var anim := Animation.new()
+	anim.length = maxf(pounce.length - DROP_FROM, 0.1)
+	for track in pounce.get_track_count():
+		var t := anim.add_track(pounce.track_get_type(track))
+		anim.track_set_path(t, pounce.track_get_path(track))
+		anim.track_set_interpolation_type(t, pounce.track_get_interpolation_type(track))
+		var is_root := pounce.track_get_type(track) == Animation.TYPE_POSITION_3D \
+			and String(pounce.track_get_path(track).get_subname(0)) == "Root"
+		if is_root:
+			var still: Variant = _sample(pounce, track, 0.0)
+			anim.track_insert_key(t, 0.0, still)
+			anim.track_insert_key(t, anim.length, still)
+			continue
+		var start: Variant = _sample(pounce, track, DROP_FROM)
+		if start != null:
+			anim.track_insert_key(t, 0.0, start)
+		for key in pounce.track_get_key_count(track):
+			var time := pounce.track_get_key_time(track, key)
+			if time > DROP_FROM:
+				anim.track_insert_key(t, time - DROP_FROM, pounce.track_get_key_value(track, key),
+					pounce.track_get_key_transition(track, key))
+	return anim
 
 
 ## Alarga el gesto sostenido y sus ajustes de postura durante GAZE_HOLD s.
@@ -218,6 +330,8 @@ func _ready() -> void:
 		_palm_r = _skel.find_bone("Palm.R")
 		_finger_l = _skel.find_bone("Middle.L")
 		_finger_r = _skel.find_bone("Middle.R")
+	climber = randf() < CLIMBER_SHARE
+	_setup_eyes()
 
 
 func _exit_tree() -> void:
@@ -240,8 +354,11 @@ func hunt(target: Node3D) -> void:
 
 func _physics_step(delta: float) -> void:
 	_hiss_left = maxf(0.0, _hiss_left - delta)
+	if planet != null:
+		_update_climb(delta)
 	super._physics_step(delta)
 	_update_gaze(delta)
+	_update_eyes(delta)
 
 
 # --- La mirada ------------------------------------------------------------------------------------
@@ -358,9 +475,316 @@ func _dead(node: Node3D) -> bool:
 	return node is Companion and ((node as Companion).dead or (node as Companion).is_down())
 
 
+# --- Trepar -----------------------------------------------------------------------------------------
+
+## Si está agarrado a una pared o al techo.
+func is_climbing() -> bool:
+	return _climbing
+
+
+func _gravity_here() -> Vector3:
+	if _climbing and not is_dead:
+		return -_surface_up
+	return super._gravity_here()
+
+
+func _animation_for(anim: AnimationController.Anim) -> AnimationController.Anim:
+	if not _climbing:
+		return anim
+	match anim:
+		AnimationController.Anim.IDLE:
+			return AnimationController.Anim.SWIM_IDLE
+		AnimationController.Anim.RUN, AnimationController.Anim.SPRINT, AnimationController.Anim.WALK:
+			return AnimationController.Anim.SWIM
+	return anim
+
+
+## Al agarrarse y al soltarse se endereza deprisa (lo normal es girar despacio al ir por el terreno).
+## Boca abajo del todo, el giro hacia arriba no tiene eje: se le da un empujón de lado.
+func align_to_gravity(gravity_dir: Vector3, blend: float) -> void:
+	if (_climbing or _realign_left > 0.0) and blend < 1.0:
+		blend = minf(1.0, blend * ALIGN_RATE)
+		if global_basis.y.normalized().dot(-gravity_dir.normalized()) < -0.98:
+			global_basis = Basis(global_basis.x.normalized(), 0.3) * global_basis
+	super.align_to_gravity(gravity_dir, blend)
+
+
+func _planet_up() -> Vector3:
+	return -planet.get_gravity_direction(global_position).normalized()
+
+
+func _update_climb(delta: float) -> void:
+	_climb_rest = maxf(0.0, _climb_rest - delta)
+	_realign_left = maxf(0.0, _realign_left - delta)
+	if is_dead:
+		if _climbing:
+			_detach()
+		_leap_left = 0.0
+		return
+	if _leap_left > 0.0:
+		_leap_time += delta
+		_leap_left -= delta
+		return
+	if _climbing:
+		_follow_surface(delta)
+	else:
+		_plan_climb(delta)
+
+
+## En el suelo: sube por la pared que tiene delante si la presa está por encima; si es trepador y la
+## presa está lejos, busca una pared hacia ella y va.
+func _plan_climb(delta: float) -> void:
+	var target := ai_controller.target
+	if _climb_rest > 0.0 or not is_on_floor() or is_hit or target == null or not is_instance_valid(target) \
+			or ai_controller.get_current_state() != detect_state or _gaze_time() >= 0.0 \
+			or (_combat != null and _combat.runner != null and _combat.runner.attack != null) \
+			or _in_ward(global_position):
+		_wall_goal = Vector3.INF
+		return
+	var up := _planet_up()
+	var chest := global_position + up * 1.2
+	var to := target.global_position - global_position
+	if to.dot(up) > CLIMB_RISE:
+		var ahead := velocity.slide(up)
+		if ahead.length_squared() < 0.04:
+			ahead = global_basis.z.slide(up)
+		var front := _ray(chest, chest + ahead.normalized() * 1.2)
+		if _is_wall(front, up):
+			_attach(front)
+			return
+	if _wall_goal.is_finite():
+		_wall_goal_left -= delta
+		if _wall_goal_left <= 0.0:
+			_wall_goal = Vector3.INF
+			_climb_rest = CLIMB_REST.x
+		elif (_wall_goal - global_position).slide(up).length() < ATTACH_DISTANCE + 0.3:
+			var wall := _ray(chest, chest - _wall_normal * (ATTACH_DISTANCE + 1.0))
+			if _is_wall(wall, up):
+				_attach(wall)
+			else:
+				_wall_goal = Vector3.INF
+				_climb_rest = CLIMB_REST.x
+		return
+	if not climber:
+		return
+	var dist := to.length()
+	if dist < CLIMB_DISTANCE.x or dist > CLIMB_DISTANCE.y:
+		return
+	_wall_search_clock -= delta
+	if _wall_search_clock > 0.0:
+		return
+	_wall_search_clock = WALL_SEARCH_EVERY * randf_range(0.8, 1.2)
+	var toward := to.slide(up).normalized()
+	if toward == Vector3.ZERO:
+		return
+	var best := INF
+	for k in 8:
+		var dir := toward.rotated(up, TAU * float(k) / 8.0)
+		var hit := _ray(chest, chest + dir * WALL_SEARCH)
+		if not _is_wall(hit, up):
+			continue
+		# Cerca y hacia la presa.
+		var score := chest.distance_to(hit.position) - 3.0 * dir.dot(toward)
+		if score < best:
+			best = score
+			_wall_goal = hit.position
+			_wall_normal = hit.normal
+	if _wall_goal.is_finite():
+		_wall_goal_left = WALL_GOAL_TIME
+
+
+## Se agarra a la pared de [hit]: a la altura del pecho, mirando hacia arriba por ella.
+func _attach(hit: Dictionary) -> void:
+	var n := (hit.normal as Vector3).normalized()
+	var up := _planet_up()
+	_climbing = true
+	_surface_up = n
+	_wall_goal = Vector3.INF
+	_climb_left = CLIMB_TIME
+	_crawl_clock = 0.0
+	_drop_clock = DROP_CHECK_EVERY
+	global_position = (hit.position as Vector3) + n * 0.05
+	var forward := up.slide(n).normalized()
+	if forward == Vector3.ZERO:
+		forward = global_basis.z.slide(n).normalized()
+	if forward != Vector3.ZERO:
+		global_basis = Basis.looking_at(-forward, n)
+	velocity = Vector3.ZERO
+	movement.velocity = Vector3.ZERO
+	movement.gravity_velocity = 0.0
+	CombatFx.play(&"wraith_crawl", global_position)
+
+
+## Agarrado: sigue la superficie. Una esquina hacia dentro delante (de la pared al techo) pasa a ella;
+## si debajo no hay nada, rodea la arista; si tampoco, se cae. Se suelta al llegar al suelo, al acabar
+## su tiempo o si le hieren boca abajo; desde arriba, se deja caer sobre la presa.
+func _follow_surface(delta: float) -> void:
+	_climb_left -= delta
+	var up := _planet_up()
+	var n_old := _surface_up
+	var pos := global_position
+	var forward := global_basis.z.slide(n_old).normalized()
+	var normal := Vector3.ZERO
+	if forward != Vector3.ZERO:
+		var a := pos + n_old * 0.4
+		var front := _ray(a, a + forward * 0.8)
+		if not front.is_empty() and (front.normal as Vector3).dot(n_old) < 0.9:
+			normal = front.normal
+	if normal == Vector3.ZERO:
+		var under := _ray(pos + n_old * 0.5, pos - n_old * 0.9)
+		if not under.is_empty():
+			normal = under.normal
+		elif forward != Vector3.ZERO:
+			var b := pos - n_old * 0.35 + forward * 0.5
+			var edge := _ray(b, b - forward * 1.2)
+			if not edge.is_empty():
+				normal = edge.normal
+				global_position = (edge.position as Vector3) + (edge.normal as Vector3) * 0.03
+	if normal == Vector3.ZERO:
+		_detach()
+		return
+	_surface_up = _surface_up.slerp(normal.normalized(), minf(1.0, delta * ALIGN_RATE)).normalized()
+	if _surface_up.dot(up) > FLOOR_DOT or _climb_left <= 0.0 or (is_hit and _surface_up.dot(up) < 0.0):
+		_detach()
+		return
+	_try_drop(delta, up)
+	if _climbing and velocity.length() > 0.5:
+		_crawl_clock -= delta
+		if _crawl_clock <= 0.0:
+			_crawl_clock = randf_range(CRAWL_EVERY.x, CRAWL_EVERY.y)
+			CombatFx.play(&"wraith_crawl", global_position)
+
+
+## Se suelta. Se da la vuelta sobre el centro del cuerpo, no sobre los pies: colgado del techo, girar
+## sobre los pies metía la cápsula en la roca y la física lo sacaba por encima.
+func _detach() -> void:
+	if _climbing and planet != null:
+		var up := _planet_up()
+		var half := collision_shape.position.y * collision_shape.global_basis.get_scale().y \
+			if collision_shape != null else 0.9
+		var center := global_position + _surface_up * half
+		var forward := global_basis.z.slide(up).normalized()
+		if forward == Vector3.ZERO:
+			forward = (-_surface_up).slide(up).normalized()
+		global_position = center - up * half
+		if forward != Vector3.ZERO:
+			global_basis = Basis.looking_at(-forward, up)
+	_climbing = false
+	_surface_up = Vector3.ZERO
+	_realign_left = REALIGN_TIME
+	_climb_rest = randf_range(CLIMB_REST.x, CLIMB_REST.y)
+	_fall_grace_until = Time.get_ticks_msec() + FALL_GRACE_MS
+
+
+## Trepando: al techo sobre su presa (la pared lo lleva hacia arriba y el techo hacia ella); sin presa,
+## hacia abajo.
+func _climb_dir() -> Vector3:
+	var target := ai_controller.target
+	if target == null or not is_instance_valid(target) or ai_controller.get_current_state() != detect_state:
+		return -_planet_up()
+	return target.global_position + _planet_up() * CEILING_AIM - global_position
+
+
+func _try_drop(delta: float, up: Vector3) -> void:
+	_drop_clock -= delta
+	if _drop_clock > 0.0:
+		return
+	_drop_clock = DROP_CHECK_EVERY
+	var target := ai_controller.target
+	if target == null or not is_instance_valid(target) or _dead(target) \
+			or ai_controller.get_current_state() != detect_state or _combat == null:
+		return
+	if _in_ward(target.global_position) or _in_ward(global_position):
+		return
+	var to := target.global_position - global_position
+	var height := -to.dot(up)
+	if height < DROP_MIN_HEIGHT or to.slide(up).length() > DROP_REACH + height * 0.5:
+		return
+	if not _ray(global_position + _surface_up * 0.5, target.global_position + up * 1.0).is_empty():
+		return
+	_drop_onto(target, up)
+
+
+## Se suelta y cae sobre [target]: un tiro con la gravedad del planeta que acaba a su lado en
+## DROP_TIME s, con el ataque drop (las garras por delante y el chillido).
+func _drop_onto(target: Node3D, up: Vector3) -> void:
+	_detach()
+	_climb_rest = CLIMB_REST.y
+	var flat := (global_position - target.global_position).slide(up)
+	var aim := target.global_position + (flat.normalized() * 0.8 if flat.length() > 0.1 else Vector3.ZERO)
+	var d := aim - global_position
+	var t := clampf(sqrt(d.length()) * 0.25, DROP_TIME.x, DROP_TIME.y)
+	var g: Vector3 = -up * planet.gravity_strength
+	_leap_velocity = d / t - g * t * 0.5
+	_leap_left = t + 0.6
+	_leap_time = 0.0
+	velocity = _leap_velocity
+	var face := (target.global_position - global_position).slide(up).normalized()
+	if face == Vector3.ZERO:
+		face = global_basis.z.slide(up).normalized()
+	if face != Vector3.ZERO:
+		global_basis = Basis.looking_at(-face, up)
+	_combat.force_attack(DROP_ATTACK)
+
+
+func _is_wall(hit: Dictionary, up: Vector3) -> bool:
+	return not hit.is_empty() and absf((hit.normal as Vector3).dot(up)) < STEEP_DOT
+
+
+func _ray(from: Vector3, to: Vector3) -> Dictionary:
+	var query := PhysicsRayQueryParameters3D.create(from, to, PhysicsLayers.WORLD)
+	query.exclude = [get_rid()]
+	return get_world_3d().direct_space_state.intersect_ray(query)
+
+
+# --- Ojos -------------------------------------------------------------------------------------------
+
+## Su propio material, con los ojos (EYE_MASK) emitiendo: cada uno brilla por su cuenta.
+func _setup_eyes() -> void:
+	if npc_model == null:
+		return
+	for node in npc_model.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := node as MeshInstance3D
+		if mesh_instance.mesh == null:
+			continue
+		var base := mesh_instance.get_surface_override_material(0)
+		if base == null:
+			base = mesh_instance.mesh.surface_get_material(0)
+		if not base is StandardMaterial3D:
+			continue
+		_eye_material = base.duplicate() as StandardMaterial3D
+		_eye_material.emission_enabled = true
+		_eye_material.emission = EYE_COLOR
+		_eye_material.emission_texture = EYE_MASK
+		# Por defecto el color se suma a la textura y brillaría el cuerpo entero: la máscara multiplica.
+		_eye_material.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+		_eye_material.emission_energy_multiplier = 0.0
+		mesh_instance.set_surface_override_material(0, _eye_material)
+		return
+
+
+## Brillan con un leve pulso, se encienden con la mirada y se apagan al morir.
+func _update_eyes(delta: float) -> void:
+	if _eye_material == null:
+		return
+	var wanted := 0.0
+	if not is_dead:
+		var time := _gaze_time()
+		if _victim != null or (time >= GAZE_FROM and time < GAZE_TO):
+			wanted = EYE_GAZE_GLOW
+		else:
+			wanted = EYE_GLOW * (0.85 + 0.15 * sin(Time.get_ticks_msec() * 0.003 + float(get_instance_id() % 7)))
+	var rate := EYE_RISE if wanted > _eye_glow else (EYE_FADE if is_dead else EYE_RISE * 0.5)
+	_eye_glow = move_toward(_eye_glow, wanted, rate * delta)
+	_eye_material.emission_energy_multiplier = _eye_glow
+
+
 # --- Ataques y fuego --------------------------------------------------------------------------------
 
 func can_use_attack(id: StringName) -> bool:
+	# Agarrado o cayendo no da zarpazos al aire: desde arriba solo se deja caer (_try_drop).
+	if _climbing or _leap_left > 0.0:
+		return false
 	var target := ai_controller.target
 	if target != null and is_instance_valid(target) and _in_ward(target.global_position):
 		return false
@@ -371,8 +795,16 @@ func can_use_attack(id: StringName) -> bool:
 	return super.can_use_attack(id)
 
 
-## Fuera del círculo de luz: dentro, sale corriendo hacia fuera; llegando a él, lo rodea por el borde.
+## Trepando va al techo sobre su presa, y buscando pared va hacia ella. Fuera del círculo de luz:
+## dentro, sale corriendo hacia fuera; llegando a él, lo rodea por el borde.
 func _steer(dir: Vector3) -> Vector3:
+	if _leap_left > 0.0:
+		return dir
+	if _climbing:
+		dir = _climb_dir()
+		movement.speed = CLIMB_SPEED * speed_scale
+	elif _wall_goal.is_finite():
+		dir = _wall_goal - global_position
 	var ward := PlayerController.torch_ward_at(global_position, WARD_MARGIN)
 	if ward.is_empty():
 		return dir
@@ -409,7 +841,14 @@ func _hiss() -> void:
 		CombatFx.play(profile.attack_sound, global_position, {"pitch": profile.voice_pitch})
 
 
-## Mirando no da un paso: se planta con las palmas en alto.
-func _before_move(_delta: float) -> void:
+## Cayendo sobre su presa, lo lleva el tiro (con la gravedad del planeta) hasta que toca suelo. Mirando
+## no da un paso: se planta con las palmas en alto.
+func _before_move(delta: float) -> void:
+	if _leap_left > 0.0:
+		velocity = _leap_velocity
+		_leap_velocity += -_planet_up() * planet.gravity_strength * delta
+		if _leap_time > 0.15 and is_on_floor():
+			_leap_left = 0.0
+		return
 	if _gaze_time() >= 0.0:
 		velocity = up_direction * velocity.dot(up_direction)

@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="SoundEvent" format=3]
+
+[ext_resource type="Script" path="res://scripts/audio/sound_event.gd" id="1_se"]
+[ext_resource type="AudioStream" path="res://audio/monsters/wraith/hiss_01.ogg" id="2_clip"]
+[ext_resource type="AudioStream" path="res://audio/monsters/wraith/hiss_02.ogg" id="3_clip"]
+[ext_resource type="AudioStream" path="res://audio/monsters/wraith/hiss_03.ogg" id="4_clip"]
+[ext_resource type="AudioStream" path="res://audio/monsters/wraith/hiss_04.ogg" id="5_clip"]
+[ext_resource type="AudioStream" path="res://audio/monsters/wraith/hiss_05.ogg" id="6_clip"]
+
+[resource]
+script = ExtResource("1_se")
+event_id = &"combat_wraith_hiss"
+streams = Array[AudioStream]([ExtResource("2_clip"), ExtResource("3_clip"), ExtResource("4_clip"), ExtResource("5_clip"), ExtResource("6_clip")])
+volume_db = -3.0
+volume_jitter_db = 1.5
+pitch_jitter = 0.07
+max_distance = 40.0
+unit_size = 4.0
+max_voices = 2
+cooldown = 0.6

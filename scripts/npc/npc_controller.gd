@@ -265,7 +265,7 @@ func _physics_step(delta: float) -> void:
 	if not planet:
 		update_nearest_planet()
 		return
-	gravity_direction = planet.get_gravity_direction(global_position)
+	gravity_direction = _gravity_here()
 	up_direction = -gravity_direction
 
 	if is_dead:
@@ -317,6 +317,7 @@ func _physics_step(delta: float) -> void:
 		current_animation = AnimationController.Anim.SPRINT
 	if ai_controller.is_attacking:
 		current_animation = AnimationController.Anim.ATTACK_1
+	current_animation = _animation_for(current_animation)
 	if animation_controller:
 		animation_controller.handle_animations(delta, current_animation, false)
 		# Un ataque (o un tambaleo del canal de acciones) mide sus golpes con los huesos.
@@ -346,6 +347,18 @@ func _physics_step(delta: float) -> void:
 	DebugStats.report_cost(&"npc:mover", Time.get_ticks_usec() - move_start)
 	_check_on_body()
 	_track_fall()
+
+
+## La gravedad de este paso: la del planeta. Las especies que trepan (Wraith) ponen la de la pared o el
+## techo al que se agarran, y con ella andan por ahí como por el suelo.
+func _gravity_here() -> Vector3:
+	return planet.get_gravity_direction(global_position)
+
+
+## La animación de este paso, dada la que sale de andar y atacar: las especies que lo necesitan la
+## cambian (el espectro, trepando, pone la de trepar).
+func _animation_for(anim: AnimationController.Anim) -> AnimationController.Anim:
+	return anim
 
 
 ## Hacia dónde va de verdad, dada la dirección que pide su IA: las especies que lo necesitan la

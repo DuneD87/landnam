@@ -444,6 +444,14 @@ func _chase_dir(dist: float, speed: float) -> Vector3:
 	return controller.project_on_gravity_plane(aim - controller.npc.global_position)
 
 
+## Lanza [attack] ya, sin turno ni distancia y sin plantarse a avisar: lo que decide la especie por su
+## cuenta (Wraith: el salto desde la pared o el techo). El ataque no tiene por qué estar en el perfil.
+func force_attack(attack: CreatureAttack) -> void:
+	if runner == null or attack == null:
+		return
+	_start_attack(attack, true)
+
+
 func _start_attack(attack: CreatureAttack, chained: bool) -> void:
 	_set_phase(Phase.ATTACK)
 	_chain_decided = false

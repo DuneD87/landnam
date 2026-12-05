@@ -352,9 +352,57 @@ Los saca `WraithDirector` (`scripts/monsters/wraith_director.gd`, lo crea `Plane
     - Si le hieren y se tambalea, o muere, suelta la mirada. Tras una mirada, ningún otro espectro
       mira a esa misma presa en 7 s (`GAZE_GAP`).
 - **Solo chocan con el mundo** (como los esbirros): en una cueva estrecha se empujarían sin parar.
-- **Sonido**: el del puma más grave (siseo, gruñido, herida), el lince al morir y el susurro de la
-  cordura (`sanity_whisper`) al alzar las palmas. De momento.
+- **Voz propia** (`audio/monsters/wraith/`, eventos `combat_wraith_*`): una garganta humana rota, no
+  un animal. Antes eran el puma y el lince, y en grupo sonaban a gatos peleándose.
+  - `rattle`, estertor grave: acecha, espera su turno y come.
+  - `hiss`, bufido con estertor: avisa, ataca y se topa con el fuego.
+  - `shriek`, chillido ronco: al ver a su presa y al dejarse caer sobre ella.
+  - `hurt` (quejido ahogado), `death` (lamento que acaba en gorgoteo) y `crawl` (chasquidos de
+    articulaciones y dientes mientras trepa).
+  - Al alzar las palmas, el susurro de la cordura (`sanity_whisper`).
+  - Dos voces como mucho por sonido a la vez, para que un grupo no tape todo.
+  - Los hace `tools/audio/build_wraith_sounds.py`: pulso glotal sintetizado con fritura vocal por
+    formantes de vocal, trozos de las voces CC0 del jugador bajados de tono y reverberación de cueva.
+    Créditos en `docs/monster_audio_credits.md`.
+- **Ojos que brillan**: los tres de la cara y los de las palmas emiten en rojo (máscara
+  `three_eyed_wraith_eyes.png`, sacada de la textura por el rojo de los ojos; un material propio por
+  espectro, con la emisión que multiplica). En la oscuridad de la cueva se ven antes que el cuerpo.
+  Brillan con un pulso leve, cuatro veces más durante la mirada y se apagan al morir.
 - Mueren cayéndose de lado (muerte de reserva hecha por código: no hay clip).
+
+### Trepar
+
+Mientras se agarra, su gravedad es la de la superficie (`NPCController._gravity_here`): anda por la
+pared o el techo como por el suelo, con la misma IA, el mismo `move_and_slide` y la animación de
+trepar (`climb_up` en el hueco `swim` del árbol; siempre mira hacia donde va). Va a 2,6 m/s.
+
+- **Cuándo sube.**
+  - Cualquiera sube por la pared que tiene delante si su presa está más de 1,5 m por encima.
+  - Los **trepadores** (el 60 % del grupo, sorteado al nacer) buscan pared cuando la presa está a
+    7–35 m: 8 rayos de 9 m a la altura del pecho, prefiriendo la pared cercana y hacia la presa. Van
+    hacia ella y se agarran a 1 m.
+  - No sube atacando, mirando, herido, dentro del círculo de luz ni en los 5–9 s después de bajar.
+- **Por dónde va.** Apunta a 40 m por encima de su presa: en la pared casi todo es subir, así que
+  llega al techo; en el techo lo vertical no cuenta y va derecho sobre ella.
+  - Sigue la superficie con rayos: delante, para pasar una esquina hacia dentro (de la pared al
+    techo); debajo; y, si debajo no hay nada, rodea la arista.
+  - Al agarrarse y soltarse se endereza deprisa. Boca abajo del todo se le da un empujón de lado para
+    que el giro tenga eje.
+- **Se deja caer** sobre su presa (`_drop_onto`) si está al menos 1,6 m más abajo, a menos de 4,5 m en
+  horizontal (más medio metro por metro de altura) y sin roca en medio.
+  - Cae en un tiro con la gravedad del planeta que acaba a su lado en 0,35–0,75 s, con el ataque
+    `drop` (`wraith_drop.tres`): las dos zarpas y la cabeza, 30, no se para con el escudo, chillido, y
+    a veces sigue con un zarpazo.
+  - Lo lanza `CreatureCombatState.force_attack`, sin turno ni distancia.
+- **Se suelta** al llegar al suelo (la normal casi vertical), si no encuentra superficie, si le hieren
+  boca abajo o pasados 14 s (cae).
+  - Se da la vuelta sobre el centro del cuerpo, no sobre los pies: colgado del techo, girar sobre los
+    pies metía la cápsula en la roca y la física lo sacaba por encima.
+  - No se hace daño al caer (3 s de gracia).
+- Agarrado o cayendo no da zarpazos ni mira. La luz de la antorcha lo aparta igual: en el techo, si la
+  presa está en el círculo, no se deja caer.
+- Prueba: `tests/monsters/test_wraith_climb.tscn`. Es una galería de cajas con el techo a 7 m: se
+  agarra, sube, anda por el techo, cae junto a la presa y acaba de pie, sin daño.
 
 ### El fuego: la antorcha alzada
 
@@ -383,6 +431,8 @@ el espectro hinca una rodilla, se apoya en una mano, da dos bocados y levanta la
 
 - `gaze`: `palm_gaze` con el gesto sostenido prolongado 3,4 s, incluido el movimiento de cabeza y manos.
 - `feed` de reserva para las versiones del modelo que aún carecen del clip.
+- `drop`: `pounce` desde 0,8 s (en el aire, con las garras por delante), con la raíz quieta: la caída la
+  hace el cuerpo.
 - `death`: se cae de lado girando la raíz.
 
 ### Consola
@@ -391,14 +441,16 @@ el espectro hinca una rodilla, se apoya en una mano, da dos bocados y levanta la
 la altura del jugador: dentro de una cueva, en ella (el `spawn` de los animales los pondría encima, en la
 superficie). `wraith spawn [cantidad]` saca un grupo como salen solos (bajo tierra, fuera de la vista, a por el
 jugador), sin esperas ni azar. `wraith status` dice cuánto lleva bajo tierra, la roca que tiene encima, la
-espera y cuántos quedan vivos. `wraith clear` los quita. Prueba: `tests/monsters/test_wraith.tscn`.
+espera y cuántos quedan vivos. `wraith clear` los quita. Pruebas: `tests/monsters/test_wraith.tscn` y
+`test_wraith_climb.tscn`.
 
 ### Pendiente de los espectros
 
-- **Trepar** por las paredes y el techo de la cueva en cualquier sentido (`climb_*`), y saltar desde
-  ellos sobre la presa.
-- Los **ojos que brillan** en la oscuridad.
-- **Voz propia** y clips de comer, encajar un golpe y morir.
+- Clips de encajar un golpe y de morir (la muerte es de reserva, hecha por código).
+- Trepando solo se usa `climb_up`: `climb_down/left/right` servirían para bajar de cara o moverse de
+  lado sin girar el cuerpo.
+- Saltar de una pared a otra, y subir a por la presa cuando es ella la que está en lo alto de una
+  repisa.
 
 ## El Terror Alado de Obsidiana (primer jefe)
 
@@ -442,4 +494,3 @@ todos los sellos y el nivel 2 queda abierto para siempre. Lo saca `CaveGuardian`
 - Voz propia y un clip de rugir al despertar.
 - Volar: tiene alas y ningún clip de vuelo.
 - Barra de vida de jefe en el HUD.
-

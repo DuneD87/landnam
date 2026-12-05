@@ -1,7 +1,8 @@
 # Créditos del audio de los monstruos
 
 Los sonidos de `audio/monsters/` (Cthulhu y la cordura baja) los monta
-`tools/audio/build_cthulhu_sounds.py` sin descargar nada. Parte de clips que ya están en el repo, todos
+`tools/audio/build_cthulhu_sounds.py` sin descargar nada; los de los espectros de las cuevas,
+`tools/audio/build_wraith_sounds.py`. Parte de clips que ya están en el repo, todos
 de grabaciones de [Freesound](https://freesound.org) con licencia
 [CC0](https://creativecommons.org/publicdomain/zero/1.0/), y sintetiza el resto. El detalle clip a
 clip está en `audio/monsters/credits.json`.
@@ -14,3 +15,5 @@ clip está en `audio/monsters/credits.json`.
 | Retumbar (`cthulhu/rumble_loop`) | Sintetizado |
 | Burbujas (`cthulhu/bubbles_*`) | Sintetizadas (resonancia de Minnaert) |
 | Susurros (`sanity/whisper_*`) | Voces de agonía y quejidos ([325548](https://freesound.org/s/325548/) Archeos, [556976](https://freesound.org/s/556976/) marc3122, [173944](https://freesound.org/s/173944/) JohnsonBrandEditing, [764370](https://freesound.org/s/764370/) H_Botha, [671355](https://freesound.org/s/671355/) BrivaMagda, [573096](https://freesound.org/s/573096/) pseudonymian, [845164](https://freesound.org/s/845164/) DanJFilms, [320740](https://freesound.org/s/320740/) AderuMoro, y MrFossy, Voice – Male Pain Grunts), al revés y pasadas por un vocoder de ruido |
+| Espectros: estertor, chillido, quejido y muerte (`wraith/rattle_*`, `shriek_*`, `hurt_*`, `death_*`) | Pulso glotal sintetizado (con fritura vocal) por formantes de vocal, con trozos de las voces de dolor del jugador ([player_gurgle, player_agony, player_hurt](../audio/combat/credits.json)) bajados de tono y reverberación de cueva |
+| Espectros: bufido y chasquidos al trepar (`wraith/hiss_*`, `crawl_*`) | Sintetizados |
