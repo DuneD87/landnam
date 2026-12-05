@@ -77,8 +77,8 @@ func _run() -> void:
 		_finish()
 		return
 	check(pet.global_position.distance_to(_player.global_position) < 4.0, "aparece cerca del jugador")
-	check(pet._anim_player.has_animation(&"walk") and pet._anim_player.has_animation(&"gallop"),
-		"lleva los clips del perro (walk, gallop)")
+	check(pet._anim_player.has_animation(pet.profile.clip_walk) and pet._anim_player.has_animation(pet.profile.clip_run),
+		"lleva los clips del perro (%s, %s)" % [pet.profile.clip_walk, pet.profile.clip_run])
 	if _want("follow"):
 		await _check_follow(pet)
 	if _want("wait"):
@@ -173,7 +173,7 @@ func _check_follow(pet: AnimalCompanion) -> void:
 	await _wait(3.0)
 	var gap := _flat(pet.global_position, _player.global_position)
 	check(gap < pet.profile.follow_start + 0.6, "sigue al jugador que corre y se para a su lado (%.1f m)" % gap)
-	check(clips.has(&"gallop"), "corre al galope detrás del jugador (clips: %s)" % [clips.keys()])
+	check(clips.has(pet.profile.clip_run), "corre al galope detrás del jugador (clips: %s)" % [clips.keys()])
 	check(pet.global_position.y > -0.2 and pet.global_position.y < 0.6, "va por el suelo (y=%.2f)" % pet.global_position.y)
 	await _wait(pet.profile.sit_after + 1.0)
 	check(pet._anim == pet.profile.clip_sit, "quieto un rato se sienta (%s)" % pet._anim)

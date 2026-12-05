@@ -1,8 +1,8 @@
 [gd_resource type="Resource" script_class="AnimalCompanionProfile" format=3]
 
 [ext_resource type="Script" path="res://scripts/companions/animal_companion_profile.gd" id="1_script"]
-[ext_resource type="PackedScene" path="res://scenes/companions/nuca_model.tscn" id="2_model"]
-[ext_resource type="AnimationLibrary" path="res://models/animals/nuca/nuca_anims.res" id="3_anims"]
+[ext_resource type="PackedScene" path="res://scenes/companions/nuca_meshy_model.tscn" id="2_model"]
+[ext_resource type="AnimationLibrary" path="res://models/animals/nuca_meshy/nuca_meshy_anims.res" id="3_anims"]
 
 [resource]
 script = ExtResource("1_script")
@@ -10,15 +10,20 @@ id = &"nuca"
 display_name = "Nuca"
 model_scene = ExtResource("2_model")
 animations = ExtResource("3_anims")
-body_radius = 0.113
-body_length = 0.53
-body_height = 0.22
-mouth_bone = &"Mandíbula"
-mark_height = 0.65
+body_radius = 0.13
+body_length = 0.61
+body_height = 0.25
+mouth_bone = &"head_03"
+mark_height = 0.75
+clip_idle = &"idle"
 clip_lie = &"lie"
-walk_clip_speed = 0.52
+clip_trot = &""
+clip_run = &"run"
+clip_ears = &""
+ear_clips = Array[StringName]([])
+walk_clip_speed = 0.58
 trot_clip_speed = 1.28
-run_clip_speed = 2.48
+run_clip_speed = 2.2
 swim_clip_speed = 1.1
 follow_stop = 1.5
 follow_start = 2.4
@@ -29,11 +34,11 @@ walk_speed = 0.6
 trot_speed = 1.3
 run_speed = 4.0
 sprint_speed = 7.5
-swim_depth = 0.33
-swim_leave = 0.27
-swim_float = 0.25
+swim_depth = 0.38
+swim_leave = 0.31
+swim_float = 0.29
 swim_speed = 1.3
-bite_reach = 0.33
+bite_reach = 0.38
 leap_reach = 1.9
 leap_speed = 4.5
 prey_species = Array[StringName]([&"Deer", &"Hind", &"Goat", &"MountainGoat", &"Bighorn", &"Pronghorn", &"Calf"])

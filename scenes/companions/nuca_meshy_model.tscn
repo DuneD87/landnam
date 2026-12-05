@@ -1,0 +1,10 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://models/animals/nuca_meshy/nuca_meshy.scn" id="1_model"]
+[ext_resource type="Material" path="res://models/animals/nuca_meshy/nuca_meshy_fur.tres" id="2_fur"]
+
+[node name="NucaModel" instance=ExtResource("1_model")]
+transform = Transform3D(0.725, 0, 0, 0, 0.725, 0, 0, 0, 0.725, 0, 0, 0)
+
+[node name="Mesh_0" parent="purebind_armature/Skeleton3D" index="0"]
+surface_material_override/0 = ExtResource("2_fur")

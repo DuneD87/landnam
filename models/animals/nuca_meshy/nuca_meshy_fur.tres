@@ -1,0 +1,13 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://models/animals/nuca_meshy/nuca_meshy.jpg" id="1_albedo"]
+[ext_resource type="Texture2D" path="res://models/animals/nuca_meshy/nuca_meshy_normal.png" id="2_normal"]
+
+[resource]
+resource_name = "M_nuca_meshy_fur"
+diffuse_mode = 2
+albedo_texture = ExtResource("1_albedo")
+metallic_specular = 0.0
+roughness = 0.9
+normal_enabled = true
+normal_texture = ExtResource("2_normal")

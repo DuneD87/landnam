@@ -1,7 +1,7 @@
 # Mascotas (AnimalCompanion)
 
 Las mascotas van con el jugador desde el principio de la partida y para siempre. La primera es **Nuca**,
-un perro blanco pequeño (unos 33 cm a la cruz). Más adelante vendrá un gato. El código es común
+un perro blanco pequeño (unos 38 cm a la cruz). Más adelante vendrá un gato. El código es común
 (`scripts/companions/`) y lo que distingue a cada animal está en su perfil (`data/companions/<id>.tres`,
 `AnimalCompanionProfile`).
 
@@ -43,6 +43,36 @@ un perro blanco pequeño (unos 33 cm a la cruz). Más adelante vendrá un gato. 
 - su vida y lo que le queda para levantarse si está malherido.
 
 Una partida de antes de que existieran las mascotas las saca junto al jugador en cuanto este pisa suelo.
+
+## Modelo de Meshy (en prueba)
+
+Desde el 2026-12-05 Nuca usa un modelo nuevo de Meshy, ya animado y sin pelo añadido
+(`scenes/companions/nuca_meshy_model.tscn`, escala 0,725: unos 38 cm a la cruz). El modelo anterior
+(`nuca_model.tscn`, con los mechones de `pet_fur.py`) sigue en el repositorio: para volver a él basta
+con cambiar `model_scene`, `animations`, `mouth_bone` y los clips de `data/companions/nuca.tres`.
+
+Se importa sin Blender, directamente del FBX de Meshy (`..._All_animation.fbx`), copiado en
+`models/_pack/nuca_meshy/` (fuera de git):
+
+```
+godot --headless --path . --script res://tools/fauna/import_pack_model.gd -- \
+    --source=res://models/_pack/nuca_meshy/nuca_meshy.fbx --out=res://models/animals/nuca_meshy/nuca_meshy.scn \
+    --anims=res://models/animals/nuca_meshy/nuca_meshy_anims.res \
+    --loop="dog_idle,dog_walk,dog_run,dog_yaoweiba,fox_mon_xiaohuli_01_sit,cat_shuijiao" \
+    --alias="idle:dog_idle,walk:dog_walk,run:dog_run,sit:fox_mon_xiaohuli_01_sit,lie:cat_shuijiao,eat:dog_chigouliang,sniff:dog_chigouliang,wag:dog_yaoweiba,petted:dog_beifumo"
+```
+
+- Esqueleto de Meshy (`purebind_armature`, 26 huesos: `spine_01`–`04`, `head_01`–`03`, patas y cola).
+  No tiene mandíbula ni huesos en las orejas: lo cazado cuelga de `head_03` (el morro) y no hay capa de
+  orejas.
+- Los clips van en el sitio (la cadera no avanza). Sus nombres son pinyin: `shuijiao` es dormir,
+  `chigouliang` comer pienso, `yaoweiba` mover la cola y `beifumo` que lo acaricien. `dog_over` y
+  `dog_squat` son variaciones de estar de pie y no se usan.
+- Hay paso (0,58 m/s), galope (2,2 m/s; sin trote, así que del paso pasa al galope), quieto, sentado,
+  tumbado (enroscado) y olfatear o comer. No hay nado, saltos, mordisco, daño, caída ni levantarse: el
+  código usa el clip de repuesto (anda nadando, se tumba malherido, muerde sin gesto).
+- Material: el color y la normal de Meshy, mate (`nuca_meshy_fur.tres`, rugosidad 0,9, sin el metálico
+  ni la rugosidad de Meshy).
 
 ## Modelo y clips
 
