@@ -562,7 +562,8 @@ flotante lo mueve con ellas.
 - **Vuelve a casa**: se despide en el aviso de la barra y echa a andar hacia su poblado. Se va del
   todo a 35 m del jugador o a los 45 s, y su poblado lo vuelve a sacar la próxima vez que se llene.
 - Con más de uno, cada uno va a su **hueco de la formación** (ver **El grupo**); sueltos, cada uno se
-  para 0,6 m más lejos que el anterior y se apartan entre ellos.
+  para 0,6 m más lejos que el anterior y se apartan entre ellos (a menos de 0,9 m, con un empujón que
+  crece desde cero en ese borde: entero de golpe, entrar y salir del borde los hacía temblar).
 - A más de 120 m del jugador no se mueve ni cae, y sin suelo a menos de 60 m por debajo (la colisión
   del terreno aún no ha llegado) tampoco cae: espera.
 
@@ -712,7 +713,9 @@ caben lo dice la barra («3 se sientan en las bancadas; 1 no tiene sitio»).
 
 Los que acompañan forman un grupo (`SettlementCompanions.party`): los que siguen y los que esperan.
 `SettlementCompanions` guarda el rastro del jugador (un punto cada 0,5 m, hasta 48; un salto de más de
-20 m lo empieza de cero) y hacia dónde va, y de ahí saca el hueco de cada uno (`slot_of`):
+20 m lo empieza de cero) y hacia dónde va, y de ahí saca el hueco de cada uno (`slot_of`). El hueco sale
+de donde está el jugador en cada paso, no del último punto del rastro, y hacia dónde va se recalcula en
+cada paso: así se mueve seguido y no a saltos de medio metro (que hacían temblar al grupo al andar):
 
 - **Cuña** (la de partida): uno solo va 2,2 m detrás; con más, en filas de dos, cada fila 1,7 m más
   atrás y 1,3 m más abierta a cada lado.
@@ -721,7 +724,9 @@ Los que acompañan forman un grupo (`SettlementCompanions.party`): los que sigue
 
 En formación echa a andar a más de 1,2 m de su hueco y se para a menos de 0,5 con el jugador quieto. Va
 al paso del jugador y, si se queda atrás, trota (a más de 3 m), corre (a más de 6) y va a la carrera (a
-12). Va por `Companion.steer`, así que si la recta no avanza busca camino. Si su hueco cae dentro de una
+12). Sin camino que seguir, su rumbo es la marcha del jugador más lo que le falta para el hueco (1,2 m/s
+por metro), no derecho al hueco: rozarlo o pasarse no le da la vuelta; si va por delante de su hueco,
+espera quieto a que llegue. Va por `Companion.steer`, así que si la recta no avanza busca camino. Si su hueco cae dentro de una
 pared y en 1,5 s no se acerca, con el jugador quieto y cerca, se queda donde está hasta que el hueco se
 mueva. Al aparecer detrás del jugador cada uno prueba primero un ángulo distinto.
 

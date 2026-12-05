@@ -193,6 +193,8 @@ const SLOT_GAIN := 1.2
 const SLOT_GIVE_UP := 1.5
 const SLOT_NEAR := 7.0
 const SLOT_MOVED := 1.5
+## Yendo a su hueco a menos de esto (m/s), se queda quieto (ver _follow).
+const SLOT_IDLE := 0.25
 const APART := 0.9
 ## A la orden: a por la fiera que se le marca hasta ORDER_LEASH m del jugador; en retirada no pelea
 ## RETREAT_TIME s y vuelve corriendo.
@@ -1411,6 +1413,18 @@ func _follow(to_player: Vector3, distance: float, up: Vector3, delta: float) -> 
 			# Al paso del jugador y, fuera del hueco, más deprisa cuanto más lejos.
 			speed = minf(maxf(catch_up, pace + d * SLOT_GAIN), SPRINT_SPEED) if d > SLOT_STOP \
 				else minf(pace, SPRINT_SPEED)
+			# Sin camino: la marcha del jugador más lo que le falta para el hueco, no derecho al hueco (a un
+			# palmo, rozarlo o pasarse le daba la vuelta de golpe, y al cruzar SLOT_STOP cambiaba de rumbo:
+			# temblaba). Lejos manda lo que falta; cerca, la marcha del jugador.
+			if _path.is_empty() and body != null:
+				var want := (body.get_real_velocity() - get_platform_velocity()).slide(up) \
+					+ (slot - global_position).slide(up) * SLOT_GAIN
+				if want.length() < SLOT_IDLE:
+					# Por delante de su hueco lo que el jugador anda: quieto, que el hueco llegue (hacia el
+					# hueco sería darse la vuelta, y hacia lo que sale de ahí, un rumbo cualquiera).
+					return [Vector3.ZERO, 0.0]
+				heading = _tangent(want)
+				speed = minf(maxf(want.length(), catch_up) if d > SLOT_STOP else want.length(), SPRINT_SPEED)
 			if d < _slot_best - PROGRESS:
 				_slot_best = d
 				_slot_left = SLOT_GIVE_UP

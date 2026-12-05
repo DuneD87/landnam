@@ -67,6 +67,10 @@ var formation := Formation.WEDGE
 ## terreno; cero si aún no se ha movido).
 var _trail := PackedVector3Array()
 var _heading := Vector3.ZERO
+## Donde está el jugador ahora (marco del terreno): la cabeza del rastro. Los huecos salen de aquí y no de
+## la última miga, que va a saltos de CRUMB m (el hueco saltaba, lo alcanzaban, lo pasaban y se daban
+## la vuelta: temblaban al andar).
+var _here := Vector3.INF
 ## Los vecinos (SettlementPopulation: "id") que han muerto.
 var _dead := {}
 ## Lo que ha trepado el jugador, para que el grupo suba detrás (Companion._to_route).
@@ -230,14 +234,15 @@ func _physics_process(delta: float) -> void:
 	routes.update(_player, _terrain, delta)
 	zones.tick(delta, get_companions())
 	var here := _terrain.global_transform.affine_inverse() * _player.global_position
+	_here = here
 	if _trail.is_empty() or _trail[_trail.size() - 1].distance_to(here) > TRAIL_BREAK:
 		_trail = PackedVector3Array([here])
 		return
-	if _trail[_trail.size() - 1].distance_to(here) < CRUMB:
-		return
-	_trail.append(here)
-	if _trail.size() > CRUMBS:
-		_trail = _trail.slice(_trail.size() - CRUMBS)
+	if _trail[_trail.size() - 1].distance_to(here) >= CRUMB:
+		_trail.append(here)
+		if _trail.size() > CRUMBS:
+			_trail = _trail.slice(_trail.size() - CRUMBS)
+	# Cada paso, no solo al dejar una miga: si no, los huecos de la cuña giran a saltos en las curvas.
 	var back := _trail_point(HEADING_BACK)
 	var up := here.normalized()
 	var way := (here - back).slide(up)
@@ -256,7 +261,7 @@ func slot_of(c: Companion) -> Vector3:
 	var to_world := _terrain.global_transform
 	if formation == Formation.FILE:
 		return to_world * _trail_point(GAP * (i + 1))
-	var here := _trail[_trail.size() - 1]
+	var here := _head()
 	var up := here.normalized()
 	var back := -(_heading.slide(up)).normalized()
 	var right := up.cross(back)
@@ -271,9 +276,9 @@ func slot_of(c: Companion) -> Vector3:
 ## El punto del rastro a [behind] m del jugador (marco del terreno); si el rastro no llega, sigue recto
 ## hacia atrás.
 func _trail_point(behind: float) -> Vector3:
-	var last := _trail[_trail.size() - 1]
+	var last := _head()
 	var left := behind
-	for i in range(_trail.size() - 2, -1, -1):
+	for i in range(_trail.size() - 1, -1, -1):
 		var step := _trail[i].distance_to(last)
 		if step >= left:
 			return last.lerp(_trail[i], left / step) if step > 0.0 else last
@@ -284,12 +289,18 @@ func _trail_point(behind: float) -> Vector3:
 	return last + (back.normalized() * left if back.length() > 0.01 else Vector3.ZERO)
 
 
+## Donde está el jugador (marco del terreno): _here, o la última miga si aún no se ha tomado.
+func _head() -> Vector3:
+	return _here if _here.is_finite() else _trail[_trail.size() - 1]
+
+
 ## Sueltos: lo que [c] se para más lejos del jugador que el primero (m).
 func loose_margin(c: Companion) -> float:
 	return LOOSE_STEP * maxi(follower_index(c), 0)
 
 
-## Hacia dónde se aparta [c] de los otros del grupo que tiene encima (unitario en el plano, o cero).
+## Hacia dónde se aparta [c] de los otros del grupo que tiene encima (en el plano, de 0 al borde a 1 o más
+## pegado a otro; o cero).
 func apart_from(c: Companion, up: Vector3) -> Vector3:
 	var push := Vector3.ZERO
 	for other in _list:
@@ -299,7 +310,9 @@ func apart_from(c: Companion, up: Vector3) -> Vector3:
 		var d := away.length()
 		if d < Companion.APART and d > 0.01:
 			push += away / d * (1.0 - d / Companion.APART)
-	return push.normalized() if push.length() > 0.01 else Vector3.ZERO
+	# Sin normalizar: crece desde cero al entrar a APART m. Normalizado, rozar el borde ya daba el empujón
+	# entero y el rumbo saltaba de un lado a otro al entrar y salir (temblaban al andar juntos).
+	return push if push.length() > 0.001 else Vector3.ZERO
 
 
 # --- Órdenes al grupo ------------------------------------------------------------------------------
@@ -671,6 +684,7 @@ func restore_save_data(data: Dictionary) -> void:
 	zones.restore(data.get("zones", []))
 	_trail = PackedVector3Array()
 	_heading = Vector3.ZERO
+	_here = Vector3.INF
 	AppearanceCatalog.categories()
 	for entry: Dictionary in data.get("companions", []):
 		var v := int(entry.get("village", -1))
