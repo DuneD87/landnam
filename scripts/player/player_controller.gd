@@ -1883,10 +1883,16 @@ func _check_needs_swimming(_delta: float):
 	var reach := base_water_radius + water_sampler.max_wave_height()
 	var wave_height := 0.0
 	_water_flow = Vector3.ZERO
+	# En una cueva bajo tierra firme el mar no llega (Planet.is_sea_blocked): ni nado ni oído.
+	var body_dry := false
+	var ears_dry := false
 	if distance_from_center <= reach or ears.distance_to(planet.global_position) <= reach:
+		body_dry = planet.planet.is_sea_blocked(global_position)
+		ears_dry = planet.planet.is_sea_blocked(ears)
 		wave_height = water_sampler.get_height_at(global_position, current_water_time, planet.global_pos)
 		# La corriente sale del mismo muestreo, sin coste extra.
-		_water_flow = water_sampler.last_flow
+		if not body_dry:
+			_water_flow = water_sampler.last_flow
 
 	var water_surface_radius := base_water_radius + wave_height
 	_water_surface_radius = water_surface_radius
@@ -1899,11 +1905,11 @@ func _check_needs_swimming(_delta: float):
 	_water_surface_center = planet.global_position
 	# En un compartimento seco de un barco el agua no existe: sin nado bajo la superficie.
 	movement.is_swimming = distance_from_center <= (_water_surface_radius - swimming_offset) \
-		and not GridManager.is_point_in_dry_interior(global_position) and not on_ice
+		and not GridManager.is_point_in_dry_interior(global_position) and not on_ice and not body_dry
 
 	# Chapoteo al cruzar la lámina con los pies. El origen del cuerpo está en los pies, así que la
 	# comparación es directa; el nado no sirve de disparador porque arranca mucho más abajo.
-	var feet_wet := distance_from_center <= _water_surface_radius and not on_ice
+	var feet_wet := distance_from_center <= _water_surface_radius and not on_ice and not body_dry
 	if feet_wet != _feet_in_water:
 		_feet_in_water = feet_wet
 		var up := to_center / maxf(distance_from_center, 0.001)
@@ -1912,7 +1918,8 @@ func _check_needs_swimming(_delta: float):
 	# El filtro submarino lo decide la cámara, no el cuerpo: en tercera persona se nada con los
 	# oídos fuera del agua, y el sonido tiene que ir con lo que se ve. El radio de superficie es
 	# el muestreado en el jugador; a la distancia de cámara la diferencia es una ola.
-	AudioManager.set_underwater(not on_ice and ears.distance_to(_water_surface_center) <= _water_surface_radius)
+	AudioManager.set_underwater(not on_ice and not ears_dry \
+		and ears.distance_to(_water_surface_center) <= _water_surface_radius)
 
 
 ## Coloca el suelo de la banquisa bajo el jugador si el mar está helado donde pisa. Devuelve true

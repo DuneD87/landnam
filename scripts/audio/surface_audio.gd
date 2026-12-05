@@ -128,7 +128,7 @@ static func _is_wet(planet: Planet, planet_root: Node3D, pos: Vector3, center: V
 		return false
 	if (pos - center).length() > planet.radius - planet.water_radius:
 		return false
-	if GridManager.is_point_in_dry_interior(pos):
+	if GridManager.is_point_in_dry_interior(pos) or planet.is_sea_blocked(pos):
 		return false
 	var map = planet_root.get(&"world_map")
 	if map == null or not map.is_ready():

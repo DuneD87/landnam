@@ -237,6 +237,8 @@ const RowingPoseScript = preload("res://scripts/world/rowing_pose.gd")
 const HIPS := &"mixamorig_Hips"
 ## Al cargar: lo que espera a que aparezca su bancada (los barcos se recrean al cargar).
 const PENDING_BENCH_TIME := 5.0
+## Si al soltarlo su cápsula queda metida en algo, lo sube lo primero de estas alturas (m) en que cabe.
+const UNBURY_LIFTS: Array[float] = [0.25, 0.5, 0.8, 1.2, 1.7]
 ## Tras algo que se mueve (el jugador, una fiera; steer con moving): no se acerca aunque ande bien, así
 ## que busca camino cuando lleva CHASE_STUCK s sin avanzar lo que quiere o ve una pared delante, y no
 ## más de una vez cada REPATH s.
@@ -1167,7 +1169,9 @@ func _step(delta: float) -> void:
 	var to_player := _player.global_position - global_position
 	var distance := (to_player - up * to_player.dot(up)).length()
 	_since_hit += delta
-	if distance <= FREEZE and not _seated and not _climbing:
+	# A bordo de un barco que se sigue simulando no se congela lejos del jugador (_ride).
+	var riding := distance > FREEZE and _riding()
+	if (distance <= FREEZE or riding) and not _seated and not _climbing:
 		_update_swim()
 	gear.guard.update(delta)
 	_show_gear()
@@ -1242,6 +1246,9 @@ func _step(delta: float) -> void:
 	if mode == Mode.SETTLE:
 		meals.tick(delta, distance <= FREEZE)
 	if distance > FREEZE and mode != Mode.LEAVE:
+		if riding:
+			_ride(up, delta)
+			return
 		velocity = Vector3.ZERO
 		if _goto.is_finite():
 			_arrive_spot(true)
@@ -1576,7 +1583,11 @@ func _teleport() -> bool:
 		var hit := space.intersect_ray(down)
 		if hit.is_empty() or (_kept != null and hit.collider != _kept):
 			continue
-		global_position = hit.position as Vector3 + up * 0.05
+		var feet := hit.position as Vector3 + up * 0.05
+		# Pegado a una borda, un mástil o una pared, la cápsula quedaría metida dentro (_fits_at).
+		if not _fits_at(feet, up):
+			continue
+		global_position = feet
 		velocity = Vector3.ZERO
 		_forward = _tangent(_player.global_position - global_position)
 		_ground = true
@@ -1585,11 +1596,66 @@ func _teleport() -> bool:
 	return false
 
 
+## Si su cápsula cabe de pie con los pies en [feet] (mundo) sin meterse en el mundo: terreno,
+## construcciones, barcos. Un CharacterBody metido dentro de algo sale despedido al soltarse, y metido
+## en un casco es además un poste que no cede: lo choca el barco y el que sale volando es el barco.
+func _fits_at(feet: Vector3, up: Vector3) -> bool:
+	var capsule := _shape.shape as CapsuleShape3D
+	if capsule == null:
+		return true
+	var probe := CapsuleShape3D.new()
+	probe.radius = capsule.radius * 0.9
+	probe.height = maxf(capsule.height - 0.1, probe.radius * 2.0)
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = probe
+	query.transform = Transform3D(Basis(Quaternion(Vector3.UP, up)), feet + up * (capsule.height * 0.5 + 0.05))
+	query.collision_mask = PhysicsLayers.WORLD
+	query.exclude = [get_rid()]
+	return get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
+
+
+## Al soltarlo (vuelve a chocar) donde estaba sin colisión: si la cápsula ha quedado metida en algo (la
+## cubierta bajo la bancada, una borda), lo sube a la primera altura de UNBURY_LIFTS en que cabe y cae
+## desde ahí. Si no cabe en ninguna, se queda donde está.
+func _unbury() -> void:
+	if _terrain == null:
+		return
+	var up := (global_position - _terrain.global_position).normalized()
+	if _fits_at(global_position, up):
+		return
+	for lift: float in UNBURY_LIFTS:
+		var feet := global_position + up * lift
+		if _fits_at(feet, up):
+			global_position = feet
+			velocity = Vector3.ZERO
+			reset_physics_interpolation()
+			return
+
+
 func _ground_below(up: Vector3) -> bool:
 	var from := global_position + up * 0.5
 	var query := PhysicsRayQueryParameters3D.create(from, from - up * PROBE_DEPTH, PhysicsLayers.WORLD)
 	query.exclude = [get_rid()]
-	return not get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+	if not get_world_3d().direct_space_state.intersect_ray(query).is_empty():
+		return true
+	return _sea_below()
+
+
+## Si debajo tiene mar abierto: el agua lo recoge aunque el fondo quede a más de PROBE_DEPTH m (o aún no
+## tenga colisión). Sin esto, el que caía de un barco en alta mar se quedaba parado en el aire.
+func _sea_below() -> bool:
+	var loader: Node3D = _player.get("planet") if _player != null else null
+	var core: Variant = loader.get("planet") if loader != null else null
+	if core == null or not core.has_water:
+		return false
+	var center := loader.global_position
+	var sea: float = core.radius - core.water_radius
+	var offset := global_position - center
+	var r := offset.length()
+	if r <= sea:
+		return false
+	# El terreno (sin cuevas) en el punto del nivel del mar que tiene debajo: si queda por encima, es mar.
+	return core.get_ground_sdf(center + offset / r * sea) > 0.0
 
 
 func _face(direction: Vector3, delta: float) -> void:
@@ -2143,7 +2209,8 @@ func _update_swim() -> void:
 	var r := global_position.distance_to(center)
 	var sampler := _player.get("water_sampler") as WaterHeightSampler
 	var reach := sea + (sampler.max_wave_height() if sampler != null else 0.0)
-	if r > reach:
+	# En una cueva bajo tierra firme el mar no llega (Planet.is_sea_blocked).
+	if r > reach or core.is_sea_blocked(global_position):
 		_set_swimming(false)
 		return
 	var surface := sea
@@ -2812,6 +2879,22 @@ func is_kept_aboard() -> bool:
 	return _kept != null
 
 
+## Si va de pie en un barco que se sigue simulando (no congelado de lejos, set_far_frozen).
+func _riding() -> bool:
+	return is_kept_aboard() and not _kept.far_frozen
+
+
+## Lejos del jugador (más de FREEZE m) pero a bordo de un barco que se mueve: quieto en cubierta, pero
+## con física, para que el barco lo lleve. Congelado, el casco se le iba de debajo (y quedaba colgado en
+## el aire) o, al cabecear, chocaba contra él como contra un poste que no cede y salía despedido.
+func _ride(up: Vector3, delta: float) -> void:
+	_moving = false
+	_move(Vector3.ZERO, 0.0, up, delta)
+	_watch_deck(up)
+	_pose(up)
+	_animate()
+
+
 ## Si está a bordo y el jugador no: la orden de seguir (SettlementCompanions.order_follow) le hace bajar.
 func is_held_aboard() -> bool:
 	return is_kept_aboard() and _player != null and is_instance_valid(_player) \
@@ -3095,6 +3178,8 @@ func stand_up() -> void:
 	if _pending_bench != "":
 		_pending_bench = ""
 		_shape.disabled = _seated
+		if not _seated:
+			_unbury()
 	if not _on_bench:
 		return
 	var b := bench if is_instance_valid(bench) else null
@@ -3117,6 +3202,8 @@ func stand_up() -> void:
 	if b != null and b.is_inside_tree():
 		global_position = b.global_transform * RowingBench.STAND
 		_forward = _tangent(-b.global_basis.z)
+	# Delante de la bancada puede haber otra bancada, un remo o la borda.
+	_unbury()
 	_pose((global_position - _terrain.global_position).normalized())
 	reset_physics_interpolation()
 	_play(Villager.ANIM_IDLE, 0.3)
@@ -3130,11 +3217,14 @@ func _find_pending_bench(delta: float) -> void:
 			_sit(false)
 		else:
 			_shape.disabled = false
+			_unbury()
 		return
 	_pending_left -= delta
 	if _pending_left <= 0.0:
+		# Se guardó sentado: su cápsula está metida en la cubierta.
 		_pending_bench = ""
 		_shape.disabled = false
+		_unbury()
 
 
 ## Un paso hacia su bancada: [hacia dónde, a qué velocidad]. Al llegar (o al acabarse el tiempo) se sienta.

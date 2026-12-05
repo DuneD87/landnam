@@ -69,7 +69,7 @@ func water_type_at(point: Vector3) -> int:
 
 func is_swimmable(point: Vector3, clearance: float) -> bool:
 	return surface_radius(point) - point.distance_to(center()) >= HALF_HEIGHT + SURFACE_MARGIN \
-		and terrain_is_clear(point, clearance)
+		and not sea_blocked(point) and terrain_is_clear(point, clearance)
 
 
 func terrain_is_clear(point: Vector3, clearance: float) -> bool:

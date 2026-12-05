@@ -1,0 +1,51 @@
+[gd_resource type="VoxelGraphFunction" format=3]
+
+[ext_resource type="VoxelGraphFunction" path="res://data/graph_functions/earth_relief.tres" id="1_5nouu"]
+
+[resource]
+graph_data = {
+"connections": [[60, 0, 61, 0], [61, 0, 17, 0]],
+"nodes": {
+"1": {
+"auto_connect": false,
+"gui_position": Vector2(26.6667, -106.667),
+"type": "InputX"
+},
+"17": {
+"auto_connect": false,
+"gui_position": Vector2(2693.3333, 257.77777),
+"type": "CustomOutput"
+},
+"2": {
+"auto_connect": false,
+"gui_position": Vector2(26.6667, 53.3333),
+"type": "InputY"
+},
+"3": {
+"auto_connect": false,
+"gui_position": Vector2(26.6667, 213.333),
+"type": "InputZ"
+},
+"60": {
+"_function": ExtResource("1_5nouu"),
+"auto_connect": true,
+"gui_position": Vector2(1795.5555, 471.1111),
+"name": &"cave_mask",
+"type": "Function",
+"x": 0.0,
+"y": 0.0,
+"z": 0.0
+},
+"61": {
+"auto_connect": false,
+"edge0": -3.0,
+"edge1": 0.0,
+"gui_position": Vector2(2088.889, 471.1111),
+"name": &"surface_gate",
+"type": "Smoothstep"
+}
+},
+"version": 2
+}
+input_definitions = [["x", "InputX", 0], ["y", "InputY", 0], ["z", "InputZ", 0]]
+output_definitions = [["", "CustomOutput", 0]]

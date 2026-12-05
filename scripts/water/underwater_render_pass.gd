@@ -29,7 +29,9 @@ func _init() -> void:
 			_slots[entry.name] = int(entry.slot)
 
 
-func update_material(material: ShaderMaterial) -> void:
+## [enabled] a false apaga la vista bajo el agua aunque la cámara quede bajo el nivel del mar (en una
+## cueva bajo tierra firme, donde el mar no llega: Planet.is_sea_blocked).
+func update_material(material: ShaderMaterial, enabled := true) -> void:
 	if material != null and material.shader != _default_shader:
 		if _default_shader != null:
 			_default_shader.changed.disconnect(_clear_default_values)
@@ -40,7 +42,7 @@ func update_material(material: ShaderMaterial) -> void:
 	var bytes := PackedByteArray()
 	bytes.resize(int(layout.slots) * 16)
 	var textures: Array[Texture2D] = []
-	bytes.encode_float(12 * 16, 1.0 if material != null else 0.0)
+	bytes.encode_float(12 * 16, 1.0 if material != null and enabled else 0.0)
 	for entry in layout.uniforms:
 		var value: Variant = null
 		if material != null:

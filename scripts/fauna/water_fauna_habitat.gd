@@ -33,6 +33,12 @@ func is_underwater() -> bool:
 	return true
 
 
+## Si el mar no llega a [point]: una cueva o un hoyo bajo tierra firme (Planet.is_sea_blocked). Sin
+## esto los peces salían a la hondura del jugador en el aire de las galerías bajo el nivel del mar.
+func sea_blocked(point: Vector3) -> bool:
+	return ocean != null and ocean.planet != null and ocean.planet.is_sea_blocked(point)
+
+
 func surface_radius(point: Vector3) -> float:
 	var time := WaterHeightSampler.get_water_time(ocean.quadtree_material as ShaderMaterial)
 	return ocean.radius + sampler.get_height_at(point, time, center())
@@ -89,6 +95,8 @@ func intersects_ship(point: Vector3, clearance: float) -> bool:
 
 func is_swimmable(point: Vector3, clearance: float) -> bool:
 	if surface_radius(point) - point.distance_to(center()) < clearance + 0.8:
+		return false
+	if sea_blocked(point):
 		return false
 	if world_map != null and world_map.is_ready():
 		var water_type := world_map.get_water_type_at(point)

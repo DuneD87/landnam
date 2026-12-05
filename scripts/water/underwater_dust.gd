@@ -24,6 +24,8 @@ var camera: Camera3D
 var water_material: ShaderMaterial
 ## Ajustes de niebla, para teñir el polvo con el color del agua a esa profundidad.
 var optics: Underwater
+## La cámara está en una cueva bajo tierra firme, donde el mar no llega (OceanSystem lo decide).
+var sea_blocked := false
 var _material: ShaderMaterial
 
 
@@ -66,7 +68,7 @@ func _process_step() -> void:
 		return
 	var up: Vector3 = (normal as Vector3).normalized()
 	var depth: float = (point as Vector3 - view.global_position).dot(up)
-	if depth <= 0.0 or _in_dry_interior(view.global_position):
+	if depth <= 0.0 or sea_blocked or _in_dry_interior(view.global_position):
 		visible = false
 		return
 	# La retícula es absoluta, pero el nodo tiene que seguir a la cámara o el culling

@@ -1072,7 +1072,8 @@ func _update_swim() -> void:
 	var r := global_position.distance_to(center)
 	var sampler := _player.get("water_sampler") as WaterHeightSampler
 	var reach := sea + (sampler.max_wave_height() if sampler != null else 0.0)
-	if r > reach:
+	# En una cueva bajo tierra firme el mar no llega (Planet.is_sea_blocked).
+	if r > reach or core.is_sea_blocked(global_position):
 		_set_swimming(false)
 		return
 	var surface := sea

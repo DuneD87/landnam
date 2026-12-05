@@ -202,7 +202,8 @@ func is_in_water(pos: Vector3) -> bool:
 	var p := _get_planet()
 	if not p or not p.has_water:
 		return false
-	return pos.distance_to(p.global_position) <= (p.radius - p.water_radius)
+	# En una cueva bajo tierra firme el mar no llega (Planet.is_sea_blocked).
+	return pos.distance_to(p.global_position) <= (p.radius - p.water_radius) and not p.is_sea_blocked(pos)
 
 
 ## Margen de elevación sobre el nivel del agua por debajo del cual se activan los raycasts de agua.
@@ -238,7 +239,7 @@ func _near_water_zone() -> bool:
 ## Raycast vertical desde surface_pos para comprobar si estaría sumergido (tras _near_water_zone()).
 func _probe_in_water(surface_pos: Vector3) -> bool:
 	var p := _get_planet()
-	if not p:
+	if not p or p.is_sea_blocked(surface_pos):
 		return false
 	var up := -gravity_direction.normalized()
 	var space_state := npc.get_world_3d().direct_space_state
@@ -250,7 +251,8 @@ func _probe_in_water(surface_pos: Vector3) -> bool:
 	var hit := space_state.intersect_ray(query)
 	if hit.is_empty():
 		return false
-	return hit.position.distance_to(p.global_position) <= (p.radius - p.water_radius)
+	return hit.position.distance_to(p.global_position) <= (p.radius - p.water_radius) \
+		and not p.is_sea_blocked(hit.position)
 
 
 ## Escanea 8 direcciones con radios crecientes para hallar la tierra más cercana; ZERO si no hay salida.

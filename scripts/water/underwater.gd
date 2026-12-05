@@ -69,6 +69,9 @@ var sun_direction: Vector3
 var material: ShaderMaterial
 var water_material: ShaderMaterial
 var _atmosphere: PlanetAtmosphere
+## La cámara está en una cueva bajo tierra firme, donde el mar no llega: el compositor no hace la
+## vista bajo el agua aunque esté por debajo del nivel del mar. Lo pone OceanSystem.
+var sea_blocked := false
 
 # Uniforms del material del agua que definen la superficie y se replican cada frame.
 const _SYNCED_WATER_PARAMS: Array[StringName] = [
@@ -205,7 +208,7 @@ func _process_step(_delta: float) -> void:
 				break
 			ancestor = ancestor.get_parent()
 	if _atmosphere != null:
-		_atmosphere.underwater_pass.update_material(material)
+		_atmosphere.underwater_pass.update_material(material, not sea_blocked)
 
 
 ## Empuja al material de los bloques traslúcidos los parámetros de agua y niebla del compositor. Hace

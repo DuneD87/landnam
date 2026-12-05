@@ -95,7 +95,8 @@ func sample_spawn(anchor: Vector3, profile: AmbientFaunaProfile, rng: RandomNumb
 
 
 func is_spawn_valid(point: Vector3, clearance: float) -> bool:
-	return habitat_allowed(point) and point.distance_to(terrain.global_position) > _water.surface_radius(point) + 0.4 and point_free(point, clearance)
+	return habitat_allowed(point) and point.distance_to(terrain.global_position) > _water.surface_radius(point) + 0.4 \
+		and not _water.sea_blocked(point) and point_free(point, clearance)
 
 
 func point_free(point: Vector3, clearance: float = 0.35) -> bool:

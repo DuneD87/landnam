@@ -55,6 +55,11 @@ var _swim_marker: MeshInstance3D
 ## Mapa del planeta, que llega cuando termina de hornearse. Sin él la línea de flotación de CPU no
 ## vería ni la máscara de temporal ni las olas de orilla, y se separaría de la que dibuja el shader.
 var world_map: PlanetWorldMap
+## La cámara en una cueva bajo tierra firme (Planet.is_sea_blocked): ahí el mar no existe.
+var _cave_view := false
+## Hasta cuánto por encima del mar (m) se mira si la cámara está en una cueva: las galerías más
+## hondas quedan a unos 130 m bajo la superficie, y más arriba el mar no se ve dentro de la cueva.
+const CAVE_VIEW_REACH := 150.0
 
 const STATS_INTERVAL := 0.25
 
@@ -166,6 +171,7 @@ func _process_step(delta):
 			water_mat.set_shader_parameter(&"shore_debug_mode", shore_debug_mode)
 		if water_mat.get_shader_parameter(&"water_debug_mode") != water_debug_mode:
 			water_mat.set_shader_parameter(&"water_debug_mode", water_debug_mode)
+	_update_cave_view()
 	_update_waterline()
 	_update_chop()
 	_update_water_marker()
@@ -175,6 +181,28 @@ func _process_step(delta):
 		if _stats_accum >= STATS_INTERVAL:
 			_stats_accum = 0.0
 			_update_stats()
+
+## Con la cámara en una cueva bajo tierra firme el mar no llega ahí (Planet.is_sea_blocked): la lámina
+## no se dibuja sobre tierra firme (cave_view en water_shader, con el mapa del planeta), y ni la vista
+## bajo el agua ni el polvo se encienden aunque la cámara quede por debajo del nivel del mar. Fuera
+## de las cuevas no se toca nada: el mapa es grueso y recortaría el agua al pie de los acantilados.
+func _update_cave_view() -> void:
+	var cave := false
+	var cam := camera if camera != null else get_viewport().get_camera_3d()
+	if planet != null and planet.has_water and planet.voxel_terrain != null and cam != null:
+		var r := cam.global_position.distance_to(planet.voxel_terrain.global_position)
+		if r < planet.radius - planet.water_radius + CAVE_VIEW_REACH:
+			cave = planet.is_sea_blocked(cam.global_position)
+	if underwater != null:
+		underwater.sea_blocked = cave
+	if _dust != null:
+		_dust.sea_blocked = cave
+	if cave == _cave_view:
+		return
+	_cave_view = cave
+	if mesh_manager != null and mesh_manager.default_material != null:
+		(mesh_manager.default_material as ShaderMaterial).set_shader_parameter(&"cave_view", cave)
+
 
 ## Posa una marca sobre la superficie que calcula la CPU bajo el jugador, para poder comparar a ojo
 ## la réplica con la superficie que dibuja el shader. Ver debug_water_marker para leer el resultado.

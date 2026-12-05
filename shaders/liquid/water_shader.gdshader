@@ -13,6 +13,12 @@ render_mode blend_mix, depth_draw_always;
 
 uniform float water_time=0.0;
 uniform vec3 planet_center=vec3(0.0);
+// Cámara en una cueva bajo tierra firme (OceanSystem._update_cave_view): el mar no llega bajo
+// tierra firme, así que no se dibuja donde el mapa del planeta pone tierra a más de
+// cave_view_land m sobre el mar. Solo en cuevas: el mapa es grueso y fuera recortaría el agua al
+// pie de los acantilados.
+uniform bool cave_view=false;
+uniform float cave_view_land=1.0;
 uniform vec3 waterline_point=vec3(0.0);
 uniform vec3 waterline_normal=vec3(0.0,1.0,0.0);
 uniform float wave_lod_start : hint_range(50.0,20000.0) = 800.0;
@@ -217,6 +223,8 @@ void vertex() {
 }
 void fragment() {
     if(inside_ship_interior(surface_world)) discard;
+    if(cave_view && storm_mask_enabled
+        && world_map_ground(world_map_uv(normalize(surface_world-planet_center)))-storm_sea_height>cave_view_land) discard;
     vec3 near_view=ocean_view_position(SCREEN_UV,1.0,INV_PROJECTION_MATRIX);
     vec3 near_offset=mat3(INV_VIEW_MATRIX)*near_view;
     if(waterline_signed_relative(CAMERA_POSITION_WORLD,near_offset,waterline_point,waterline_normal)<0.0) discard;

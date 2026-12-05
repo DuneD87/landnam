@@ -71,7 +71,8 @@ func is_swimmable(point: Vector3, clearance: float) -> bool:
 
 
 func _water_column_allowed(point: Vector3) -> bool:
-	return habitat_allowed(point) and surface_radius(point) - point.distance_to(center()) >= surface_clearance(point) + 0.8
+	return habitat_allowed(point) and surface_radius(point) - point.distance_to(center()) >= surface_clearance(point) + 0.8 \
+		and not sea_blocked(point)
 
 
 func surface_clearance(point: Vector3) -> float:

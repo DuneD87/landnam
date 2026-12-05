@@ -816,7 +816,8 @@ func _update_submersion() -> void:
 		return
 	var wave_time := WaterHeightSampler.get_water_time(_water_mat)
 	var surface_r := _base_water_radius + _water_sampler.get_height_at(pos, wave_time, _planet_center)
-	_camera_submerged = pos.distance_to(_planet_center) < surface_r
+	# En una cueva bajo tierra firme el mar no llega (Planet.is_sea_blocked).
+	_camera_submerged = pos.distance_to(_planet_center) < surface_r and not _planet.is_sea_blocked(pos)
 
 
 ## Ajusta la intensidad de lluvia/nieve según sus rates, la altitud y la cobertura de nubes.

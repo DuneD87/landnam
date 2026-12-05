@@ -1414,6 +1414,41 @@ func get_rock_depth(world_pos: Vector3) -> float:
 	return maxf(0.0, -deep)
 
 
+## Roca (m, SDF del terreno sin cuevas) que tiene que haber encima de un punto, y lo que la superficie
+## de encima tiene que quedar sobre el mar, para que el mar no llegue ahí (is_sea_blocked).
+const SEA_BLOCK_ROOF := 4.0
+const SEA_BLOCK_LAND := 1.0
+## Celda (m) de la caché de is_sea_blocked, y cuántas guarda antes de vaciarse.
+const _SEA_BLOCK_CELL := 2.0
+const _SEA_BLOCK_KEEP := 20000
+var _sea_block_cache: Dictionary = {}
+
+
+## Si el mar NO llega a [world_pos], esté por encima o por debajo de su nivel: dentro de la roca de tierra
+## firme (una cueva, un hoyo cavado), con SEA_BLOCK_ROOF m de roca encima y la superficie de encima
+## a SEA_BLOCK_LAND m o más sobre el mar. El mar es una esfera en todo el planeta: sin esto, un
+## quinto de las galerías del nivel 1 y casi la mitad del nivel 2 (las de tierras bajas) se llenaban
+## de agua a nado. Bajo el fondo del mar (superficie por debajo del mar) siguen inundadas. Mide con
+## el terreno sin cuevas (get_ground_sdf), un vóxel del generador por celda de _SEA_BLOCK_CELL m: el
+## resultado se guarda, así que se puede preguntar cada fotograma. Lo usan el nado, el oxígeno, el
+## sonido y la vista bajo el agua, la lámina del mar (OceanSystem) y la IA.
+func is_sea_blocked(world_pos: Vector3) -> bool:
+	if not has_water or voxel_terrain == null or _ground_generator == null:
+		return false
+	var local := voxel_terrain.to_local(world_pos)
+	var key := Vector3i((local / _SEA_BLOCK_CELL).floor())
+	var known: Variant = _sea_block_cache.get(key)
+	if known != null:
+		return known
+	var sdf := get_ground_sdf(world_pos)
+	var blocked := not is_nan(sdf) and sdf <= -SEA_BLOCK_ROOF \
+		and local.length() - sdf >= radius - water_radius + SEA_BLOCK_LAND
+	if _sea_block_cache.size() >= _SEA_BLOCK_KEEP:
+		_sea_block_cache.clear()
+	_sea_block_cache[key] = blocked
+	return blocked
+
+
 ## SDF del terreno sin cuevas en [world_pos] (m; negativo bajo la superficie), o NAN si no hay
 ## generador de grafo.
 func get_ground_sdf(world_pos: Vector3) -> float:

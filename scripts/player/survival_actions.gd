@@ -358,7 +358,8 @@ func drink_here() -> bool:
 func water_here() -> StringName:
 	var body: Node3D = _player.planet
 	var planet: Planet = body.get("planet") as Planet if body != null else null
-	if planet == null or not planet.has_water:
+	# En una cueva bajo tierra firme no hay mar al alcance (Planet.is_sea_blocked).
+	if planet == null or not planet.has_water or planet.is_sea_blocked(_player.global_position):
 		return &""
 	var map: PlanetWorldMap = body.get("world_map")
 	return WaterAccessQuery.kind_at(_player.global_position, planet.voxel_terrain,

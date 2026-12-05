@@ -32,6 +32,30 @@ del nivel 1 baja en rampa hasta fundirse con la del 2. Dentro de la zona, `u` va
   (`docs/climbing.md`).
 - Fuera de las bajadas, entre los dos niveles quedan ~30 m de roca.
 
+## El mar no entra en las cuevas
+
+El mar es una esfera en todo el planeta: sin más, todo lo que queda por debajo de su radio es agua. Medido
+sobre el mapa de la Tierra, el suelo de ~21 % de las galerías del nivel 1 bajo tierra firme y de ~41 % del
+nivel 2 queda por debajo del mar (la mitad de la tierra está a menos de 152 m sobre él). Por eso
+`Planet.is_sea_blocked(pos)` dice dónde no llega el mar: con 4 m o más de roca encima (SDF del terreno sin
+cuevas, `get_ground_sdf`) y la superficie de encima a 1 m o más sobre el mar. Las cuevas bajo el fondo del
+mar siguen inundadas. Va en caché por celdas de 2 m (~6 µs la consulta nueva).
+
+Lo usan el nado, los pies mojados, el oxígeno y el sonido bajo el agua del jugador (`PlayerController`), el
+nado de los compañeros (`Companion`, `AnimalCompanion`) y de los esbirros (`Minion`), el agua que esquiva la
+IA (`AIController.is_in_water` / `_probe_in_water`), las pisadas mojadas (`SurfaceAudio`), la lluvia
+apagada al bucear (`WeatherController`), beber (`SurvivalActions.water_here`) y, con la cámara en una cueva
+(`OceanSystem._update_cave_view`, hasta 150 m sobre el mar), la vista bajo el agua (`UnderwaterRenderPass`),
+el polvo (`UnderwaterDust`) y la lámina del mar (`cave_view` en `water_shader.gdshader`: no se dibuja donde
+el mapa del planeta pone tierra firme). Este último recorte va solo en cuevas: el mapa es grueso y fuera
+quitaría el agua al pie de los acantilados.
+
+Tampoco hay vida marina en esas galerías: los peces, la fauna marina y las aves de agua no salen ni nadan
+donde el mar no llega (`WaterFaunaHabitat.sea_blocked`, en `FishHabitat`, `MarineFaunaHabitat` y
+`WaterBirdHabitat`), y la flora sumergida (pradera, kelp, gorgonias y coral) lleva la compuerta de
+superficie `data/graph_functions/seabed_surface.tres` (`seabed_graph_path`): la de la vegetación de tierra
+(`earth_terrain_surface.tres`) sin el claro de los ríos, para que no brote en los suelos de las cuevas.
+
 ## El guardián (CaveGuardian)
 
 `scripts/monsters/cave_guardian.gd`, lo crea `PlanetLoader`. Mientras vive:

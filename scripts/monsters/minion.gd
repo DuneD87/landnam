@@ -393,7 +393,8 @@ func _update_water() -> void:
 		if (is_on_floor() and r > _surface - SWIM_ENTER - 0.05) or r > _surface + 0.3:
 			movement.is_swimming = false
 	else:
-		movement.is_swimming = r < _surface - SWIM_ENTER and not GridManager.is_point_in_dry_interior(global_position)
+		movement.is_swimming = r < _surface - SWIM_ENTER and not GridManager.is_point_in_dry_interior(global_position) \
+			and not planet.planet.is_sea_blocked(global_position)
 
 
 static func _now() -> float:
