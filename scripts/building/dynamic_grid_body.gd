@@ -162,6 +162,13 @@ const IMPACT_VICTIM_SHARE := 0.6
 
 const MAX_CONTACTS_REPORTED := 8
 
+## Lo más deprisa (m/s) que el cuerpo sube hacia arriba (lejos del centro del planeta). Ni las olas, ni
+## el oleaje del monstruo, ni embestir una orilla lo suben así: más es un cuerpo que sale despedido de un
+## solape (algo metido en el casco: un CharacterBody, que no cede, o el terreno al ganar detalle su
+## colisión). Se recorta y se avisa en consola con lo que tocaba, para dar con la causa.
+const MAX_RISE_SPEED := 15.0
+var _rise_clamped := false
+
 ## Ancla: solo se echa con el barco casi parado respecto al agua (m/s, la velocidad del indicador).
 ## Sujeta el centro del casco con un muelle de amortiguación crítica (pulsación en rad/s) sobre el
 ## plano horizontal y frena la guiñada (1/s); el oleaje lo sigue levantando y escorando. A más de
@@ -1015,10 +1022,35 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		_impact_cooldown -= 1
 	elif damage_enabled:
 		_detect_impact(state)
+	_limit_rise(state)
 	_prev_lin_vel = state.linear_velocity
 	_prev_ang_vel = state.angular_velocity
 	_contacts = state.get_contact_count()
 	_forces_sum += Time.get_ticks_usec() - t0
+
+
+## Recorta la subida a MAX_RISE_SPEED y avisa una vez por despegue de con qué estaba en contacto.
+func _limit_rise(state: PhysicsDirectBodyState3D) -> void:
+	if planet_node == null or not is_instance_valid(planet_node):
+		return
+	var up: Vector3 = (state.transform.origin - planet_node.global_pos).normalized()
+	var v := state.linear_velocity
+	var rise := v.dot(up)
+	if rise <= MAX_RISE_SPEED:
+		_rise_clamped = false
+		return
+	state.linear_velocity = v - up * (rise - MAX_RISE_SPEED)
+	if _rise_clamped:
+		return
+	_rise_clamped = true
+	var touching: PackedStringArray = []
+	for i in state.get_contact_count():
+		var other := state.get_contact_collider_object(i) as Node
+		var label := String(other.name) if other != null else "?"
+		if not touching.has(label):
+			touching.append(label)
+	push_warning("[%s] salía despedido hacia arriba a %.1f m/s (recortado a %.0f). Tocaba: %s" % [
+		name, rise, MAX_RISE_SPEED, ", ".join(touching) if not touching.is_empty() else "nada"])
 
 
 func set_far_frozen(value: bool) -> void:
