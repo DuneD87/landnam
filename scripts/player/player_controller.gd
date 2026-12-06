@@ -95,6 +95,8 @@ var fishing: PlayerFishing
 var sailing: PlayerSailing
 ## El círculo de lo que va a allanar la azada (ver TerrainLeveling).
 var hoe_preview: HoePreview
+## El campo a mano: el modo de la azada, arar, sembrar, regar y cosechar.
+var farming: PlayerFarming
 ## Las obras (blueprints colocados por construir): apuntarlas, aportarles material y martillearlas.
 var site_builder: SiteBuilder
 ## Trepar por paredes que no se pueden andar y coronarlas (ver ClimbController).
@@ -703,6 +705,9 @@ func _ready():
 	hoe_preview = HoePreview.new()
 	hoe_preview.setup(self)
 	add_child(hoe_preview)
+	farming = PlayerFarming.new()
+	farming.setup(self)
+	add_child(farming)
 	site_builder = SiteBuilder.new()
 	site_builder.setup(self)
 	add_child(site_builder)
@@ -1458,6 +1463,11 @@ func _input(event):
 		if event.is_action_pressed("open_build_menu") and not _is_text_field_focused():
 			if build_menu.visible:
 				build_menu.close()
+			elif TerrainLeveling.levels(combat.weapon()) and _can_toggle_weapon():
+				# Con la azada, B (o la cruceta arriba) cambia entre allanar y arar.
+				farming.toggle_mode()
+				get_viewport().set_input_as_handled()
+				return
 			elif _holds_hammer():
 				build_radial.close()
 				build_menu.open()
@@ -1562,6 +1572,8 @@ func _input(event):
 			if target != null:
 				# Si no se puede usar (por ejemplo, inventario lleno), no se usa otra cosa.
 				UseTarget.use(self, target)
+			elif farming.use_ahead():
+				pass
 			elif site_builder.deposit():
 				pass
 			elif climb.request_grab():

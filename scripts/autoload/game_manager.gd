@@ -57,6 +57,7 @@ func _ready() -> void:
 	# Antes de que cargue el planeta: el shader de la vegetación las necesita para compilar.
 	BloodFoliage.register_globals()
 	SettlementStreets.register_globals()
+	Farmland.register_globals()
 	CrowdShader.register_globals()
 
 

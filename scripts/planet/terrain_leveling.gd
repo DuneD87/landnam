@@ -104,6 +104,8 @@ static func plane_center(terrain: VoxelLodTerrain, point: Vector3, up: Vector3, 
 ## encima y por debajo; NAN si no lo hay. Lee los vóxeles y no la colisión, que llega tarde: así ve
 ## lo que acaba de allanar el golpe anterior.
 static func ground_height(tool: VoxelTool, at: Vector3, up: Vector3) -> float:
+	if tool == null:
+		return NAN
 	var hit := tool.raycast(at + up * DEPTH_EDGE, -up, DEPTH_EDGE * 2.0)
 	if hit == null:
 		return NAN
@@ -175,6 +177,12 @@ static func _is_rock(terrain: VoxelLodTerrain, tool: VoxelTool, hit: Dictionary,
 				and weights[slot] > ORE_WEIGHT:
 			return true
 	return UndergroundDepth.decode(indices_u16, weights_u16) > CAVE_DEPTH
+
+
+## La herramienta de vóxeles de [terrain] con el rayo afinado (RAY_REFINE): sin afinar, el rayo da
+## la altura del suelo de vóxel en vóxel. Para quien mida el suelo con ground_height.
+static func voxel_tool(terrain: VoxelLodTerrain) -> VoxelTool:
+	return _tool(terrain) if terrain != null else null
 
 
 static func _tool(terrain: VoxelLodTerrain) -> VoxelTool:

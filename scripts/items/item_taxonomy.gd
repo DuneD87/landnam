@@ -38,6 +38,7 @@ const GROUPS := {
 	&"raw": [ItemData.Category.CONSUMABLE, "GROUP_RAW"],
 	&"drink": [ItemData.Category.CONSUMABLE, "GROUP_DRINK"],
 	&"remedy": [ItemData.Category.CONSUMABLE, "GROUP_REMEDY"],
+	&"seed": [ItemData.Category.MATERIAL, "GROUP_SEED"],
 	&"hunt": [ItemData.Category.MATERIAL, "GROUP_HUNT"],
 	&"wood": [ItemData.Category.MATERIAL, "GROUP_WOOD"],
 	&"stone": [ItemData.Category.MATERIAL, "GROUP_STONE"],

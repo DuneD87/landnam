@@ -5,16 +5,18 @@ extends RefCounted
 ## vez, con su texto, su dibujo (OrderGlyphs), su color (el de su zona en el suelo y el de su icono), su
 ## categoría y si pide marcar una zona. Un oficio nuevo es una entrada más en ORDERS (y su SettlerTask).
 
-enum Category {RESOURCES, FOOD, WORKS, DEFENSE}
+enum Category {RESOURCES, FOOD, FIELD, WORKS, DEFENSE}
 ## NONE: no tiene zona (la hoguera de la base). BASE: se marca o, con clic derecho, alrededor de la base.
 ## REQUIRED: hay que marcarla.
 enum Zone {NONE, BASE, REQUIRED}
 
-const CATEGORIES: Array[Category] = [Category.RESOURCES, Category.FOOD, Category.WORKS, Category.DEFENSE]
+const CATEGORIES: Array[Category] = [Category.RESOURCES, Category.FOOD, Category.FIELD, Category.WORKS,
+	Category.DEFENSE]
 const CATEGORY_NAMES := {Category.RESOURCES: "SETTLER_CAT_RESOURCES", Category.FOOD: "SETTLER_CAT_FOOD",
-	Category.WORKS: "SETTLER_CAT_WORKS", Category.DEFENSE: "SETTLER_CAT_DEFENSE"}
+	Category.FIELD: "SETTLER_CAT_FIELD", Category.WORKS: "SETTLER_CAT_WORKS", Category.DEFENSE: "SETTLER_CAT_DEFENSE"}
 
-## En el orden en que salen: "job" y "shift" (el turno de la guardia) son lo que se manda
+## En el orden en que salen: "job" y "shift" (el turno de la guardia, o lo que siembra el labrador: el
+## índice en Crops.LIST) son lo que se manda
 ## (SettlerWork.assign); "order" el texto del botón y "name" el del oficio.
 const ORDERS := [
 	{"job": SettlerWork.Job.FELL, "shift": 0, "order": "SETTLER_ORDER_FELL", "name": "SETTLER_JOB_FELL",
@@ -31,6 +33,14 @@ const ORDERS := [
 		"glyph": &"cook", "category": Category.FOOD, "zone": Zone.NONE, "color": Color(1.0, 0.55, 0.3)},
 	{"job": SettlerWork.Job.WATER, "shift": 0, "order": "SETTLER_ORDER_WATER", "name": "SETTLER_JOB_WATER",
 		"glyph": &"water", "category": Category.FOOD, "zone": Zone.BASE, "color": Color(0.45, 0.65, 1.0)},
+	{"job": SettlerWork.Job.FARM, "shift": 0, "order": "SETTLER_ORDER_FARM_BARLEY", "name": "SETTLER_JOB_FARM_BARLEY",
+		"glyph": &"farm_barley", "category": Category.FIELD, "zone": Zone.REQUIRED, "color": Color(0.92, 0.78, 0.36)},
+	{"job": SettlerWork.Job.FARM, "shift": 1, "order": "SETTLER_ORDER_FARM_BEAN", "name": "SETTLER_JOB_FARM_BEAN",
+		"glyph": &"farm_bean", "category": Category.FIELD, "zone": Zone.REQUIRED, "color": Color(0.55, 0.8, 0.4)},
+	{"job": SettlerWork.Job.FARM, "shift": 2, "order": "SETTLER_ORDER_FARM_TURNIP", "name": "SETTLER_JOB_FARM_TURNIP",
+		"glyph": &"farm_turnip", "category": Category.FIELD, "zone": Zone.REQUIRED, "color": Color(0.8, 0.5, 0.75)},
+	{"job": SettlerWork.Job.FARM, "shift": 3, "order": "SETTLER_ORDER_FARM_FLAX", "name": "SETTLER_JOB_FARM_FLAX",
+		"glyph": &"farm_flax", "category": Category.FIELD, "zone": Zone.REQUIRED, "color": Color(0.5, 0.65, 1.0)},
 	{"job": SettlerWork.Job.BUILD, "shift": 0, "order": "SETTLER_ORDER_BUILD", "name": "SETTLER_JOB_BUILD",
 		"glyph": &"build", "category": Category.WORKS, "zone": Zone.BASE, "color": Color(0.95, 0.85, 0.45)},
 	{"job": SettlerWork.Job.GUARD, "shift": 0, "order": "THRONE_ORDER_GUARD_DAY", "name": "SETTLER_JOB_GUARD_DAY",
@@ -44,12 +54,17 @@ const IDLE_GLYPH := &"idle"
 const IDLE_COLOR := Color("9c968c")
 
 
-## La entrada de [job] (y de su turno, si es la guardia), o {}.
+## La entrada de [job] (y de su turno, si es la guardia o labrar), o {}.
 static func find(job: SettlerWork.Job, shift := 0) -> Dictionary:
 	for order: Dictionary in ORDERS:
-		if order.job == job and (job != SettlerWork.Job.GUARD or order.shift == shift):
+		if order.job == job and (not uses_shift(job) or order.shift == shift):
 			return order
 	return {}
+
+
+## Si el oficio [job] se manda con turno (la guardia: de día o de noche; labrar: qué cultivo).
+static func uses_shift(job: SettlerWork.Job) -> bool:
+	return job == SettlerWork.Job.GUARD or job == SettlerWork.Job.FARM
 
 
 ## La entrada del oficio de [c], o {} si no tiene.
@@ -67,9 +82,9 @@ static func in_category(category: Category) -> Array[Dictionary]:
 	return out
 
 
-## El color de la zona de [job] en el suelo.
-static func color_of(job: SettlerWork.Job) -> Color:
-	var order := find(job)
+## El color de la zona de [job] (con su turno) en el suelo.
+static func color_of(job: SettlerWork.Job, shift := 0) -> Color:
+	var order := find(job, shift)
 	return order.color if not order.is_empty() else Color.WHITE
 
 

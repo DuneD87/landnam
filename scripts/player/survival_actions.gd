@@ -80,8 +80,9 @@ func use_selected() -> bool:
 	return use_item(data)
 
 
-## Come [data], bebe de él o lo planta. Desde el inventario ([from_inventory], doble clic) no se
-## planta: hace falta ver dónde, con la hoguera seleccionada en la barra. true si era de esto.
+## Come [data], bebe de él, lo planta, lo siembra o riega con él (PlayerFarming). Desde el
+## inventario ([from_inventory], doble clic) no se planta, ni se siembra, ni se riega: hace falta ver
+## dónde, con ello seleccionado en la barra. true si era de esto.
 func use_item(data: ItemData, from_inventory: bool = false) -> bool:
 	var ground := data.get_trait(GroundPlaceableTrait) as GroundPlaceableTrait
 	if ground != null:
@@ -90,7 +91,14 @@ func use_item(data: ItemData, from_inventory: bool = false) -> bool:
 		else:
 			_place(data, ground)
 		return true
+	# Semillas: se siembran en la tierra arada que se mira (las habas, sin campo delante, se comen).
+	if data.get_trait(SeedTrait) != null and not from_inventory and _player.farming != null \
+			and _player.farming.sow(data):
+		return true
 	if data.get_trait(WaterContainerTrait) != null:
+		# Mirando al campo, el odre riega; si no, se bebe.
+		if not from_inventory and _player.farming != null and _player.farming.water_ahead():
+			return true
 		_drink_from_skin()
 		return true
 	var edible := data.get_trait(EdibleTrait) as EdibleTrait

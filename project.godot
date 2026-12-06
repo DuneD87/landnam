@@ -428,6 +428,22 @@ settlement_street_bounds={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)
 }
+farmland={
+"type": "sampler2D",
+"value": ""
+}
+farmland_mask={
+"type": "sampler2D",
+"value": ""
+}
+farmland_count={
+"type": "int",
+"value": 0
+}
+farmland_bounds={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
 toon_amount={
 "type": "float",
 "value": 0.0

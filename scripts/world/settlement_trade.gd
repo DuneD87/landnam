@@ -18,7 +18,8 @@ const STOCK := {
 	&"woodpile": [[&"wood_01", 10, 25, 1.0], [&"branch_01", 6, 15, 1.0], [&"plant_fiber", 2, 6, 0.5],
 		[&"torch_01", 1, 3, 0.4], [&"stone_axe_01", 1, 1, 0.25]],
 	&"garden": [[&"plant_fiber", 8, 20, 1.0], [&"yarrow", 2, 6, 1.0], [&"yarrow_poultice", 1, 2, 0.5],
-		[&"yarrow_draught", 1, 1, 0.3], [&"stone_hoe_01", 1, 1, 0.2]],
+		[&"yarrow_draught", 1, 1, 0.3], [&"stone_hoe_01", 1, 1, 0.2], [&"barley", 4, 12, 0.8],
+		[&"broad_bean", 4, 10, 0.7], [&"turnip_seed", 2, 6, 0.6], [&"flax_seed", 2, 6, 0.5], [&"turnip", 2, 5, 0.6]],
 	&"bench": [[&"stone_axe_01", 1, 1, 0.6], [&"stone_pickaxe_01", 1, 1, 0.6], [&"stone_hammer_01", 1, 1, 0.4],
 		[&"stone_hoe_01", 1, 1, 0.3], [&"flint_knife", 1, 1, 0.5], [&"flint_spear", 1, 1, 0.4],
 		[&"hunting_bow", 1, 1, 0.25], [&"arrow", 5, 15, 0.5], [&"wooden_shield", 1, 1, 0.3],
@@ -33,7 +34,8 @@ const STOCK := {
 		[&"hunting_bow", 1, 1, 0.3], [&"wooden_shield", 1, 1, 0.3], [&"yarrow_poultice", 1, 3, 0.5],
 		[&"splint", 1, 2, 0.4], [&"glass_01", 2, 6, 0.3], [&"cooked_meat", 2, 5, 0.6]],
 	&"stall_food": [[&"cooked_meat", 3, 8, 1.0], [&"cooked_fish", 2, 6, 0.9], [&"raw_fish", 2, 6, 0.7],
-		[&"raw_meat", 2, 6, 0.7], [&"yarrow", 2, 5, 0.5], [&"yarrow_draught", 1, 2, 0.3]],
+		[&"raw_meat", 2, 6, 0.7], [&"yarrow", 2, 5, 0.5], [&"yarrow_draught", 1, 2, 0.3],
+		[&"barley_flatbread", 2, 6, 0.7], [&"roasted_turnip", 1, 4, 0.5], [&"stew", 1, 2, 0.3], [&"barley", 4, 10, 0.5]],
 	&"stall_hides": [[&"raw_hide", 2, 6, 1.0], [&"sinew", 2, 6, 0.8], [&"fur_mantle", 1, 1, 0.4],
 		[&"fur_moccasins", 1, 1, 0.4], [&"fur_mittens", 1, 1, 0.4], [&"deer_mantle", 1, 1, 0.3],
 		[&"fur_coat", 1, 1, 0.2], [&"fur_boots", 1, 1, 0.25], [&"fur_hood", 1, 1, 0.3], [&"antler", 1, 2, 0.4],
@@ -44,7 +46,7 @@ const STOCK := {
 	&"": [[&"cooked_meat", 1, 4, 0.8], [&"raw_meat", 1, 4, 0.6], [&"cooked_fish", 1, 3, 0.4],
 		[&"raw_hide", 1, 3, 0.7], [&"bone", 2, 6, 0.6], [&"sinew", 1, 3, 0.4], [&"feather", 3, 10, 0.4],
 		[&"antler", 1, 1, 0.15], [&"fur_mittens", 1, 1, 0.15], [&"fur_moccasins", 1, 1, 0.15],
-		[&"deer_moccasins", 1, 1, 0.15]],
+		[&"deer_moccasins", 1, 1, 0.15], [&"barley_flatbread", 1, 3, 0.4], [&"turnip", 1, 3, 0.4]],
 }
 ## Lo que guardan las casas, por lo que lo guarda (SettlementProp.kind): como STOCK.
 const STASH := {

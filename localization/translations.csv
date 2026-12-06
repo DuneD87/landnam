@@ -599,6 +599,11 @@ DEATH_LOOT_LABEL,[E] Recover your items,[E] Recuperar tus objetos,
 DEATH_LOOT_TITLE,Your lost items,Tus objetos perdidos,
 CON_HELP_TIME,Show the world speed or change it with time speed <1-120>.,Consulta el ritmo del mundo o cámbialo con time speed <1-120>.,
 CON_TIME_SPEED,World time: ×%.1f,Tiempo del mundo: ×%.1f,
+CON_HELP_FARM,Show how fast crops grow or change it with farm speed <0.1-100> (this session only).,Consulta lo rápido que crecen los cultivos o cámbialo con farm speed <0.1-100> (solo esta sesión).,
+CON_FARM_SPEED,Crop growth: ×%.1f,Crecimiento de los cultivos: ×%.1f,
+CON_FARM_NEAREST,"%d fields · nearest: %s","%d campos · el más cercano: %s",
+CON_FARM_FIELD,"%d cells, %d growth steps (last %.5f days), chill %.2f","%d celdas, %d pasos de crecer (el último, %.5f días), frío %.2f",
+CON_FARM_CROP,"%s: %d sown (%d drawn), %d-%d %% grown, lowest water %.2f days, season ×%.2f","%s: %d sembradas (%d dibujadas), crecido %d-%d %%, agua mín. %.2f días, estación ×%.2f",
 SURV_PLACE_FROM_BAR,Select it on the bar and click the ground to place it,Selecciónalo en la barra y haz clic en el suelo para plantarlo,
 SURV_NONE_LEFT,You have no %s left,No te queda %s,
 SURV_NOT_NEEDED,You don't need it now,Ahora no te hace falta,
@@ -2423,3 +2428,62 @@ ITEM_RUBY,Ruby,Rubí,"Gema de cueva, nivel 2"
 ITEM_RUBY_DESC,"Blood-red corundum in flat hexagonal plates. Kings pay for it with land.","Corindón rojo sangre en tablas hexagonales. Los reyes la pagan con tierras.",
 ITEM_DIAMOND,Diamond,Diamante,"Gema de cueva, nivel 2 (la más rara)"
 ITEM_DIAMOND_DESC,"A clear octahedron that scratches every other stone and catches the torchlight like a spark. The rarest thing the deep caves hold.","Un octaedro transparente que raya cualquier otra piedra y recoge la luz de la antorcha como una chispa. Lo más raro que guardan las cuevas hondas.",
+GROUP_SEED,Seeds and grain,Semillas y grano,
+TRAIT_SOWS,Sows,Se siembra,
+TRAIT_GROWS_IN,Ripens in,Grana en,
+TRAIT_DAYS,%s days,%s días,
+CROP_BARLEY,Barley,Cebada,campo
+CROP_BEAN,Broad beans,Habas,campo
+CROP_TURNIP,Turnips,Nabos,campo
+CROP_FLAX,Flax,Lino,campo
+ITEM_BARLEY,Barley,Cebada,campo
+ITEM_BARLEY_DESC,"Ears of barley. The grain is sown in tilled soil, or baked into flatbread on the hearth stones and boiled into porridge.","Espigas de cebada. El grano se siembra en la tierra arada, o se cuece en tortas sobre las piedras del fuego y en gachas.",campo
+ITEM_BROAD_BEAN,Broad beans,Habas,campo
+ITEM_BROAD_BEAN_DESC,"Fat beans in their pod. They are sown in tilled soil; raw they fill you up little, roasted a bit more, and they go into the stew.","Habas gordas en su vaina. Se siembran en la tierra arada; crudas llenan poco, tostadas algo más, y van al guiso.",campo
+ITEM_TURNIP,Turnip,Nabo,campo
+ITEM_TURNIP_DESC,"A round root, white below and purple on top. It can be eaten raw, roasts well in the embers and goes into the stew.","Raíz redonda, blanca abajo y morada arriba. Se come cruda, se asa bien entre las brasas y va al guiso.",campo
+ITEM_TURNIP_SEED,Turnip seed,Simiente de nabo,campo
+ITEM_TURNIP_SEED_DESC,"A pouch of tiny dark seeds. Sown in tilled soil, they grow turnips even when the cold comes.",Una bolsita de semillas diminutas y oscuras. En la tierra arada dan nabos aunque llegue el frío.,campo
+ITEM_FLAX_SEED,Linseed,Linaza,campo
+ITEM_FLAX_SEED_DESC,"Flax seed, small and glossy. Sown in tilled soil it grows flax, whose stems give fibre.","Semilla de lino, menuda y brillante. En la tierra arada da lino, de cuyos tallos sale fibra.",campo
+ITEM_BARLEY_FLATBREAD,Barley flatbread,Torta de cebada,campo
+ITEM_BARLEY_FLATBREAD_DESC,"Flat bread baked on the hearth stones. It keeps, fills you up and travels well.","Pan plano cocido sobre las piedras del fuego. Aguanta, llena y se lleva bien.",campo
+ITEM_ROASTED_BEANS,Roasted beans,Habas tostadas,campo
+ITEM_ROASTED_BEANS_DESC,A handful of beans toasted by the fire.,Un puñado de habas tostadas al fuego.,campo
+ITEM_ROASTED_TURNIP,Roasted turnip,Nabo asado,campo
+ITEM_ROASTED_TURNIP_DESC,"A turnip roasted in the embers, soft and sweet.","Un nabo asado entre las brasas, blando y dulce.",campo
+ITEM_BARLEY_PORRIDGE,Barley porridge,Gachas de cebada,campo
+ITEM_BARLEY_PORRIDGE_DESC,"Barley boiled in water until thick. Warm, filling and kind to the stomach.","Cebada cocida en agua hasta espesar. Caliente, llena y asienta el estómago.",campo
+ITEM_STEW,Stew,Guiso,campo
+ITEM_STEW_DESC,"Meat, turnip and beans boiled together by the fire. The best meal there is: it fills you up, restores and cheers.","Carne, nabo y habas cocidos juntos al fuego. La mejor comida que hay: llena, repone y alegra.",campo
+HOE_MODE_TILL,Hoe: tilling (B to level),Azada: arar (B para allanar),campo
+HOE_MODE_LEVEL,Hoe: levelling (B to till),Azada: allanar (B para arar),campo
+FARM_CELL_BLOCKED,Something is in the way: clear it before tilling,Hay algo encima: despéjalo antes de arar,campo
+FARM_AIM_TILLED,Aim at tilled soil to sow,Apunta a la tierra arada para sembrar,campo
+FARM_SOWN,Sown: %s,Sembrado: %s,campo
+FARM_ALREADY_WET,The soil is still wet,La tierra aún está húmeda,campo
+FARM_WATERED,Watered %d cells · %d/%d sips left,Regadas %d celdas · quedan %d/%d tragos,campo
+FARM_HARVESTED,Harvested %s: %s,Cosechado %s: %s,campo
+FARM_CELL_EMPTY,"Tilled soil, unsown","Tierra arada, sin sembrar",campo
+FARM_CELL_RIPE,%s: ripe (E to harvest),%s: madura (E para cosechar),campo
+FARM_CELL_GROWING,%s: %d %% grown,%s: crecida un %d %%,campo
+FARM_CELL_DRY,"dry, needs water","seca, necesita agua",campo
+FARM_CELL_COLD,"out of season, it does not grow in this cold","fuera de temporada, con este frío no crece",campo
+FARM_CELL_ETA,ripe in %s,madura en %s,campo
+FARM_CELL_WATER_LEFT,water lasts %s,el agua le dura %s,campo
+FARM_HOURS,~%d h,~%d h,"campo: horas de juego"
+FARM_DAYS,~%s days,~%s días,"campo: días de juego"
+SETTLER_CAT_FIELD,Fields,Campo,colonos
+SETTLER_JOB_FARM,Farmer,Labrador,colonos
+SETTLER_JOB_FARM_BARLEY,Farmer (barley),Labrador (cebada),colonos
+SETTLER_JOB_FARM_BEAN,Farmer (beans),Labrador (habas),colonos
+SETTLER_JOB_FARM_TURNIP,Farmer (turnips),Labrador (nabos),colonos
+SETTLER_JOB_FARM_FLAX,Farmer (flax),Labrador (lino),colonos
+SETTLER_ORDER_FARM_BARLEY,Grow barley,Sembrar cebada,colonos
+SETTLER_ORDER_FARM_BEAN,Grow beans,Sembrar habas,colonos
+SETTLER_ORDER_FARM_TURNIP,Grow turnips,Sembrar nabos,colonos
+SETTLER_ORDER_FARM_FLAX,Grow flax,Sembrar lino,colonos
+SETTLER_NEED_HOE,needs a hoe in their pack.,necesita una azada en el morral.,colonos
+SETTLER_NEED_HOE_ME,I need a hoe in my pack.,Necesito una azada en el morral.,colonos
+SETTLER_NO_SEED,there is no seed (%s) in the base chests.,no hay semilla (%s) en los cofres de la base.,colonos
+SETTLER_NO_SEED_ME,There's no seed (%s) in the base chests.,No hay semilla (%s) en los cofres de la base.,colonos

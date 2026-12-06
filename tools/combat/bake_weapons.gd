@@ -98,6 +98,16 @@ static var SURVIVAL := {
 	"bronze_ingot": [SurvivalMeshes.bronze_ingot, 0.0, 30.0, 30.0, true],
 	"smelting_furnace": [SurvivalMeshes.smelting_furnace, 0.0, -35.0, 15.0, false],
 	"bronze_forge": [SurvivalMeshes.bronze_forge, 0.0, -28.0, 22.0, false],
+	"barley": [SurvivalMeshes.barley_sheaf, -30.0, 0.0, 10.0, true],
+	"broad_bean": [SurvivalMeshes.broad_beans, -15.0, 20.0, 40.0, true],
+	"roasted_beans": [SurvivalMeshes.roasted_beans, 0.0, 0.0, 50.0, true],
+	"turnip": [SurvivalMeshes.turnip.bind(false), 0.0, 30.0, 15.0, true],
+	"roasted_turnip": [SurvivalMeshes.turnip.bind(true), 0.0, 30.0, 25.0, true],
+	"turnip_seed": [SurvivalMeshes.seed_pouch.bind(SurvivalMeshes.SEED_DARK), 0.0, 20.0, 25.0, true],
+	"flax_seed": [SurvivalMeshes.seed_pouch.bind(SurvivalMeshes.SEED_GOLD), 0.0, 20.0, 25.0, true],
+	"barley_flatbread": [SurvivalMeshes.flatbread, 0.0, 0.0, 55.0, true],
+	"barley_porridge": [SurvivalMeshes.bowl.bind(SurvivalMeshes.PORRIDGE), 0.0, 0.0, 40.0, true],
+	"stew": [SurvivalMeshes.bowl.bind(SurvivalMeshes.STEW), 0.0, 0.0, 40.0, true],
 }
 const SURVIVAL_MESH_DIR := "res://data/items/meshes/survival/"
 const SURVIVAL_SCENE_DIR := "res://scenes/items/survival/"

@@ -10,7 +10,12 @@ const SPECIES := ["wood_fern", "royal_fern", "round_shrub", "willow_shrub",
 	# Bioma nevado: taiga, tundra y alta montaña.
 	"dwarf_juniper", "dwarf_birch", "heather", "cottongrass", "reindeer_lichen", "arctic_poppy",
 	# Hierbas que se recogen (GroundPickup).
-	"yarrow"]
+	"yarrow",
+	# Cultivos de los campos (CropField, Crops): el brote, y cada uno tierno y maduro.
+	"crop_sprout", "barley_young", "barley_ripe", "bean_young", "bean_ripe", "turnip_young", "turnip_ripe",
+	"flax_young", "flax_ripe",
+	# Sus parientes silvestres, que se arrancan para sacar la primera semilla (GroundPickup).
+	"wild_barley", "wild_bean", "wild_turnip", "wild_flax"]
 const GRASS_SHADER = preload("res://shaders/grass_wind.gdshader")
 ## Ensanchado de las hojas supervivientes por LOD. grass_wind.gdshader usa el mismo
 ## factor para el morph continuo entre niveles (lod_width_growth).
@@ -48,6 +53,20 @@ const SEASONS := {
 	"reindeer_lichen": {"kind": 0},
 	"arctic_poppy": {"kind": 1, "bloom": [0.28, 0.26]},
 	"yarrow": {"kind": 1, "bloom": [0.26, 0.36]},
+	# Lo sembrado no cambia con la estación: su color es el de su etapa (Crops.look).
+	"crop_sprout": {"kind": 0},
+	"barley_young": {"kind": 0},
+	"barley_ripe": {"kind": 0},
+	"bean_young": {"kind": 0},
+	"bean_ripe": {"kind": 0},
+	"turnip_young": {"kind": 0},
+	"turnip_ripe": {"kind": 0},
+	"flax_young": {"kind": 0},
+	"flax_ripe": {"kind": 0},
+	"wild_barley": {"kind": 1},
+	"wild_bean": {"kind": 1, "bloom": [0.2, 0.3]},
+	"wild_turnip": {"kind": 1, "bloom": [0.12, 0.26]},
+	"wild_flax": {"kind": 1, "bloom": [0.24, 0.3]},
 }
 static var _cache: Dictionary = {}
 
@@ -107,6 +126,16 @@ static func build(species: String) -> Array:
 			builder._poppy()
 		"yarrow":
 			builder._yarrow()
+		"crop_sprout":
+			builder._sprout()
+		"barley_young", "barley_ripe", "wild_barley":
+			builder._barley(species != "barley_young", species.begins_with("wild"))
+		"bean_young", "bean_ripe", "wild_bean":
+			builder._bean(species == "bean_ripe", species.begins_with("wild"))
+		"turnip_young", "turnip_ripe", "wild_turnip":
+			builder._turnip(species != "turnip_young", species.begins_with("wild"))
+		"flax_young", "flax_ripe", "wild_flax":
+			builder._flax(species == "flax_ripe", species.begins_with("wild"))
 	var material: ShaderMaterial = builder._material(species)
 	var result: Array = []
 	for lod in 4:
@@ -944,6 +973,200 @@ func _yarrow() -> void:
 			var center: Vector3 = head + Vector3(cos(around) * r, -r * 0.35, sin(around) * r)
 			_flower(center, 0.014, white.lightened(_rng.randf_range(-0.03, 0.04)), Vector3.UP,
 				3 if flower < 3 else (2 if flower < 6 else 1), 5)
+
+
+## Brote de lo sembrado: tres o cuatro hojitas tiernas que asoman de la tierra.
+func _sprout() -> void:
+	var green := Color(0.46, 0.66, 0.30)
+	_canopy_center = Vector3(0.0, 0.04, 0.0)
+	_canopy_size = Vector3(0.08, 0.06, 0.08)
+	_volume_strength = 0.1
+	for k in 4:
+		var angle: float = k * 2.399963 + _rng.randf_range(-0.3, 0.3)
+		var direction := Vector3(cos(angle), 0.0, sin(angle))
+		var tip: Vector3 = direction * _rng.randf_range(0.035, 0.06) + Vector3.UP * _rng.randf_range(0.06, 0.1)
+		_leaf(Vector3.ZERO, tip * 0.5 + Vector3.UP * 0.02, tip, 0.016, green.lightened(_rng.randf_range(-0.05, 0.08)),
+			true, (Vector3.UP + direction * 0.5).normalized())
+
+
+## Cebada: una macolla de cañas con hojas estrechas abajo y, arriba, la espiga con sus granos en dos
+## filas y las aristas largas. Tierna, verde y con la espiga derecha; madura, dorada y con la espiga
+## cabeceando. La silvestre, con menos cañas, más baja y algo más verde.
+func _barley(ripe: bool, wild: bool) -> void:
+	var green := Color(0.40, 0.58, 0.25)
+	var gold := Color(0.82, 0.68, 0.36)
+	var straw := Color(0.74, 0.62, 0.34)
+	var leaf_color: Color = green if not ripe or wild else Color(0.70, 0.62, 0.36)
+	var ear_color: Color = green.lightened(0.08) if not ripe else (gold.lerp(green, 0.35) if wild else gold)
+	var stem_color: Color = green.darkened(0.1) if not ripe else (straw.lerp(green, 0.4) if wild else straw)
+	var culms: int = 6 if wild else 9
+	var height: float = 0.5 if wild else 0.7
+	_canopy_center = Vector3(0.0, height * 0.55, 0.0)
+	_canopy_size = Vector3(0.18, height * 0.6, 0.18)
+	_volume_strength = 0.15
+	_occlusion = 0.2
+	for culm in culms:
+		var angle: float = culm * 2.399963 + _rng.randf_range(-0.2, 0.2)
+		var direction := Vector3(cos(angle), 0.0, sin(angle))
+		var root: Vector3 = direction * _rng.randf_range(0.0, 0.03)
+		var top: Vector3 = root + direction * _rng.randf_range(0.03, 0.09) + Vector3.UP * height * _rng.randf_range(0.82, 1.0)
+		_stem(root, top, 0.005, stem_color.lightened(_rng.randf_range(-0.05, 0.05)), 1)
+		# Dos hojas largas y estrechas que salen de la caña y se arquean hacia fuera.
+		for leaf_index in 2:
+			var base: Vector3 = root.lerp(top, 0.15 + leaf_index * 0.25)
+			var out: Vector3 = direction.rotated(Vector3.UP, 1.0 + leaf_index * 2.6)
+			var end: Vector3 = base + out * 0.2 + Vector3.UP * 0.05
+			_leaf(base, base + out * 0.08 + Vector3.UP * 0.1, end, 0.014, leaf_color.lightened(_rng.randf_range(-0.05, 0.05)),
+				leaf_index == 0, (Vector3.UP + out).normalized())
+		# La espiga: derecha si está tierna, colgando hacia fuera si ha granado.
+		var droop: Vector3 = direction * 0.06 - Vector3.UP * 0.04 if ripe else Vector3.UP * 0.075
+		var ear_end: Vector3 = top + droop
+		var axis: Vector3 = (ear_end - top).normalized()
+		var side: Vector3 = axis.cross(direction).normalized()
+		if side.length_squared() < 0.5:
+			side = _frame(axis)[0]
+		for grain in 7:
+			var t: float = (grain + 0.5) / 7.0
+			var at: Vector3 = top.lerp(ear_end, t)
+			for sign_side in [-1.0, 1.0]:
+				var tip: Vector3 = at + (side * sign_side * 0.6 + axis).normalized() * 0.016
+				_leaf(at, at.lerp(tip, 0.5) + side * sign_side * 0.003, tip, 0.009, ear_color.lightened(_rng.randf_range(-0.04, 0.05)),
+					grain % 3 == 0, side * sign_side, 1 if grain % 3 else 3)
+				# La arista: un pelo largo que sigue a la espiga.
+				if grain % 2 == 0:
+					var awn: Vector3 = tip + (axis + side * sign_side * 0.15).normalized() * 0.09
+					_leaf(tip, tip.lerp(awn, 0.5), awn, 0.0025, ear_color.lightened(0.08), false, side, 1)
+
+
+## Habas: tres o cuatro tallos derechos y gruesos con hojas de dos o tres folíolos ovalados verde
+## grisáceo. Tiernas, con flores blancas de mancha oscura en las axilas; maduras, con las vainas
+## colgando, gruesas, y las hojas amarilleando. La silvestre (una arveja), más baja y en flor.
+func _bean(ripe: bool, wild: bool) -> void:
+	var leaf_green := Color(0.38, 0.52, 0.34)
+	var leaf_color: Color = leaf_green if not ripe else Color(0.55, 0.55, 0.30)
+	var stem_color := Color(0.36, 0.48, 0.28) if not ripe else Color(0.42, 0.42, 0.24)
+	var stems: int = 3 if wild else 4
+	var height: float = 0.35 if wild else 0.6
+	_canopy_center = Vector3(0.0, height * 0.5, 0.0)
+	_canopy_size = Vector3(0.22, height * 0.55, 0.22)
+	_volume_strength = 0.3
+	_occlusion = 0.25
+	for stem_index in stems:
+		var angle: float = stem_index * 2.399963
+		var direction := Vector3(cos(angle), 0.0, sin(angle))
+		var root: Vector3 = direction * 0.03
+		var top: Vector3 = root + direction * 0.04 + Vector3.UP * height * _rng.randf_range(0.85, 1.0)
+		_stem(root, top, 0.009, stem_color)
+		var nodes: int = 5
+		for node in nodes:
+			var t: float = (node + 1.0) / (nodes + 1.0)
+			var at: Vector3 = root.lerp(top, t)
+			var out: Vector3 = direction.rotated(Vector3.UP, node * 2.2 + 0.6)
+			# Hoja: dos folíolos ovalados en el extremo de un peciolo corto.
+			var petiole: Vector3 = at + out * 0.05 + Vector3.UP * 0.02
+			for sign_side in [-1.0, 1.0]:
+				var leaflet: Vector3 = out.rotated(Vector3.UP, sign_side * 0.5)
+				var tip: Vector3 = petiole + leaflet * 0.075 + Vector3.UP * 0.01
+				_leaf(petiole, petiole.lerp(tip, 0.5) + Vector3.UP * 0.008, tip, 0.04,
+					leaf_color.lightened(_rng.randf_range(-0.05, 0.05)), node == nodes - 1, Vector3.UP)
+			if ripe and not wild and node < 3:
+				# La vaina: gruesa, colgando de la axila hacia fuera y abajo.
+				var hang: Vector3 = at + out * 0.025
+				var end: Vector3 = hang + out * 0.04 - Vector3.UP * 0.1
+				_leaf(hang, hang.lerp(end, 0.5) + out * 0.02, end, 0.022, Color(0.30, 0.36, 0.20).lightened(_rng.randf_range(-0.04, 0.04)),
+					true, out.cross(Vector3.UP).normalized())
+			elif not ripe and node >= 1 and node <= 3:
+				var bloom: Vector3 = at + out * 0.02 + Vector3.UP * 0.01
+				var part: float = PART_FLOWER if wild else PART_LEAF
+				var petal_color: Color = Color(0.93, 0.92, 0.9) if not wild else Color(0.72, 0.45, 0.78)
+				_leaf(bloom, bloom + out * 0.012 + Vector3.UP * 0.01, bloom + out * 0.024 + Vector3.UP * 0.008, 0.018,
+					petal_color, false, out, 2, 0, part)
+				if not wild:
+					_leaf(bloom + Vector3.UP * 0.004, bloom + out * 0.01 + Vector3.UP * 0.012, bloom + out * 0.016 + Vector3.UP * 0.012,
+						0.008, Color(0.12, 0.1, 0.12), false, out, 1, 0, part)
+
+
+## Nabo: una roseta de hojas grandes, lobuladas y ásperas y, al pie, la cabeza de la raíz asomando
+## (blanca y morada arriba). Tierno, hojas más pequeñas y sin raíz a la vista. El silvestre (el nabo
+## de campo), con hojas más estrechas y tallos de florecillas amarillas.
+func _turnip(ripe: bool, wild: bool) -> void:
+	var green := Color(0.36, 0.55, 0.27)
+	var leaves: int = 7 if ripe else 5
+	var reach: float = 0.3 if ripe else 0.2
+	_canopy_center = Vector3(0.0, 0.15, 0.0)
+	_canopy_size = Vector3(reach, 0.2, reach)
+	_volume_strength = 0.3
+	_occlusion = 0.25
+	for k in leaves:
+		var angle: float = k * 2.399963
+		var direction := Vector3(cos(angle), 0.0, sin(angle))
+		var root: Vector3 = direction * 0.02 + Vector3.UP * 0.03
+		var length: float = reach * _rng.randf_range(0.8, 1.05)
+		var tip: Vector3 = root + direction * length * 0.75 + Vector3.UP * length * 0.65
+		_stem(root, root.lerp(tip, 0.35), 0.006, green.darkened(0.15), 1)
+		var color: Color = _shade(green, _rng.randf_range(-0.06, 0.06), 0.08)
+		# Lóbulos: tres trozos de lámina, más anchos hacia la punta.
+		for lobe in 3:
+			var a: Vector3 = root.lerp(tip, 0.3 + lobe * 0.23)
+			var b: Vector3 = root.lerp(tip, 0.3 + (lobe + 1) * 0.23)
+			_leaf(a, a.lerp(b, 0.5) + Vector3.UP * 0.012, b, (0.035 + lobe * 0.025) * (0.6 if wild else 1.0), color,
+				lobe == 2, (Vector3.UP + direction * 0.3).normalized())
+	if ripe and not wild:
+		# La cabeza de la raíz: un domo de tiras de abajo arriba, blanco al pie y morado arriba.
+		var radius := 0.05
+		for k in 8:
+			var angle: float = k * TAU / 8.0
+			var out := Vector3(cos(angle), 0.0, sin(angle))
+			var base: Vector3 = out * radius * 0.9 - Vector3.UP * 0.01
+			var mid: Vector3 = out * radius + Vector3.UP * radius * 0.6
+			var top: Vector3 = out * radius * 0.25 + Vector3.UP * radius * 1.15
+			_leaf(base, mid, top, radius * 0.85, Color(0.88, 0.84, 0.86), true, out, 3)
+			_leaf(mid, mid.lerp(top, 0.5) + out * 0.006, top, radius * 0.7, Color(0.52, 0.2, 0.42), true, out, 3)
+	if wild:
+		for stalk in 3:
+			var angle: float = stalk * 2.1 + 0.4
+			var direction := Vector3(cos(angle), 0.0, sin(angle))
+			var head: Vector3 = direction * 0.06 + Vector3.UP * _rng.randf_range(0.32, 0.42)
+			_stem(Vector3.ZERO, head, 0.005, green.darkened(0.2), 1, PART_FLOWER)
+			for f in 4:
+				var around: float = f * TAU / 4.0
+				_flower(head + Vector3(cos(around), 0.0, sin(around)) * 0.015, 0.014, Color(0.96, 0.84, 0.2), Vector3.UP, 2, 4)
+
+
+## Lino: muchos tallos finos y derechos con hojitas estrechas pegadas y, arriba, flores azul cielo de
+## cinco pétalos (tierno) o las cápsulas redondas doradas (maduro, con los tallos pajizos).
+func _flax(ripe: bool, wild: bool) -> void:
+	var green := Color(0.40, 0.56, 0.32)
+	var stem_color: Color = green if not ripe else Color(0.70, 0.60, 0.36)
+	var stems: int = 6 if wild else 10
+	var height: float = 0.45 if wild else 0.65
+	_canopy_center = Vector3(0.0, height * 0.6, 0.0)
+	_canopy_size = Vector3(0.14, height * 0.55, 0.14)
+	_volume_strength = 0.12
+	_occlusion = 0.15
+	for k in stems:
+		var angle: float = k * 2.399963
+		var direction := Vector3(cos(angle), 0.0, sin(angle))
+		var root: Vector3 = direction * _rng.randf_range(0.0, 0.025)
+		var top: Vector3 = root + direction * _rng.randf_range(0.02, 0.06) + Vector3.UP * height * _rng.randf_range(0.85, 1.0)
+		_stem(root, top, 0.0035, stem_color.lightened(_rng.randf_range(-0.04, 0.04)), 1)
+		for leaf_index in 4:
+			var at: Vector3 = root.lerp(top, 0.2 + leaf_index * 0.17)
+			var out: Vector3 = direction.rotated(Vector3.UP, leaf_index * 2.4)
+			var end: Vector3 = at + out * 0.025 + Vector3.UP * 0.035
+			_leaf(at, at.lerp(end, 0.5), end, 0.006, stem_color.lightened(0.04), false, out, 1)
+		if ripe:
+			# Cápsula: una bolita de cinco gajos cerrados.
+			_flower(top + Vector3.UP * 0.008, 0.012, Color(0.78, 0.64, 0.32), Vector3.UP, 2 if k % 2 else 3, 5)
+		else:
+			var part: float = PART_FLOWER if wild else PART_LEAF
+			var frame: Array = _frame(Vector3.UP)
+			for petal in 5:
+				var a: float = petal * TAU / 5.0
+				var outward: Vector3 = frame[0] * cos(a) + frame[1] * sin(a)
+				_leaf(top, top + outward * 0.011 + Vector3.UP * 0.006, top + outward * 0.022 + Vector3.UP * 0.004,
+					0.016, Color(0.45, 0.6, 0.95).lightened(_rng.randf_range(-0.04, 0.06)), true, Vector3.UP,
+					3 if petal == 0 else 1, 0, part)
 
 
 ## Grupo de hojas pequeñas alrededor de un brote, inclinadas hacia fuera y sin

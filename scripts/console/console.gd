@@ -382,6 +382,7 @@ func _register_commands() -> void:
 	_add(ConsoleCommand.new("sun", "sun <azimuth> [elevation] | sun auto <on|off>", "CON_HELP_SUN", _cmd_sun, 1))
 	_add(ConsoleCommand.new("season", SEASON_USAGE, "CON_HELP_SEASON", _cmd_season, 0, _complete_season))
 	_add(ConsoleCommand.new("time", "time [speed <1-120>]", "CON_HELP_TIME", _cmd_time))
+	_add(ConsoleCommand.new("farm", "farm [speed <0.1-100>]", "CON_HELP_FARM", _cmd_farm))
 	_add(ConsoleCommand.new("wake", "wake [on|off]", "CON_HELP_WAKE", _cmd_wake))
 	_add(ConsoleCommand.new("spray", "spray [on|off]", "CON_HELP_SPRAY", _cmd_spray))
 	_add(ConsoleCommand.new("shadows", "shadows [on|off]", "CON_HELP_SHADOWS", _cmd_shadows))
@@ -508,6 +509,34 @@ func _cmd_time(args: PackedStringArray) -> String:
 			return _paint(COLOR_ERR, tr("CON_USAGE") % "time speed <1-120>")
 		WorldTime.set_speed(value)
 	return _paint(COLOR_INFO, tr("CON_TIME_SPEED") % WorldTime.speed)
+
+
+## Lo rápido que crecen los cultivos (FarmingRules.growth_speed), solo en esta sesión: no se guarda en
+## data/farming/farming_rules.tres y al reiniciar vuelve a lo de allí.
+func _cmd_farm(args: PackedStringArray) -> String:
+	var rules := FarmingRules.current()
+	if not args.is_empty():
+		if args.size() != 2 or args[0] != "speed" or not args[1].is_valid_float():
+			return _paint(COLOR_ERR, tr("CON_USAGE") % "farm [speed <0.1-100>]")
+		var value := args[1].to_float()
+		if not is_finite(value) or value < 0.1 or value > 100.0:
+			return _paint(COLOR_ERR, tr("CON_USAGE") % "farm speed <0.1-100>")
+		rules.growth_speed = value
+		return _paint(COLOR_INFO, tr("CON_FARM_SPEED") % rules.growth_speed)
+	# Sin argumentos, también el campo más cercano al jugador (CropField.debug_text).
+	var out := _paint(COLOR_INFO, tr("CON_FARM_SPEED") % rules.growth_speed)
+	var player := _get_player()
+	var nearest: CropField = null
+	if player != null:
+		for node in get_tree().get_nodes_in_group(CropField.GROUP):
+			var field := node as CropField
+			if field != null and (nearest == null or field.global_position.distance_to(player.global_position)
+					< nearest.global_position.distance_to(player.global_position)):
+				nearest = field
+	var count := get_tree().get_nodes_in_group(CropField.GROUP).size()
+	if nearest != null:
+		out += "\n" + _paint(COLOR_MUTED, tr("CON_FARM_NEAREST") % [count, nearest.debug_text()])
+	return out
 
 
 ## Los dos factores que cruzan los cuatro loops del mar, mas la ganancia global. Si el mar suena

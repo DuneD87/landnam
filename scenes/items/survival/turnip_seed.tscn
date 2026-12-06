@@ -1,0 +1,8 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://data/items/meshes/survival/turnip_seed.res" id="1_a86f1"]
+
+[node name="TurnipSeed" type="Node3D" unique_id=1505411382]
+
+[node name="Mesh" type="MeshInstance3D" parent="." unique_id=92110019]
+mesh = ExtResource("1_a86f1")

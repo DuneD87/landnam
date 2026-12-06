@@ -1530,9 +1530,13 @@ func _sweep_blade(data: ItemData) -> void:
 ## el pico excava el terreno que se mira. Va con la fuerza del golpe (el combo y la carga).
 ## No sigue la hoja: un tronco fino o una piedra baja ni los rozaba; se mira lo que hay delante
 ## del cuerpo. Muerde como en un cuerpo: hitstop y temblor. La azada solo trabaja el suelo: allana
-## lo que se mira (el pesado, a la altura de los pies) y en la roca rebota.
+## lo que se mira (el pesado, a la altura de los pies) o, en modo arar, labra la celda que se mira
+## (PlayerFarming); en la roca rebota.
 func _harvest(data: ItemData) -> void:
 	if TerrainLeveling.levels(data):
+		if player.farming != null and player.farming.tilling():
+			player.farming.till_ahead(data.harvest_multiplier)
+			return
 		if player.action_controller.level_ahead(player.camera, _heavy, data.harvest_multiplier) == &"rock":
 			player.survival.notify(tr("HOE_TOO_HARD"))
 		return

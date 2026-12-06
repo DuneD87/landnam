@@ -284,6 +284,17 @@ uniform float trail_snow_clear : hint_range(0.0, 1.0) = 0.5;
 uniform vec3 trail_snow_tint : source_color = vec3(0.86, 0.84, 0.81);
 #include "res://shaders/terrain/trail_far.gdshaderinc"
 #include "res://shaders/lib/settlement_streets.gdshaderinc"
+#include "res://shaders/lib/farmland.gdshaderinc"
+// La tierra arada (farmland.gdshaderinc): el color del hondo de los surcos y el de los caballones
+// (lineal), lo que la oscurece regada y cuánto se marcan los surcos en la normal.
+uniform vec3 farmland_furrow_color = vec3(0.075, 0.052, 0.034);
+uniform vec3 farmland_ridge_color = vec3(0.165, 0.118, 0.078);
+uniform float farmland_wet_darkening : hint_range(0.0, 1.0) = 0.35;
+uniform float farmland_furrow_relief : hint_range(0.0, 1.0) = 0.3;
+// Los surcos se funden en tierra lisa cuando el píxel cubre de esto a esto (m): van cada medio metro
+// y, más finos que el píxel, el dibujo se pliega en ondas grandes (muaré).
+uniform float farmland_furrow_fade_start = 0.04;
+uniform float farmland_furrow_fade_end = 0.14;
 
 vec4 decode_8bit_vec4(float v) {
 	uint i = floatBitsToUint(v);
@@ -840,6 +851,32 @@ void fragment() {
                 final_roughness = mix(final_roughness, trail_maps.r, trail_t);
                 final_ao        = mix(final_ao, trail_maps.g, trail_t);
             }
+        }
+    }
+
+    // 6d) Tierra arada de los campos cercanos (farmland.gdshaderinc), por píxel: surcos a lo largo
+    // del eje X del campo, dos por celda, con los caballones donde van las matas (a 1/4 y 3/4 de la
+    // celda); regada, más oscura y algo menos áspera, pero mate (tierra, no barro). De lejos los surcos
+    // se funden (farmland_furrow_fade_*). Solo en la superficie; la nieve de 8.5 la tapa.
+    if (farmland_count > 0) {
+        vec3 farm_across;
+        vec3 farm = farmland_at(world_pos + u_world_offset, farm_across);
+        float till = farm.x * (1.0 - smoothstep(1.0, 3.0, v_underground_depth));
+        if (till > 0.002) {
+            float furrow_t = 1.0 - smoothstep(farmland_furrow_fade_start, farmland_furrow_fade_end, pixel_footprint);
+            float phase = 6.2831853 * 2.0 * (farm.z - 0.25);
+            float ridge = mix(0.5, 0.5 + 0.5 * cos(phase), furrow_t);
+            float clod = signed_fbm(planet_pos * 2.3);
+            vec3 soil = mix(farmland_furrow_color, farmland_ridge_color, ridge) * (1.0 + 0.3 * clod);
+            float wet = clamp(farm.y, 0.0, 1.0);
+            soil *= mix(1.0, 1.0 - farmland_wet_darkening, wet);
+            // La normal del terreno (con su detalle) y el vaivén de los surcos encima, que se apaga de lejos.
+            vec3 soil_normal = safe_normalize(final_normal + farm_across * sin(phase) * farmland_furrow_relief * furrow_t,
+                normal_world);
+            final_color     = mix(final_color, soil, till);
+            final_normal    = safe_normalize(mix(final_normal, soil_normal, till), normal_world);
+            final_roughness = mix(final_roughness, mix(0.96, 0.8, wet), till);
+            final_ao        = mix(final_ao, mix(0.85, 1.0, ridge), till);
         }
     }
 

@@ -143,6 +143,47 @@ static func draw(ci: RID, key: StringName, at: Vector2, size: float, color: Colo
 			_poly(ci, drop, color, w)
 			_line(ci, at + Vector2(-h, h * 0.85), at + Vector2(-h * 0.35, h * 0.85), color, w * 0.8)
 			_line(ci, at + Vector2(h * 0.35, h * 0.85), at + Vector2(h, h * 0.85), color, w * 0.8)
+		&"farm_barley":
+			# Una espiga: la caña y los granos a los dos lados, con las aristas arriba.
+			_line(ci, at + Vector2(0, h), at + Vector2(0, -h * 0.9), color, w * 0.8)
+			for k in 4:
+				var y := lerpf(h * 0.15, -h * 0.65, k / 3.0)
+				for side in [-1.0, 1.0]:
+					_fill(ci, [at + Vector2(0, y), at + Vector2(side * h * 0.38, y - h * 0.12),
+						at + Vector2(side * h * 0.3, y - h * 0.32), at + Vector2(0, y - h * 0.2)], color)
+			for side in [-1.0, 1.0]:
+				_line(ci, at + Vector2(side * h * 0.2, -h * 0.75), at + Vector2(side * h * 0.45, -h * 1.1), color, w * 0.5)
+		&"farm_bean":
+			# Una vaina curvada con tres habas dentro.
+			var pod: Array = []
+			for k in 13:
+				var t := k / 12.0
+				pod.append(at + Vector2(lerpf(-h, h, t), -sin(t * PI) * h * 0.25 - h * 0.25))
+			for k in 13:
+				var t := 1.0 - k / 12.0
+				pod.append(at + Vector2(lerpf(-h, h, t), sin(t * PI) * h * 0.35 - h * 0.25 + h * 0.15))
+			pod.append(pod[0])
+			_poly(ci, pod, color, w)
+			for k in 3:
+				_dot(ci, at + Vector2((k - 1) * h * 0.55, -h * 0.12), w * 1.2, color)
+			_line(ci, at + Vector2(h, -h * 0.25), at + Vector2(h * 1.05, h * 0.6), color, w * 0.7)
+		&"farm_turnip":
+			# Un nabo: la raíz redonda con el rabillo y tres hojas.
+			var root: Array = []
+			for k in 25:
+				var a := TAU * k / 24.0
+				root.append(at + Vector2(cos(a) * h * 0.6, h * 0.25 + sin(a) * h * 0.5))
+			_poly(ci, root, color, w)
+			_line(ci, at + Vector2(0, h * 0.75), at + Vector2(0, h * 1.05), color, w * 0.7)
+			for side in [-1.0, 0.0, 1.0]:
+				_line(ci, at + Vector2(0, -h * 0.25), at + Vector2(side * h * 0.55, -h * 1.0), color, w)
+		&"farm_flax":
+			# Una flor de cinco pétalos sobre un tallo fino.
+			var head := at + Vector2(0, -h * 0.35)
+			_line(ci, at + Vector2(0, h), head, color, w * 0.7)
+			for k in 5:
+				var a := TAU * k / 5.0 - PI * 0.5
+				_dot(ci, head + Vector2(cos(a), sin(a)) * h * 0.4, h * 0.24, color)
 		&"guard", &"guard_day", &"guard_night":
 			# Un escudo; de día con un sol y de noche con una luna.
 			_poly(ci, [at + Vector2(-h * 0.75, -h * 0.85), at + Vector2(h * 0.75, -h * 0.85), at + Vector2(h * 0.75, 0),

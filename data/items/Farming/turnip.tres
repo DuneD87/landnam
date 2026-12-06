@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://textures/icons/items/survival/turnip.png" id="1_icon"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_item"]
+[ext_resource type="Script" path="res://scripts/items/item_trait.gd" id="3_trait"]
+[ext_resource type="Script" path="res://scripts/items/traits/edible_trait.gd" id="4_edible"]
+[ext_resource type="Script" path="res://scripts/items/traits/cookable_trait.gd" id="5_cook"]
+
+[sub_resource type="Resource" id="Resource_edible0"]
+script = ExtResource("4_edible")
+hunger = 0.1
+thirst = 0.03
+
+[sub_resource type="Resource" id="Resource_cook1"]
+script = ExtResource("5_cook")
+result = &"roasted_turnip"
+cook_time = 50.0
+
+[resource]
+script = ExtResource("2_item")
+id = &"turnip"
+display_name = "ITEM_TURNIP"
+description = "ITEM_TURNIP_DESC"
+icon = ExtResource("1_icon")
+category = 3
+scene_path = "res://scenes/items/survival/turnip.tscn"
+max_stack = 20
+group = &"raw"
+traits = Array[ExtResource("3_trait")]([SubResource("Resource_edible0"), SubResource("Resource_cook1")])

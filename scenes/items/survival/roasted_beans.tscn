@@ -1,0 +1,8 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://data/items/meshes/survival/roasted_beans.res" id="1_xirkf"]
+
+[node name="RoastedBeans" type="Node3D" unique_id=1252476776]
+
+[node name="Mesh" type="MeshInstance3D" parent="." unique_id=1664005351]
+mesh = ExtResource("1_xirkf")

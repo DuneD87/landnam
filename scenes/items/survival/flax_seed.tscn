@@ -1,0 +1,8 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://data/items/meshes/survival/flax_seed.res" id="1_w7ur0"]
+
+[node name="FlaxSeed" type="Node3D" unique_id=110119936]
+
+[node name="Mesh" type="MeshInstance3D" parent="." unique_id=805171306]
+mesh = ExtResource("1_w7ur0")

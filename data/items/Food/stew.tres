@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://textures/icons/items/survival/stew.png" id="1_icon"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_item"]
+[ext_resource type="Script" path="res://scripts/items/item_trait.gd" id="3_trait"]
+[ext_resource type="Script" path="res://scripts/items/traits/edible_trait.gd" id="4_edible"]
+
+[sub_resource type="Resource" id="Resource_edible0"]
+script = ExtResource("4_edible")
+hunger = 0.6
+thirst = 0.12
+sanity = 0.08
+health = 15.0
+
+[resource]
+script = ExtResource("2_item")
+id = &"stew"
+display_name = "ITEM_STEW"
+description = "ITEM_STEW_DESC"
+icon = ExtResource("1_icon")
+category = 3
+scene_path = "res://scenes/items/survival/stew.tscn"
+max_stack = 10
+group = &"cooked"
+traits = Array[ExtResource("3_trait")]([SubResource("Resource_edible0")])

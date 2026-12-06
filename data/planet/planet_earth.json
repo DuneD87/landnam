@@ -1491,6 +1491,152 @@
 				}
 			},
 			{
+				"name": "wild_barley_generator_green",
+				"emit_mode": "EMIT_FROM_FACES",
+				"density": 0.0025,
+				"lod_density_falloff": 1.0,
+				"min_height": -25.0,
+				"max_height": 155.0,
+				"max_slope_degrees": 32.0,
+				"offset_along_normal": -0.025,
+				"min_scale": 0.85,
+				"max_scale": 1.25,
+				"noise_graph": "hemisphere_green_graph_path",
+				"noise": {
+					"frequency": 0.05,
+					"octaves": 2.0,
+					"dimension": "3D",
+					"seed": 211.0,
+					"on_scale": 0.25
+				},
+				"climate": {
+					"max": 41.0,
+					"soft": 1.5
+				}
+			},
+			{
+				"name": "wild_bean_generator_green",
+				"emit_mode": "EMIT_FROM_FACES",
+				"density": 0.0025,
+				"lod_density_falloff": 1.0,
+				"min_height": -25.0,
+				"max_height": 155.0,
+				"max_slope_degrees": 32.0,
+				"offset_along_normal": -0.025,
+				"min_scale": 0.85,
+				"max_scale": 1.25,
+				"noise_graph": "hemisphere_green_graph_path",
+				"noise": {
+					"frequency": 0.055,
+					"octaves": 2.0,
+					"dimension": "3D",
+					"seed": 223.0,
+					"on_scale": 0.25
+				},
+				"climate": {
+					"max": 41.0,
+					"soft": 1.5
+				}
+			},
+			{
+				"name": "wild_turnip_generator_green",
+				"emit_mode": "EMIT_FROM_FACES",
+				"density": 0.0025,
+				"lod_density_falloff": 1.0,
+				"min_height": -25.0,
+				"max_height": 155.0,
+				"max_slope_degrees": 32.0,
+				"offset_along_normal": -0.025,
+				"min_scale": 0.85,
+				"max_scale": 1.25,
+				"noise_graph": "hemisphere_green_graph_path",
+				"noise": {
+					"frequency": 0.06,
+					"octaves": 2.0,
+					"dimension": "3D",
+					"seed": 227.0,
+					"on_scale": 0.25
+				},
+				"climate": {
+					"max": 41.0,
+					"soft": 1.5
+				}
+			},
+			{
+				"name": "wild_turnip_generator_cold",
+				"emit_mode": "EMIT_FROM_FACES",
+				"density": 0.002,
+				"lod_density_falloff": 1.0,
+				"min_height": -45.0,
+				"max_height": 650.0,
+				"max_slope_degrees": 34.0,
+				"offset_along_normal": -0.025,
+				"min_scale": 0.75,
+				"max_scale": 1.1,
+				"noise_graph": "surface_graph_path",
+				"climate": {
+					"min": 41.0,
+					"max": 58.0,
+					"soft": 1.5
+				},
+				"noise": {
+					"frequency": 0.08399999999999999,
+					"octaves": 2.0,
+					"dimension": "3D",
+					"seed": 228.0,
+					"on_scale": 0.25
+				}
+			},
+			{
+				"name": "wild_flax_generator_green",
+				"emit_mode": "EMIT_FROM_FACES",
+				"density": 0.0025,
+				"lod_density_falloff": 1.0,
+				"min_height": -25.0,
+				"max_height": 155.0,
+				"max_slope_degrees": 32.0,
+				"offset_along_normal": -0.025,
+				"min_scale": 0.85,
+				"max_scale": 1.25,
+				"noise_graph": "hemisphere_green_graph_path",
+				"noise": {
+					"frequency": 0.05,
+					"octaves": 2.0,
+					"dimension": "3D",
+					"seed": 229.0,
+					"on_scale": 0.25
+				},
+				"climate": {
+					"max": 41.0,
+					"soft": 1.5
+				}
+			},
+			{
+				"name": "wild_flax_generator_cold",
+				"emit_mode": "EMIT_FROM_FACES",
+				"density": 0.002,
+				"lod_density_falloff": 1.0,
+				"min_height": -45.0,
+				"max_height": 650.0,
+				"max_slope_degrees": 34.0,
+				"offset_along_normal": -0.025,
+				"min_scale": 0.75,
+				"max_scale": 1.1,
+				"noise_graph": "surface_graph_path",
+				"climate": {
+					"min": 41.0,
+					"max": 58.0,
+					"soft": 1.5
+				},
+				"noise": {
+					"frequency": 0.06999999999999999,
+					"octaves": 2.0,
+					"dimension": "3D",
+					"seed": 230.0,
+					"on_scale": 0.25
+				}
+			},
+			{
 				"name": "flint_outcrop_generator",
 				"emit_mode": "EMIT_FROM_VERTICES",
 				"density": 0.003,
@@ -3531,6 +3677,250 @@
 				"generator": [
 					"yarrow_generator_green",
 					"yarrow_generator_cold"
+				],
+				"wind_speed": 0.18,
+				"lod_index": [
+					2.0
+				],
+				"instance_as_scene": false,
+				"cast_shadow": false,
+				"lod3_impostor": false,
+				"understory_lods": {
+					"fade_width_m": 24.0,
+					"max_distance_m": 176.0,
+					"lod_morph_start_m": [
+						14.0,
+						30.0,
+						48.0
+					],
+					"lod_morph_end_m": [
+						20.0,
+						42.0,
+						64.0
+					]
+				}
+			},
+			{
+				"scene": "res://scenes/planet/planet_items/vegetation/understory/wild_barley.tscn",
+				"generator": [
+					"wild_barley_generator_green"
+				],
+				"wind_speed": 0.18,
+				"lod_index": [
+					0.0,
+					1.0
+				],
+				"pickup": true,
+				"pickup_item": "barley",
+				"collision_distance_m": 12.0,
+				"instance_as_scene": false,
+				"cast_shadow": false,
+				"lod3_impostor": false,
+				"understory_lods": {
+					"split_m": 40.0,
+					"split_fade_m": 12.0,
+					"fade_width_m": 24.0,
+					"max_distance_m": 176.0,
+					"lod_morph_start_m": [
+						14.0,
+						30.0,
+						48.0
+					],
+					"lod_morph_end_m": [
+						20.0,
+						42.0,
+						64.0
+					]
+				}
+			},
+			{
+				"scene": "res://scenes/planet/planet_items/vegetation/understory/wild_barley.tscn",
+				"generator": [
+					"wild_barley_generator_green"
+				],
+				"wind_speed": 0.18,
+				"lod_index": [
+					2.0
+				],
+				"instance_as_scene": false,
+				"cast_shadow": false,
+				"lod3_impostor": false,
+				"understory_lods": {
+					"fade_width_m": 24.0,
+					"max_distance_m": 176.0,
+					"lod_morph_start_m": [
+						14.0,
+						30.0,
+						48.0
+					],
+					"lod_morph_end_m": [
+						20.0,
+						42.0,
+						64.0
+					]
+				}
+			},
+			{
+				"scene": "res://scenes/planet/planet_items/vegetation/understory/wild_bean.tscn",
+				"generator": [
+					"wild_bean_generator_green"
+				],
+				"wind_speed": 0.18,
+				"lod_index": [
+					0.0,
+					1.0
+				],
+				"pickup": true,
+				"pickup_item": "broad_bean",
+				"collision_distance_m": 12.0,
+				"instance_as_scene": false,
+				"cast_shadow": false,
+				"lod3_impostor": false,
+				"understory_lods": {
+					"split_m": 40.0,
+					"split_fade_m": 12.0,
+					"fade_width_m": 24.0,
+					"max_distance_m": 176.0,
+					"lod_morph_start_m": [
+						14.0,
+						30.0,
+						48.0
+					],
+					"lod_morph_end_m": [
+						20.0,
+						42.0,
+						64.0
+					]
+				}
+			},
+			{
+				"scene": "res://scenes/planet/planet_items/vegetation/understory/wild_bean.tscn",
+				"generator": [
+					"wild_bean_generator_green"
+				],
+				"wind_speed": 0.18,
+				"lod_index": [
+					2.0
+				],
+				"instance_as_scene": false,
+				"cast_shadow": false,
+				"lod3_impostor": false,
+				"understory_lods": {
+					"fade_width_m": 24.0,
+					"max_distance_m": 176.0,
+					"lod_morph_start_m": [
+						14.0,
+						30.0,
+						48.0
+					],
+					"lod_morph_end_m": [
+						20.0,
+						42.0,
+						64.0
+					]
+				}
+			},
+			{
+				"scene": "res://scenes/planet/planet_items/vegetation/understory/wild_turnip.tscn",
+				"generator": [
+					"wild_turnip_generator_green",
+					"wild_turnip_generator_cold"
+				],
+				"wind_speed": 0.18,
+				"lod_index": [
+					0.0,
+					1.0
+				],
+				"pickup": true,
+				"pickup_item": "turnip_seed",
+				"collision_distance_m": 12.0,
+				"instance_as_scene": false,
+				"cast_shadow": false,
+				"lod3_impostor": false,
+				"understory_lods": {
+					"split_m": 40.0,
+					"split_fade_m": 12.0,
+					"fade_width_m": 24.0,
+					"max_distance_m": 176.0,
+					"lod_morph_start_m": [
+						14.0,
+						30.0,
+						48.0
+					],
+					"lod_morph_end_m": [
+						20.0,
+						42.0,
+						64.0
+					]
+				}
+			},
+			{
+				"scene": "res://scenes/planet/planet_items/vegetation/understory/wild_turnip.tscn",
+				"generator": [
+					"wild_turnip_generator_green",
+					"wild_turnip_generator_cold"
+				],
+				"wind_speed": 0.18,
+				"lod_index": [
+					2.0
+				],
+				"instance_as_scene": false,
+				"cast_shadow": false,
+				"lod3_impostor": false,
+				"understory_lods": {
+					"fade_width_m": 24.0,
+					"max_distance_m": 176.0,
+					"lod_morph_start_m": [
+						14.0,
+						30.0,
+						48.0
+					],
+					"lod_morph_end_m": [
+						20.0,
+						42.0,
+						64.0
+					]
+				}
+			},
+			{
+				"scene": "res://scenes/planet/planet_items/vegetation/understory/wild_flax.tscn",
+				"generator": [
+					"wild_flax_generator_green",
+					"wild_flax_generator_cold"
+				],
+				"wind_speed": 0.18,
+				"lod_index": [
+					0.0,
+					1.0
+				],
+				"pickup": true,
+				"pickup_item": "flax_seed",
+				"collision_distance_m": 12.0,
+				"instance_as_scene": false,
+				"cast_shadow": false,
+				"lod3_impostor": false,
+				"understory_lods": {
+					"split_m": 40.0,
+					"split_fade_m": 12.0,
+					"fade_width_m": 24.0,
+					"max_distance_m": 176.0,
+					"lod_morph_start_m": [
+						14.0,
+						30.0,
+						48.0
+					],
+					"lod_morph_end_m": [
+						20.0,
+						42.0,
+						64.0
+					]
+				}
+			},
+			{
+				"scene": "res://scenes/planet/planet_items/vegetation/understory/wild_flax.tscn",
+				"generator": [
+					"wild_flax_generator_green",
+					"wild_flax_generator_cold"
 				],
 				"wind_speed": 0.18,
 				"lod_index": [

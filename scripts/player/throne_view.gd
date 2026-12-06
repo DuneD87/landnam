@@ -524,7 +524,7 @@ func _draw_cursor() -> void:
 	if _placing == SettlerWork.Job.NONE or not _cursor.is_finite():
 		return
 	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _ring_material)
-	var color := SettlerOrders.color_of(_placing)
+	var color := SettlerOrders.color_of(_placing, _placing_shift)
 	color.a = ZONE_ALPHA
 	_ring(mesh, _cursor, _zone_radius, color)
 	mesh.surface_end()
@@ -563,7 +563,7 @@ func _draw_zones() -> void:
 			if not started:
 				mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _ring_material)
 				started = true
-			var color := SettlerOrders.color_of(int(zone.job) as SettlerWork.Job)
+			var color := SettlerOrders.color_of(int(zone.job) as SettlerWork.Job, int(zone.shift))
 			color.a = 1.0 if int(zone.id) == _zone_sel else ZONE_ALPHA
 			_ring(mesh, center, float(zone.radius), color, true, RING_SEGMENTS,
 				maxf(_size * RING_WIDTH, 0.15) * (2.2 if int(zone.id) == _zone_sel else 1.0))
@@ -580,7 +580,7 @@ func _draw_zones() -> void:
 		if not started:
 			mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _ring_material)
 			started = true
-		var color := SettlerOrders.color_of(work.job)
+		var color := SettlerOrders.color_of(work.job, work.shift)
 		color.a = ZONE_ALPHA
 		if not work.zone.is_finite():
 			color.a *= 0.45
@@ -673,7 +673,7 @@ func _update_zone_labels() -> void:
 			var job := int(zone.job) as SettlerWork.Job
 			label.text = tr("THRONE_ZONE_LABEL") % [tr(SettlerOrders.name_of(job, int(zone.shift))),
 				zones.members(id, _settlers).size(), int(zone.quota)]
-			var color := SettlerOrders.color_of(job).lightened(0.35)
+			var color := SettlerOrders.color_of(job, int(zone.shift)).lightened(0.35)
 			label.modulate = SELECTED_COLOR if id == _zone_sel else color
 	for id in _zone_labels.keys():
 		if not seen.has(id):
@@ -878,7 +878,7 @@ func _pick(at: Vector2) -> void:
 ## Con zona ([at] finito) queda como zona del trono (SettlerZones) con un cupo de tantos como elegidos
 ## (al menos uno), que llenan los sin oficio si no se elige a nadie.
 func _assign(job: SettlerWork.Job, at: Vector3, radius: float) -> void:
-	var shift := _placing_shift if job == SettlerWork.Job.GUARD else 0
+	var shift := _placing_shift if SettlerOrders.uses_shift(job) else 0
 	var chosen: Array[Companion] = []
 	for c in _selected.keys():
 		if is_instance_valid(c) and not (c as Companion).dead:

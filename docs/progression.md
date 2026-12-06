@@ -18,6 +18,8 @@ cambiar desde el inspector sin tocar código.
 | Pescar | 12 | `PlayerFishing._land_catch` |
 | Construir | 1 por material gastado | `BuildingSystem` al cobrar un bloque; `SiteBuilder` por pieza puesta de un plano |
 | Parar un golpe | 3 | `PlayerCombat._on_guard_parried` |
+| Arar | 1 por celda | `PlayerFarming.till_ahead` |
+| Cosechar | 3 por celda | `PlayerFarming.use_ahead` |
 
 Fundir en el horno y cocinar en la hoguera no dan XP, a propósito: ni asar ni lo que se cuece junto
 a ella en la ventana de fabricar (la tisana de milenrama).
@@ -31,8 +33,8 @@ desangrado o de una flecha.
 **Lo repetido rinde menos.** Cada motivo con límite (`repeat_cap`) rinde
 `1 / (1 + reciente / límite)`, donde «reciente» es lo ganado por él que se va olvidando con una vida
 media de 5 minutos. Talar 8 árboles seguidos (120 XP) deja el siguiente a la mitad. Así poner y
-quitar bloques o fabricar en serie no sube de nivel. Matar, despellejar, pescar y recuperar la XP de
-la bolsa no tienen límite.
+quitar bloques o fabricar en serie no sube de nivel. Matar, despellejar, pescar, cosechar y recuperar la
+XP de la bolsa no tienen límite.
 
 | Motivo | Límite |
 |---|---|
@@ -41,6 +43,7 @@ la bolsa no tienen límite.
 | Picar piedra | 60 |
 | Cavar | 20 |
 | Parar | 15 |
+| Arar | 30 |
 
 Para quien la da: `Progression.reward(actor, motivo, unidades)` y `Progression.reward_kill(killer,
 victim)` no hacen nada si `actor` no lleva `progression`, así que se pueden llamar desde cualquier

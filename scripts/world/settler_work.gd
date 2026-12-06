@@ -19,7 +19,7 @@ class_name SettlerWork extends RefCounted
 ## su ritmo (rate: precalculado con su herramienta y corregido con lo que ha tardado de verdad), con
 ## su herramienta, en su horario y mientras quepa en el cofre. Limpiar una zona solo avanza cerca.
 ##
-## Los demás oficios (construir, hacer guardia, cazar, pescar, cocinar, traer agua) los lleva cada uno su
+## Los demás oficios (construir, hacer guardia, cazar, pescar, cocinar, traer agua, labrar) los lleva cada uno su
 ## SettlerTask, que este crea al mandarlo (assign) y al que pasa cada paso; aquí queda lo común: el
 ## oficio, la zona, el estado, el guardado y las reservas. Con hambre o sed (SettlerMeals) todos van a
 ## la mitad de ritmo (pace). Ver docs/villagers.md.
@@ -36,7 +36,8 @@ class_name SettlerWork extends RefCounted
 ## solo eso: al constructor, directo a su obra (y se apunta en SettlerBuild._hauls para que nadie más
 ## lo traiga); al cocinero, en mano. Lo que nadie necesita sigue al cofre o al morral.
 
-enum Job {NONE, FELL, MINE, CLEAR, BUILD, GUARD, HUNT, FISH, COOK, WATER}
+## Los nuevos, al final: se guardan por número.
+enum Job {NONE, FELL, MINE, CLEAR, BUILD, GUARD, HUNT, FISH, COOK, WATER, FARM}
 ## Cómo va, para la charla (y en el futuro, lo que se ve sobre él). BLOCKED: parado por lo que dice
 ## reason (los oficios de SettlerTask).
 enum Status {IDLE, WORKING, NO_TOOL, NO_CHEST, CHEST_FULL, DONE, OFF_HOURS, AWAY, BLOCKED}
@@ -47,10 +48,11 @@ enum Step {SEEK, STRIKE, CLEAR_OF, SETTLE, DEPOSIT}
 ## El oficio de cada trabajo, el que se marca en los cofres (Storage.jobs).
 ## El guardia y el aguador no usan cofres.
 const JOB_IDS := {Job.FELL: &"fell", Job.MINE: &"mine", Job.CLEAR: &"clear", Job.BUILD: &"build",
-	Job.HUNT: &"hunt", Job.FISH: &"fish", Job.COOK: &"cook"}
+	Job.HUNT: &"hunt", Job.FISH: &"fish", Job.COOK: &"cook", Job.FARM: &"farm"}
 const JOB_NAMES := {Job.FELL: "SETTLER_JOB_FELL", Job.MINE: "SETTLER_JOB_MINE", Job.CLEAR: "SETTLER_JOB_CLEAR",
 	Job.BUILD: "SETTLER_JOB_BUILD", Job.GUARD: "SETTLER_JOB_GUARD", Job.HUNT: "SETTLER_JOB_HUNT",
-	Job.FISH: "SETTLER_JOB_FISH", Job.COOK: "SETTLER_JOB_COOK", Job.WATER: "SETTLER_JOB_WATER"}
+	Job.FISH: "SETTLER_JOB_FISH", Job.COOK: "SETTLER_JOB_COOK", Job.WATER: "SETTLER_JOB_WATER",
+	Job.FARM: "SETTLER_JOB_FARM"}
 ## Con hambre (o con sed) trabaja a este ritmo; con las dos, a su cuadrado.
 const HUNGRY_PACE := 0.5
 ## Dónde busca (m): alrededor de la base, o la zona que se limpia.
@@ -125,7 +127,7 @@ var zone_id := -1
 var gathered := 0
 ## Lo que saca por segundo con cada oficio (medido; sin medir, rate lo calcula).
 var rates := {}
-## El turno del guardia (0 de día, 1 de noche) y, parado (Status.BLOCKED), por qué (ya traducido).
+## El turno del guardia (0 de día, 1 de noche) o el cultivo del labrador (Crops.LIST) y, parado (Status.BLOCKED), por qué (ya traducido).
 var shift := 0
 var reason := ""
 ## Lo mismo sin traducir: su clave (SETTLER_NEED_HAMMER...) y sus argumentos; con _ME, en primera
@@ -201,7 +203,8 @@ func busy() -> bool:
 
 
 ## Empieza [what] (en [at], marco del terreno, si es limpiar: si no, alrededor de la base). [turn]: el
-## turno del guardia (0 de día, 1 de noche). [in_field]: en campo (ver arriba).
+## turno del guardia (0 de día, 1 de noche) o lo que siembra el labrador (Crops.LIST). [in_field]: en
+## campo (ver arriba).
 func assign(what: Job, at := Vector3.INF, radius := -1.0, turn := 0, in_field := false) -> void:
 	stop()
 	zone_id = -1
@@ -231,6 +234,8 @@ func _make_task(what: Job) -> SettlerTask:
 			return SettlerCook.new(self)
 		Job.WATER:
 			return SettlerWater.new(self)
+		Job.FARM:
+			return SettlerFarm.new(self)
 	return null
 
 

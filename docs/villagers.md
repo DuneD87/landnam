@@ -976,6 +976,12 @@ en el morral*). Lejos del jugador cada uno sigue a su manera, sin moverse.
   20 s). Sin bebedero o sin agua dulce en su zona, parado. Con la zona lejos de la cámara va hacia ella,
   como el pescador. Lejos, si ya había encontrado su orilla o el mapa dice que en su zona hay un río o un
   lago, echa sus odres una vez cada 2 minutos. Lo que lleva y su orilla se guardan.
+- **Labrador** (`SettlerFarm`, **Sembrar cebada / habas / nabos / lino**): ara un campo (`CropField`) en
+  su zona marcada (como mucho 6 m de radio y 64 celdas) con la **azada** de su morral, lo siembra con la
+  semilla de su cultivo (del morral o de los cofres), lo riega con odres llenados en el bebedero y cosecha
+  lo maduro. Lo cosechado va al comedero (lo que se come, sin cocinero) o al cofre que acepte su oficio;
+  de su semilla se queda 12. Sin azada o sin semilla, parado. Lejos no ara: cada 40 s cosecha, siembra
+  y riega hasta 6 celdas sin moverse. Ver docs/farming.md.
 
 Con hambre o con sed todos van a la mitad de ritmo (con las dos, a un cuarto).
 
@@ -995,7 +1001,8 @@ se sienta (`ThroneView`: `village/throne_sit` y luego `village/throne_idle`, en 
   suelo. Alejada del todo (a más de ~180 m) los árboles pierden su cuerpo y el trabajo espera;
 - el nombre y el oficio de cada colono sobre su cabeza (en amarillo, los elegidos) y sus zonas en el
   suelo: verde talar, azul picar, naranja limpiar, amarillo construir, rojo la guardia, marrón cazar y
-  turquesa pescar; tenue, la de alrededor de su base;
+  turquesa pescar; las del labrador, ocre la cebada, verde las habas, malva los nabos y azul el lino;
+  tenue, la de alrededor de su base;
 - arriba a la izquierda, lo que tiene la base (`BaseSupplies`), cada cosa con su barra en verde,
   naranja o rojo: **camas** (los petates a menos de 40 m de la base de alguno, contra cuántos son: una
   por colono va bien; si faltan, el resto duerme en el suelo), **comida** (para cuántos días da lo de
@@ -1013,7 +1020,8 @@ se sienta (`ThroneView`: `village/throne_sit` y luego `village/throne_idle`, en 
   y doble clic lleva la vista hasta él; con el ratón sobre una tarjeta, su aro en el mapa se agranda;
 - a la derecha, debajo de los números de cada oficio, los oficios por categoría, cada uno con su
   dibujo (`OrderGlyphs`, el mismo trazo que la rueda del grupo) en el color de su zona: **Recursos** (Tala árboles, Pica piedra, Limpia una zona), **Comida**
-  (Sal a cazar, Ponte a pescar, Cocina, Trae agua), **Obras** (Construye las obras) y **Defensa** (Guardia de día,
+  (Sal a cazar, Ponte a pescar, Cocina, Trae agua), **Campo** (Sembrar cebada, habas, nabos o lino),
+  **Obras** (Construye las obras) y **Defensa** (Guardia de día,
   Guardia de noche); aparte, **Deja eso** y **Seguidme**. Salvo cocinar, sale un círculo bajo el ratón: clic lo pone (la rueda cambia el radio, de
   4 a 60 m); con clic derecho van alrededor de su base, y limpiar y la guardia se cancelan.
   Con zona, la orden queda como **zona del trono** (`SettlerZones`, en `SettlementCompanions.zones`, que

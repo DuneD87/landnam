@@ -56,6 +56,7 @@ Van en `ItemData.traits` y se buscan por su tipo con
 | `SailTrait` | Eficiencia del paño; la superficie se calcula desde el diseño de cada instancia | vela de pieles a medida |
 | `DoorTrait` | Cierra un hueco de la construcción: las medidas con que sale en el menú de bloques y si va siempre de pie | puerta (1 × 3, de pie) y trampilla (1 × 1) de madera |
 | `RemedyTrait` | Cura: vida al momento, «Recuperándose» unos segundos, corta el sangrado, cierra las partes heridas y quita estados | milenrama, emplasto, bebedizo, tablilla |
+| `SeedTrait` | Se siembra en la tierra arada: su cultivo (`Crops.DATA`). La ficha dice qué da y en cuántos días | cebada, habas, semillas de nabo y de lino |
 
 Un rasgo nuevo es una clase que hereda de `ItemTrait` en
 `scripts/items/traits/`, con su `describe()` para la ficha.
@@ -77,6 +78,11 @@ Un rasgo nuevo es una clase que hereda de `ItemTrait` en
 | Emplasto de milenrama | `yarrow_poultice` | Corta todo el sangrado (un muñón, a medias), cierra el 35 % de cada parte herida, vida +5 y 12 s de recuperación |
 | Bebedizo de milenrama | `yarrow_draught` | 40 s de recuperación (+60), cierra el 15 % de las partes, quita la intoxicación y la sed (+15 %) |
 | Tablilla | `splint` | Cura la pierna rota |
+| Cebada, habas | `barley`, `broad_bean` | Grano y legumbre: se siembran (con su propio grano) y se asan; las habas crudas se comen, poco. Ver [farming.md](farming.md) |
+| Nabo | `turnip` | Se come crudo o se asa |
+| Semillas de nabo y de lino | `turnip_seed`, `flax_seed` | Se siembran; el lino da fibra vegetal |
+| Torta de cebada, habas tostadas, nabo asado | `barley_flatbread`, `roasted_beans`, `roasted_turnip` | Asados en la hoguera |
+| Gachas de cebada, guiso | `barley_porridge`, `stew` | Se cuecen en la hoguera con agua; el guiso (nabo, habas y carne) es la comida más completa |
 | Menas | `flint`, `obsidian`, `copper_ore`, `tin_ore`, `bog_iron`, `iron_01`, `coal`, `silver_ore`, `gold_01`, `sulfur` | Los diez materiales del mundo: ver [terrain_materials.md](terrain_materials.md#menas). El carbón arde 300 s y es el mejor combustible del horno |
 | Lingote de bronce | `bronze_ingot` | Material (Metales): sale del horno con malaquita y casiterita |
 | Hoguera | `campfire` | Se planta en el suelo |
@@ -441,6 +447,8 @@ necesita:
 
 La azada de piedra (`stone_hoe_01`) allana el terreno (`TerrainLeveling`). Se
 lleva en la mano y golpea como el pico: parada, en el sitio.
+Con B cambia a **arar**: deja la celda que se mira lista para sembrar (ver
+[farming.md](farming.md)). Lo de abajo es el modo de allanar.
 
 - **Dónde:** un círculo donde se mira, a menos de 4,5 m de los pies. Allana del
   todo hasta 1,1 m del centro y desde ahí se funde con lo de fuera hasta 1,9 m.

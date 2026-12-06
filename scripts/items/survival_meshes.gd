@@ -45,6 +45,19 @@ const SAPPHIRE := &"sapphire"
 const EMERALD := &"emerald"
 const RUBY := &"ruby"
 const DIAMOND := &"diamond"
+# Lo del campo (Crops) y lo que se cocina con ello.
+const GRAIN := &"grain"
+const BEAN_POD := &"bean_pod"
+const BEAN := &"bean"
+const ROAST_BEAN := &"roast_bean"
+const TURNIP_ROOT := &"turnip_root"
+const TURNIP_TOP := &"turnip_top"
+const ROAST_TURNIP := &"roast_turnip"
+const BREAD := &"bread"
+const PORRIDGE := &"porridge"
+const STEW := &"stew"
+const SEED_DARK := &"seed_dark"
+const SEED_GOLD := &"seed_gold"
 
 
 static func make_material(kind: StringName) -> StandardMaterial3D:
@@ -173,6 +186,42 @@ static func make_material(kind: StringName) -> StandardMaterial3D:
 			mat.metallic_specular = 1.0
 			mat.rim_enabled = true
 			mat.rim = 0.6
+		GRAIN:
+			mat.albedo_texture = ProcMesh.noise_texture(Color(0.62, 0.48, 0.22), Color(0.90, 0.78, 0.46), 6.0, 181)
+			mat.roughness = 0.7
+		BEAN_POD:
+			mat.albedo_texture = ProcMesh.noise_texture(Color(0.22, 0.34, 0.14), Color(0.42, 0.56, 0.26), 3.0, 191)
+			mat.roughness = 0.55
+		BEAN:
+			mat.albedo_texture = ProcMesh.noise_texture(Color(0.56, 0.60, 0.36), Color(0.78, 0.80, 0.58), 4.0, 193)
+			mat.roughness = 0.45
+		ROAST_BEAN:
+			mat.albedo_texture = ProcMesh.noise_texture(Color(0.24, 0.15, 0.07), Color(0.50, 0.35, 0.18), 5.0, 197)
+			mat.roughness = 0.6
+		TURNIP_ROOT:
+			mat.albedo_texture = ProcMesh.noise_texture(Color(0.80, 0.76, 0.68), Color(0.96, 0.94, 0.88), 3.0, 199)
+			mat.roughness = 0.5
+		TURNIP_TOP:
+			mat.albedo_texture = ProcMesh.noise_texture(Color(0.36, 0.10, 0.28), Color(0.62, 0.30, 0.52), 3.0, 211)
+			mat.roughness = 0.45
+		ROAST_TURNIP:
+			mat.albedo_texture = ProcMesh.noise_texture(Color(0.30, 0.16, 0.08), Color(0.70, 0.50, 0.28), 5.0, 223)
+			mat.roughness = 0.6
+		BREAD:
+			mat.albedo_texture = ProcMesh.noise_texture(Color(0.42, 0.26, 0.11), Color(0.80, 0.62, 0.36), 7.0, 227)
+			mat.roughness = 0.85
+		PORRIDGE:
+			mat.albedo_texture = ProcMesh.noise_texture(Color(0.70, 0.62, 0.46), Color(0.90, 0.84, 0.68), 9.0, 229)
+			mat.roughness = 0.4
+		STEW:
+			mat.albedo_texture = ProcMesh.noise_texture(Color(0.26, 0.15, 0.07), Color(0.50, 0.34, 0.16), 6.0, 233)
+			mat.roughness = 0.3
+		SEED_DARK:
+			mat.albedo_texture = ProcMesh.noise_texture(Color(0.16, 0.07, 0.05), Color(0.38, 0.20, 0.14), 8.0, 239)
+			mat.roughness = 0.35
+		SEED_GOLD:
+			mat.albedo_texture = ProcMesh.noise_texture(Color(0.42, 0.26, 0.10), Color(0.72, 0.52, 0.26), 8.0, 241)
+			mat.roughness = 0.25
 		_:
 			return WeaponMeshes.make_material(kind)
 	return mat
@@ -892,3 +941,144 @@ static func bronze_forge() -> ArrayMesh:
 		Vector2(0.0, 0.49)], 12, Vector3(1.0, 0.0, 0.08))
 	WeaponMeshes.lump(stone, Vector3(1.0, 0.56, 0.08), 0.14, 211, 0.55, 0.12)
 	return b.commit(make_material, true)
+
+
+# --- El campo ---------------------------------------------------------------------------------------
+
+## Cebada: un manojo de cinco espigas atado con fibra, con los granos en dos filas y las aristas
+## largas. Las cañas abajo, en el origen, y las espigas hacia +Y.
+static func barley_sheaf() -> ArrayMesh:
+	var b := ProcMesh.Builder.new()
+	var stalk := b.st(GRAIN)
+	for k in 5:
+		var a := TAU * k / 5.0 + 0.3
+		var out := Vector3(cos(a), 0.0, sin(a))
+		var top := out * 0.022 + Vector3.UP * 0.07
+		ProcMesh.tube(stalk, PackedVector3Array([out * 0.003 - Vector3.UP * 0.09, top]),
+			PackedVector2Array([Vector2(0.0024, 0.0024), Vector2(0.002, 0.002)]), 5)
+		var axis := (out * 0.25 + Vector3.UP).normalized()
+		var side := axis.cross(out).normalized()
+		for g in 8:
+			var at := top + axis * (0.004 + g * 0.0075)
+			for sign_side in [-1.0, 1.0]:
+				var grain: Vector3 = at + side * sign_side * 0.0032
+				ProcMesh.lathe(stalk, [Vector2(0.0, -0.005), Vector2(0.0034, -0.001), Vector2(0.0026, 0.003),
+					Vector2(0.0, 0.0055)], 6, grain)
+				if g % 2 == 1:
+					ProcMesh.tube(stalk, PackedVector3Array([grain + axis * 0.004, grain + (axis + side * sign_side * 0.2).normalized() * 0.06]),
+						PackedVector2Array([Vector2(0.0007, 0.0007), Vector2(0.0003, 0.0003)]), 3)
+	ProcMesh.lathe(b.st(WeaponMeshes.CORD), [Vector2(0.008, -0.045), Vector2(0.0095, -0.04), Vector2(0.008, -0.035)], 8)
+	return b.commit(make_material)
+
+
+## Habas: una vaina gorda algo curvada y, a su lado, tres habas sueltas.
+static func broad_beans() -> ArrayMesh:
+	var b := ProcMesh.Builder.new()
+	var points := PackedVector3Array()
+	var radii := PackedVector2Array()
+	for i in 9:
+		var t := i / 8.0
+		points.append(Vector3(lerpf(-0.07, 0.07, t), 0.012 * sin(t * PI), 0.01 * sin(t * PI * 1.3)))
+		var r := 0.016 * pow(sin(t * PI), 0.55) + 0.0015
+		radii.append(Vector2(r, r * 0.75))
+	ProcMesh.tube(b.st(BEAN_POD), points, radii, 8)
+	var bean := b.st(BEAN)
+	for k in 3:
+		_lens(bean, Vector3(-0.03 + k * 0.026, -0.012, 0.03 + (k % 2) * 0.008), 0.012, 0.008)
+	return b.commit(make_material)
+
+
+## Habas tostadas: un puñado de habas pardas amontonadas.
+static func roasted_beans() -> ArrayMesh:
+	var b := ProcMesh.Builder.new()
+	var st := b.st(ROAST_BEAN)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 257
+	for k in 7:
+		var a := TAU * k / 6.0
+		var at := Vector3(cos(a), 0.0, sin(a)) * (0.0 if k == 6 else 0.022) + Vector3.UP * (0.008 if k == 6 else 0.0)
+		_lens(st, at + Vector3(rng.randf_range(-0.003, 0.003), 0.0, rng.randf_range(-0.003, 0.003)), 0.0115, 0.0075)
+	return b.commit(make_material)
+
+
+## Una lenteja de radio [radius] y grueso [thickness] tumbada, de cara a +Y, centrada en [at].
+static func _lens(st: SurfaceTool, at: Vector3, radius: float, thickness: float) -> void:
+	ProcMesh.lathe(st, [Vector2(0.0, 0.0), Vector2(radius * 0.8, thickness * 0.18), Vector2(radius, thickness * 0.5),
+		Vector2(radius * 0.8, thickness * 0.85), Vector2(0.0, thickness)], 10, at)
+
+
+## Nabo: la raíz redonda, blanca abajo y morada arriba, con su rabillo y los arranques de las hojas.
+## Con [roasted], asado: sin hojas y tostado.
+static func turnip(roasted: bool = false) -> ArrayMesh:
+	var b := ProcMesh.Builder.new()
+	var low := b.st(ROAST_TURNIP if roasted else TURNIP_ROOT)
+	var high := b.st(ROAST_TURNIP if roasted else TURNIP_TOP)
+	var shrink := 0.88 if roasted else 1.0
+	var bottom := [Vector2(0.0, -0.075), Vector2(0.002, -0.06), Vector2(0.008, -0.045), Vector2(0.024, -0.03),
+		Vector2(0.037, -0.012), Vector2(0.042, 0.004)]
+	var top := [Vector2(0.042, 0.004), Vector2(0.039, 0.018), Vector2(0.028, 0.032), Vector2(0.012, 0.04),
+		Vector2(0.0, 0.042)]
+	ProcMesh.lathe(low, _scaled(bottom, shrink), 14)
+	ProcMesh.lathe(high, _scaled(top, shrink), 14)
+	if not roasted:
+		var leaf := b.st(HERB)
+		for k in 4:
+			var a := TAU * k / 4.0 + 0.4
+			var out := Vector3(cos(a), 0.0, sin(a))
+			ProcMesh.tube(leaf, PackedVector3Array([Vector3.UP * 0.038, Vector3.UP * 0.06 + out * 0.012,
+				Vector3.UP * 0.075 + out * 0.03]), PackedVector2Array([Vector2(0.004, 0.003), Vector2(0.0035, 0.0025),
+				Vector2(0.002, 0.0015)]), 5)
+	return b.commit(make_material)
+
+
+static func _scaled(profile: Array, k: float) -> Array:
+	var out := []
+	for p: Vector2 in profile:
+		out.append(p * k)
+	return out
+
+
+## Bolsita de cuero con semillas, atada al cuello, con unas pocas desparramadas al pie: [kind] es el
+## material de las semillas (SEED_DARK, el nabo; SEED_GOLD, la linaza).
+static func seed_pouch(kind: StringName) -> ArrayMesh:
+	var b := ProcMesh.Builder.new()
+	ProcMesh.lathe(b.st(HIDE), [Vector2(0.0, 0.0), Vector2(0.026, 0.004), Vector2(0.036, 0.022),
+		Vector2(0.032, 0.045), Vector2(0.014, 0.062), Vector2(0.012, 0.068), Vector2(0.022, 0.08),
+		Vector2(0.0, 0.078)], 12)
+	ProcMesh.lathe(b.st(WeaponMeshes.CORD), [Vector2(0.0125, 0.06), Vector2(0.0145, 0.064), Vector2(0.0125, 0.068)], 10)
+	var seeds := b.st(kind)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 263
+	for k in 9:
+		var a := rng.randf_range(-0.9, 0.9)
+		var r := rng.randf_range(0.04, 0.058)
+		ProcMesh.lathe(seeds, [Vector2(0.0, 0.0), Vector2(0.0035, 0.0015), Vector2(0.0, 0.003)], 6,
+			Vector3(cos(a) * r, 0.0, sin(a) * r))
+	return b.commit(make_material)
+
+
+## Torta de cebada: un pan plano y redondo cocido en las piedras del fuego.
+static func flatbread() -> ArrayMesh:
+	var b := ProcMesh.Builder.new()
+	ProcMesh.lathe(b.st(BREAD), [Vector2(0.0, 0.0), Vector2(0.052, 0.0), Vector2(0.06, 0.006), Vector2(0.056, 0.013),
+		Vector2(0.03, 0.017), Vector2(0.0, 0.018)], 16)
+	return b.commit(make_material)
+
+
+## Cuenco de madera con [kind] (PORRIDGE, las gachas; STEW, el guiso, con tropezones).
+static func bowl(kind: StringName) -> ArrayMesh:
+	var b := ProcMesh.Builder.new()
+	ProcMesh.lathe(b.st(WeaponMeshes.WOOD), [Vector2(0.0, 0.0), Vector2(0.03, 0.0), Vector2(0.052, 0.018),
+		Vector2(0.064, 0.042), Vector2(0.066, 0.048), Vector2(0.06, 0.047), Vector2(0.054, 0.03),
+		Vector2(0.03, 0.013), Vector2(0.0, 0.011)], 16)
+	ProcMesh.lathe(b.st(kind), [Vector2(0.057, 0.036), Vector2(0.03, 0.038), Vector2(0.0, 0.039)], 16)
+	if kind == STEW:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 269
+		for k in 6:
+			var a := TAU * k / 6.0 + rng.randf()
+			var r := rng.randf_range(0.01, 0.04)
+			var piece := b.st([TURNIP_ROOT, ROAST_BEAN, COOKED_MEAT][k % 3])
+			ProcMesh.lathe(piece, [Vector2(0.0, 0.034), Vector2(0.007, 0.038), Vector2(0.0, 0.043)], 6,
+				Vector3(cos(a) * r, 0.0, sin(a) * r))
+	return b.commit(make_material)

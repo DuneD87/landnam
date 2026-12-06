@@ -26,6 +26,8 @@ extends Resource
 	&"fish": 12.0,
 	&"build": 1.0,
 	&"parry": 3.0,
+	&"till": 1.0,
+	&"harvest_crop": 3.0,
 }
 ## La XP de un motivo que se puede ganar seguida antes de que rinda la mitad (luego un tercio, un
 ## cuarto...). Se va olvidando con una vida media de repeat_half_life (s). Sin entrada, no se limita.
@@ -36,6 +38,7 @@ extends Resource
 	&"craft": 80.0,
 	&"build": 80.0,
 	&"parry": 15.0,
+	&"till": 30.0,
 }
 @export var repeat_half_life := 300.0
 ## Lo que se multiplica la XP de una receta la primera vez que se fabrica.

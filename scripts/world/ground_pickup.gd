@@ -2,9 +2,10 @@ class_name GroundPickup
 extends RefCounted
 
 ## Lo que se recoge del suelo con la tecla de acción: los objetos del planeta marcados "pickup" en
-## su JSON (ramas caídas, piedras pequeñas, los arbustos, que dan fibra, y las hierbas como la
-## milenrama). Cerca del jugador llevan un cuerpo en PhysicsLayers.PICKUP, que no estorba a nadie; al
-## cogerlo se quita de la multimalla del instancer. Una rama caída da un puñado de ramas (BRANCHES),
+## su JSON (ramas caídas, piedras pequeñas, los arbustos, que dan fibra, las hierbas como la
+## milenrama y los parientes silvestres de lo que se siembra, que dan semilla). Cerca del jugador
+## llevan un cuerpo en PhysicsLayers.PICKUP, que no estorba a nadie; al cogerlo se quita de la
+## multimalla del instancer. Una rama caída da un puñado de ramas (BRANCHES),
 ## las piedras dan munición según su tamaño, y las más grandes (escala > MAX_ROCK_SCALE) no se
 ## levantan. Las plantas (PLANTS) solo se arrancan mirándolas: hay tantas, sobre todo en las
 ## orillas, que si no se llevarían la tecla de beber o de recoger lo soltado. Todo suena igual al
@@ -23,7 +24,9 @@ const STONES_PER_SCALE := 1.5
 ## Plantas: lo que da una mata por unidad de escala (entre 1 y 4), y lo cerca del centro de la vista
 ## que tiene que estar para arrancarla (grados).
 const FIBER_ID := &"plant_fiber"
-const PLANTS := {FIBER_ID: 2.5, &"yarrow": 1.6}
+## Las silvestres de lo que se siembra (Crops) dan su primera semilla: cebada, habas, nabo y lino.
+const PLANTS := {FIBER_ID: 2.5, &"yarrow": 1.6, &"barley": 1.8, &"broad_bean": 1.8, &"turnip_seed": 1.5,
+	&"flax_seed": 1.5}
 const LOOK_ANGLE := 30.0
 
 ## Todos los planetas con cosas que recoger (la escena tiene más de uno: la Tierra y la Luna). Los

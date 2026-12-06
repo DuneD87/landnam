@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://textures/icons/items/survival/flax_seed.png" id="1_icon"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_item"]
+[ext_resource type="Script" path="res://scripts/items/item_trait.gd" id="3_trait"]
+[ext_resource type="Script" path="res://scripts/items/traits/seed_trait.gd" id="4_seed"]
+
+[sub_resource type="Resource" id="Resource_seed0"]
+script = ExtResource("4_seed")
+crop = &"flax"
+
+[resource]
+script = ExtResource("2_item")
+id = &"flax_seed"
+display_name = "ITEM_FLAX_SEED"
+description = "ITEM_FLAX_SEED_DESC"
+icon = ExtResource("1_icon")
+category = 0
+scene_path = "res://scenes/items/survival/flax_seed.tscn"
+max_stack = 50
+group = &"seed"
+traits = Array[ExtResource("3_trait")]([SubResource("Resource_seed0")])
