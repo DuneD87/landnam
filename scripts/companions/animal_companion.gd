@@ -1,5 +1,5 @@
 class_name AnimalCompanion
-extends CharacterBody3D
+extends CompanionBody
 
 ## Una mascota del jugador (el perro Nuca; más adelante el gato): va con él desde el principio y para
 ## siempre. No se despide, no se queda a vivir en la base y no muere: sin vida cae malherido y se
@@ -31,40 +31,20 @@ const TELEPORT := 50.0
 const BEHIND := 2.0
 const TELEPORT_ANGLES: Array[float] = [30.0, -30.0, 75.0, -75.0, 0.0, 120.0, -120.0, 180.0]
 const ACCEL := 14.0
-## En el suelo empuja hacia él a STICK m/s (contra una pared de una construcción no deja el suelo).
-const STICK := 0.5
-## Atascado (avanza a menos de STUCK_RATIO de lo que quiere): salta cada JUMP_EVERY s si delante no hay
-## nada a WALL_HEIGHT m; contra una pared busca camino. Si sigue así STUCK_TELEPORT s a más de STUCK_FAR
-## m del jugador, aparece detrás de él.
-const STUCK_RATIO := 0.35
-const JUMP_EVERY := 0.8
+## Su cuerpo, más bajo que el de un compañero (CompanionBody): una pared es algo a WALL_HEIGHT m del suelo
+## a WALL_REACH m por delante; los bordes los mira hasta medio largo más LEDGE_MARGIN m, desde LEDGE_UP m,
+## en LEDGE_SAMPLES puntos; llega a cada punto de un camino a WAYPOINT m y mira si tiene una pared delante
+## a WALL_LOOK_HEIGHTS; a bordo mira la cubierta a DECK_MARGIN y DECK_SECOND m, desde DECK_UP m.
 const WALL_HEIGHT := 0.8
 const WALL_REACH := 0.5
-const STUCK_TELEPORT := 4.0
-const STUCK_FAR := 8.0
-## Bordes: no pisa donde el suelo queda a más de LEDGE_DROP m bajo sus pies (siguiendo un camino de
-## GroundPath, hasta GroundPath.DROP). Siguiendo al jugador no frena: si el jugador baja, baja detrás.
-const LEDGE_DROP := 1.6
+const LEDGE_MARGIN := 0.3
 const LEDGE_UP := 0.6
 const LEDGE_SAMPLES: Array[float] = [0.5, 1.0]
-## Buscar camino (como Companion.steer).
-const REPATH := 1.5
-const PROGRESS := 0.3
-const PATH_TRIES := 3
-const PATH_RETRY := 8.0
 const WAYPOINT := 0.5
-const WALL_LOOK := 1.5
 const WALL_LOOK_HEIGHTS: Array[float] = [0.25, 0.7]
-const LOOK_EVERY := 0.25
-const CHASE_STUCK := 0.5
-## Sin suelo a menos de PROBE_DEPTH m (aún no hay colisión) no cae; se mira cada PROBE_INTERVAL s.
-const PROBE_DEPTH := 60.0
-const PROBE_INTERVAL := 0.25
-## A bordo: como Companion.DECK_*.
 const DECK_MARGIN := 0.3
 const DECK_SECOND := 0.4
 const DECK_UP := 0.8
-const DECK_DROP := 2.5
 ## La marcha por la velocidad real: el clip a velocidad / su velocidad de clip, entre CLIP_RATE.x y .y;
 ## cambia de marcha con un margen (GAIT_MARGIN) para no ir y venir.
 const CLIP_RATE := Vector2(0.6, 3.5)
@@ -75,9 +55,8 @@ const FALL_AFTER := 0.45
 ## Se aparta de los compañeros (y de las otras mascotas) que tiene a menos de APART m.
 const APART := 1.1
 ## Quieta no se queda mirando al jugador: al echar a andar tras él mira adonde va y, a menos de
-## FACE_PLAYER m, le echa un vistazo de HEED s al recibir una orden (seguir, esperar). Como Companion.
+## FACE_PLAYER m, le echa un vistazo al recibir una orden (CompanionBody._glance).
 const FACE_PLAYER := 8.0
-const HEED := 2.0
 ## Lleva lo cazado: lo coge a PICK_REACH m, lo deja a DROP_AT m del jugador y se sienta SIT_PROUD s.
 const PICK_REACH := 0.7
 const DROP_AT := 1.4
@@ -107,54 +86,25 @@ signal risen
 var profile: AnimalCompanionProfile
 var mode := Mode.FOLLOW
 var task := Task.NONE
-var gravity := 9.8
 var health := 60.0
 ## Donde espera (marco del terreno), o INF si no espera en un sitio fijo.
 var wait_spot := Vector3.INF
 
-var _terrain: Node3D
-var _player: Node3D
 var _model: Node3D
 var _anim_player: AnimationPlayer
 var _skeleton: Skeleton3D
 var _mouth_bone := -1
 var _anim := &""
-var _forward := Vector3.FORWARD
 var _gait := 0
-var _moving := false
-var _stuck := 0.0
-var _jump_left := 0.0
-var _jump := false
 var _idle := 0.0
-var _air := 0.0
-var _fall_speed := 0.0
-var _ground := true
-var _probe_left := 0.0
 var _since_hit := INF
 var _down_left := 0.0
 ## Levantándose (clip_rise) al acabar el tiempo de malherido.
 var _rising := false
-var _swimming := false
-var _water_r := 0.0
-var _water_center := Vector3.ZERO
-var _kept: DynamicGridBody
 ## Su cápsula (tumbada a lo largo del cuerpo), para mirar si cabe donde va a aparecer (_fits_at).
 var _capsule: CapsuleShape3D
-var _released: DynamicGridBody
 var _retreat_left := 0.0
 var _rng := RandomNumberGenerator.new()
-## Camino (marco del terreno) y su búsqueda.
-var _path := PackedVector3Array()
-var _path_index := 0
-var _path_dest := Vector3.INF
-var _steer_best := INF
-var _steer_left := REPATH
-var _path_tries := 0
-var _look_left := 0.0
-var _search_cool := 0.0
-var _ledge_drop := LEDGE_DROP
-## Ir a un sitio (marco del terreno) y esperar allí.
-var _goto := Vector3.INF
 ## La caza: la presa (NPCController o AmbientAnimal), el mejor acercamiento y lo que lleva sin mejorar,
 ## el ataque en curso (lo que le queda, cuándo muerde, si es el de salto) y la espera al siguiente.
 var _prey: Node3D
@@ -175,8 +125,6 @@ var _guard_left := 0.0
 var _proud_left := 0.0
 ## Lo que le queda a un clip de una vez (el respingo, olfatear, gruñir), que nada corta salvo moverse.
 var _hurt_left := 0.0
-## Lo que le queda de mirar al jugador tras una orden (s).
-var _heed_left := 0.0
 ## Lo que falta para volver a olfatear.
 var _sniff_left := 0.0
 ## La capa de las orejas (otro AnimationPlayer sobre el mismo esqueleto, o null) y lo que falta para
@@ -195,9 +143,38 @@ var _tilt_now := Vector3.ZERO
 var _model_rest := Transform3D.IDENTITY
 
 
+## Su cuerpo, para CompanionBody (lo que depende del perfil, en setup).
+func _init() -> void:
+	_accel = ACCEL
+	_ledge_margin = LEDGE_MARGIN
+	_ledge_up = LEDGE_UP
+	_ledge_samples = LEDGE_SAMPLES
+	_wall_height = WALL_HEIGHT
+	_wall_reach = WALL_REACH
+	_wall_look_heights = WALL_LOOK_HEIGHTS
+	_waypoint = WAYPOINT
+	_deck_margin = DECK_MARGIN
+	_deck_second = DECK_SECOND
+	_deck_up = DECK_UP
+	_behind = BEHIND
+	_teleport_angles = TELEPORT_ANGLES
+	_teleport_chest = 1.0
+	_swim_exit = 0.2
+	_swim_spring = 2.5
+	_swim_jump = 0.7
+	_glance_range = FACE_PLAYER
+
+
 ## Con su perfil, el terreno (su vertical: hacia fuera desde su centro) y el jugador al que sigue.
 func setup(p: AnimalCompanionProfile, terrain: Node3D, player: Node3D) -> void:
 	profile = p
+	# Su cuerpo, para CompanionBody (lo que no depende del perfil, en _init).
+	_turn_rate = p.turn_rate
+	_body_reach = p.body_length * 0.5
+	_swim_depth = p.swim_depth
+	_swim_leave = p.swim_leave
+	_swim_float_move = p.swim_float
+	_swim_float_idle = p.swim_float
 	_terrain = terrain
 	_player = player
 	name = "Pet_%s" % String(p.id)
@@ -263,7 +240,7 @@ func _exit_tree() -> void:
 ## Que siga al jugador (deja de esperar). También deja la pieza que guardaba.
 func order_follow() -> void:
 	mode = Mode.FOLLOW
-	_heed_left = HEED
+	_heed()
 	wait_spot = Vector3.INF
 	_goto = Vector3.INF
 	if task == Task.GUARD:
@@ -277,7 +254,7 @@ func order_wait() -> void:
 	_goto = Vector3.INF
 	wait_spot = _terrain.global_transform.affine_inverse() * global_position
 	_idle = 0.0
-	_heed_left = HEED
+	_heed()
 
 
 ## Que vaya a [spot] (mundo) y espere allí.
@@ -338,14 +315,6 @@ func is_guarding() -> bool:
 	return task == Task.GUARD
 
 
-func is_going() -> bool:
-	return _goto.is_finite()
-
-
-func is_swimming() -> bool:
-	return _swimming
-
-
 ## La presa que persigue (o null).
 func prey() -> Node3D:
 	return _prey
@@ -358,10 +327,6 @@ func carried() -> FaunaCorpse:
 
 func get_lock_point() -> Vector3:
 	return global_position + up_direction * profile.body_height
-
-
-func facing() -> Vector3:
-	return _forward
 
 
 ## Daño de lo que sea (una caída, una fiera con el jugador muerto): no muere, cae malherida.
@@ -435,8 +400,6 @@ func _step(delta: float) -> void:
 		_retreat_left -= delta
 	if _hurt_left > 0.0:
 		_hurt_left -= delta
-	if _heed_left > 0.0:
-		_heed_left -= delta
 	if _leap_cool > 0.0:
 		_leap_cool -= delta
 	if mode == Mode.FOLLOW and task != Task.GUARD and distance > TELEPORT and _teleport():
@@ -502,8 +465,8 @@ func _step(delta: float) -> void:
 		_idle += delta
 		if task == Task.HUNT and _alive_prey():
 			_face(_prey.global_position - global_position, delta)
-		elif task == Task.NONE and _heed_left > 0.0 and distance < FACE_PLAYER:
-			_face(to_player, delta)
+		elif task == Task.NONE:
+			_glance(to_player, distance, delta)
 	_pose(up)
 	_tilt(up, delta, distance <= TILT_FAR)
 	_hold_carry()
@@ -819,51 +782,6 @@ func _drop_carry() -> void:
 
 # --- Moverse --------------------------------------------------------------------------------------
 
-func _move(heading: Vector3, speed: float, up: Vector3, delta: float) -> void:
-	var vertical := up * velocity.dot(up)
-	var flat := velocity - vertical
-	if _swimming:
-		flat = flat.move_toward(heading * speed, ACCEL * 0.5 * delta)
-		var depth := _water_r - global_position.distance_to(_water_center)
-		var rise := clampf((depth - profile.swim_float) * 2.5, -2.0, 2.0)
-		if _jump:
-			rise = profile.jump_speed * 0.7
-		vertical = up * move_toward(velocity.dot(up), rise, 12.0 * delta)
-		_jump = false
-		_ground = true
-		_air = 0.0
-		velocity = flat + vertical
-		move_and_slide()
-		return
-	# En el salto del mordisco va a su velocidad desde el primer instante.
-	flat = heading * speed if _leaping and _attack_left > 0.0 else flat.move_toward(heading * speed, ACCEL * delta)
-	var on_floor := is_on_floor()
-	if on_floor:
-		if _air > 0.0:
-			_land()
-		_air = 0.0
-	if _jump and on_floor:
-		vertical = up * profile.jump_speed * (0.6 if _leaping else 1.0)
-	elif on_floor:
-		vertical = -up * STICK
-		_ground = true
-	else:
-		_air += delta
-		_fall_speed = maxf(_fall_speed, -velocity.dot(up))
-		_probe_left -= delta
-		if _probe_left <= 0.0:
-			_probe_left = PROBE_INTERVAL
-			_ground = _ground_below(up)
-		if _ground:
-			vertical -= up * gravity * delta
-		else:
-			vertical = Vector3.ZERO
-			flat = Vector3.ZERO
-	_jump = false
-	velocity = flat + vertical
-	move_and_slide()
-
-
 ## Toca el suelo tras estar en el aire: si caía muy deprisa, se hace daño.
 func _land() -> void:
 	var extra := _fall_speed - profile.fall_safe
@@ -872,166 +790,29 @@ func _land() -> void:
 		take_damage(extra * profile.fall_damage)
 
 
-func _unstick(heading: Vector3, speed: float, distance: float, delta: float) -> void:
-	if get_real_velocity().dot(heading) >= speed * STUCK_RATIO:
-		_stuck = maxf(_stuck - delta * 2.0, 0.0)
-		return
-	_stuck += delta
-	_jump_left -= delta
-	if _swimming and _jump_left <= 0.0 and _stuck > 0.5:
-		_jump_left = JUMP_EVERY * 2.0
-		_jump = true
-	elif is_on_floor() and _jump_left <= 0.0 and _stuck > 0.25:
-		_jump_left = JUMP_EVERY
-		if _wall_ahead(heading):
-			_steer_left = minf(_steer_left, 0.0)
-		else:
-			_jump = true
-	if mode == Mode.FOLLOW and task != Task.HUNT and _stuck > STUCK_TELEPORT and distance > STUCK_FAR \
-			and (_path_tries >= PATH_TRIES or _stuck > STUCK_TELEPORT * 2.0) and _teleport():
-		_stuck = 0.0
-
-
-func _ledge_ahead(heading: Vector3, drop: float) -> bool:
-	if heading == Vector3.ZERO or not is_on_floor() or _swimming:
-		return false
-	var up := up_direction
-	var pace := velocity.slide(up).length()
-	var look := profile.body_length * 0.5 + 0.3 + pace * pace / (2.0 * ACCEL)
-	var space := get_world_3d().direct_space_state
-	for k in LEDGE_SAMPLES:
-		var at := global_position + heading * look * k
-		var query := PhysicsRayQueryParameters3D.create(at + up * LEDGE_UP, at - up * drop,
-			PhysicsLayers.WORLD, [get_rid()])
-		if space.intersect_ray(query).is_empty():
-			return true
-	return false
-
-
-func _blocked_by_ledge() -> void:
-	_stuck = 0.0
-	_path = PackedVector3Array()
-	_path_index = 0
-	_steer_left = minf(_steer_left, 0.0)
-
-
-func _wall_ahead(heading: Vector3) -> bool:
-	var from := global_position + up_direction * WALL_HEIGHT
-	var query := PhysicsRayQueryParameters3D.create(from, from + heading * (profile.body_length * 0.5 + WALL_REACH),
-		PhysicsLayers.WORLD, [get_rid()])
-	return not get_world_3d().direct_space_state.intersect_ray(query).is_empty()
-
-
-## Aparece a BEHIND m del jugador, por detrás de hacia donde va, en un sitio a la vista del jugador y con
-## suelo. Lo que llevaba en la boca viene con ella. Falso si no hay sitio.
-func _teleport() -> bool:
-	if is_held_aboard():
-		return false
-	var space := get_world_3d().direct_space_state
-	var up := (_player.global_position - _terrain.global_position).normalized()
-	var chest := _player.global_position + up * 1.0
-	var body := _player as CharacterBody3D
-	var back := _tangent(-body.velocity) if body != null else Vector3.ZERO
-	if back == Vector3.ZERO:
-		back = _tangent(global_position - _player.global_position)
-	if back == Vector3.ZERO:
-		back = _tangent(Vector3.FORWARD)
-	for angle in TELEPORT_ANGLES:
-		var spot := chest + back.rotated(up, deg_to_rad(angle)) * BEHIND
-		var clear := PhysicsRayQueryParameters3D.create(chest, spot, PhysicsLayers.WORLD)
-		if not space.intersect_ray(clear).is_empty():
-			continue
-		var down := PhysicsRayQueryParameters3D.create(spot, spot - up * 4.0, PhysicsLayers.WORLD)
-		var hit := space.intersect_ray(down)
-		if hit.is_empty() or (_kept != null and hit.collider != _kept):
-			continue
-		var feet := hit.position as Vector3 + up * 0.05
-		var facing := _tangent(_player.global_position - feet)
-		# Pegada a una borda, un mástil o una pared, la cápsula quedaría metida dentro (_fits_at).
-		if not _fits_at(feet, up, facing):
-			continue
-		global_position = feet
-		velocity = Vector3.ZERO
-		_forward = facing
-		_ground = true
-		_path = PackedVector3Array()
-		_path_dest = Vector3.INF
-		reset_physics_interpolation()
-		_pose(up)
-		_tilt(up, 0.0, true, true)
-		_hold_carry()
-		return true
-	return false
-
-
 ## Para aparecer junto al jugador al empezar la partida (AnimalCompanions).
 func appear_near_player() -> bool:
 	return _teleport()
 
 
-## Si su cápsula cabe con los pies en [feet] (mundo), mirando a [facing], sin meterse en el mundo:
-## terreno, construcciones, barcos. Como Companion._fits_at: metida en un casco, el barco o ella salen
-## despedidos.
-func _fits_at(feet: Vector3, up: Vector3, facing: Vector3) -> bool:
+## Si su cápsula cabe con los pies en [feet] (mundo), mirando a [look], sin meterse en el mundo:
+## terreno, construcciones, barcos (CompanionBody._fits_at).
+func _fits_at(feet: Vector3, up: Vector3, look := Vector3.ZERO) -> bool:
 	if _capsule == null:
 		return true
-	if facing == Vector3.ZERO:
-		facing = _tangent(Vector3.FORWARD if absf(up.z) < 0.9 else Vector3.RIGHT)
+	if look == Vector3.ZERO:
+		look = _tangent(Vector3.FORWARD if absf(up.z) < 0.9 else Vector3.RIGHT)
 	var probe := CapsuleShape3D.new()
 	probe.radius = _capsule.radius * 0.9
 	probe.height = maxf(_capsule.height - 0.1, probe.radius * 2.0)
-	# Tumbada a lo largo de [facing], como en setup.
-	var frame := Basis(up.cross(facing).normalized(), up, facing) * Basis(Vector3.RIGHT, PI * 0.5)
+	# Tumbada a lo largo de [look], como en setup.
+	var frame := Basis(up.cross(look).normalized(), up, look) * Basis(Vector3.RIGHT, PI * 0.5)
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = probe
 	query.transform = Transform3D(frame, feet + up * (_capsule.radius + 0.05))
 	query.collision_mask = PhysicsLayers.WORLD
 	query.exclude = [get_rid()]
 	return get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
-
-
-func _ground_below(up: Vector3) -> bool:
-	var from := global_position + up * 0.4
-	var query := PhysicsRayQueryParameters3D.create(from, from - up * PROBE_DEPTH, PhysicsLayers.WORLD)
-	query.exclude = [get_rid()]
-	if not get_world_3d().direct_space_state.intersect_ray(query).is_empty():
-		return true
-	return _sea_below()
-
-
-## Si debajo tiene mar abierto: el agua la recoge aunque el fondo quede a más de PROBE_DEPTH m (o aún no
-## tenga colisión). Sin esto, la que caía de un barco en alta mar se quedaba parada en el aire.
-func _sea_below() -> bool:
-	var loader: Node3D = _player.get("planet") if _player != null else null
-	var core: Variant = loader.get("planet") if loader != null else null
-	if core == null or not core.has_water:
-		return false
-	var center := loader.global_position
-	var sea: float = core.radius - core.water_radius
-	var offset := global_position - center
-	var r := offset.length()
-	if r <= sea:
-		return false
-	# El terreno (sin cuevas) en el punto del nivel del mar que tiene debajo: si queda por encima, es mar.
-	return core.get_ground_sdf(center + offset / r * sea) > 0.0
-
-
-func _face(direction: Vector3, delta: float) -> void:
-	var want := _tangent(direction)
-	if want == Vector3.ZERO:
-		return
-	var up := up_direction
-	var angle := _forward.signed_angle_to(want, up)
-	var turn := profile.turn_rate * delta
-	_forward = _tangent(_forward.rotated(up, clampf(angle, -turn, turn)))
-
-
-func _pose(up: Vector3) -> void:
-	var forward := _tangent(_forward)
-	if forward == Vector3.ZERO:
-		forward = _tangent(Vector3.FORWARD if absf(up.z) < 0.9 else Vector3.RIGHT)
-	_forward = forward
-	global_basis = Basis(up.cross(forward), up, forward)
 
 
 ## Inclina el modelo (no el cuerpo, que sigue recto con la gravedad) con el suelo: en una cuesta el morro
@@ -1087,213 +868,6 @@ func _apart() -> Vector3:
 			if d > 0.01 and d < APART:
 				push += away / d * (1.0 - d / APART)
 	return push.slide(up_direction)
-
-
-## Como Companion.steer: en línea recta y, si una pared se lo impide (o no avanza), por un camino de
-## GroundPath. [moving]: el destino se mueve (el jugador, una presa).
-func steer(dest: Vector3, reach: float, delta: float, moving := false) -> Vector3:
-	var to_local := _terrain.global_transform.affine_inverse()
-	var from_local := _terrain.global_transform
-	var dest_local := to_local * dest
-	var slack := maxf(2.0, (dest - global_position).length() * 0.3) if moving else 1.0
-	if not _path_dest.is_finite() or _path_dest.distance_to(dest_local) > slack:
-		if not moving or not _path_dest.is_finite():
-			_path = PackedVector3Array()
-		_path_dest = dest_local
-		_path_tries = 0
-		_steer_best = INF
-		_steer_left = REPATH
-	if _swimming:
-		_path = PackedVector3Array()
-		return _tangent(dest - global_position)
-	var up := up_direction
-	var aim := dest
-	while _path_index < _path.size():
-		var point := from_local * _path[_path_index]
-		if (point - global_position).slide(up).length() > WAYPOINT:
-			aim = point
-			break
-		_path_index += 1
-		_steer_best = INF
-		_steer_left = REPATH
-	if _path_index >= _path.size():
-		_path = PackedVector3Array()
-		_path_index = 0
-	var distance := (aim - global_position).slide(up).length()
-	_search_cool -= delta
-	if moving and _path.is_empty():
-		_steer_best = INF
-		var blocked := _stuck > CHASE_STUCK
-		if not blocked:
-			_look_left -= delta
-			if _look_left <= 0.0:
-				_look_left = LOOK_EVERY
-				blocked = _blocked_ahead(aim, distance, up)
-		_steer_left = 0.0 if blocked and _search_cool <= 0.0 else REPATH
-	elif distance < _steer_best - PROGRESS:
-		_steer_best = distance
-		_steer_left = REPATH
-	else:
-		_steer_left -= delta
-		if _steer_left <= -PATH_RETRY:
-			_path_tries = 0
-	if not moving and _path.is_empty() and _path_tries == 0 and _steer_left > 0.0:
-		_look_left -= delta
-		if _look_left <= 0.0:
-			_look_left = LOOK_EVERY
-			if _blocked_ahead(aim, distance, up):
-				_steer_left = 0.0
-	if _steer_left <= 0.0 and _path_tries < PATH_TRIES:
-		_path_tries += 1
-		_steer_left = REPATH * 2.0
-		_steer_best = INF
-		_search_cool = REPATH
-		var found := GroundPath.find(self, global_position, dest, up, reach)
-		_path = PackedVector3Array()
-		for point in found:
-			_path.append(to_local * point)
-		_path_index = 1 if _path.size() > 1 else 0
-	if not _path.is_empty():
-		_ledge_drop = GroundPath.DROP + 0.2
-	return _tangent(aim - global_position)
-
-
-func _blocked_ahead(aim: Vector3, distance: float, up: Vector3) -> bool:
-	var ahead := (aim - global_position).slide(up)
-	if ahead.length_squared() < 0.01:
-		return false
-	var reach := ahead.normalized() * minf(distance, WALL_LOOK)
-	var space := get_world_3d().direct_space_state
-	for height in WALL_LOOK_HEIGHTS:
-		var from := global_position + up * height
-		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + reach,
-			PhysicsLayers.WORLD, [get_rid()]))
-		if not hit.is_empty() and absf((hit.normal as Vector3).dot(up)) < 0.5:
-			return true
-	return false
-
-
-func _tangent(v: Vector3) -> Vector3:
-	var up := (global_position - _terrain.global_position).normalized() if _terrain != null else Vector3.UP
-	var t := v - up * v.dot(up)
-	return t.normalized() if t.length_squared() > 1e-8 else Vector3.ZERO
-
-
-# --- Agua y barcos (como Companion) ---------------------------------------------------------------
-
-func _update_swim() -> void:
-	var loader: Node3D = _player.get("planet")
-	var core: Variant = loader.get("planet") if loader != null else null
-	if core == null or not core.has_water:
-		_set_swimming(false)
-		return
-	var center := loader.global_position
-	var sea: float = core.radius - core.water_radius
-	var r := global_position.distance_to(center)
-	var sampler := _player.get("water_sampler") as WaterHeightSampler
-	var reach := sea + (sampler.max_wave_height() if sampler != null else 0.0)
-	# En una cueva bajo tierra firme el mar no llega (Planet.is_sea_blocked).
-	if r > reach or core.is_sea_blocked(global_position):
-		_set_swimming(false)
-		return
-	var surface := sea
-	if sampler != null:
-		surface += sampler.get_height_at(global_position, float(_player.get("current_water_time")),
-			loader.get("global_pos"))
-	_water_r = surface
-	_water_center = center
-	var depth := surface - r
-	var swim := depth >= profile.swim_depth
-	if _swimming and not swim:
-		var down := (global_position - center) / r
-		var bottom := center + down * (surface - profile.swim_leave)
-		var query := PhysicsRayQueryParameters3D.create(global_position + down * 0.15, bottom,
-			PhysicsLayers.WORLD, [get_rid()])
-		swim = depth > -0.2 and get_world_3d().direct_space_state.intersect_ray(query).is_empty()
-	_set_swimming(swim and not GridManager.is_point_in_dry_interior(global_position))
-
-
-func _set_swimming(on: bool) -> void:
-	if on == _swimming:
-		return
-	_swimming = on
-	floor_snap_length = 0.0 if on else 0.35
-	_anim = &""
-	if on:
-		_attack_left = 0.0
-		_hit_at = -1.0
-		_leaping = false
-
-
-func is_kept_aboard() -> bool:
-	if _kept != null and (not is_instance_valid(_kept) or _kept.is_fading()):
-		_kept = null
-	return _kept != null
-
-
-## Si va de pie en un barco que se sigue simulando (no congelado de lejos, set_far_frozen).
-func _riding() -> bool:
-	return is_kept_aboard() and not _kept.far_frozen
-
-
-## Lejos del jugador pero a bordo de un barco que se mueve: quieta en cubierta, con física, para que el
-## barco la lleve (como Companion._ride).
-func _ride(up: Vector3, delta: float) -> void:
-	_moving = false
-	_move(Vector3.ZERO, 0.0, up, delta)
-	_watch_deck(up)
-	_pose(up)
-	_animate(delta)
-
-
-func is_held_aboard() -> bool:
-	return is_kept_aboard() and _player != null and is_instance_valid(_player) \
-		and not _kept.contains_point(_player.global_position, 0.5)
-
-
-func _let_off(to := Vector3.INF) -> void:
-	if not is_kept_aboard() or (to.is_finite() and _kept.contains_point(to, 0.5)):
-		return
-	_released = _kept
-	_kept = null
-
-
-func _watch_deck(up: Vector3) -> void:
-	if _swimming:
-		_kept = null
-		_released = null
-		return
-	if not is_on_floor():
-		return
-	for i in get_slide_collision_count():
-		var hit := get_slide_collision(i)
-		if hit.get_normal().dot(up) < 0.7:
-			continue
-		var ship := hit.get_collider() as DynamicGridBody
-		if ship == null or ship.movement_type != DynamicGridBody.MovementType.BOAT:
-			_kept = null
-			_released = null
-		elif ship != _released:
-			_kept = ship
-		return
-
-
-func _off_deck(heading: Vector3) -> bool:
-	if heading == Vector3.ZERO or _swimming or not is_kept_aboard():
-		return false
-	var up := up_direction
-	var pace := velocity.slide(up).length()
-	var look := profile.body_length * 0.5 + DECK_MARGIN + pace * pace / (2.0 * ACCEL)
-	var space := get_world_3d().direct_space_state
-	for extra: float in [0.0, DECK_SECOND]:
-		var at := global_position + heading * (look + extra)
-		var query := PhysicsRayQueryParameters3D.create(at + up * DECK_UP, at - up * DECK_DROP,
-			PhysicsLayers.WORLD, [get_rid()])
-		query.hit_back_faces = false
-		var hit := space.intersect_ray(query)
-		if hit.is_empty() or hit.collider != _kept:
-			return true
-	return false
 
 
 # --- Vida -----------------------------------------------------------------------------------------
@@ -1442,7 +1016,7 @@ func _animate_ears(delta: float) -> void:
 		_ears.play(clip, 0.2)
 
 
-func _animate(delta: float) -> void:
+func _animate(delta: float = 0.0) -> void:
 	_animate_ears(delta)
 	if _attack_left > 0.0:
 		return
@@ -1540,3 +1114,34 @@ func _play(anim: StringName, blend := BLEND, again := false, then := &"") -> voi
 		_anim_player.seek(0.0, true)
 	if then != &"" and _anim_player.has_animation(then):
 		_anim_player.queue(then)
+
+
+# --- Lo suyo de CompanionBody ---------------------------------------------------------------------
+
+## El salto del mordisco es más bajo.
+func _jump_speed() -> float:
+	return profile.jump_speed * (0.6 if _leaping else 1.0)
+
+
+## En el salto del mordisco va a su velocidad desde el primer instante.
+func _burst() -> bool:
+	return _leaping and _attack_left > 0.0
+
+
+func _may_jump_to_player() -> bool:
+	return mode == Mode.FOLLOW and task != Task.HUNT
+
+
+## Al echarse a nadar corta el mordisco.
+func _swim_changed(on: bool) -> void:
+	_anim = &""
+	if on:
+		_attack_left = 0.0
+		_hit_at = -1.0
+		_leaping = false
+
+
+## Lo que llevaba en la boca viene con ella, y el modelo ya inclinado con el suelo.
+func _after_teleport(up: Vector3) -> void:
+	_tilt(up, 0.0, true, true)
+	_hold_carry()

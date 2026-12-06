@@ -27,6 +27,10 @@ class FakeCore extends RefCounted:
 	var radius := 0.0
 	var water_radius := 0.0
 
+	## Sin cuevas: el mar llega a todas partes (Planet.is_sea_blocked).
+	func is_sea_blocked(_point: Vector3) -> bool:
+		return false
+
 
 ## Lo que trepa el jugador de pega (como ClimbController, para ClimbRoutes).
 class FakeClimb extends RefCounted:

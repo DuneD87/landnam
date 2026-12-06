@@ -1,4 +1,4 @@
-class_name Companion extends CharacterBody3D
+class_name Companion extends CompanionBody
 
 ## Un aldeano que se ha ido con el jugador (SettlementCompanions): lleva el humano que tenía en su
 ## poblado y anda por el mundo con física, con la gravedad del planeta. Sigue al jugador (andando,
@@ -46,29 +46,16 @@ const TURN_RATE := 6.0
 const GAITS := Vector2(2.0, 3.2)
 const GAIT_MARGIN := 0.3
 const JUMP_SPEED := 5.0
-## En el suelo empuja hacia él a STICK m/s: sin eso, contra una pared de una construcción deja el suelo
-## un tick sí y otro no.
-const STICK := 0.5
-## Atascado: avanzando a menos de STUCK_RATIO de lo que quiere, salta cada JUMP_EVERY s si lo que
-## tiene delante es bajo (nada a WALL_HEIGHT m del suelo a WALL_REACH m por delante); contra una pared
-## no salta: busca camino (steer). Si sigue así STUCK_TELEPORT s a más de STUCK_FAR m, aparece detrás
-## del jugador. A más de TELEPORT m, también.
-const STUCK_RATIO := 0.35
-const JUMP_EVERY := 0.8
+## Su cuerpo (CompanionBody: _wall_ahead, _ledge_ahead): una pared es algo a WALL_HEIGHT m del suelo a
+## WALL_REACH m por delante; los bordes los mira hasta su radio más LEDGE_MARGIN m más lo que tarda en
+## frenar, en LEDGE_SAMPLES puntos, desde LEDGE_UP m por encima de los pies. Si se para en un borde y no
+## hay camino, su trabajo lo da por imposible (SettlerWork.GIVE_UP). Siguiendo, a más de TELEPORT m del
+## jugador aparece detrás de él.
 const WALL_HEIGHT := 1.3
 const WALL_REACH := 0.6
-const STUCK_TELEPORT := 4.0
-## Bordes (_ledge_ahead): no pisa donde el suelo queda a más de LEDGE_DROP m por debajo de sus pies (un
-## precipicio, la boca de una cueva) andando en línea recta; siguiendo un camino de GroundPath, que ya
-## se ha mirado, hasta GroundPath.DROP (bajar de un tejado). Mira hasta su radio más LEDGE_MARGIN m más
-## lo que tarda en frenar, en LEDGE_SAMPLES puntos, desde LEDGE_UP m por encima de los pies. Si se para
-## en un borde, busca camino (steer); si no hay, su trabajo lo da por imposible (SettlerWork.GIVE_UP).
-## Siguiendo al jugador no frena: si el jugador baja, baja detrás (o aparece a su lado).
-const LEDGE_DROP := 1.6
 const LEDGE_MARGIN := 0.35
 const LEDGE_UP := 1.0
 const LEDGE_SAMPLES: Array[float] = [0.4, 0.7, 1.0]
-const STUCK_FAR := 8.0
 const TELEPORT := 50.0
 ## Dónde aparece: a esto (m) del jugador, por detrás, o girando estos grados si ahí no cabe.
 const BEHIND := 2.5
@@ -78,24 +65,19 @@ const FREEZE := 120.0
 ## A bordo (_kept): no se baja del barco por su cuenta (ni peleando, ni siguiendo al jugador, ni
 ## apareciendo a su lado); solo si una orden del jugador lo manda fuera (_let_off). No pisa donde, a su
 ## radio más DECK_MARGIN m (y DECK_SECOND m más allá: tras la borda está el agua) más lo que tarda en
-## frenar, no haya cubierta de ese barco entre DECK_UP m por encima de los pies y DECK_DROP m por debajo.
+## frenar, no haya cubierta de ese barco entre DECK_UP m por encima de los pies y CompanionBody.DECK_DROP
+## m por debajo.
 ## Peleando cuerpo a cuerpo solo va a por lo que está a DECK_REACH m del casco (lo que trepa por él); con
 ## el arco, a todo.
 const DECK_MARGIN := 0.35
 const DECK_SECOND := 0.5
 const DECK_UP := 1.2
-const DECK_DROP := 2.5
 const DECK_REACH := 1.5
-## Sin suelo a menos de PROBE_DEPTH m por debajo (aún no ha llegado la colisión) no cae; se mira cada
-## PROBE_INTERVAL s.
-const PROBE_DEPTH := 60.0
-const PROBE_INTERVAL := 0.25
 ## Esperando, se sienta al rato (s).
 const SIT_AFTER := 25.0
-## Quieto no se queda mirando al jugador: solo hablando con él, al echar a andar tras él (mira adonde va)
-## y, a menos de FACE_PLAYER m, durante HEED s al darle una orden (esperar, seguir).
+## Quieto no se queda mirando al jugador: solo hablando con él, al echar a andar tras él y, a menos de
+## FACE_PLAYER m, un momento al darle una orden (CompanionBody._glance).
 const FACE_PLAYER := 6.0
-const HEED := 2.0
 ## Volviendo a casa: se va del todo a más de LEAVE_GONE m del jugador o a los LEAVE_TIME s.
 const LEAVE_GONE := 35.0
 const LEAVE_TIME := 45.0
@@ -154,21 +136,11 @@ const ROAM := 10.0
 const FIRE_RING := Vector2(1.6, 2.4)
 const ARRIVE := 0.6
 const DEFEND := 25.0
-## Caminos (steer): si en REPATH s no se acerca al menos PROGRESS m a donde va (o al siguiente punto del
-## camino), busca un camino (GroundPath), como mucho PATH_TRIES veces por destino; llega a cada punto a
-## menos de WAYPOINT m. Abre las puertas cerradas a menos de DOOR_OPEN m por las que pasa y las cierra
-## al quedar a más de DOOR_CLOSE m.
-## Gastados los intentos, vuelve a probar a los PATH_RETRY s si sigue sin acercarse.
-const REPATH := 1.5
-const PROGRESS := 0.3
-const PATH_TRIES := 3
-const PATH_RETRY := 8.0
+## Caminos (CompanionBody.steer): llega a cada punto a menos de WAYPOINT m y mira si tiene una pared
+## delante a las alturas de WALL_LOOK_HEIGHTS (rodillas y cabeza). Abre las puertas cerradas a menos de
+## DOOR_OPEN m por las que pasa y las cierra al quedar a más de DOOR_CLOSE m.
 const WAYPOINT := 0.6
-## Andando en línea recta, cada LOOK_EVERY s mira WALL_LOOK m por delante (rodillas y cabeza): si hay
-## una pared, una ventana o una puerta cerrada busca camino ya, sin pegarse a ella REPATH s.
-const WALL_LOOK := 1.5
 const WALL_LOOK_HEIGHTS: Array[float] = [0.4, 1.5]
-const LOOK_EVERY := 0.25
 const DOOR_OPEN := 1.6
 const DOOR_CLOSE := 2.5
 ## Muerto: si sus restos no llegan a montarse (NpcDevouring), se queda en el suelo GONE_TIME s y se va.
@@ -243,10 +215,6 @@ const HIPS := &"mixamorig_Hips"
 const PENDING_BENCH_TIME := 5.0
 ## Si al soltarlo su cápsula queda metida en algo, lo sube lo primero de estas alturas (m) en que cabe.
 const UNBURY_LIFTS: Array[float] = [0.25, 0.5, 0.8, 1.2, 1.7]
-## Tras algo que se mueve (el jugador, una fiera; steer con moving): no se acerca aunque ande bien, así
-## que busca camino cuando lleva CHASE_STUCK s sin avanzar lo que quiere o ve una pared delante, y no
-## más de una vez cada REPATH s.
-const CHASE_STUCK := 0.5
 ## Nadar: se pone a nadar con los pies a más de SWIM_DEPTH m bajo la superficie (como el jugador,
 ## PlayerController.swimming_offset) y deja de nadar cuando hace pie: con el fondo a menos de SWIM_LEAVE
 ## m bajo la superficie (o fuera del agua). Flota con la cabeza fuera: con los pies a SWIM_FLOAT_MOVE m
@@ -329,8 +297,6 @@ var relations: SettlementRelations
 var mode := Mode.FOLLOW
 ## Viviendo en la base: su sitio, en el marco del terreno (Vector3.INF si no).
 var base := Vector3.INF
-## La del planeta (PlanetLoader.gravity_strength).
-var gravity := 9.8
 ## Lo que lleva (se guarda con él) y su vida (la buscan las fieras y los golpes por su nombre).
 var pack: Inventory
 ## El morral, con el nombre con el que la tala y la picada dan lo que sacan (DroppedItem.give).
@@ -356,26 +322,17 @@ var _sink_left := 0.0
 var _downed_by: NPCController
 var _down_for := 0.0
 
-var _terrain: Node3D
-var _player: Node3D
 ## El centro de su poblado, en el marco del terreno (hacia donde vuelve).
 var _home := Vector3.ZERO
 var _model: Node3D
 var _anim_player: AnimationPlayer
 var _anim := &""
-var _forward := Vector3.FORWARD
 ## 0 anda, 1 trota, 2 corre.
 var _gait := 0
-var _moving := false
-var _stuck := 0.0
-var _jump_left := 0.0
-var _jump := false
 var _idle := 0.0
 var _leave_time := 0.0
 var _chatting := false
 var _say_left := 0.0
-var _ground := true
-var _probe_left := 0.0
 var _rng := RandomNumberGenerator.new()
 var _hurtbox: Hurtbox
 ## Con lo que pelea (null: los puños), lo que tiene en la mano y lo que le queda a la vista.
@@ -414,20 +371,7 @@ var _bed: Bedroll
 ## en el petate, dormido y quieto (s).
 var _sleep_routine: SleepRoutine
 var _bed_fit_left := 0.0
-## El camino de ahora (puntos, marco del terreno), por cuál va, a dónde (marco del terreno), lo más cerca
-## que ha llegado del punto al que va, lo que le queda para buscar otro, los intentos y las puertas que
-## ha abierto.
-var _path := PackedVector3Array()
-## Lo que se deja caer este paso (_ledge_ahead): LEDGE_DROP, o GroundPath.DROP si steer va por un camino.
-var _ledge_drop := LEDGE_DROP
-var _path_index := 0
-var _path_dest := Vector3.INF
-var _steer_best := INF
-var _steer_left := REPATH
-var _path_tries := 0
-var _look_left := 0.0
-## Lo que le queda de mirar al jugador tras una orden (s).
-var _heed_left := 0.0
+## Las puertas que ha abierto yendo por un camino (steer).
 var _opened_doors: Array[WoodenDoor] = []
 ## A la orden: la fiera se la ha marcado el jugador (order_attack), y lo que le queda de retirada (s).
 var _ordered := false
@@ -468,11 +412,10 @@ var _heard := {}
 var _hold_for: FallingTree
 
 # --- A un sitio ---
-## Adónde va (marco del terreno), o INF; y el tiempo que le queda para llegar.
-var _goto := Vector3.INF
+## Lo que le queda para llegar a _goto (s).
 var _goto_left := 0.0
 
-# --- Equipo, agua y caminos tras algo que se mueve ---
+# --- Equipo y pelea ---
 ## Lo que lleva puesto del morral: ropa, armadura, escudo y arco.
 var gear: CompanionGear
 ## Si va por un encargo (SettlementQuests, QuestDirector): el perdido al que se lleva a casa o el que se
@@ -484,14 +427,6 @@ var ward := ""
 ## caña del pescador (FishingPose, que lleva SettlerFish). Se crea la primera vez que hace falta.
 var pose: CombatPose
 var _aim := 0.0
-## Nadando; la superficie del agua aquí (radio desde el centro del planeta) y ese centro.
-var _swimming := false
-## El barco en cuya cubierta está y del que no se baja solo (DECK_*), o null; y aquel del que una orden
-## le ha dejado bajar (no lo vuelve a retener hasta que se baje y suba otra vez).
-var _kept: DynamicGridBody
-var _released: DynamicGridBody
-var _water_r := 0.0
-var _water_center := Vector3.ZERO
 ## Con el arco fuera; tensándolo, lo que le queda para soltar (s; −1 si no tensa).
 var _bow_out := false
 var _draw_left := -1.0
@@ -507,8 +442,6 @@ var _dodge_t := -1.0
 var _dodge_dir := Vector3.ZERO
 var _dodge_wait := -1.0
 var _dodge_cool := 0.0
-## Lo que falta para poder buscar otro camino tras algo que se mueve (s).
-var _search_cool := 0.0
 
 # --- Trepar detrás del jugador ---
 ## La ruta por la que va a subir (ClimbRoutes) o {}; lo que le queda para llegar a su pie y para volver
@@ -596,6 +529,35 @@ func setup(who: Dictionary, v: int, v_name: String, trust: SettlementRelations, 
 	refresh_weapon()
 
 
+## Su cuerpo, para CompanionBody.
+func _init() -> void:
+	_accel = ACCEL
+	_turn_rate = TURN_RATE
+	_body_reach = Villager.BODY_RADIUS
+	_ledge_margin = LEDGE_MARGIN
+	_ledge_up = LEDGE_UP
+	_ledge_samples = LEDGE_SAMPLES
+	_wall_height = WALL_HEIGHT
+	_wall_reach = WALL_REACH
+	_wall_look_heights = WALL_LOOK_HEIGHTS
+	_waypoint = WAYPOINT
+	_deck_margin = DECK_MARGIN
+	_deck_second = DECK_SECOND
+	_deck_up = DECK_UP
+	_behind = BEHIND
+	_teleport_angles = TELEPORT_ANGLES
+	_teleport_chest = 1.2
+	_swim_depth = SWIM_DEPTH
+	_swim_leave = SWIM_LEAVE
+	_swim_exit = 0.3
+	_swim_float_move = SWIM_FLOAT_MOVE
+	_swim_float_idle = SWIM_FLOAT_IDLE
+	_swim_spring = 2.0
+	_swim_top = SWIM_FAST
+	_swim_jump = 0.8
+	_glance_range = FACE_PLAYER
+
+
 func _ready() -> void:
 	set_process(_seated)
 	_forward = _tangent(global_basis.z)
@@ -619,7 +581,7 @@ func wait_here() -> void:
 	_goto = Vector3.INF
 	mode = Mode.WAIT
 	_idle = 0.0
-	_heed_left = HEED
+	_heed()
 
 
 ## Va andando (al trote si está lejos) a [spot] (mundo) y se queda esperando allí, defendiendo el sitio,
@@ -742,11 +704,6 @@ func _stealth_lead() -> Node3D:
 	return _player
 
 
-## Si va de camino a un sitio (go_to).
-func is_going() -> bool:
-	return _goto.is_finite()
-
-
 ## Adónde va (marco del terreno), o INF.
 func goto_spot() -> Vector3:
 	return _goto
@@ -758,7 +715,7 @@ func follow() -> void:
 	_goto = Vector3.INF
 	mode = Mode.FOLLOW
 	_idle = 0.0
-	_heed_left = HEED
+	_heed()
 	_slot_held = Vector3.INF
 	if _player != null and is_instance_valid(_player):
 		_let_off(_player.global_position)
@@ -936,11 +893,6 @@ func end_chat() -> void:
 
 func is_chatting() -> bool:
 	return _chatting
-
-
-## Hacia dónde mira (tangente, mundo).
-func facing() -> Vector3:
-	return _forward
 
 
 ## Dónde guardarlo (mundo): trepando, donde acabará de pie; si no, donde está.
@@ -1277,8 +1229,6 @@ func _step(delta: float) -> void:
 	var speed := 0.0
 	var guard := true
 	_ledge_drop = LEDGE_DROP
-	if _heed_left > 0.0:
-		_heed_left -= delta
 	if _flinch_left > 0.0:
 		_flinch_left -= delta
 	elif _flee.is_finite() and _flee_wait <= 0.0:
@@ -1363,9 +1313,9 @@ func _step(delta: float) -> void:
 	elif not _chatting:
 		_stuck = 0.0
 		_idle += delta
-		# Recién mandado, un vistazo al jugador; si no, sigue mirando adonde iba (trabajando, a lo que golpea).
-		if _heed_left > 0.0 and distance < FACE_PLAYER and not work.busy():
-			_face(to_player, delta)
+		# Trabajando mira a lo que golpea; si no, recién mandado, un vistazo al jugador.
+		if not work.busy():
+			_glance(to_player, distance, delta)
 	_pose(up)
 	_animate()
 
@@ -1475,153 +1425,10 @@ func _travel_home(delta: float) -> bool:
 	return false
 
 
-## La velocidad de este paso: en el plano, hacia [heading] a [speed]; en vertical, la gravedad (si hay
-## suelo debajo: si no, espera a que llegue su colisión).
-func _move(heading: Vector3, speed: float, up: Vector3, delta: float) -> void:
-	var vertical := up * velocity.dot(up)
-	var flat := velocity - vertical
-	if _swimming:
-		# Nadando: como mucho a SWIM_FAST, y flota con la cabeza fuera (los pies a SWIM_FLOAT_MOVE o
-		# SWIM_FLOAT_IDLE m bajo la superficie: un muelle sobre la velocidad vertical); para salir a una
-		# orilla alta, un impulso (_unstick).
-		flat = flat.move_toward(heading * minf(speed, SWIM_FAST), ACCEL * 0.5 * delta)
-		var depth := _water_r - global_position.distance_to(_water_center)
-		var float_at := SWIM_FLOAT_MOVE if speed > 0.0 and heading != Vector3.ZERO else SWIM_FLOAT_IDLE
-		var rise := clampf((depth - float_at) * 2.0, -2.0, 2.0)
-		if _jump:
-			rise = JUMP_SPEED * 0.8
-		vertical = up * move_toward(velocity.dot(up), rise, 12.0 * delta)
-		_jump = false
-		_ground = true
-		velocity = flat + vertical
-		move_and_slide()
-		return
-	# Esquivando, el paso va a su velocidad desde el primer instante.
-	flat = heading * speed if _dodge_t >= 0.0 else flat.move_toward(heading * speed, ACCEL * delta)
-	if _jump and is_on_floor():
-		vertical = up * JUMP_SPEED
-	elif is_on_floor():
-		vertical = -up * STICK
-		_ground = true
-	else:
-		_probe_left -= delta
-		if _probe_left <= 0.0:
-			_probe_left = PROBE_INTERVAL
-			_ground = _ground_below(up)
-		if _ground:
-			vertical -= up * gravity * delta
-		else:
-			vertical = Vector3.ZERO
-			flat = Vector3.ZERO
-	_jump = false
-	velocity = flat + vertical
-	move_and_slide()
-
-
-## Si avanza mucho menos de lo que quiere: salta (un escalón, un bloque) y, si no sale de ahí y está
-## lejos, aparece detrás del jugador.
-func _unstick(heading: Vector3, speed: float, distance: float, delta: float) -> void:
-	if get_real_velocity().dot(heading) >= speed * STUCK_RATIO:
-		_stuck = maxf(_stuck - delta * 2.0, 0.0)
-		return
-	_stuck += delta
-	_jump_left -= delta
-	if _swimming and _jump_left <= 0.0 and _stuck > 0.5:
-		# Contra la orilla: un impulso para salir del agua.
-		_jump_left = JUMP_EVERY * 2.0
-		_jump = true
-	elif is_on_floor() and _jump_left <= 0.0 and _stuck > 0.25:
-		_jump_left = JUMP_EVERY
-		if _wall_ahead(heading):
-			_steer_left = minf(_steer_left, 0.0)
-		else:
-			_jump = true
-	# Aparece junto al jugador si ni por un camino sale de ahí (o lleva mucho atascado).
-	if mode == Mode.FOLLOW and _target == null and _stuck > STUCK_TELEPORT and distance > STUCK_FAR \
-			and (_path_tries >= PATH_TRIES or _stuck > STUCK_TELEPORT * 2.0) and _teleport():
-		_stuck = 0.0
-
-
-## Si andando hacia [heading] pisaría donde el suelo queda a más de [drop] m por debajo de sus pies (o
-## no lo hay): mira hasta donde le da para frenar (ACCEL), en LEDGE_SAMPLES puntos. En el aire no mira.
-func _ledge_ahead(heading: Vector3, drop: float) -> bool:
-	if heading == Vector3.ZERO or not is_on_floor() or _swimming:
-		return false
-	var up := up_direction
-	var pace := velocity.slide(up).length()
-	var look := Villager.BODY_RADIUS + LEDGE_MARGIN + pace * pace / (2.0 * ACCEL)
-	var space := get_world_3d().direct_space_state
-	for k in LEDGE_SAMPLES:
-		var at := global_position + heading * look * k
-		var query := PhysicsRayQueryParameters3D.create(at + up * LEDGE_UP, at - up * drop,
-			PhysicsLayers.WORLD, [get_rid()])
-		if space.intersect_ray(query).is_empty():
-			return true
-	return false
-
-
-## Se ha parado en un borde: el camino en línea recta (o el que llevaba) no vale; que steer busque otro.
-func _blocked_by_ledge() -> void:
-	_stuck = 0.0
-	if not _path.is_empty():
-		_path = PackedVector3Array()
-		_path_index = 0
-	_steer_left = minf(_steer_left, 0.0)
-
-
-## Si delante (hacia [heading]) hay algo a WALL_HEIGHT m del suelo: una pared, no un escalón.
-func _wall_ahead(heading: Vector3) -> bool:
-	var from := global_position + up_direction * WALL_HEIGHT
-	var query := PhysicsRayQueryParameters3D.create(from, from + heading * (Villager.BODY_RADIUS + WALL_REACH),
-		PhysicsLayers.WORLD, [get_rid()])
-	return not get_world_3d().direct_space_state.intersect_ray(query).is_empty()
-
-
-## Aparece a BEHIND m del jugador, por detrás de hacia donde va (o del lado por el que viene él), en
-## un sitio a la vista del jugador y con suelo. Falso si no hay ninguno.
-func _teleport() -> bool:
-	# A bordo, sin el jugador, no se va del barco; con él, aparece en su cubierta.
-	if is_held_aboard():
-		return false
-	var space := get_world_3d().direct_space_state
-	var up := (_player.global_position - _terrain.global_position).normalized()
-	var chest := _player.global_position + up * 1.2
-	var body := _player as CharacterBody3D
-	var back := _tangent(-body.velocity) if body != null else Vector3.ZERO
-	if back == Vector3.ZERO:
-		back = _tangent(global_position - _player.global_position)
-	if back == Vector3.ZERO:
-		back = _tangent(Vector3.FORWARD)
-	# Cada uno del grupo prueba primero un ángulo distinto: no aparecen todos en el mismo sitio.
-	var party := _party()
-	var first := maxi(party.follower_index(self), 0) if party != null else 0
-	for i in TELEPORT_ANGLES.size():
-		var angle := TELEPORT_ANGLES[(i + first) % TELEPORT_ANGLES.size()]
-		var spot := chest + back.rotated(up, deg_to_rad(angle)) * BEHIND
-		var clear := PhysicsRayQueryParameters3D.create(chest, spot, PhysicsLayers.WORLD)
-		if not space.intersect_ray(clear).is_empty():
-			continue
-		var down := PhysicsRayQueryParameters3D.create(spot, spot - up * 4.0, PhysicsLayers.WORLD)
-		var hit := space.intersect_ray(down)
-		if hit.is_empty() or (_kept != null and hit.collider != _kept):
-			continue
-		var feet := hit.position as Vector3 + up * 0.05
-		# Pegado a una borda, un mástil o una pared, la cápsula quedaría metida dentro (_fits_at).
-		if not _fits_at(feet, up):
-			continue
-		global_position = feet
-		velocity = Vector3.ZERO
-		_forward = _tangent(_player.global_position - global_position)
-		_ground = true
-		reset_physics_interpolation()
-		return true
-	return false
-
-
 ## Si su cápsula cabe de pie con los pies en [feet] (mundo) sin meterse en el mundo: terreno,
 ## construcciones, barcos. Un CharacterBody metido dentro de algo sale despedido al soltarse, y metido
 ## en un casco es además un poste que no cede: lo choca el barco y el que sale volando es el barco.
-func _fits_at(feet: Vector3, up: Vector3) -> bool:
+func _fits_at(feet: Vector3, up: Vector3, _look := Vector3.ZERO) -> bool:
 	var capsule := _shape.shape as CapsuleShape3D
 	if capsule == null:
 		return true
@@ -1654,52 +1461,9 @@ func _unbury() -> void:
 			return
 
 
-func _ground_below(up: Vector3) -> bool:
-	var from := global_position + up * 0.5
-	var query := PhysicsRayQueryParameters3D.create(from, from - up * PROBE_DEPTH, PhysicsLayers.WORLD)
-	query.exclude = [get_rid()]
-	if not get_world_3d().direct_space_state.intersect_ray(query).is_empty():
-		return true
-	return _sea_below()
-
-
-## Si debajo tiene mar abierto: el agua lo recoge aunque el fondo quede a más de PROBE_DEPTH m (o aún no
-## tenga colisión). Sin esto, el que caía de un barco en alta mar se quedaba parado en el aire.
-func _sea_below() -> bool:
-	var loader: Node3D = _player.get("planet") if _player != null else null
-	var core: Variant = loader.get("planet") if loader != null else null
-	if core == null or not core.has_water:
-		return false
-	var center := loader.global_position
-	var sea: float = core.radius - core.water_radius
-	var offset := global_position - center
-	var r := offset.length()
-	if r <= sea:
-		return false
-	# El terreno (sin cuevas) en el punto del nivel del mar que tiene debajo: si queda por encima, es mar.
-	return core.get_ground_sdf(center + offset / r * sea) > 0.0
-
-
-func _face(direction: Vector3, delta: float) -> void:
-	var want := _tangent(direction)
-	if want == Vector3.ZERO:
-		return
-	var up := up_direction
-	var angle := _forward.signed_angle_to(want, up)
-	_forward = _tangent(_forward.rotated(up, clampf(angle, -TURN_RATE * delta, TURN_RATE * delta)))
-
-
-func _pose(up: Vector3) -> void:
-	var forward := _tangent(_forward)
-	if forward == Vector3.ZERO:
-		forward = _tangent(Vector3.FORWARD if absf(up.z) < 0.9 else Vector3.RIGHT)
-	_forward = forward
-	global_basis = Basis(up.cross(forward), up, forward)
-
-
 ## Andar o correr a la velocidad a la que va; quieto, de pie o (esperando un rato) sentado. El golpe, el
 ## respingo y la caída los pone quien los empieza.
-func _animate() -> void:
+func _animate(_delta: float = 0.0) -> void:
 	if _chatting or _attack_left > 0.0 or _flinch_left > 0.0 or _guard_up or _climbing:
 		return
 	var up := up_direction
@@ -2216,64 +1980,6 @@ func _on_guard_broken(info: DamageInfo) -> void:
 	_lower_guard()
 
 
-# --- Agua -----------------------------------------------------------------------------------------
-
-## Si está en el agua hasta nadar (como el jugador: el mar, los lagos y los ríos están a la altura del
-## mar, con las olas que tiene aquí; no en un compartimento seco de un barco). Nadando, hasta que hace pie.
-func _update_swim() -> void:
-	var loader: Node3D = _player.get("planet")
-	var core: Variant = loader.get("planet") if loader != null else null
-	if core == null or not core.has_water:
-		_set_swimming(false)
-		return
-	var center := loader.global_position
-	var sea: float = core.radius - core.water_radius
-	var r := global_position.distance_to(center)
-	var sampler := _player.get("water_sampler") as WaterHeightSampler
-	var reach := sea + (sampler.max_wave_height() if sampler != null else 0.0)
-	# En una cueva bajo tierra firme el mar no llega (Planet.is_sea_blocked).
-	if r > reach or core.is_sea_blocked(global_position):
-		_set_swimming(false)
-		return
-	var surface := sea
-	if sampler != null:
-		surface += sampler.get_height_at(global_position, float(_player.get("current_water_time")),
-			loader.get("global_pos"))
-	_water_r = surface
-	_water_center = center
-	var depth := surface - r
-	var swim := depth >= SWIM_DEPTH
-	if _swimming and not swim:
-		# Flotando lleva los pies más arriba que SWIM_DEPTH: sigue nadando mientras no haga pie (el fondo
-		# a menos de SWIM_LEAVE m bajo la superficie) y no haya salido del agua.
-		var down := (global_position - center) / r
-		var bottom := center + down * (surface - SWIM_LEAVE)
-		var query := PhysicsRayQueryParameters3D.create(global_position + down * 0.2, bottom,
-			PhysicsLayers.WORLD, [get_rid()])
-		swim = depth > -0.3 and get_world_3d().direct_space_state.intersect_ray(query).is_empty()
-	_set_swimming(swim and not GridManager.is_point_in_dry_interior(global_position))
-
-
-func _set_swimming(on: bool) -> void:
-	if on == _swimming:
-		return
-	_swimming = on
-	floor_snap_length = 0.0 if on else 0.4
-	_anim = &""
-	if on:
-		_lower_guard()
-		_cancel_draw()
-		_bow_out = false
-		_attack_left = 0.0
-		_hit_at = -1.0
-		work.interrupt()
-
-
-## Si va nadando.
-func is_swimming() -> bool:
-	return _swimming
-
-
 ## Le han dado: un respingo (si no está a mitad de golpe), deja de hablar y se revuelve contra quien
 ## ha sido.
 func _on_hit(info: DamageInfo, applied: float) -> void:
@@ -2565,102 +2271,6 @@ func _leave_base() -> void:
 
 # --- Trabajo (SettlerWork) -----------------------------------------------------------------------
 
-## Hacia dónde andar para llegar a menos de [reach] m (en el plano) de [dest] (mundo): en línea recta y,
-## si así no se acerca, por un camino (GroundPath). Lo usan su vida en la base, su trabajo, seguir al
-## jugador y la pelea. Con [moving], [dest] se mueve (el jugador, una fiera): no se mide si se acerca
-## (yendo detrás no se acerca aunque ande bien) sino si anda lo que quiere (_stuck, de _unstick) o tiene
-## una pared delante; y si se mueve, sigue con el camino que llevaba (lo saca de detrás de la pared) y
-## luego va derecho. Nadando, siempre derecho.
-func steer(dest: Vector3, reach: float, delta: float, moving := false) -> Vector3:
-	var to_local := _terrain.global_transform.affine_inverse()
-	var from_local := _terrain.global_transform
-	var dest_local := to_local * dest
-	var slack := maxf(2.0, (dest - global_position).length() * 0.3) if moving else 1.0
-	if not _path_dest.is_finite() or _path_dest.distance_to(dest_local) > slack:
-		if not moving or not _path_dest.is_finite():
-			_path = PackedVector3Array()
-		_path_dest = dest_local
-		_path_tries = 0
-		_steer_best = INF
-		_steer_left = REPATH
-	_close_doors()
-	if _swimming:
-		_path = PackedVector3Array()
-		return _tangent(dest - global_position)
-	var up := up_direction
-	# El punto al que va: el siguiente del camino o, sin camino, el destino.
-	var aim := dest
-	while _path_index < _path.size():
-		var point := from_local * _path[_path_index]
-		if (point - global_position).slide(up).length() > WAYPOINT:
-			aim = point
-			break
-		_path_index += 1
-		_steer_best = INF
-		_steer_left = REPATH
-	if _path_index >= _path.size():
-		_path = PackedVector3Array()
-		_path_index = 0
-	var distance := (aim - global_position).slide(up).length()
-	_search_cool -= delta
-	if moving and _path.is_empty():
-		# Tras algo que se mueve: busca si no anda lo que quiere o ve una pared, y no muy seguido.
-		_steer_best = INF
-		var blocked := _stuck > CHASE_STUCK
-		if not blocked:
-			_look_left -= delta
-			if _look_left <= 0.0:
-				_look_left = LOOK_EVERY
-				blocked = _blocked_ahead(aim, distance, up)
-		_steer_left = 0.0 if blocked and _search_cool <= 0.0 else REPATH
-	elif distance < _steer_best - PROGRESS:
-		_steer_best = distance
-		_steer_left = REPATH
-	else:
-		_steer_left -= delta
-		if _steer_left <= -PATH_RETRY:
-			_path_tries = 0
-	# Con una pared o una ventana delante no espera a atascarse contra ella (solo la primera búsqueda:
-	# las demás quedan para cuando de verdad no avance).
-	if not moving and _path.is_empty() and _path_tries == 0 and _steer_left > 0.0:
-		_look_left -= delta
-		if _look_left <= 0.0:
-			_look_left = LOOK_EVERY
-			if _blocked_ahead(aim, distance, up):
-				_steer_left = 0.0
-	if _steer_left <= 0.0 and _path_tries < PATH_TRIES:
-		_path_tries += 1
-		_steer_left = REPATH * 2.0
-		_steer_best = INF
-		_search_cool = REPATH
-		var found := GroundPath.find(self, global_position, dest, up, reach)
-		_path = PackedVector3Array()
-		for point in found:
-			_path.append(to_local * point)
-		_path_index = 1 if _path.size() > 1 else 0
-	if not _path.is_empty():
-		_open_doors(from_local * _path[_path_index])
-		_ledge_drop = GroundPath.DROP + 0.2
-	return _tangent(aim - global_position)
-
-
-## Si en línea recta hacia [aim] (a [distance] m) tiene algo delante (no el suelo), a la altura de las
-## rodillas o de la cabeza: una ventana deja libre una de las dos (el hueco), una puerta abierta las dos.
-func _blocked_ahead(aim: Vector3, distance: float, up: Vector3) -> bool:
-	var ahead := (aim - global_position).slide(up)
-	if ahead.length_squared() < 0.01:
-		return false
-	var reach := ahead.normalized() * minf(distance, WALL_LOOK)
-	var space := get_world_3d().direct_space_state
-	for height in WALL_LOOK_HEIGHTS:
-		var from := global_position + up * height
-		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + reach,
-			PhysicsLayers.WORLD, [get_rid()]))
-		# Una ladera que sube también da en el rayo; esa se sube andando (su normal mira hacia arriba).
-		if not hit.is_empty() and absf((hit.normal as Vector3).dot(up)) < 0.5:
-			return true
-	return false
-
 
 ## Lo que le queda hasta [dest] (m): por el camino, si va por uno; si no, en línea recta.
 func steer_remaining(dest: Vector3) -> float:
@@ -2892,87 +2502,6 @@ func is_settler() -> bool:
 	return mode == Mode.SETTLE or return_base.is_finite()
 
 
-## Nadando, se lo lleva al fondo [killer] (un esbirro: Minion._try_snatch): muere sin dejar cuerpo, se
-## hunde forcejeando SINK_TIME s y desaparece. Falso si no está nadando o ya está muerto.
-## Si está a bordo de un barco del que no se baja solo (_kept, que sigue en el mundo).
-func is_kept_aboard() -> bool:
-	if _kept != null and (not is_instance_valid(_kept) or _kept.is_fading()):
-		_kept = null
-	return _kept != null
-
-
-## Si va de pie en un barco que se sigue simulando (no congelado de lejos, set_far_frozen).
-func _riding() -> bool:
-	return is_kept_aboard() and not _kept.far_frozen
-
-
-## Lejos del jugador (más de FREEZE m) pero a bordo de un barco que se mueve: quieto en cubierta, pero
-## con física, para que el barco lo lleve. Congelado, el casco se le iba de debajo (y quedaba colgado en
-## el aire) o, al cabecear, chocaba contra él como contra un poste que no cede y salía despedido.
-func _ride(up: Vector3, delta: float) -> void:
-	_moving = false
-	_move(Vector3.ZERO, 0.0, up, delta)
-	_watch_deck(up)
-	_pose(up)
-	_animate()
-
-
-## Si está a bordo y el jugador no: la orden de seguir (SettlementCompanions.order_follow) le hace bajar.
-func is_held_aboard() -> bool:
-	return is_kept_aboard() and _player != null and is_instance_valid(_player) \
-		and not _kept.contains_point(_player.global_position, 0.5)
-
-
-## Una orden del jugador lo lleva a [to] (mundo): si cae fuera del barco en que está (o sin [to]), le deja
-## bajar de él.
-func _let_off(to := Vector3.INF) -> void:
-	if not is_kept_aboard() or (to.is_finite() and _kept.contains_point(to, 0.5)):
-		return
-	_released = _kept
-	_kept = null
-
-
-## Tras moverse: si pisa la cubierta de un barco, no se baja de él (salvo del que una orden le dejó bajar);
-## nadando o en otro suelo, ya no está a bordo (y el próximo barco al que suba lo retiene).
-func _watch_deck(up: Vector3) -> void:
-	if _swimming:
-		_kept = null
-		_released = null
-		return
-	if not is_on_floor():
-		return
-	for i in get_slide_collision_count():
-		var hit := get_slide_collision(i)
-		if hit.get_normal().dot(up) < 0.7:
-			continue
-		var ship := hit.get_collider() as DynamicGridBody
-		if ship == null or ship.movement_type != DynamicGridBody.MovementType.BOAT:
-			_kept = null
-			_released = null
-		elif ship != _released:
-			_kept = ship
-		return
-
-
-## Si andando hacia [heading] se saldría de la cubierta del barco en que está retenido (DECK_*).
-func _off_deck(heading: Vector3) -> bool:
-	if heading == Vector3.ZERO or _swimming or not is_kept_aboard():
-		return false
-	var up := up_direction
-	var pace := velocity.slide(up).length()
-	var look := Villager.BODY_RADIUS + DECK_MARGIN + pace * pace / (2.0 * ACCEL)
-	var space := get_world_3d().direct_space_state
-	for extra: float in [0.0, DECK_SECOND]:
-		var at := global_position + heading * (look + extra)
-		var query := PhysicsRayQueryParameters3D.create(at + up * DECK_UP, at - up * DECK_DROP,
-			PhysicsLayers.WORLD, [get_rid()])
-		query.hit_back_faces = false
-		var hit := space.intersect_ray(query)
-		if hit.is_empty() or hit.collider != _kept:
-			return true
-	return false
-
-
 ## Si, retenido a bordo, puede ir a por [creature]: con el arco, siempre; cuerpo a cuerpo, si está en el
 ## barco o pegada al casco (DECK_REACH m: la que trepa).
 func _deck_reach(creature: NPCController) -> bool:
@@ -2981,6 +2510,8 @@ func _deck_reach(creature: NPCController) -> bool:
 	return _kept.contains_point(creature.global_position, DECK_REACH)
 
 
+## Nadando, se lo lleva al fondo [killer] (un esbirro: Minion._try_snatch): muere sin dejar cuerpo, se
+## hunde forcejeando SINK_TIME s y desaparece. Falso si no está nadando o ya está muerto.
 func drag_under(killer: Node3D) -> bool:
 	if dead or not _swimming or killer == null:
 		return false
@@ -3129,13 +2660,6 @@ static func _strikes_with(data: ItemData) -> bool:
 		return data.weapon_type != ItemData.WeaponType.CANNON
 	return data.category == ItemData.Category.TOOL and data.tool_type != ItemData.ToolType.TORCH \
 		and data.tool_type != ItemData.ToolType.FISHING_ROD
-
-
-## [v] sobre el plano tangente aquí, unitario, o cero.
-func _tangent(v: Vector3) -> Vector3:
-	var up := (global_position - _terrain.global_position).normalized() if _terrain != null else Vector3.UP
-	var t := v - up * v.dot(up)
-	return t.normalized() if t.length_squared() > 1e-8 else Vector3.ZERO
 
 
 ## El que el jugador tiene delante en [at] mirando hacia [look] (como Villager.find), o null.
@@ -3367,3 +2891,45 @@ func _process(delta: float) -> void:
 		_anim_player.seek(fposmod(oars.phase() + ROW_PHASE, 1.0) * length, true)
 	elif _anim != ANIM_SEATED:
 		_play(ANIM_SEATED, 0.3)
+
+
+# --- Lo suyo de CompanionBody ---------------------------------------------------------------------
+
+func _jump_speed() -> float:
+	return JUMP_SPEED
+
+
+## Esquivando, el paso va a su velocidad desde el primer instante.
+func _burst() -> bool:
+	return _dodge_t >= 0.0
+
+
+func _may_jump_to_player() -> bool:
+	return mode == Mode.FOLLOW and _target == null
+
+
+## Al echarse a nadar baja el escudo, guarda el arco, corta el golpe y deja el trabajo.
+func _swim_changed(on: bool) -> void:
+	_anim = &""
+	if on:
+		_lower_guard()
+		_cancel_draw()
+		_bow_out = false
+		_attack_left = 0.0
+		_hit_at = -1.0
+		work.interrupt()
+
+
+## Cierra las puertas que ha dejado atrás y abre la que tiene delante en el camino.
+func _steer_begin() -> void:
+	_close_doors()
+
+
+func _steer_path(point: Vector3) -> void:
+	_open_doors(point)
+
+
+## Cada uno del grupo prueba primero un ángulo distinto: no aparecen todos en el mismo sitio.
+func _teleport_first() -> int:
+	var party := _party()
+	return maxi(party.follower_index(self), 0) if party != null else 0
