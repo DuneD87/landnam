@@ -92,8 +92,10 @@ const PROBE_DEPTH := 60.0
 const PROBE_INTERVAL := 0.25
 ## Esperando, se sienta al rato (s).
 const SIT_AFTER := 25.0
-## Lo mira a menos de esto (m) si está quieto.
+## Quieto no se queda mirando al jugador: solo hablando con él, al echar a andar tras él (mira adonde va)
+## y, a menos de FACE_PLAYER m, durante HEED s al darle una orden (esperar, seguir).
 const FACE_PLAYER := 6.0
+const HEED := 2.0
 ## Volviendo a casa: se va del todo a más de LEAVE_GONE m del jugador o a los LEAVE_TIME s.
 const LEAVE_GONE := 35.0
 const LEAVE_TIME := 45.0
@@ -424,6 +426,8 @@ var _steer_best := INF
 var _steer_left := REPATH
 var _path_tries := 0
 var _look_left := 0.0
+## Lo que le queda de mirar al jugador tras una orden (s).
+var _heed_left := 0.0
 var _opened_doors: Array[WoodenDoor] = []
 ## A la orden: la fiera se la ha marcado el jugador (order_attack), y lo que le queda de retirada (s).
 var _ordered := false
@@ -615,6 +619,7 @@ func wait_here() -> void:
 	_goto = Vector3.INF
 	mode = Mode.WAIT
 	_idle = 0.0
+	_heed_left = HEED
 
 
 ## Va andando (al trote si está lejos) a [spot] (mundo) y se queda esperando allí, defendiendo el sitio,
@@ -753,6 +758,7 @@ func follow() -> void:
 	_goto = Vector3.INF
 	mode = Mode.FOLLOW
 	_idle = 0.0
+	_heed_left = HEED
 	_slot_held = Vector3.INF
 	if _player != null and is_instance_valid(_player):
 		_let_off(_player.global_position)
@@ -1271,6 +1277,8 @@ func _step(delta: float) -> void:
 	var speed := 0.0
 	var guard := true
 	_ledge_drop = LEDGE_DROP
+	if _heed_left > 0.0:
+		_heed_left -= delta
 	if _flinch_left > 0.0:
 		_flinch_left -= delta
 	elif _flee.is_finite() and _flee_wait <= 0.0:
@@ -1355,8 +1363,8 @@ func _step(delta: float) -> void:
 	elif not _chatting:
 		_stuck = 0.0
 		_idle += delta
-		# Trabajando mira a lo que golpea, no al jugador.
-		if distance < FACE_PLAYER and (mode != Mode.SETTLE or _chore == Chore.STAND) and not work.busy():
+		# Recién mandado, un vistazo al jugador; si no, sigue mirando adonde iba (trabajando, a lo que golpea).
+		if _heed_left > 0.0 and distance < FACE_PLAYER and not work.busy():
 			_face(to_player, delta)
 	_pose(up)
 	_animate()

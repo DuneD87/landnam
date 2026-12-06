@@ -74,8 +74,10 @@ const BLEND := 0.2
 const FALL_AFTER := 0.45
 ## Se aparta de los compañeros (y de las otras mascotas) que tiene a menos de APART m.
 const APART := 1.1
-## Mira al jugador si está a menos de esto (m), quieto.
+## Quieta no se queda mirando al jugador: al echar a andar tras él mira adonde va y, a menos de
+## FACE_PLAYER m, le echa un vistazo de HEED s al recibir una orden (seguir, esperar). Como Companion.
 const FACE_PLAYER := 8.0
+const HEED := 2.0
 ## Lleva lo cazado: lo coge a PICK_REACH m, lo deja a DROP_AT m del jugador y se sienta SIT_PROUD s.
 const PICK_REACH := 0.7
 const DROP_AT := 1.4
@@ -173,6 +175,8 @@ var _guard_left := 0.0
 var _proud_left := 0.0
 ## Lo que le queda a un clip de una vez (el respingo, olfatear, gruñir), que nada corta salvo moverse.
 var _hurt_left := 0.0
+## Lo que le queda de mirar al jugador tras una orden (s).
+var _heed_left := 0.0
 ## Lo que falta para volver a olfatear.
 var _sniff_left := 0.0
 ## La capa de las orejas (otro AnimationPlayer sobre el mismo esqueleto, o null) y lo que falta para
@@ -259,6 +263,7 @@ func _exit_tree() -> void:
 ## Que siga al jugador (deja de esperar). También deja la pieza que guardaba.
 func order_follow() -> void:
 	mode = Mode.FOLLOW
+	_heed_left = HEED
 	wait_spot = Vector3.INF
 	_goto = Vector3.INF
 	if task == Task.GUARD:
@@ -272,6 +277,7 @@ func order_wait() -> void:
 	_goto = Vector3.INF
 	wait_spot = _terrain.global_transform.affine_inverse() * global_position
 	_idle = 0.0
+	_heed_left = HEED
 
 
 ## Que vaya a [spot] (mundo) y espere allí.
@@ -429,6 +435,8 @@ func _step(delta: float) -> void:
 		_retreat_left -= delta
 	if _hurt_left > 0.0:
 		_hurt_left -= delta
+	if _heed_left > 0.0:
+		_heed_left -= delta
 	if _leap_cool > 0.0:
 		_leap_cool -= delta
 	if mode == Mode.FOLLOW and task != Task.GUARD and distance > TELEPORT and _teleport():
@@ -494,7 +502,7 @@ func _step(delta: float) -> void:
 		_idle += delta
 		if task == Task.HUNT and _alive_prey():
 			_face(_prey.global_position - global_position, delta)
-		elif task == Task.NONE and distance < FACE_PLAYER:
+		elif task == Task.NONE and _heed_left > 0.0 and distance < FACE_PLAYER:
 			_face(to_player, delta)
 	_pose(up)
 	_tilt(up, delta, distance <= TILT_FAR)
