@@ -32,6 +32,8 @@ var attack_raycast: RayCast3D
 var current_voxel: VoxelLodTerrain
 var current_origin: Vector3
 var current_direction: Vector3
+## El último pozo cavado (dig_well), para decir cuánto lleva.
+var last_well: Well
 
 func _ready() -> void:
 	timer = Timer.new()
@@ -76,6 +78,36 @@ func dig_hole(radius: float, distance: float, tier: int = 99, yield_scale: float
 	return type_id
 
 
+## Un golpe de pico de fuerza [power] con [tool] en la boca de [well] (en current_voxel): baja todo el
+## fondo (Well.dig) y da lo que saca un golpe, con la mena de lo que había debajo. Mismos resultados que
+## dig_ahead.
+func dig_well(well: Well, power: float, tool: ItemData = null) -> StringName:
+	last_well = well
+	var outcome := well.dig(power / DIG_POWER)
+	if outcome.status == &"far":
+		return &""
+	var point: Vector3 = outcome.point
+	var up := well.global_basis.y.normalized()
+	if outcome.status == &"water":
+		_dig_effects(point, up, 0, DIG_RADIUS_RANGE.x)
+		return &"well_water"
+	var voxel_tool: VoxelTool = current_voxel.get_voxel_tool()
+	var below := current_voxel.to_local(point - up * 0.6)
+	var down := (current_voxel.global_basis.inverse() * -up).normalized()
+	var tier := tool.mining_power if tool != null else 99
+	var type_id := _read_best_ore_along_ray(voxel_tool, Vector3i(below.round()), down, 2)
+	var drop := _get_ore_drop(type_id)
+	if needs_better_pick(type_id, tier):
+		drop = _get_ore_drop(0)
+	var amount := float(rand_num_gen.randi_range(drop.min_count, drop.max_count)) \
+		* (tool.harvest_multiplier if tool != null else 1.0)
+	voxel_mined.emit(drop.item_id, floori(amount) + (1 if rand_num_gen.randf() < amount - floorf(amount) else 0), point)
+	_dig_effects(point, up, type_id, DIG_RADIUS)
+	if outcome.status == &"found":
+		return &"well_found"
+	return &"too_hard" if needs_better_pick(type_id, tier) else &"well_dug"
+
+
 ## Si la mena [type_id] pide un pico de más nivel que [tier].
 func needs_better_pick(type_id: int, tier: int) -> bool:
 	return int(_get_ore_drop(type_id).get("tier", 1)) > tier
@@ -85,8 +117,19 @@ func needs_better_pick(type_id: int, tier: int) -> bool:
 ## harvest_multiplier). Devuelve &"dug", &"too_hard" si era una veta que pide mejor pico (da piedra),
 ## &"sealed" si es roca que no se puede picar mientras viva el guardián de las cuevas
 ## (CaveGuardian.dig_locked: lo hondo y lo de alrededor de sus sellos) o &"" si no había terreno al
-## alcance.
+## alcance. Mirando a la boca de un pozo (Well.aimed: aunque el rayo dé en el brocal o el fondo quede
+## lejos) o desde dentro de su hueco, cava el pozo (dig_well, last_well): &"well_dug", &"well_found"
+## (ha dado con el agua) y &"well_water" (ya la tenía), o &"too_hard".
 func dig_ahead(camera: Camera3D, origin: Vector3, power: float, tool: ItemData = null) -> StringName:
+	if power > 0.0:
+		var body := get_parent() as Node3D
+		var feet := body.global_position if body != null else origin
+		var well := Well.aimed(get_tree(), origin, -camera.global_transform.basis.z, DIG_REACH, feet)
+		if well != null and well.voxel_terrain() != null:
+			current_voxel = well.voxel_terrain()
+			current_origin = origin
+			current_direction = -camera.global_transform.basis.z
+			return dig_well(well, power, tool)
 	var result := perform_raycast(origin, camera.global_rotation)
 	var terrain := result.target_node as VoxelLodTerrain
 	if terrain == null or power <= 0.0:

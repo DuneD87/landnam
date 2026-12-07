@@ -1,14 +1,15 @@
 class_name SettlerWater extends SettlerTask
 
 ## El colono aguador: llena de agua dulce los bebederos de la base (WaterTrough). Necesita odres en el
-## morral (WaterContainerTrait): lleva los tragos que caben en todos (capacity × cuántos). Busca la
-## orilla de agua dulce más cercana de su zona (find_shore: ríos, lagos y charcas; el mar no vale), va
-## hasta ella, llena los odres en FILL_TIME s y los vacía en el bebedero de la base con más sitio. Con
+## morral (WaterContainerTrait): lleva los tragos que caben en todos (capacity × cuántos). Si la base
+## tiene un pozo con agua (Well), la saca de él; si no, busca la orilla de agua dulce más cercana de su
+## zona (find_shore: ríos, lagos y charcas; el mar no vale). Va hasta ella o hasta el brocal, llena los
+## odres en FILL_TIME s (del pozo, lo que tenga) y los vacía en el bebedero de la base con más sitio. Con
 ## todos llenos espera junto a ellos y vuelve a mirar cada FULL_RECHECK s. Sin odre, sin bebedero o
 ## sin agua dulce en su zona, parado.
 ##
-## Lejos del jugador, si ya había encontrado su orilla, echa en los bebederos lo que lleva una vez cada
-## AWAY_TRIP s. Lo que lleva en los odres al guardar se guarda con su oficio. Ver docs/villagers.md.
+## Lejos del jugador, si ya había encontrado su orilla o la base tiene pozo, echa en los bebederos lo que
+## lleva una vez cada AWAY_TRIP s (del pozo, lo que tenga). Lo que lleva en los odres al guardar se guarda con su oficio. Ver docs/villagers.md.
 
 enum Phase {SEEK, FILL, POUR}
 
@@ -32,6 +33,9 @@ var _owed := 0.0
 ## que en la zona hay agua dulce (map_water; -1: sin mirar).
 var _to_zone := false
 var _map_wet := -1
+## El pozo del que saca el agua ahora y dónde se pone para sacarla (mundo).
+var _well: Well
+var _well_spot := Vector3.INF
 
 
 func describe() -> String:
@@ -82,6 +86,9 @@ func step(delta: float) -> Array:
 	w.status = SettlerWork.Status.WORKING
 	if _phase == Phase.POUR or _carry >= room:
 		return _pouring(delta, trough)
+	var well := _source_well()
+	if well != null:
+		return _at_well(delta, well, room)
 	if not _spot.is_finite():
 		return _seek(delta)
 	var to_world := c._terrain.global_transform
@@ -101,6 +108,41 @@ func step(delta: float) -> Array:
 		_carry = room
 		_phase = Phase.POUR
 	return still()
+
+
+## Saca el agua del pozo [well]: va a su lado, llena los odres en FILL_TIME s con lo que tenga (hasta
+## [room]) y pasa a echarla.
+func _at_well(delta: float, well: Well, room: int) -> Array:
+	if _well != well or not _well_spot.is_finite():
+		_well = well
+		_well_spot = well.draw_spot(c.global_position)
+	var state := walk(_well_spot, SPOT_REACH, delta, well)
+	if state == Walk.GOING:
+		return [heading, SettlerWork.WALK_SPEED]
+	if state == Walk.GAVE_UP:
+		_well_spot = Vector3.INF
+		return still()
+	c._face(well.mouth_center(0.0) - c.global_position, delta)
+	_phase = Phase.FILL
+	if _fill_left <= 0.0:
+		_fill_left = FILL_TIME
+	_fill_left -= delta * w.pace()
+	if _fill_left <= 0.0:
+		_carry += well.take(room - _carry)
+		if _carry > 0:
+			_phase = Phase.POUR
+	return still()
+
+
+## El pozo con agua de la base (en campo, de cerca de la zona) más cercano a él, o null.
+func _source_well() -> Well:
+	var home := w.home()
+	if not home.is_finite():
+		return null
+	for well in Well.around(c.get_tree(), home, w.chest_reach(), c.global_position):
+		if well.sips() > 0:
+			return well
+	return null
 
 
 func _pouring(delta: float, trough: WaterTrough) -> Array:
@@ -161,8 +203,9 @@ func away(delta: float, _hour: float) -> void:
 	if not _has_trough():
 		return
 	w.status = SettlerWork.Status.AWAY
+	var well := _source_well()
 	# Sin haber visto la orilla, le vale con que el mapa diga que en su zona hay un río o un lago.
-	if not _spot.is_finite():
+	if well == null and not _spot.is_finite():
 		if _map_wet < 0:
 			_map_wet = int(map_water(true))
 		if _map_wet == 0:
@@ -171,7 +214,14 @@ func away(delta: float, _hour: float) -> void:
 	if _owed < 1.0:
 		return
 	_owed -= 1.0
-	_carry = room
+	if well != null:
+		# Del pozo, solo lo que cabe en los bebederos: lo demás se quedaría en él.
+		var space := 0
+		for trough in troughs():
+			space += trough.room()
+		_carry = well.take(mini(room, space))
+	else:
+		_carry = room
 	for trough in troughs():
 		var poured := trough.pour(_carry)
 		_carry -= poured

@@ -1560,6 +1560,12 @@ func _harvest(data: ItemData) -> void:
 				player.survival.notify(tr("PICK_TOO_WEAK"))
 			&"sealed":
 				player.survival.notify(tr("CAVE_ROCK_SEALED"))
+			&"well_dug":
+				player.survival.notify(tr("WELL_DEPTH") % ItemTrait.number(snappedf(player.action_controller.last_well.dug, 0.1)))
+			&"well_found":
+				player.survival.notify(tr("WELL_FOUND") % player.action_controller.last_well.capacity())
+			&"well_water":
+				player.survival.notify(tr("WELL_HAS_WATER"))
 	if not done:
 		return
 	var weight := (1.6 if _heavy else 1.0) * (1.3 if data.two_handed else 1.0)

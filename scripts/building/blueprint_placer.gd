@@ -12,12 +12,16 @@ extends Node3D
 ## lejos; el ghost se pone rojo y un panel (Saga) dice lo que costará, lo que se lleva y por qué no se
 ## puede. Construyendo gratis (BuildingSystem.free_build) se construye entera al confirmar, sin
 ## límite de distancia.
+##
+## Un pozo (begin con [well]: el brocal de WellDesign) se asienta en el suelo: la base del brocal baja a
+## lo más bajo del terreno bajo él, y no se puede fuera del terreno, en una ladera más empinada que
+## medio brocal ni bajo el nivel del mar. Al confirmar, con la obra del brocal sale el pozo (Well).
 
 ## Se emite al salir del modo colocación, por confirmación o por cancelación.
 signal finished()
 
 ## Por qué no se puede colocar donde apunta.
-enum Problem { NONE, OVERLAP, TOO_FAR }
+enum Problem { NONE, OVERLAP, TOO_FAR, NOT_GROUND, TOO_STEEP, IN_WATER }
 
 ## Por encima de este nº de bloques el ghost es una caja en vez de la geometría real.
 const GHOST_BLOCK_LIMIT := 4000
@@ -73,6 +77,9 @@ var _hud_hint: Label = null
 var _hud_signature := ""
 ## Caja de cada grid (id → [edit_version, AABB]): un barco entero no se recorre cada vez.
 var _bounds_cache := {}
+## El pozo que se coloca ({"design", "cell"}: WellDesign), o vacío. Y lo que impide asentarlo ahí.
+var _well := {}
+var _well_problem := Problem.NONE
 
 
 func _ready() -> void:
@@ -103,11 +110,13 @@ func is_active() -> bool:
 ## dinámico se ancla al planeta en vez de reconstruirse como cuerpo dinámico. El panel compara lo
 ## que costará con lo que hay en [inventory].
 func begin(data: Dictionary, planet: Node3D, player: Node3D, camera: Camera3D,
-	as_static: bool = false, bp_name: String = "", inventory: Inventory = null) -> void:
+	as_static: bool = false, bp_name: String = "", inventory: Inventory = null, well: Dictionary = {}) -> void:
 
 	if data.is_empty() or not planet or not player or not camera:
 		return
 
+	_well = well
+	_well_problem = Problem.NONE
 	_data = data
 	_as_static = as_static
 	_name = bp_name
@@ -139,6 +148,8 @@ func update_aim() -> void:
 		return
 
 	_placement = _compute_placement(_aim_point())
+	if not _well.is_empty():
+		_well_problem = _settle_well()
 	_ghost.global_transform = _placement
 	_check_left -= get_process_delta_time()
 	if _check_left <= 0.0:
@@ -161,9 +172,10 @@ func move_depth(steps: int) -> void:
 	update_aim()
 
 
-## Sube (+) o baja (-) el blueprint a lo largo del "arriba" gravitatorio.
+## Sube (+) o baja (-) el blueprint a lo largo del "arriba" gravitatorio. Un pozo va siempre en el
+## suelo.
 func move_height(steps: int) -> void:
-	if not _active:
+	if not _active or not _well.is_empty():
 		return
 	_height_offset += steps * _move_step
 	update_aim()
@@ -186,17 +198,23 @@ func confirm() -> String:
 		return _problem_text(problem)
 
 	var t0 := Time.get_ticks_msec()
+	var grid_id := ""
 	if BuildingSystem.free_build:
 		var grids := GridBlueprint.instantiate(_data, _planet, _placement.origin, _placement.basis,
 			_as_static, _name)
 		var blocks := 0
 		for grid: GridBase in grids:
 			blocks += grid.get_block_count()
+		if not grids.is_empty():
+			grid_id = (grids[0] as GridBase).grid_id
 		print("[BlueprintPlacer] Colocado: %d grids, %d bloques en %d ms" % [
 			grids.size(), blocks, Time.get_ticks_msec() - t0])
 	else:
-		BlueprintSite.create(_data, _planet, _placement, _name, _as_static)
+		var site := BlueprintSite.create(_data, _planet, _placement, _name, _as_static)
+		grid_id = site.get_grid_id()
 		print("[BlueprintPlacer] Obra '%s' puesta en %d ms" % [_name, Time.get_ticks_msec() - t0])
+	if not _well.is_empty():
+		Well.create(_planet, _placement, _well.design, float(_well.cell), grid_id)
 
 	_end()
 	return ""
@@ -216,6 +234,7 @@ func _end() -> void:
 	_cost = {}
 	_block_centers = PackedVector3Array()
 	_bounds_cache.clear()
+	_well = {}
 	if _hud:
 		_hud.visible = false
 	finished.emit()
@@ -226,6 +245,8 @@ func _end() -> void:
 ## El primer problema de colocarlo donde está el ghost. [samples] limita los bloques que se miran
 ## contra otras construcciones (-1, todos).
 func _find_problem(samples: int) -> Problem:
+	if _well_problem != Problem.NONE:
+		return _well_problem
 	if not BuildingSystem.free_build:
 		var center := _placement * (_size * 0.5)
 		if _player.global_position.distance_to(center) > PLACE_REACH + _size.length() * 0.5:
@@ -252,7 +273,41 @@ func _problem_text(problem: Problem) -> String:
 			return tr("BP_PLACE_OVERLAP")
 		Problem.TOO_FAR:
 			return tr("BP_PLACE_TOO_FAR")
+		Problem.NOT_GROUND:
+			return tr("WELL_PLACE_GROUND")
+		Problem.TOO_STEEP:
+			return tr("WELL_PLACE_STEEP")
+		Problem.IN_WATER:
+			return tr("WELL_PLACE_WATER")
 	return ""
+
+
+## Asienta el pozo: baja la base del brocal a lo más bajo del terreno bajo él (nueve muestras: las
+## esquinas, el medio de cada lado y el centro). Devuelve lo que impide ponerlo ahí.
+func _settle_well() -> Problem:
+	var terrain := _planet.get("voxel_terrain") as VoxelLodTerrain
+	if terrain == null:
+		return Problem.NOT_GROUND
+	var tool := TerrainLeveling.voxel_tool(terrain)
+	var up := _placement.basis.y.normalized()
+	var lowest := INF
+	var highest := -INF
+	for fx: float in [0.0, 0.5, 1.0]:
+		for fz: float in [0.0, 0.5, 1.0]:
+			var height := TerrainLeveling.ground_height(tool, _placement * Vector3(_size.x * fx, 0.0, _size.z * fz), up)
+			if is_nan(height):
+				return Problem.NOT_GROUND
+			lowest = minf(lowest, height)
+			highest = maxf(highest, height)
+	_placement.origin += up * lowest
+	if highest - lowest > _size.y * 0.5 + 0.01:
+		return Problem.TOO_STEEP
+	var info: Planet = _planet.get("planet") as Planet
+	if info != null and info.has_water:
+		var base := terrain.to_local(_placement * Vector3(_size.x * 0.5, 0.0, _size.z * 0.5))
+		if base.length() < info.radius - info.water_radius:
+			return Problem.IN_WATER
+	return Problem.NONE
 
 
 ## Centro de cada bloque en metros del blueprint (la esquina de su grid en el origen).

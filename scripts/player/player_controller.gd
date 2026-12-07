@@ -653,6 +653,7 @@ func _ready():
 	collision_model.disabled = true
 	build_menu.setup(building_system, inventory)
 	build_menu.closed.connect(capture_mouse.bind(true))
+	build_menu.well_requested.connect(_on_well_requested)
 	ship_spawn_menu = ShipSpawnMenu.new()
 	ship_spawn_menu.spawn_requested.connect(_on_ship_spawn_requested)
 	add_child(ship_spawn_menu)
@@ -1689,6 +1690,18 @@ func _on_blueprint_load_requested(blueprint_name: String, as_static: bool) -> vo
 	if blueprint_placer.is_active():
 		_set_scroll_consumers_enabled(false)
 	print("[Player] Colocando '%s': clic izq. confirma · der. cancela · rueda gira · ctrl+rueda aleja/acerca · shift+rueda sube/baja" % blueprint_name)
+
+
+## «Colocar el pozo» del menú de bloques: el brocal (WellDesign) se coloca como un blueprint, asentado
+## en el suelo, y al confirmarlo sale su obra con el pozo (Well).
+func _on_well_requested(design: Dictionary, cell: float) -> void:
+	if not planet:
+		return
+	capture_mouse(true)
+	blueprint_placer.begin(WellDesign.blueprint(design, cell), planet, self, camera, true, tr("WELL_SITE_NAME"),
+		inventory, {"design": design, "cell": cell})
+	if blueprint_placer.is_active():
+		_set_scroll_consumers_enabled(false)
 
 
 ## Clics y rueda del modo colocación. Devuelve true si el evento se ha consumido; la rotación

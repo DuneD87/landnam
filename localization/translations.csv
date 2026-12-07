@@ -2568,3 +2568,24 @@ FENCE_TOO_LONG,The fence can't be any longer,La cerca no puede ser más larga,ga
 FENCE_NEED_GROUND,Posts go into the ground,Los postes van clavados en el suelo,ganado
 FENCE_CHAIN_HERE,The fence goes on from here,La cerca sigue desde aquí,ganado
 FENCE_POST_THERE,There is already a post there,Ahí ya hay un poste,ganado
+WELL_BUILD_TITLE,Wells,Pozos,pozos
+WELL_DESCRIPTION,"A dry-stone curb around the mouth you will dig. It is laid out like a blueprint, built with the hammer, and the mouth is dug with the pickaxe until you strike water.","Un brocal de piedra seca alrededor de la boca que cavarás. Se coloca como un blueprint, se levanta con el martillo y la boca se cava con el pico hasta dar con el agua.",pozos
+WELL_WIDTH,Mouth width (X),Ancho de la boca (X),pozos
+WELL_LENGTH,Mouth length (Z),Largo de la boca (Z),pozos
+WELL_HEIGHT,Curb height (Y),Alto del brocal (Y),pozos
+WELL_SUMMARY,Mouth %s × %s m · curb %s m high · %s m blocks,Boca de %s × %s m · brocal de %s m · bloques de %s m,pozos
+WELL_WATER_INFO,"Holds %d sips: it refills by itself in %d game hours, and fast in the rain","Guarda %d tragos: se rellena solo en %d horas de juego, y deprisa con la lluvia",pozos
+WELL_BUILD_HINT,"Water lies 5 to 10 m down, depending on the place: closer in low ground and near the sea. A wider mouth takes more digging and gives more water.","El agua está a entre 5 y 10 m, según el sitio: más cerca en lo bajo y junto al mar. Una boca más ancha cuesta más de cavar y da más agua.",pozos
+WELL_BUILD_USE,Place the well,Colocar el pozo,pozos
+WELL_MISSING,You don't carry enough %s: you can place it anyway and bring it later.,No llevas bastante %s: puedes colocarlo igual y aportarlo después.,pozos
+WELL_SITE_NAME,Well,Pozo,pozos
+WELL_PLACE_GROUND,It has to stand on the ground,Tiene que ir sobre el terreno,pozos
+WELL_PLACE_STEEP,The slope is too steep for the curb,La ladera es demasiado empinada para el brocal,pozos
+WELL_PLACE_WATER,It is below sea level,Está bajo el nivel del mar,pozos
+WELL_DEPTH,Well: %s m dug,Pozo: %s m cavados,pozos
+WELL_FOUND,Water! The well will fill up to %d sips,¡Agua! El pozo se llenará hasta %d tragos,pozos
+WELL_HAS_WATER,The well already has water: no need to dig any deeper,El pozo ya tiene agua: no hace falta cavar más,pozos
+WELL_DRY,No water yet: %s m dug. Keep digging the mouth with the pickaxe,Aún sin agua: %s m cavados. Sigue cavando la boca con el pico,pozos
+WELL_DRINK,You drink from the well,Bebes del pozo,pozos
+WELL_EMPTY,The well is empty: it refills by itself,El pozo está vacío: se rellena solo,pozos
+WELL_LEVEL,Well · %d/%d sips,Pozo · %d/%d tragos,pozos

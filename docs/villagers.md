@@ -971,12 +971,14 @@ en el morral*). Lejos del jugador cada uno sigue a su manera, sin moverse.
   echa la leña y enciende. Trabaja hasta la hora de acostarse: al atardecer mantiene la hoguera encendida
   para los que se sientan alrededor. Sin hoguera a menos de 40 m de la base, parado. No tiene zona.
 - **Aguador** (`SettlerWater`, **Trae agua**): necesita **odres** en el morral y lleva los tragos que
-  quepan en todos (20 por odre). Busca la orilla de agua dulce más cercana de su zona (como el pescador,
-  `SettlerTask.find_shore`, pero solo ríos, lagos y charcas: `WaterAccess.kind_at`), llena los odres en
-  6 s y los vacía en el bebedero de la base con más sitio. Con todos llenos espera (vuelve a mirar cada
-  20 s). Sin bebedero o sin agua dulce en su zona, parado. Con la zona lejos de la cámara va hacia ella,
-  como el pescador. Lejos, si ya había encontrado su orilla o el mapa dice que en su zona hay un río o un
-  lago, echa sus odres una vez cada 2 minutos. Lo que lleva y su orilla se guardan.
+  quepan en todos (20 por odre). Si la base tiene un **pozo** con agua ([Pozos](wells.md)), va a su lado,
+  llena los odres en 6 s con lo que tenga y los vacía en el bebedero. Si no, busca la orilla de agua
+  dulce más cercana de su zona (como el pescador, `SettlerTask.find_shore`, pero solo ríos, lagos y
+  charcas: `WaterAccess.kind_at`), llena los odres en 6 s y los vacía en el bebedero de la base con más
+  sitio. Con todos llenos espera (vuelve a mirar cada 20 s). Sin bebedero o sin agua dulce en su zona,
+  parado. Con la zona lejos de la cámara va hacia ella, como el pescador. Lejos, si la base tiene pozo
+  (saca lo que quepa en los bebederos), si ya había encontrado su orilla o si el mapa dice que en su zona
+  hay un río o un lago, echa sus odres una vez cada 2 minutos. Lo que lleva y su orilla se guardan.
 - **Labrador** (`SettlerFarm`, **Sembrar cebada / habas / nabos / lino**): ara un campo (`CropField`) en
   su zona marcada (como mucho 6 m de radio y 64 celdas) con la **azada** de su morral, lo siembra con la
   semilla de su cultivo (del morral o de los cofres), lo riega con odres llenados en el bebedero y cosecha

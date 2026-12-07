@@ -363,6 +363,35 @@ func use_trough(trough: WaterTrough) -> void:
 		+ (" · " + tr("SURV_TROUGH_NO_SKIN") if needs.water <= 0 and trough.room() > 0 else ""))
 
 
+## En el pozo (Well): bebe si tiene sed y llena los odres con lo que tenga. Sin agua aún, dice lo que
+## lleva cavado.
+func use_well(well: Well) -> void:
+	if not well.found:
+		notify(tr("WELL_DRY") % ItemTrait.number(snappedf(well.dug, 0.1)))
+		return
+	var needs := _player.needs
+	var done: Array[String] = []
+	if needs.thirst < 0.98 and well.take(1) == 1:
+		needs.drink()
+		done.append(tr("WELL_DRINK"))
+	var room := needs.water_capacity() - needs.water
+	if room > 0:
+		var got := well.take(room)
+		if got > 0:
+			needs.water += got
+			done.append(tr("SURV_FILL_SKINS") % needs.water)
+			AudioManager.play_ui(&"item_pickup")
+	if done.is_empty():
+		if well.sips() <= 0:
+			done.append(tr("WELL_EMPTY"))
+		elif needs.water_capacity() <= 0:
+			done.append(tr("SURV_NOT_THIRSTY"))
+		else:
+			done.append(tr("SURV_NOT_THIRSTY_FULL"))
+	done.append(tr("WELL_LEVEL") % [well.sips(), well.capacity()])
+	notify(" · ".join(done))
+
+
 ## Bebe y llena todos los odres si hay agua dulce al alcance. true si había agua, dulce o salada.
 func drink_here() -> bool:
 	var kind := water_here()
