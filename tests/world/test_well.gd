@@ -135,6 +135,16 @@ func _run() -> void:
 	check(absf(well.water - expected) < 0.01, "con lluvia fuerte, deprisa (%.1f de %d)" % [well.water, full])
 	well._refill(Well.PASSIVE_HOURS, 1.0)
 	check(well.sips() == well.capacity(), "y no se pasa del lleno")
+
+	# Nadar: en el hueco, la superficie es la de la lámina; fuera del hueco o sin agua, ninguna.
+	var center := well.global_transform * Vector3(1.0, -1000.0, 1.0)
+	var lamina := well.global_transform * well._local_center(well.surface_height())
+	var swim := Well.swim_surface(get_tree(), well.mouth_center(-2.0), center)
+	check(absf(swim - center.distance_to(lamina)) < 0.001, "en el hueco se nada en la lámina del pozo")
+	check(Well.swim_surface(get_tree(), well.global_transform * Vector3(-3.0, -2.0, 1.0), center) < 0.0,
+		"fuera del hueco, no")
+	well.water = 0.0
+	check(Well.swim_surface(get_tree(), well.mouth_center(-2.0), center) < 0.0, "sin agua, no")
 	_finish()
 
 

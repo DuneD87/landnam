@@ -58,6 +58,9 @@ Cada golpe:
 
 Primero se cava desde fuera, por encima del brocal; pasados unos 2 m hay que bajar al hueco. Para salir
 se trepa por las paredes o se cuelga una [escala de cuerda](climbing.md#escalas-de-cuerda) del brocal.
+Con agua, en el hueco **se nada** como en el mar (`Well.swim_surface`, `PlayerController._swim_in_well`):
+la lámina hace de superficie, se flota, se bucea y uno se ahoga si se queda abajo; si el agua sube
+estando en el fondo, se sube con ella. Sin olas ni corriente.
 El brocal cuenta siempre como apoyado en el suelo (`Well.anchors`, `PlanetGrid.compute_anchor_cells`):
 el hueco no lo derrumba.
 
@@ -120,4 +123,5 @@ con las grids.
 Sobre un terreno de vóxeles llano y con el pozo girado e inclinado: cuánto baja cada golpe, que da con el
 agua y ya no cava, a qué se apunta (desde fuera hacia la boca, a otro lado, desde dentro y de lejos),
 que la boca queda vacía hasta el fondo, que la tierra de alrededor y la de debajo siguen ahí, que se
-sacan tragos enteros y que se rellena sola despacio, deprisa con lluvia y sin pasarse.
+sacan tragos enteros, que se rellena sola despacio, deprisa con lluvia y sin pasarse, y que en el
+hueco se nada en la lámina (fuera de él o sin agua, no).

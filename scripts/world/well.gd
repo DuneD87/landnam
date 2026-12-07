@@ -36,6 +36,10 @@ const SURFACE_FULL_BELOW := 0.08
 ## en el último SPILL_TOP m bajo el brocal, solo lo que tapa el brocal (un bloque).
 const SURFACE_SPILL := 0.9
 const SPILL_TOP := 1.5
+## Para nadar (swim_surface): lo que se pasa de la boca el hueco en que se nada (m, además de
+## CARVE_MARGIN; el centro del cuerpo no llega a la pared) y hasta dónde sobre la lámina cuenta.
+const SWIM_MARGIN := 0.3
+const SWIM_ABOVE := 3.0
 const SIPS_PER_M2 := 40.0
 ## Cómo se rellena: solo, despacio, de vacío a lleno en PASSIVE_HOURS horas de juego; con la lluvia más
 ## fuerte, además, en RAIN_HOURS (la nieve, SNOW_SHARE). Con el día de 1 h real: solo, una hora real;
@@ -321,6 +325,32 @@ static func at(tree: SceneTree, world_pos: Vector3) -> Well:
 	return null
 
 
+## La altura de la lámina del agua sobre la base del brocal (m, negativa): del fondo (vacío) a
+## SURFACE_FULL_BELOW bajo la base del brocal (lleno).
+func surface_height() -> float:
+	var level := water / maxf(1.0, float(capacity()))
+	return lerpf(-dug + SURFACE_LIFT, -SURFACE_FULL_BELOW, level)
+
+
+## La superficie del agua de pozo en que está [world_pos], para nadar en ella como en el mar
+## (PlayerController._check_needs_swimming): la distancia de [center] (el centro del planeta) a la
+## lámina del pozo en cuyo hueco cae [world_pos], o -1 si no está en ninguno con agua. El hueco cuenta
+## hasta SWIM_ABOVE m sobre la lámina (al salir trepando deja de estar en el agua).
+static func swim_surface(tree: SceneTree, world_pos: Vector3, center: Vector3) -> float:
+	for node in tree.get_nodes_in_group(GROUP):
+		var well := node as Well
+		if well == null or not well.found or well.water <= 0.0 or not well.is_inside_tree():
+			continue
+		var p := well.global_transform.affine_inverse() * world_pos
+		var size := well.inner_size()
+		var margin := CARVE_MARGIN + SWIM_MARGIN
+		var y := well.surface_height()
+		if p.x >= well.cell - margin and p.x <= well.cell + size.x + margin and p.z >= well.cell - margin \
+				and p.z <= well.cell + size.y + margin and p.y >= -well.dug - 1.0 and p.y <= y + SWIM_ABOVE:
+			return center.distance_to(well.global_transform * well._local_center(y))
+	return -1.0
+
+
 ## Los pozos con agua a menos de [reach] m de [at] (mundo), del más cercano a [from] al más lejano.
 static func around(tree: SceneTree, at: Vector3, reach: float, from: Vector3) -> Array[Well]:
 	var out: Array[Well] = []
@@ -495,8 +525,7 @@ func _update_surface() -> void:
 	if _surface == null:
 		return
 	_surface.visible = found and water > 0.0
-	var level := water / maxf(1.0, float(capacity()))
-	var y := lerpf(-dug + SURFACE_LIFT, -SURFACE_FULL_BELOW, level)
+	var y := surface_height()
 	_surface.position = _local_center(y)
 	_scale_surface(y)
 	# Lo que se ve del cielo desde el agua: por la boca, desde lo hondo que esté bajo el borde del

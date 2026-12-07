@@ -1905,6 +1905,12 @@ func _advance_water_time(delta: float) -> void:
 
 
 func _check_needs_swimming(_delta: float):
+	if planet and is_inside_tree():
+		# En el hueco de un pozo con agua se nada en su lámina, que está por encima del mar.
+		var well_surface := Well.swim_surface(get_tree(), global_position, planet.global_position)
+		if well_surface > 0.0:
+			_swim_in_well(well_surface)
+			return
 	if !planet || !planet.planet.has_water || not is_inside_tree():
 		AudioManager.set_underwater(false)
 		return
@@ -1961,6 +1967,27 @@ func _check_needs_swimming(_delta: float):
 	# el muestreado en el jugador; a la distancia de cámara la diferencia es una ola.
 	AudioManager.set_underwater(not on_ice and not ears_dry \
 		and ears.distance_to(_water_surface_center) <= _water_surface_radius)
+
+
+## Nada en el agua de un pozo (Well.swim_surface): la misma superficie esférica que el mar, con el
+## radio de su lámina (que es horizontal: perpendicular a la radial), sin olas ni corriente. Flotar,
+## bucear, ahogarse, mojarse y el chapoteo van como en el mar.
+func _swim_in_well(surface_radius: float) -> void:
+	var center := planet.global_position
+	var distance := global_position.distance_to(center)
+	_water_flow = Vector3.ZERO
+	_water_surface_radius = surface_radius
+	_water_surface_center = center
+	water_sampler.flow_depth = maxf(surface_radius - distance, 0.0)
+	movement.is_swimming = distance <= surface_radius - swimming_offset
+	var feet_wet := distance <= surface_radius
+	if feet_wet != _feet_in_water:
+		_feet_in_water = feet_wet
+		var up := (global_position - center) / maxf(distance, 0.001)
+		movement.water_crossed.emit(absf(movement.velocity.dot(up)), feet_wet)
+	var ears := camera.global_position if camera else global_position
+	AudioManager.set_underwater(ears.distance_to(center) <= surface_radius \
+		and Well.swim_surface(get_tree(), ears, center) > 0.0)
 
 
 ## Coloca el suelo de la banquisa bajo el jugador si el mar está helado donde pisa. Devuelve true
