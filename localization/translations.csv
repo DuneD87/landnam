@@ -2589,3 +2589,60 @@ WELL_DRY,No water yet: %s m dug. Keep digging the mouth with the pickaxe,Aún si
 WELL_DRINK,You drink from the well,Bebes del pozo,pozos
 WELL_EMPTY,The well is empty: it refills by itself,El pozo está vacío: se rellena solo,pozos
 WELL_LEVEL,Well · %d/%d sips,Pozo · %d/%d tragos,pozos
+HOUSE_BUILD_TITLE,Houses,Casas,casas
+HOUSE_DESCRIPTION,An Iron Age house of dry-stone walls under a hipped thatch roof. It is laid out like a blueprint and built with the hammer; every chimney has a real hearth on the ground floor.,"Una casa de la edad del hierro, de muros de piedra seca bajo un tejado de paja a cuatro aguas. Se coloca como un blueprint y se levanta con el martillo; cada chimenea tiene un hogar de verdad en la planta baja.",casas
+HOUSE_LENGTH,"Length (X, along the ridge)","Largo (X, a lo largo de la cumbrera)",casas
+HOUSE_WIDTH,Width (Z),Ancho (Z),casas
+HOUSE_FLOORS,Floors,Pisos,casas
+HOUSE_CHIMNEYS,Chimneys,Chimeneas,casas
+HOUSE_SUMMARY,%d × %d m · %d floors · %d chimneys · %s m tall · 1 m blocks,%d × %d m · %d pisos · %d chimeneas · %s m de alto · bloques de 1 m,casas
+HOUSE_BUILD_HINT,"The width goes in odd metres so the ridge sits on a row of blocks. Every floor has its staircase against an end wall, alternating ends, and the chimneys stand against the back wall. Light the hearths with firewood: inside the house their heat fills the whole room, and the chimney smokes. When placing it, shift + wheel raises or lowers it: the ground under it is levelled when you confirm.","El ancho va en metros impares para que la cumbrera caiga en una fila de bloques. Cada piso tiene su escalera contra un testero, alternando de lado, y las chimeneas van contra el muro de atrás. Enciende los hogares con leña: dentro de la casa su calor llena toda la sala, y la chimenea echa humo. Al colocarla, mayúsculas + rueda la sube o la baja: al confirmar se allana el terreno bajo ella.",casas
+HOUSE_BUILD_USE,Place the house,Colocar la casa,casas
+HOUSE_MISSING,You don't carry enough %s: you can place it anyway and bring it later.,No llevas bastante %s: puedes colocarla igual y aportarlo después.,casas
+HOUSE_SITE_NAME,House,Casa,casas
+HOUSE_PLACE_LEVEL,Too steep: the house would have to cut or fill more than 3 m of ground. Raise or lower it (shift + wheel) or look for flatter ground,Demasiado desnivel: habría que cortar o rellenar más de 3 m de tierra. Súbela o bájala (mayúsculas + rueda) o busca un sitio más llano,casas
+HOUSE_PLACE_LOADING,The ground there is not loaded yet: get closer,El terreno de ahí aún no está cargado: acércate,casas
+INV_HEARTH_FIXED,This hearth is part of the house: it can't be dismantled,Este hogar es parte de la casa: no se desmonta,casas
+BLOCK_THATCH_HIP_DESC,Hip corner where two roof slopes meet,Esquina de limatesa donde se juntan dos faldones,casas
+BLOCK_THATCH_RIDGE_END_DESC,Hipped end of the ridge,Remate de cumbrera a cuatro aguas,casas
+BLOCK_THATCH_APEX_DESC,Apex of a hipped roof on a square base,Cúspide de un tejado a cuatro aguas de base cuadrada,casas
+ITEM_BLOCK_THATCH_HIP,Thatch hip corner,Limatesa de paja,casas
+ITEM_BLOCK_THATCH_RIDGE_END,Thatch ridge end,Remate de cumbrera de paja,casas
+ITEM_BLOCK_THATCH_APEX,Thatch apex,Cúspide de paja,casas
+ITEM_BLOCK_THATCH_HIP_THATCH,Thatch hip corner,Limatesa de paja,casas
+ITEM_BLOCK_THATCH_RIDGE_END_THATCH,Thatch ridge end,Remate de cumbrera de paja,casas
+ITEM_BLOCK_THATCH_APEX_THATCH,Thatch apex,Cúspide de paja,casas
+ITEM_BLOCK_THATCH_HIP_SHINGLES,Shingle hip corner,Limatesa de tejuelas,casas
+ITEM_BLOCK_THATCH_RIDGE_END_SHINGLES,Shingle ridge end,Remate de cumbrera de tejuelas,casas
+ITEM_BLOCK_THATCH_APEX_SHINGLES,Shingle apex,Cúspide de tejuelas,casas
+ITEM_BLOCK_THATCH_HIP_TURF,Turf hip corner,Limatesa de tepe,casas
+ITEM_BLOCK_THATCH_RIDGE_END_TURF,Turf ridge end,Remate de cumbrera de tepe,casas
+ITEM_BLOCK_THATCH_APEX_TURF,Turf apex,Cúspide de tepe,casas
+BUILD_MAT_DRYSTONE,Dry stone,Piedra seca,casas
+BUILD_MAT_STRAW,Long straw,Bálago,casas
+BUILD_MAT_WEATHERED,Weathered wood,Madera curtida,casas
+ITEM_BLOCK_THATCH_SLOPE_STRAW,Long-straw roof slope,Faldón de bálago,casas
+ITEM_BLOCK_THATCH_RIDGE_STRAW,Long-straw roof ridge,Cumbrera de bálago,casas
+ITEM_BLOCK_CUBE_WEATHERED,Weathered plank cube,Cubo de madera curtida,casas
+ITEM_BLOCK_SLOPE_WEATHERED,Weathered plank slope,Rampa de madera curtida,casas
+ITEM_BLOCK_CORNER_WEATHERED,Weathered plank corner,Esquina de madera curtida,casas
+ITEM_BLOCK_INV_CORNER_WEATHERED,Weathered plank inverted corner,Esquina invertida de madera curtida,casas
+ITEM_BLOCK_PANE_WEATHERED,Weathered plank pane,Panel de madera curtida,casas
+ITEM_BLOCK_PANE_SLOPE_WEATHERED,Weathered plank sloped pane,Panel inclinado de madera curtida,casas
+ITEM_BLOCK_PANE_TRIANGLE_WEATHERED,Weathered plank triangular panel,Panel triangular de madera curtida,casas
+ITEM_BLOCK_SLAB_WEATHERED,Weathered plank slab,Losa de madera curtida,casas
+ITEM_BLOCK_CUBE_DRYSTONE,Dry-stone cube,Cubo de piedra seca,casas
+ITEM_BLOCK_SLOPE_DRYSTONE,Dry-stone slope,Rampa de piedra seca,casas
+ITEM_BLOCK_CORNER_DRYSTONE,Dry-stone corner,Esquina de piedra seca,casas
+ITEM_BLOCK_INV_CORNER_DRYSTONE,Dry-stone inverted corner,Esquina invertida de piedra seca,casas
+ITEM_BLOCK_PANE_DRYSTONE,Dry-stone pane,Panel de piedra seca,casas
+ITEM_BLOCK_PANE_SLOPE_DRYSTONE,Dry-stone sloped pane,Panel inclinado de piedra seca,casas
+ITEM_BLOCK_SLAB_DRYSTONE,Dry-stone slab,Losa de piedra seca,casas
+ITEM_BLOCK_POST_DRYSTONE,Dry-stone post,Poste de piedra seca,casas
+ITEM_BLOCK_POST_WEATHERED,Weathered plank post,Poste de madera curtida,casas
+ITEM_BLOCK_BEAM_WEATHERED,Weathered plank facade beam,Listón de fachada de madera curtida,casas
+ITEM_BLOCK_BEAM_L_WEATHERED,Weathered plank corner beam,Escuadra de fachada de madera curtida,casas
+ITEM_BLOCK_BRACE_WEATHERED,Weathered plank brace,Riostra de madera curtida,casas
+ITEM_BLOCK_THATCH_HIP_STRAW,Long-straw hip corner,Limatesa de bálago,casas
+ITEM_BLOCK_THATCH_RIDGE_END_STRAW,Long-straw ridge end,Remate de cumbrera de bálago,casas
+ITEM_BLOCK_THATCH_APEX_STRAW,Long-straw apex,Cúspide de bálago,casas

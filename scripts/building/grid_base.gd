@@ -468,6 +468,8 @@ func _cell_volume() -> float:
 static func _block_volume_factor(block_id: int) -> float:
 	if block_id == 6 or block_id == 7:
 		return ThatchRoofMesh.volume_factor(block_id == 7)
+	if block_id in ThatchRoofMesh.HIP_IDS:
+		return ThatchRoofMesh.piece_volume(block_id)
 	if block_id == 8:
 		return BlockMeshGenerator.PANE_TRIANGLE_THICKNESS * 0.5
 	var carpentry := BlockMeshGenerator.carpentry_volume(block_id)

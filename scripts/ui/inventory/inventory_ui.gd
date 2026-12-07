@@ -1338,6 +1338,10 @@ func _take_cooked() -> void:
 func _dismantle_campfire() -> void:
 	if _campfire == null or _campfire.is_queued_for_deletion():
 		return
+	if _campfire.hearth:
+		if hotbar != null:
+			hotbar.notify(tr("INV_HEARTH_FIXED"))
+		return
 	if _campfire.lit or not _campfire.is_empty():
 		if hotbar != null:
 			hotbar.notify(tr("INV_PUT_OUT_FIRST"))

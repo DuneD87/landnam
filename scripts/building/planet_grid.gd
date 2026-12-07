@@ -28,7 +28,8 @@ var _collision_body: StaticBody3D = null
 ##
 ## El rayo va hacia el ABAJO GRAVITACIONAL, no el -Y de la grid, que solo coincide si se construyó
 ## alineada a la superficie. Otras grids no cuentan como cimiento: apoyarse en otro edificio no es
-## estar en el suelo. El brocal de un pozo está apoyado entero (Well.anchors).
+## estar en el suelo. El brocal de un pozo y una casa están apoyados enteros (Well.anchors,
+## House.anchors).
 func compute_anchor_cells() -> Dictionary:
 	var anchors: Dictionary = {}
 	if _blocks.is_empty():
@@ -70,8 +71,9 @@ func compute_anchor_cells() -> Dictionary:
 	# 23.000 bloques apoyado en piedra). Preguntar "¿hay roca en este punto?" funciona igual esté
 	# el bloque enterrado o posado, y de paso es O(1) en vez de recorrer vóxeles.
 	# El brocal de un pozo (Well) se apoya en el borde de su propio hueco: el sondeo de un vóxel de 1 m
-	# junto a la boca puede caer en lo cavado y derrumbarlo. Cuenta como apoyado entero.
-	if Well.anchors(grid_id):
+	# junto a la boca puede caer en lo cavado y derrumbarlo. Cuenta como apoyado entero. Una casa
+	# (House) se asienta sobre lo más alto del suelo y por el lado bajo puede quedar en el aire.
+	if Well.anchors(grid_id) or House.anchors(grid_id):
 		for cell: Vector3i in lowest.values():
 			anchors[cell] = true
 		return {"ok": true, "cells": anchors}

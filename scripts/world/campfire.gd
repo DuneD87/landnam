@@ -8,7 +8,8 @@ extends Node3D
 ## unidad en una unidad y asa lo de los huecos; sin combustible, se apaga. Además da calor y luz:
 ## SurvivalNeeds suma el calor a la temperatura que se siente y, a su luz, la oscuridad no quita
 ## cordura. Se abre con E en la columna de la derecha del inventario (InventoryUI.open_campfire) y
-## se guarda con la partida. Ver docs/items.md.
+## se guarda con la partida. La de un hogar de casa (hearth, la pone House) no se desmonta. Ver
+## docs/items.md.
 
 signal changed
 
@@ -37,6 +38,8 @@ var discard_on_load := true
 var _ship_id := ""
 var inventory := Inventory.new()
 var lit := false
+## La de un hogar de casa (House): es parte de ella y no se desmonta.
+var hearth := false
 ## Segundos que le quedan al combustible que arde ahora, y los que daba entero (para la barra).
 var fuel_left := 0.0
 var fuel_total := 0.0
@@ -291,6 +294,7 @@ func get_save_data() -> Dictionary:
 		"lit": lit, "fuel_left": fuel_left, "fuel_total": fuel_total,
 		"items": items, "progress": Array(progress),
 		"ship": GroundPlaceableTrait.ship_id(self),
+		"hearth": hearth,
 	}
 
 
@@ -312,6 +316,7 @@ func restore_save_data(data: Dictionary) -> void:
 	fuel_left = float(data.get("fuel_left", 0.0))
 	fuel_total = float(data.get("fuel_total", 0.0))
 	lit = bool(data.get("lit", false))
+	hearth = bool(data.get("hearth", false))
 	_apply_lit()
 	inventory.inventory_changed.emit()
 

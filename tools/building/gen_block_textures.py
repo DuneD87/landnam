@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Genera texturas de construcción: troncos apilados, muro de piedra, paja, enlucido, tablas,
-tejuelas, tepe, sillería y lona.
+tejuelas, tepe, sillería, lona y las de la casa (piedra seca, bálago y madera curtida).
 
 Cada material sale en textures/build_materials/<nombre>/ con cuatro mapas que tilean en los dos
 ejes y cubren TILE_METERS de lado:
@@ -291,7 +291,7 @@ class StoneCanvas:
         self.count = 0
 
     def add(self, rng: np.random.Generator, cx: float, cy: float, a: float, b: float, ang: float,
-            p: float, hs: float) -> int:
+            p: float, hs: float, flat: float = 0.45) -> int:
         n = self.size
         ext = max(a, b) * 1.2 + 4
         xs = np.arange(int(np.floor(cx - ext)), int(np.ceil(cx + ext)))
@@ -310,7 +310,7 @@ class StoneCanvas:
         edge = self.fields["edge"][np.ix_(rr, cc)]
         q = q / lump + 0.02 * edge
         inside = q < 1.0
-        prof = (1.0 - np.clip(q, 0.0, 1.0) ** 2.2) ** 0.45
+        prof = (1.0 - np.clip(q, 0.0, 1.0) ** 2.2) ** flat
         bumps = self.fields["bumps"][np.ix_(rr, cc)]
         grit = self.fields["grit"][np.ix_(rr, cc)]
         h = hs * prof + smoothstep(0.0, 0.35, prof) * (0.025 * bumps + 0.0015 * grit)
@@ -776,6 +776,238 @@ def make_cloth(size: int, seed: int) -> Maps:
 
 # --- Salida -------------------------------------------------------------------------------------
 
+
+# --- La casa de la edad del hierro (HouseDesign) ------------------------------------------------
+
+# Piedra seca: lajas grises de esquisto y arenisca, gastadas, con algo de ocre y de liquen.
+DRY_PALETTE = np.array([
+    [0.47, 0.47, 0.45],  # gris
+    [0.42, 0.42, 0.41],  # gris oscuro
+    [0.53, 0.52, 0.49],  # gris claro
+    [0.49, 0.46, 0.41],  # gris pardo
+    [0.44, 0.43, 0.39],  # gris verdoso
+    [0.57, 0.55, 0.50],  # claro
+    [0.50, 0.45, 0.38],  # ocre apagado
+])
+DRY_WEIGHTS = np.array([0.24, 0.18, 0.16, 0.14, 0.12, 0.08, 0.08])
+DRY_GAP = np.array([0.06, 0.058, 0.054])
+
+
+def make_drystone(size: int, seed: int) -> Maps:
+    """Muro de piedra seca de lajas planas en hiladas irregulares, sin mortero: juntas hondas y
+    oscuras, ripios en los huecos, cantos casi rectos y caras planas, como las casas de la edad del
+    hierro de las islas del norte."""
+    from scipy import ndimage
+
+    rng = np.random.default_rng(seed)
+    k = size / 2048.0
+    W = H = size
+    px_m = TILE_METERS / size
+    fields = {
+        "edge": noise(rng, (H, W), 9 * k),
+        "bumps": noise(rng, (H, W), 26 * k),
+        "grit": noise(rng, (H, W), 1.0 * k),
+    }
+    canvas = StoneCanvas(size, fields)
+    # Hiladas de 7 a 20 cm, lajas de 18 a 70 cm.
+    course_h: list[float] = []
+    while sum(course_h) < H:
+        course_h.append(rng.uniform(70, 200) * k)
+    course_h = list(np.array(course_h) * H / sum(course_h))
+    y = rng.uniform(0, H)
+    for ch in course_h:
+        cy = y + ch * 0.5
+        widths: list[float] = []
+        while sum(widths) < W:
+            widths.append(rng.uniform(180, 700) * k * (ch / (130 * k)) ** 0.4)
+        widths = list(np.array(widths) * W / sum(widths))
+        x = rng.uniform(0, W)
+        for wd in widths:
+            cx = x + wd * 0.5 + rng.normal(0, 0.03) * wd
+            # Cada laja un poco torcida, con su cara más o menos saliente.
+            aa = wd * 0.5 * rng.uniform(0.86, 0.98)
+            bb = ch * 0.5 * rng.uniform(0.78, 0.97)
+            hs = rng.uniform(0.6, 1.0)
+            if rng.random() < 0.18 and wd > 260 * k:
+                # Dos lajas finas una sobre otra.
+                for sgn in (-1, 1):
+                    canvas.add(rng, cx + rng.normal(0, 10 * k), cy + sgn * ch * 0.25, aa * rng.uniform(0.7, 0.95),
+                            bb * 0.48, rng.normal(0, 0.04), rng.uniform(3.0, 4.5), hs * rng.uniform(0.8, 1.0), 0.22)
+            else:
+                canvas.add(rng, cx, cy + rng.normal(0, 0.06) * ch, aa, bb, rng.normal(0, 0.05),
+                        rng.uniform(3.0, 5.0), hs, 0.22)
+            x += wd
+        y += ch
+    # Ripios: cuñas pequeñas metidas en los huecos.
+    pad = int(160 * k)
+    bg = np.pad(canvas.label < 0, pad, mode="wrap")
+    dist = ndimage.distance_transform_edt(bg)[pad:-pad, pad:-pad]
+    cand = np.argwhere(dist > 7 * k)
+    order = np.argsort(-(dist[cand[:, 0], cand[:, 1]] + rng.uniform(0, 6 * k, len(cand))))
+    placed = 0
+    for yy, xx in cand[order]:
+        if placed >= 700:
+            break
+        if canvas.label[yy, xx] >= 0:
+            continue
+        rad = dist[yy, xx] * rng.uniform(0.85, 1.1)
+        if canvas.add(rng, xx, yy, rad * rng.uniform(1.4, 2.4), rad * rng.uniform(0.6, 0.85), rng.normal(0, 0.15),
+                rng.uniform(2.6, 3.6), rng.uniform(0.3, 0.5), 0.3) >= 0:
+            placed += 1
+
+    n = canvas.count
+    base = DRY_PALETTE[rng.choice(len(DRY_PALETTE), n, p=DRY_WEIGHTS / DRY_WEIGHTS.sum())]
+    base = base * rng.uniform(0.85, 1.12, (n, 1))
+    rough_of = rng.uniform(0.75, 0.92, n)
+    label = canvas.label
+    is_stone = label >= 0
+    li = np.where(is_stone, label, 0)
+    mottle = noise(rng, (H, W), 18 * k)
+    fine = noise(rng, (H, W), 4 * k)
+    speck = noise(rng, (H, W), 0.9 * k)
+    lichen = smoothstep(1.3, 2.2, noise(rng, (H, W), 7 * k)) * smoothstep(0.0, 0.8, noise(rng, (H, W), 60 * k))
+    col = base[li] * (1.0 + 0.07 * mottle + 0.06 * fine + 0.06 * speck)[..., None]
+    col = col * (1.0 - 0.10 * canvas.vlocal)[..., None]  # más claras arriba, sucias abajo
+    col = col * (0.55 + 0.45 * smoothstep(0.0, 0.4, canvas.prof))[..., None]
+    col = lerp(col, np.array([0.60, 0.60, 0.48]), (0.55 * lichen * is_stone)[..., None])
+    gap_n = noise(rng, (H, W), 2.0 * k)
+    gap_col = DRY_GAP * (1.0 + 0.4 * gap_n)[..., None]
+    albedo = np.where(is_stone[..., None], col, gap_col)
+    height = np.where(is_stone, canvas.height, 0.0 + 0.02 * np.clip(gap_n, 0, None))
+    height = np.clip(height, 0.0, 1.0)
+    rough = np.where(is_stone, rough_of[li] + 0.04 * fine, 0.98)
+    ao = cavity_ao(height, [(18 * k, 1.3), (4 * k, 3.0)], 0.12)
+    relief_m = 0.09
+    return Maps(np.clip(albedo, 0, 1), height, np.clip(rough, 0, 1), ao,
+            normal_from_height(height * relief_m, px_m), relief_m)
+
+
+def make_straw(size: int, seed: int) -> Maps:
+    """Bálago viejo: haces gruesos de paja larga, gris y parda de años de lluvia, en hiladas que se
+    tapan unas a otras con las puntas desiguales y huecos hondos entre manojos. V baja por la
+    pendiente (los tallos van a lo largo de V)."""
+    rng = np.random.default_rng(seed)
+    k = size / 1024.0
+    shape = (size, size)
+    yy, xx = np.mgrid[:size, :size].astype(np.float64)
+    height = np.zeros(shape)
+    shade = np.full(shape, 0.5)
+    tone = np.zeros(shape)
+    # Manojos: cuñas de 5 a 12 cm de ancho y 25 a 45 cm de largo, en hiladas al tresbolillo, cada una
+    # más gruesa hacia su punta (abajo).
+    rows = int(round(TILE_METERS / 0.22))
+    row_h = size / rows
+    stem_noise = noise(rng, shape, 0.9 * k, 40 * k)
+    for r in range(rows):
+        x = rng.uniform(0, size)
+        top = r * row_h + rng.uniform(-0.1, 0.1) * row_h
+        end_x = x + size
+        while x < end_x:
+            w = rng.uniform(0.05, 0.12) / TILE_METERS * size
+            length = rng.uniform(1.4, 2.1) * row_h
+            cx = x + w * 0.5
+            t0 = top + rng.uniform(-0.15, 0.15) * row_h
+            lean = rng.normal(0, 0.06)
+            # Ventana del manojo (periódica).
+            x0, x1 = int(np.floor(cx - w)), int(np.ceil(cx + w))
+            y0, y1 = int(np.floor(t0)), int(np.ceil(t0 + length * 1.15))
+            cols = np.arange(x0, x1) % size
+            rws = np.arange(y0, y1) % size
+            X = np.arange(x0, x1)[None, :] - cx
+            Y = np.arange(y0, y1)[:, None] - t0
+            v = Y / length
+            u = (X - lean * Y) / (w * 0.5)
+            # Puntas desiguales: cada tallo acaba a su altura.
+            tip = 1.0 + 0.12 * np.sin(u * 7.0 + rng.uniform(0, 6.28)) + 0.06 * np.sin(u * 23.0 + rng.uniform(0, 6.28))
+            inside = (np.abs(u) < 1.0) & (v > 0.0) & (v < tip)
+            prof = np.sqrt(np.clip(1.0 - u * u, 0, 1)) * (0.35 + 0.65 * np.clip(v, 0, 1) ** 0.8)
+            h = (0.25 + 0.75 * prof) * rng.uniform(0.75, 1.0)
+            sub = np.ix_(rws, cols)
+            cur = height[sub]
+            win = inside & (h > cur)
+            height[sub] = np.where(win, h, cur)
+            shade[sub] = np.where(win, rng.uniform(0.0, 1.0), shade[sub])
+            tone[sub] = np.where(win, np.clip(v, 0, 1), tone[sub])
+            x += w * rng.uniform(0.55, 0.8)
+    stems = (0.5 + 0.5 * np.sin(xx * (2 * np.pi / (2.6 * k)) + 3.0 * stem_noise))
+    # Lo que no tapa ningún manojo: paja de debajo, más honda.
+    under = height <= 0.0
+    height = np.where(under, 0.12 + 0.05 * stems, height)
+    tone = np.where(under, 0.0, tone)
+    height = np.clip(height * (0.8 + 0.2 * stems), 0, 1)
+    weather = noise(rng, shape, 60 * k, 90 * k)
+    grit = noise(rng, shape, 0.6 * k, 2.0 * k)
+    grey = np.array([0.60, 0.57, 0.52])
+    beige = np.array([0.72, 0.64, 0.51])
+    brown = np.array([0.30, 0.25, 0.19])
+    t = np.clip(0.5 + 0.45 * (shade - 0.5) + 0.12 * weather, 0, 1)
+    albedo = lerp(grey, beige, t[..., None])
+    # Cada manojo, oscuro y pardo arriba (tapado por el de encima) y claro en las puntas.
+    albedo = lerp(brown, albedo, (0.25 + 0.75 * tone ** 0.7)[..., None])
+    albedo = albedo * (0.78 + 0.3 * stems + 0.05 * grit)[..., None]
+    ao = cavity_ao(height, [(10 * k, 1.8), (2.5 * k, 1.8)], 0.2)
+    rough = np.clip(0.93 + 0.03 * grit, 0.85, 1)
+    relief_m = 0.06
+    return Maps(np.clip(albedo, 0, 1), height, rough, ao,
+                normal_from_height(height * relief_m, TILE_METERS / size), relief_m)
+
+
+def make_weathered(size: int, seed: int, boards: int = 0) -> Maps:
+    """Madera curtida a la intemperie: tablas grises, plateadas, con la veta abierta en surcos, grietas
+    y juntas oscuras (la puerta, los marcos y el tronco de la cumbrera de la casa)."""
+    rng = np.random.default_rng(seed)
+    k = size / 1024.0
+    shape = (size, size)
+    y, x = np.mgrid[:size, :size].astype(np.float64)
+    widths = []
+    if boards > 0:
+        widths = [size / boards] * boards
+    while sum(widths) < size:
+        widths.append(rng.uniform(0.18, 0.32) / TILE_METERS * size)
+    widths = np.array(widths) * size / sum(widths)
+    edges = np.concatenate([[0.0], np.cumsum(widths)])
+    col_id = np.clip(np.searchsorted(edges, x[0], side="right") - 1, 0, len(widths) - 1)
+    board = np.broadcast_to(col_id[None, :], shape)
+    across = (x - edges[board]) / widths[board]
+    n = len(widths)
+    tint = rng.uniform(0.85, 1.12, n)[board]
+    lift = rng.uniform(-0.05, 0.05, n)[board]
+    phase = rng.uniform(0, 100, n)[board]
+    warp = noise(rng, shape, 5 * k, 110 * k)
+    grain = np.sin((across * 11.0 + phase + 0.7 * warp) * np.pi * 2)
+    grooves = smoothstep(0.55, 0.95, grain)
+    fine = noise(rng, shape, 0.6 * k, 40 * k)
+    cracks = smoothstep(2.2, 2.9, noise(rng, shape, 0.8 * k, 70 * k))
+    gap = 1.0 - smoothstep(0.0, 0.03, np.minimum(across, 1.0 - across))
+    edge_round = smoothstep(0.0, 0.1, np.minimum(across, 1.0 - across))
+    weather = noise(rng, shape, 45 * k)
+    silver = np.array([0.56, 0.54, 0.50])
+    grey = np.array([0.42, 0.40, 0.37])
+    brown = np.array([0.33, 0.28, 0.23])
+    v = np.clip(0.55 + 0.2 * fine + 0.15 * weather, 0, 1)
+    albedo = lerp(grey, silver, v[..., None]) * tint[..., None]
+    albedo = lerp(albedo, brown, np.clip(0.2 - 0.25 * weather, 0, 0.45)[..., None])
+    albedo = albedo * (1.0 - 0.35 * grooves)[..., None]
+    albedo = lerp(albedo, np.array([0.08, 0.07, 0.06]), np.maximum(gap, 0.8 * cracks)[..., None])
+    height = 0.65 + lift - 0.12 * grooves + 0.03 * fine - 0.4 * cracks
+    height = height * (0.55 + 0.45 * edge_round)
+    height = np.clip(height * (1.0 - gap), 0, 1)
+    rough = np.clip(0.88 + 0.06 * fine, 0.7, 1.0)
+    ao = cavity_ao(height, [(5 * k, 1.5), (1.2 * k, 1.2)], 0.3)
+    relief_m = 0.02
+    return Maps(np.clip(albedo, 0, 1), height, rough, ao,
+                normal_from_height(height * relief_m, TILE_METERS / size), relief_m)
+
+
+def make_weathered_photo(size: int, seed: int) -> Maps:
+    """La madera curtida como «foto» de tablas para DoorMesh: 12 tablas iguales tumbadas (la veta a lo
+    largo de U, cada tabla una fila de 1/12 de V), como ship_planks."""
+    m = make_weathered(size, seed, boards=12)
+    height = np.ascontiguousarray(m.height.T)
+    return Maps(np.ascontiguousarray(m.albedo.transpose(1, 0, 2)), height, np.ascontiguousarray(m.roughness.T),
+                np.ascontiguousarray(m.ao.T), normal_from_height(height * m.relief_m, TILE_METERS / size), m.relief_m)
+
+
 def to_u8(x: np.ndarray) -> np.ndarray:
     return np.clip(np.round(x * 255.0), 0, 255).astype(np.uint8)
 
@@ -828,7 +1060,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--size", type=int, default=0, help="lado en píxeles (0: el de cada material)")
     parser.add_argument("--only", choices=["logs", "stone", "thatch", "plaster", "planks", "shingles", "turf",
-                                           "ashlar", "cloth"])
+                                           "ashlar", "cloth", "drystone", "straw", "weathered", "weathered_photo"])
     parser.add_argument("--preview", type=Path, help="carpeta donde dejar renders de revisión")
     args = parser.parse_args()
 
@@ -845,6 +1077,10 @@ def main() -> None:
         "turf": lambda: make_turf(px(1024), 43),
         "ashlar": lambda: make_ashlar(px(1024), 47),
         "cloth": lambda: make_cloth(px(1024), 53),
+        "drystone": lambda: make_drystone(px(2048), 59),
+        "straw": lambda: make_straw(px(1024), 61),
+        "weathered": lambda: make_weathered(px(1024), 67),
+        "weathered_photo": lambda: make_weathered_photo(px(1024), 71),
     }
     for name, job in jobs.items():
         if args.only and not name.endswith(args.only):

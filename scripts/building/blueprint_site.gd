@@ -615,6 +615,18 @@ func ray_distance(origin: Vector3, direction: Vector3, max_distance: float) -> f
 	return best
 
 
+## Si la obra tiene un bloque (puesto o por poner) en el sitio [world_pos]: BlueprintPlacer no deja
+## colocar otra encima de una obra aún vacía, que no tiene bloques en su grid.
+func plans_cell_at(world_pos: Vector3) -> bool:
+	var local := global_transform.affine_inverse() * world_pos
+	if not _box.grow(0.01).has_point(local):
+		return false
+	for gi in _cells_by_grid.size():
+		if _cells_by_grid[gi].has(Vector3i((local / _cell_sizes[gi]).floor())):
+			return true
+	return false
+
+
 ## Dónde va el siguiente bloque por poner (mundo, el centro de su celda; van por capas, de abajo
 ## arriba), o el centro de la obra si ya no quedan bloques. El constructor (SettlerBuild) planta su
 ## andamio a esa altura.

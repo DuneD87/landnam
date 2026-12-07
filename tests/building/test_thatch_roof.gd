@@ -53,7 +53,8 @@ func _check_catalog_and_menu() -> void:
 	check(thatch.surface_material is ORMMaterial3D and thatch.surface_material.normal_enabled,
 		"el material carga sus mapas de color y relieve")
 	var groups := BlockDatabase.get_block_items_by_material()
-	check(groups["thatch"]["items"].size() == 2, "Paja ofrece faldón y cumbrera")
+	check(groups["thatch"]["items"].size() == BlockDatabase.ROOF_IDS.size(),
+		"Paja ofrece faldón, cumbrera y las piezas de cuatro aguas")
 	check(groups["glass"]["items"].size() == 6, "glass conserva sus seis formas")
 	check(groups["stone"]["items"].size() == 8, "La piedra suma la losa y el poste a sus seis formas")
 	check(groups["wood"]["items"].size() == 12,
@@ -80,7 +81,8 @@ func _check_catalog_and_menu() -> void:
 	menu.setup(building, inventory)
 	menu.open()
 	menu._set_material("thatch")
-	check(menu._tile_buttons.size() == 2, "el menú del martillo muestra las dos piezas de paja")
+	check(menu._tile_buttons.size() == BlockDatabase.ROOF_IDS.size(),
+		"el menú del martillo muestra las piezas de paja")
 	for item: ItemData in groups["thatch"]["items"]:
 		building.pick_block(item)
 		check(building.get_selected_block_item() == item and building.get_selected_block().can_rotate,

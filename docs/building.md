@@ -61,9 +61,10 @@ Las medidas están en la escala base de 1440 px (`GameTheme.scale_for`). Si cues
 - **Izquierda:** los materiales, con lo que se lleva de cada uno, y los recientes. Los recientes son los
   últimos bloques elegidos de cualquier material (`BuildingSystem.recent_blocks`, 8 como mucho, solo en
   la sesión). Al final de los materiales, **Naval** (ver «Piezas navales»), **Puertas** (ver «Puertas
-  y trampillas»), **Cercas** (postes, varas y portillos sobre el terreno, ver docs/livestock.md) y
-  **Pozos** (el brocal a medida, que se coloca como un blueprint; ver [Pozos](wells.md)), que enseñan
-  su panel en lugar de los bloques y la ficha.
+  y trampillas»), **Cercas** (postes, varas y portillos sobre el terreno, ver docs/livestock.md),
+  **Pozos** (el brocal a medida, que se coloca como un blueprint; ver [Pozos](wells.md)) y **Casas**
+  (la casa entera a medida, con sus hogares; ver [Casas](houses.md)), que enseñan su panel en lugar de
+  los bloques y la ficha.
 - **Centro:** los bloques del material. Los que no alcanza para poner ni uno salen apagados, pero se
   pueden elegir igual.
 - **Derecha:** la ficha del bloque bajo el ratón, o del elegido: el tamaño de celda, el coste por
@@ -280,7 +281,8 @@ vuelve a empezar para incluirlos.
 
 ## Tejados de paja
 
-Con el martillo equipado, **B → Paja** ofrece **Faldón de paja** y **Cumbrera de paja**.
+Con el martillo equipado, **B → Paja** ofrece **Faldón de paja** y **Cumbrera de paja**, y para los
+tejados a cuatro aguas **Limatesa**, **Remate de cumbrera** y **Cúspide** (ver más abajo).
 Se colocan, giran y desmontan como los demás bloques, en celdas de 0,25 · 0,5 · 1 · 2 m.
 Cada módulo consume fibra vegetal: 1 · 1 · 2 · 4 unidades respectivamente. Desmontarlo devuelve
 el coste según la vida que le quede; los blueprints cuentan y restauran el material de paja.
@@ -304,6 +306,18 @@ el de la paja queda sobre su canto inclinado. Así la fachada continúa sin esca
 saltos de textura y la madera no atraviesa la cubierta. Los paneles de cristal conservan
 su retranqueo de ventana. Contra un bloque macizo, los paneles de madera conservan también
 la separación que evita caras coplanares. Se aplica a las construcciones guardadas sin cambiar sus ids.
+
+**Cuatro aguas.** La **limatesa** (`BLOCK_THATCH_HIP_ID`) es la esquina saliente donde se juntan el
+faldón de un lado largo y el del testero: baja hacia -X y hacia -Z, y su punta alta es la esquina
++X +Z. Es el faldón en la mitad x ≥ z de la celda y su reflejo por la diagonal en la otra, con las
+mismas hiladas, así que casa sin escalón con los faldones de los dos lados; girada 90°, 180° o 270°
+sirve para las otras esquinas. El **remate de cumbrera** (`BLOCK_THATCH_RIDGE_END_ID`) es la cumbrera
+con la punta de -X cortada por el plano del faldón del testero, donde llegan las dos limatesas; girado
+180°, el de la otra punta. La **cúspide** (`BLOCK_THATCH_APEX_ID`) está cortada por los dos lados: la de
+un tejado de base cuadrada. Un tejado a cuatro aguas sobre muros de L × W (W impar) es un anillo de
+piezas por fila: en la fila k, limatesas en las cuatro esquinas del rectángulo [k, L + 1 - k] ×
+[k, W + 1 - k] y faldones en sus lados, y encima la cumbrera con sus remates. Es el de las
+[casas](houses.md) (`HouseDesign._roof`). Las tres piezas van también en tejuelas y tepe.
 
 `ThatchRoofMesh` comparte la geometría entre chunks, iconos y fantasma. Su perfil también define
 la colisión convexa y el volumen para masa e impactos. Las fibras conservan la orientación de
@@ -334,6 +348,14 @@ sus materiales están en `data/building/<id>.tres`; se registran en `BlockDataba
 | Tepe: hierba que cae por la pendiente, con musgo | `turf` | fibra ×2 | faldón y cumbrera, cubo, rampa y esquinas (muros de tepe) |
 | Sillería: sillares labrados con argamasa | `ashlar` | piedra ×2 | las básicas, losa y poste |
 | Lona de lana a rayas rojas y crudas | `cloth` | fibra ×1 | panel, panel inclinado y panel triangular (toldos) |
+| Piedra seca: lajas grises de canto casi recto en hiladas, sin mortero, con ripios y juntas hondas | `drystone` | piedra ×1 | las básicas, losa y poste |
+| Bálago: manojos de paja larga, gris de años, con capas de briznas sueltas que sobresalen (`straw_shell.gdshader`) | `straw` | fibra ×2 | las piezas de tejado (faldón, cumbrera y las de cuatro aguas) |
+| Madera curtida: tablas grises de intemperie, con la veta abierta y grietas | `weathered` | madera ×1 | las básicas, panel triangular, losa y la carpintería |
+
+Los tres últimos son los de la [casa a medida](houses.md), sacados de la casa de la edad del hierro que
+le sirve de modelo; se pueden usar sueltos como los demás. El bálago lleva encima siete capas
+(`next_pass`) que empujan la cara hacia fuera hasta 11 cm y dejan solo las briznas que llegan a cada
+altura: le dan el bulto desgreñado de la paja vieja. De lejos las capas no se dibujan.
 
 El panel de tablas y el de enlucido van a ras de la cara de su celda, como el de madera
 (`BlockMeshGenerator.FLUSH_PANE_MATERIALS`): cierran frontones siguiendo el plano del muro.

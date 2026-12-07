@@ -24,6 +24,8 @@ const MAX_DROP := 16
 
 var cell := 1.0
 var hinge := 1
+## El acabado de la madera (DoorMesh.make): "" la de siempre, DoorMesh.WEATHERED la curtida.
+var finish := &""
 ## Hacia dónde está abierta: +1 hacia delante (+Z), -1 hacia atrás y 0 cerrada.
 var open_side := 0
 var _cells := Vector2i(1, 3)
@@ -45,15 +47,17 @@ func _ready() -> void:
 
 
 ## {"cell": lado de la celda de su grid, "width" y "height": sus medidas en celdas (DoorDesign),
-## "hinge": ±1, "open": -1, 0 o +1}. Lo de un colocable guardado sale ya en su sitio, sin el giro.
+## "hinge": ±1, "open": -1, 0 o +1 y, si lo lleva, "finish" (DoorMesh.make)}. Lo de un colocable guardado sale ya en su sitio, sin el giro.
 func restore_prop_state(state: Dictionary) -> void:
 	var new_cell := float(state.get("cell", cell))
 	var new_hinge := -1 if int(state.get("hinge", hinge)) < 0 else 1
 	var new_cells := DoorDesign.cells(DoorDesign.normalize(state, item_id))
-	if not is_equal_approx(new_cell, cell) or new_hinge != hinge or new_cells != _cells:
+	var new_finish := StringName(str(state.get("finish", finish)))
+	if not is_equal_approx(new_cell, cell) or new_hinge != hinge or new_cells != _cells or new_finish != finish:
 		cell = new_cell
 		hinge = new_hinge
 		_cells = new_cells
+		finish = new_finish
 		_rebuild()
 	open_side = signi(int(state.get("open", 0)))
 	if open_side != 0:
@@ -111,7 +115,7 @@ func swing(amount: float) -> Transform3D:
 
 
 func _rebuild() -> void:
-	_mesh.mesh = DoorMesh.make(_cells, hinge)
+	_mesh.mesh = DoorMesh.make(_cells, hinge, finish)
 	_mesh.scale = Vector3.ONE * cell
 
 

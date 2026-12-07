@@ -7,7 +7,8 @@ extends Node3D
 ## para elegir sitio cuesta más de lo que aporta.
 ##
 ## Al confirmar queda una obra (BlueprintSite) en la pose del ghost, sin pagar nada: se le aportan los
-## materiales después y se levanta con el martillo. Cuesta lo mismo que poner cada bloque y cada
+## materiales después y se levanta con el martillo. El modo colocación sigue, con el mismo fantasma, para
+## poner otra igual, hasta cancelarlo (clic derecho o Esc). Cuesta lo mismo que poner cada bloque y cada
 ## colocable a mano (BuildCost). No se puede si choca con otra construcción o si queda demasiado
 ## lejos; el ghost se pone rojo y un panel (Saga) dice lo que costará, lo que se lleva y por qué no se
 ## puede. Construyendo gratis (BuildingSystem.free_build) se construye entera al confirmar, sin
@@ -16,13 +17,34 @@ extends Node3D
 ## Un pozo (begin con [well]: el brocal de WellDesign) se asienta en el suelo: la base del brocal baja a
 ## lo más bajo del terreno bajo él, y no se puede fuera del terreno, en una ladera más empinada que
 ## medio brocal ni bajo el nivel del mar. Al confirmar, con la obra del brocal sale el pozo (Well).
+##
+## Una casa (begin con [house]: HouseDesign) se pone en una explanada: el suelo de alrededor queda a la
+## altura de la mediana del terreno bajo ella (lo que se corta y lo que se rellena, a medias), con el
+## suelo de piedra HOUSE_FLOOR_LIFT m por encima; con mayúsculas + rueda se sube o se baja de
+## HOUSE_HEIGHT_STEP en HOUSE_HEIGHT_STEP. El fantasma enseña la explanada. Al confirmar se allana
+## (TerrainLeveling.level_pad: plano bajo la casa y en talud alrededor) y sale la obra con la casa
+## (House). No se puede si habría que cortar o rellenar más de HOUSE_MAX_CUT m, fuera del terreno ni
+## bajo el nivel del mar.
 
 ## Se emite al salir del modo colocación, por confirmación o por cancelación.
 signal finished()
 
 ## Por qué no se puede colocar donde apunta.
-enum Problem { NONE, OVERLAP, TOO_FAR, NOT_GROUND, TOO_STEEP, IN_WATER }
+enum Problem { NONE, OVERLAP, TOO_FAR, NOT_GROUND, TOO_STEEP, IN_WATER, NOT_LEVEL, NOT_LOADED }
 
+## Una casa: lo más que se corta o se rellena el terreno bajo ella (m), lo que queda el suelo de piedra
+## por encima de la explanada (m), cada cuánto se mide el terreno (m), lo que sube o baja cada muesca de
+## la rueda (m) y lo que sobra la explanada por fuera de los aleros (m).
+const HOUSE_MAX_CUT := 3.0
+const HOUSE_FLOOR_LIFT := 0.15
+const HOUSE_SAMPLE := 2.0
+const HOUSE_HEIGHT_STEP := 0.25
+const HOUSE_APRON := 0.75
+## Una casa: cada cuánto se vuelve a medir el terreno mientras se mueve el fantasma (s), y lo que tiene
+## que moverse (m) o girar (rad) para medirlo antes.
+const HOUSE_SETTLE_INTERVAL := 0.12
+const HOUSE_SETTLE_MOVE := 0.6
+const HOUSE_SETTLE_TURN := 0.05
 ## Por encima de este nº de bloques el ghost es una caja en vez de la geometría real.
 const GHOST_BLOCK_LIMIT := 4000
 ## Alcance del rayo de colocación, y distancia a la que flota el ghost si no golpea nada.
@@ -80,6 +102,15 @@ var _bounds_cache := {}
 ## El pozo que se coloca ({"design", "cell"}: WellDesign), o vacío. Y lo que impide asentarlo ahí.
 var _well := {}
 var _well_problem := Problem.NONE
+## La casa que se coloca ({"design"}: HouseDesign), o vacío.
+var _house := {}
+## Lo que se midió del terreno bajo la casa la última vez: desde dónde (el sitio sin asentar), cuánto
+## subía o bajaba el fantasma, qué lo impedía y cuánto falta para volver a medir (s). Medir es un rayo de
+## vóxeles cada HOUSE_SAMPLE m (más de cien en una casa grande): cada fotograma se notaba.
+var _settle_from := Transform3D()
+var _settle_lift := 0.0
+var _settle_problem := Problem.NONE
+var _settle_left := 0.0
 
 
 func _ready() -> void:
@@ -110,13 +141,17 @@ func is_active() -> bool:
 ## dinámico se ancla al planeta en vez de reconstruirse como cuerpo dinámico. El panel compara lo
 ## que costará con lo que hay en [inventory].
 func begin(data: Dictionary, planet: Node3D, player: Node3D, camera: Camera3D,
-	as_static: bool = false, bp_name: String = "", inventory: Inventory = null, well: Dictionary = {}) -> void:
+	as_static: bool = false, bp_name: String = "", inventory: Inventory = null, well: Dictionary = {},
+	house: Dictionary = {}) -> void:
 
 	if data.is_empty() or not planet or not player or not camera:
 		return
 
 	_well = well
+	_house = house
 	_well_problem = Problem.NONE
+	_settle_from = Transform3D(Basis(), Vector3.INF)
+	_settle_lift = 0.0
 	_data = data
 	_as_static = as_static
 	_name = bp_name
@@ -137,6 +172,8 @@ func begin(data: Dictionary, planet: Node3D, player: Node3D, camera: Camera3D,
 	_active = true
 
 	_build_ghost()
+	if not _house.is_empty():
+		_build_pad_ghost()
 	_ghost.visible = true
 	_show_hud()
 	update_aim()
@@ -150,6 +187,8 @@ func update_aim() -> void:
 	_placement = _compute_placement(_aim_point())
 	if not _well.is_empty():
 		_well_problem = _settle_well()
+	elif not _house.is_empty():
+		_well_problem = _settle_house_throttled()
 	_ghost.global_transform = _placement
 	_check_left -= get_process_delta_time()
 	if _check_left <= 0.0:
@@ -172,12 +211,15 @@ func move_depth(steps: int) -> void:
 	update_aim()
 
 
-## Sube (+) o baja (-) el blueprint a lo largo del "arriba" gravitatorio. Un pozo va siempre en el
-## suelo.
+## Sube (+) o baja (-) el blueprint a lo largo del "arriba" gravitatorio; una casa, su explanada. Un pozo
+## va siempre en el suelo.
 func move_height(steps: int) -> void:
 	if not _active or not _well.is_empty():
 		return
-	_height_offset += steps * _move_step
+	if not _house.is_empty():
+		_height_offset = clampf(_height_offset + steps * HOUSE_HEIGHT_STEP, -HOUSE_MAX_CUT, HOUSE_MAX_CUT)
+	else:
+		_height_offset += steps * _move_step
 	update_aim()
 
 
@@ -186,16 +228,25 @@ func get_cost() -> Dictionary:
 	return _cost
 
 
-## Pone la obra en la pose del ghost (construyendo gratis, el blueprint entero) y sale del modo
-## colocación. Si no se puede, sigue colocando y devuelve por qué (traducido); "" si se ha colocado.
+## Pone la obra en la pose del ghost (construyendo gratis, el blueprint entero) y sigue colocando otra
+## igual hasta que se cancele. Si no se puede, devuelve por qué (traducido); "" si se ha colocado.
 func confirm() -> String:
 	if not _active:
 		return ""
 
+	if not _house.is_empty():
+		# Entre medida y medida el fantasma va con la última: al confirmar se mide donde está.
+		_placement = _compute_placement(_aim_point())
+		_well_problem = _settle_house()
+		_ghost.global_transform = _placement
 	var problem := _find_problem(-1)
 	_set_problem(problem)
 	if problem != Problem.NONE:
 		return _problem_text(problem)
+
+	if not _house.is_empty() and not _level_house():
+		_set_problem(Problem.NOT_LOADED)
+		return _problem_text(Problem.NOT_LOADED)
 
 	var t0 := Time.get_ticks_msec()
 	var grid_id := ""
@@ -215,8 +266,14 @@ func confirm() -> String:
 		print("[BlueprintPlacer] Obra '%s' puesta en %d ms" % [_name, Time.get_ticks_msec() - t0])
 	if not _well.is_empty():
 		Well.create(_planet, _placement, _well.design, float(_well.cell), grid_id)
+	if not _house.is_empty():
+		House.create(_planet, _placement, _house.design, grid_id)
 
-	_end()
+	# Se sigue colocando otra igual, con el mismo fantasma, hasta cancelar (clic derecho o Esc): al salir
+	# el martillo volvía a su bloque y se veía su cubo donde acababa de ponerse la obra.
+	_settle_from = Transform3D(Basis(), Vector3.INF)
+	_check_left = 0.0
+	update_aim()
 	return ""
 
 
@@ -235,6 +292,7 @@ func _end() -> void:
 	_block_centers = PackedVector3Array()
 	_bounds_cache.clear()
 	_well = {}
+	_house = {}
 	if _hud:
 		_hud.visible = false
 	finished.emit()
@@ -279,6 +337,10 @@ func _problem_text(problem: Problem) -> String:
 			return tr("WELL_PLACE_STEEP")
 		Problem.IN_WATER:
 			return tr("WELL_PLACE_WATER")
+		Problem.NOT_LEVEL:
+			return tr("HOUSE_PLACE_LEVEL")
+		Problem.NOT_LOADED:
+			return tr("HOUSE_PLACE_LOADING")
 	return ""
 
 
@@ -310,6 +372,103 @@ func _settle_well() -> Problem:
 	return Problem.NONE
 
 
+## Asienta la casa sin medir el terreno cada fotograma: entre medida y medida (HOUSE_SETTLE_INTERVAL) el
+## fantasma sigue al ratón con lo que se midió la última vez; si se ha ido lejos o ha girado mucho, se
+## mide ya. Quieto, no se vuelve a medir.
+func _settle_house_throttled() -> Problem:
+	_settle_left -= get_process_delta_time()
+	var moved := _placement.origin.distance_to(_settle_from.origin)
+	var turned := _placement.basis.z.angle_to(_settle_from.basis.z)
+	var still := moved < 0.01 and turned < 0.001
+	var far := moved > HOUSE_SETTLE_MOVE or turned > HOUSE_SETTLE_TURN
+	if not still and (far or _settle_left <= 0.0):
+		_settle_from = _placement
+		_settle_left = HOUSE_SETTLE_INTERVAL
+		_settle_problem = _settle_house()
+		return _settle_problem
+	_placement.origin += _placement.basis.y.normalized() * _settle_lift
+	return _settle_problem
+
+
+## Asienta la casa: la explanada (a la altura de la fila 1 menos HOUSE_FLOOR_LIFT, la cara de arriba del
+## suelo de piedra) va a la mediana del terreno bajo los aleros (medido cada HOUSE_SAMPLE m), más lo que se
+## haya subido o bajado con la rueda. Devuelve lo que impide ponerla.
+func _settle_house() -> Problem:
+	var terrain := _planet.get("voxel_terrain") as VoxelLodTerrain
+	if terrain == null:
+		return Problem.NOT_GROUND
+	var tool := TerrainLeveling.voxel_tool(terrain)
+	var up := _placement.basis.y.normalized()
+	var outer := HouseDesign.outer_size(_house.design)
+	var steps := Vector2i(maxi(2, ceili(outer.x / HOUSE_SAMPLE) + 1), maxi(2, ceili(outer.z / HOUSE_SAMPLE) + 1))
+	# Medidas desde el sitio del fantasma, que ya lleva lo subido o bajado con la rueda.
+	var heights: Array[float] = []
+	for i in steps.x:
+		for j in steps.y:
+			var at := Vector3(outer.x * i / (steps.x - 1), 0.0, outer.z * j / (steps.y - 1))
+			var height := TerrainLeveling.ground_height(tool, _placement * at, up)
+			if not is_nan(height):
+				heights.append(height)
+	if heights.size() * 2 < steps.x * steps.y:
+		return Problem.NOT_GROUND
+	heights.sort()
+	var ground := heights[heights.size() / 2] + _height_offset
+	_settle_lift = ground - _pad_height()
+	_placement.origin += up * _settle_lift
+	if heights[-1] - ground > HOUSE_MAX_CUT or ground - heights[0] > HOUSE_MAX_CUT:
+		return Problem.NOT_LEVEL
+	var info: Planet = _planet.get("planet") as Planet
+	if info != null and info.has_water:
+		var base := terrain.to_local(_placement * Vector3(outer.x * 0.5, _pad_height(), outer.z * 0.5))
+		if base.length() < info.radius - info.water_radius:
+			return Problem.IN_WATER
+	return Problem.NONE
+
+
+## La altura de la explanada en el marco de la grid de la casa (m).
+func _pad_height() -> float:
+	return HouseDesign.CELL - HOUSE_FLOOR_LIFT
+
+
+## El centro de la explanada (marco de la grid de la casa) y sus medias medidas.
+func _pad() -> Dictionary:
+	var outer := HouseDesign.outer_size(_house.design)
+	return {"center": Vector3(outer.x * 0.5, _pad_height(), outer.z * 0.5),
+		"half": Vector2(outer.x * 0.5 + HOUSE_APRON, outer.z * 0.5 + HOUSE_APRON)}
+
+
+## Allana la explanada de la casa donde está el fantasma, y saca de la tierra nueva a quien haya quedado
+## dentro. false si el terreno de ahí no está cargado.
+func _level_house() -> bool:
+	var terrain := _planet.get("voxel_terrain") as VoxelLodTerrain
+	if terrain == null:
+		return false
+	var pad := _pad()
+	var frame := Transform3D(_placement.basis.orthonormalized(), _placement * (pad.center as Vector3))
+	if not TerrainLeveling.level_pad(terrain, frame, pad.half, HOUSE_MAX_CUT + 1.0):
+		return false
+	var tool := TerrainLeveling.voxel_tool(terrain)
+	var up := frame.basis.y
+	for body: Node3D in [_player]:
+		var height := TerrainLeveling.ground_height(tool, body.global_position, up)
+		if not is_nan(height) and height > 0.0 and height < TerrainLeveling.DEPTH_EDGE:
+			body.global_position += up * (height + 0.05)
+	return true
+
+
+## La explanada en el fantasma: una lámina del tamaño de lo que se allana, a la altura del suelo nuevo.
+func _build_pad_ghost() -> void:
+	var pad := _pad()
+	var half: Vector2 = pad.half
+	var plate := BoxMesh.new()
+	plate.size = Vector3(half.x * 2.0, 0.04, half.y * 2.0)
+	var instance := MeshInstance3D.new()
+	instance.mesh = plate
+	instance.material_override = _material
+	instance.position = pad.center
+	_ghost.add_child(instance)
+
+
 ## Centro de cada bloque en metros del blueprint (la esquina de su grid en el origen).
 static func _collect_block_centers(data: Dictionary) -> PackedVector3Array:
 	var out := PackedVector3Array()
@@ -337,6 +496,17 @@ func _overlaps(samples: int) -> bool:
 			continue
 		for i in range(0, _block_centers.size(), stride):
 			if grid.has_block(grid.world_to_cell(_placement * _block_centers[i])):
+				return true
+	# Las obras: su grid está vacía hasta que se levantan, pero su sitio ya está cogido (sin esto, dos
+	# clics seguidos ponían dos obras una encima de otra).
+	var center := _placement * (_size * 0.5)
+	for node in get_tree().get_nodes_in_group(BlueprintSite.GROUP):
+		var site := node as BlueprintSite
+		if site == null or site.is_queued_for_deletion() \
+				or site.get_center().distance_to(center) > site.get_radius() + _size.length() * 0.5:
+			continue
+		for i in range(0, _block_centers.size(), stride):
+			if site.plans_cell_at(_placement * _block_centers[i]):
 				return true
 	return false
 

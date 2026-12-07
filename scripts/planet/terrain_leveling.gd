@@ -1,11 +1,12 @@
 class_name TerrainLeveling
 extends RefCounted
 
-## Allanar el terreno con la azada (ItemData.ToolType.HOE). Cada golpe acerca el suelo de un círculo
-## a un plano perpendicular a la vertical del planeta: el de la mediana de las alturas de alrededor
-## (los vóxeles vecinos) o, con el golpe cargado, el de los pies. Corta lo que sobresale y rellena lo
-## hundido, gratis y como mucho STEP m por golpe, y el borde se funde con lo de fuera. Solo en suelo
-## blando: la roca, el hielo, las menas y las cuevas son cosa del pico.
+## Allanar el terreno con la azada (ItemData.ToolType.HOE), y la explanada de una casa (level_pad).
+## Cada golpe de la azada acerca el suelo de un círculo a un plano perpendicular a la vertical del
+## planeta: el de la mediana de las alturas de alrededor (los vóxeles vecinos) o, con el golpe cargado,
+## el de los pies. Corta lo que sobresale y rellena lo hundido, gratis y como mucho STEP m por golpe, y
+## el borde se funde con lo de fuera. Solo en suelo blando: la roca, el hielo, las menas y las cuevas
+## son cosa del pico.
 ##
 ## El pincel es un VoxelGeneratorGraph que VoxelToolLodTerrain.do_graph pasa sobre la SDF que hay
 ## (InputSDF), en un marco con Y en la vertical y el origen en el centro del plano. Lo allanado se
@@ -32,6 +33,10 @@ const SAMPLES := [[0.0, 1], [0.9, 6], [EDGE, 10]]
 ## se está en una cueva (UndergroundDepth).
 const ORE_WEIGHT := 0.15
 const CAVE_DEPTH := 1.0
+## La explanada de una casa (level_pad): lo que sube o baja el talud por metro fuera de ella y dónde
+## se funde con el terreno de antes (de x a y m del borde).
+const PAD_BANK := 1.0
+const PAD_FADE := Vector2(3.5, 5.0)
 ## Pasos de la búsqueda binaria del rayo de vóxeles: la altura del suelo a 1/64 de vóxel.
 const RAY_REFINE := 6
 
@@ -135,6 +140,60 @@ static func apply(terrain: VoxelLodTerrain, center: Vector3, up: Vector3, streng
 	# Allanar no pasa por ninguna rejilla: lo construido que se quede sin apoyo hay que mirarlo a mano.
 	GridManager.mark_collapse_checks_near(center, EDGE)
 	return true
+
+
+## Allana de una vez la explanada de una casa (BlueprintPlacer): en [frame] (en el mundo; Y en la vertical,
+## el origen en el centro de la explanada, a la altura del suelo nuevo), un rectángulo de medias medidas
+## [half] (X, Z) queda plano a y = 0: se corta lo que sobresale y se rellena lo hundido hasta [reach] m
+## por encima y por debajo. Fuera del rectángulo el corte y el relleno siguen en talud (PAD_BANK m de
+## alto por metro) hasta fundirse con el terreno a PAD_FADE m. false si ese trozo de terreno no está
+## cargado (y no se toca).
+static func level_pad(terrain: VoxelLodTerrain, frame: Transform3D, half: Vector2, reach: float) -> bool:
+	var tool := terrain.get_voxel_tool() as VoxelToolLodTerrain
+	if tool == null:
+		return false
+	var to_terrain := terrain.global_transform.affine_inverse() * frame
+	var basis := to_terrain.basis.orthonormalized()
+	var origin := to_terrain.origin
+	var extent := Vector3(half.x + PAD_FADE.y, reach + PAD_FADE.y, half.y + PAD_FADE.y)
+	# La caja del pincel en el marco del terreno, como Well.carve.
+	var box := Vector3.ZERO
+	for axis in 3:
+		box += basis[axis].abs() * extent[axis]
+	var area := box * 2.0 + Vector3.ONE * 2.0
+	if not tool.is_area_editable(AABB(origin - area * 0.5, area)):
+		return false
+	tool.channel = VoxelBuffer.CHANNEL_SDF
+	tool.do_graph(_pad_graph(half), Transform3D(basis, origin), basis.inverse() * area)
+	GridManager.mark_collapse_checks_near(frame.origin, maxf(half.x, half.y) + PAD_FADE.y)
+	return true
+
+
+## El pincel de la explanada: con d lo que se sale del rectángulo [half] en horizontal,
+## min(max(sdf, y - d · PAD_BANK), y + d · PAD_BANK) (corta por encima del talud que sube y rellena por
+## debajo del que baja), fundido con la SDF de antes entre PAD_FADE.x y PAD_FADE.y m. Como en _graph, la
+## SDF entra y sale entre √3.
+static func _pad_graph(half: Vector2) -> VoxelGeneratorGraph:
+	var ik := 1.0 / sqrt(3.0)
+	var graph := VoxelGeneratorGraph.new()
+	var fn := graph.get_main_function()
+	var x := fn.create_node(VoxelGraphFunction.NODE_INPUT_X, Vector2.ZERO)
+	var y := fn.create_node(VoxelGraphFunction.NODE_INPUT_Y, Vector2.ZERO)
+	var z := fn.create_node(VoxelGraphFunction.NODE_INPUT_Z, Vector2.ZERO)
+	var sdf := fn.create_node(VoxelGraphFunction.NODE_INPUT_SDF, Vector2.ZERO)
+	var dx := _expression(fn, "max(abs(x) - %f, 0.0)" % half.x, {"x": x})
+	var dz := _expression(fn, "max(abs(z) - %f, 0.0)" % half.y, {"z": z})
+	var d := _expression(fn, "sqrt(a * a + b * b)", {"a": dx, "b": dz})
+	var cut := _expression(fn, "max(sdf, y * %f - d * %f)" % [ik, PAD_BANK * ik], {"sdf": sdf, "y": y, "d": d})
+	var fill := _expression(fn, "min(c, y * %f + d * %f)" % [ik, PAD_BANK * ik], {"c": cut, "y": y, "d": d})
+	var w := _expression(fn, "clamp(%f - d * %f, 0.0, 1.0)" % [PAD_FADE.y / (PAD_FADE.y - PAD_FADE.x),
+		1.0 / (PAD_FADE.y - PAD_FADE.x)], {"d": d})
+	var out := _expression(fn, "sdf + f * w - sdf * w", {"sdf": sdf, "f": fill, "w": w})
+	fn.add_connection(out, 0, fn.create_node(VoxelGraphFunction.NODE_OUTPUT_SDF, Vector2.ZERO), 0)
+	var result: Dictionary = graph.compile()
+	if not result.get("success", false):
+		push_error("TerrainLeveling: el pincel de la explanada no compila: %s" % result)
+	return graph
 
 
 ## Sube a [body] sobre el suelo si el golpe de centro [center] le ha rellenado bajo los pies: si no,

@@ -20,14 +20,17 @@ const PLANKS := 5
 const PHOTO_ROWS := 12
 const PHOTO_LENGTH := 2.4
 const PLANK := &"door_planks"
+## La madera curtida, gris de intemperie, de la puerta de la casa (HouseDesign: el estado "finish").
+const WEATHERED := &"weathered"
 
 static var _meshes := {}
 static var _materials := {}
 
 
-## La hoja de [cells] celdas de 1 m con las bisagras en el canto de +X ([side] = 1) o de -X.
-static func make(cells: Vector2i, side: int = 1) -> ArrayMesh:
-	var key := Vector3i(cells.x, cells.y, side)
+## La hoja de [cells] celdas de 1 m con las bisagras en el canto de +X ([side] = 1) o de -X. Con
+## [finish] WEATHERED, de madera curtida (las tablas, los travesaños y el asidero).
+static func make(cells: Vector2i, side: int = 1, finish: StringName = &"") -> ArrayMesh:
+	var key := [cells, side, finish]
 	if _meshes.has(key):
 		return _meshes[key]
 	var builder := ProcMesh.Builder.new()
@@ -85,7 +88,7 @@ static func make(cells: Vector2i, side: int = 1) -> ArrayMesh:
 			Vector3(grip.x, grip.y - 0.08, z0 + out * 0.045), Vector3(grip.x, grip.y + 0.08, z0 + out * 0.045),
 			Vector3(grip.x, grip.y + 0.1, z0 - out * 0.01)]),
 			PackedVector2Array([Vector2.ONE * 0.012, Vector2.ONE * 0.015, Vector2.ONE * 0.015, Vector2.ONE * 0.012]), 7)
-	var mesh := builder.commit(_material)
+	var mesh := builder.commit(_material if finish != WEATHERED else _weathered_material)
 	_meshes[key] = mesh
 	return mesh
 
@@ -112,6 +115,23 @@ static func _board(st: SurfaceTool, center: Vector3, size: Vector3, frame: Basis
 				center + frame * p)
 		for i in [0, 1, 2, 0, 2, 3]:
 			st.add_index(base + i)
+
+
+## Los de la madera curtida: las tablas y el asidero, con la foto de tablas grises
+## (textures/build_materials/weathered_photo, como la de ship_planks); las bisagras, de cuero.
+static func _weathered_material(kind: StringName) -> Material:
+	if kind != PLANK and kind != WeaponMeshes.WOOD:
+		return _material(kind)
+	if not _materials.has(WEATHERED):
+		var mat := ORMMaterial3D.new()
+		mat.resource_name = String(WEATHERED)
+		mat.albedo_texture = preload("res://textures/build_materials/weathered_photo/weathered_photo_albedo.png")
+		mat.orm_texture = preload("res://textures/build_materials/weathered_photo/weathered_photo_orm.png")
+		mat.normal_enabled = true
+		mat.normal_texture = preload("res://textures/build_materials/weathered_photo/weathered_photo_normal.png")
+		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		_materials[WEATHERED] = mat
+	return _materials[WEATHERED]
 
 
 static func _material(kind: StringName) -> Material:

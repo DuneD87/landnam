@@ -1,0 +1,56 @@
+[gd_resource type="ShaderMaterial" load_steps=11 format=3]
+
+[ext_resource type="Shader" path="res://shaders/building/straw_thatch.gdshader" id="1"]
+[ext_resource type="Shader" path="res://shaders/building/straw_shell.gdshader" id="2"]
+[ext_resource type="Texture2D" path="res://textures/build_materials/straw/straw_albedo.png" id="3"]
+[ext_resource type="Texture2D" path="res://textures/build_materials/straw/straw_normal.png" id="4"]
+[ext_resource type="Texture2D" path="res://textures/build_materials/straw/straw_orm.png" id="5"]
+
+[sub_resource type="ShaderMaterial" id="shell_6"]
+shader = ExtResource("2")
+shader_parameter/albedo_tex = ExtResource("3")
+shader_parameter/layer = 1.00
+
+[sub_resource type="ShaderMaterial" id="shell_5"]
+shader = ExtResource("2")
+shader_parameter/albedo_tex = ExtResource("3")
+shader_parameter/layer = 0.85
+next_pass = SubResource("shell_6")
+
+[sub_resource type="ShaderMaterial" id="shell_4"]
+shader = ExtResource("2")
+shader_parameter/albedo_tex = ExtResource("3")
+shader_parameter/layer = 0.70
+next_pass = SubResource("shell_5")
+
+[sub_resource type="ShaderMaterial" id="shell_3"]
+shader = ExtResource("2")
+shader_parameter/albedo_tex = ExtResource("3")
+shader_parameter/layer = 0.55
+next_pass = SubResource("shell_4")
+
+[sub_resource type="ShaderMaterial" id="shell_2"]
+shader = ExtResource("2")
+shader_parameter/albedo_tex = ExtResource("3")
+shader_parameter/layer = 0.40
+next_pass = SubResource("shell_3")
+
+[sub_resource type="ShaderMaterial" id="shell_1"]
+shader = ExtResource("2")
+shader_parameter/albedo_tex = ExtResource("3")
+shader_parameter/layer = 0.26
+next_pass = SubResource("shell_2")
+
+[sub_resource type="ShaderMaterial" id="shell_0"]
+shader = ExtResource("2")
+shader_parameter/albedo_tex = ExtResource("3")
+shader_parameter/layer = 0.12
+next_pass = SubResource("shell_1")
+
+[resource]
+resource_name = "Straw"
+next_pass = SubResource("shell_0")
+shader = ExtResource("1")
+shader_parameter/albedo_tex = ExtResource("3")
+shader_parameter/normal_tex = ExtResource("4")
+shader_parameter/orm_tex = ExtResource("5")

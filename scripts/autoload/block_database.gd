@@ -17,9 +17,14 @@ const BLOCK_BEAM_ID := 12
 const BLOCK_BRACE_ID := 13
 const BLOCK_SLAB_ID := 14
 const BLOCK_BEAM_L_ID := 15
+## Tejado a cuatro aguas (ThatchRoofMesh.HIP_IDS): esquina de limatesa, remate de cumbrera y cúspide.
+const BLOCK_THATCH_HIP_ID := 16
+const BLOCK_THATCH_RIDGE_END_ID := 17
+const BLOCK_THATCH_APEX_ID := 18
 const BASIC_BLOCK_IDS: Array[int] = [0, 1, 2, 3, 4, 5]
 const CARPENTRY_IDS: Array[int] = [BLOCK_POST_ID, BLOCK_BEAM_ID, BLOCK_BEAM_L_ID, BLOCK_BRACE_ID]
-const ROOF_IDS: Array[int] = [BLOCK_THATCH_SLOPE_ID, BLOCK_THATCH_RIDGE_ID]
+const ROOF_IDS: Array[int] = [BLOCK_THATCH_SLOPE_ID, BLOCK_THATCH_RIDGE_ID, BLOCK_THATCH_HIP_ID,
+	BLOCK_THATCH_RIDGE_END_ID, BLOCK_THATCH_APEX_ID]
 
 signal materials_ready
 ## Salta cada vez que un item estrena icono, para que la UI ya pintada se refresque sobre la
@@ -145,7 +150,7 @@ func _register_default_materials() -> void:
 	thatch.item = ItemCatalog.get_item(&"plant_fiber")
 	thatch.base_cost = 2
 	thatch.density_kg_m3 = 80.0
-	thatch.allowed_block_ids = [BLOCK_THATCH_SLOPE_ID, BLOCK_THATCH_RIDGE_ID]
+	thatch.allowed_block_ids = ROOF_IDS.duplicate()
 	thatch.surface_material = preload("res://data/building/thatch.tres")
 	thatch.preview_color = Color("b99a57")
 	thatch.sound_material = &"wood"
@@ -157,8 +162,9 @@ func _register_default_materials() -> void:
 
 
 ## Los materiales de las casas de los poblados (texturas de tools/building/gen_block_textures.py):
-## enlucido, tablas, tejuelas, tepe, sillería y lona. Las tejuelas y el tepe cubren los faldones y la
-## cumbrera de la paja.
+## enlucido, tablas, tejuelas, tepe, sillería y lona; y los de la casa a medida (HouseDesign): piedra
+## seca, bálago (con sus capas de briznas, straw_shell.gdshader) y madera curtida. Las tejuelas, el tepe
+## y el bálago cubren las piezas de tejado de la paja.
 func _register_village_materials() -> void:
 	var plain: Array[int] = [BLOCK_CUBE_ID, BLOCK_SLOPE_ID, BLOCK_CORNER_ID, BLOCK_INV_CORNER_ID]
 	var specs := [
@@ -169,6 +175,10 @@ func _register_village_materials() -> void:
 		["turf", &"plant_fiber", 2, 1500.0, &"rock", plain + ROOF_IDS],
 		["ashlar", &"stone_01", 2, 2500.0, &"rock", BASIC_BLOCK_IDS + [BLOCK_SLAB_ID, BLOCK_POST_ID]],
 		["cloth", &"plant_fiber", 1, 300.0, &"wood", [BLOCK_PANE_ID, BLOCK_PANE_SLOPE_ID, BLOCK_PANE_TRIANGLE_ID]],
+		# Los de la casa de la edad del hierro (HouseDesign): piedra seca, bálago y madera curtida.
+		["drystone", &"stone_01", 1, 2300.0, &"rock", BASIC_BLOCK_IDS + [BLOCK_SLAB_ID, BLOCK_POST_ID]],
+		["straw", &"plant_fiber", 2, 90.0, &"wood", ROOF_IDS],
+		["weathered", &"wood_01", 1, 500.0, &"wood", BASIC_BLOCK_IDS + CARPENTRY_IDS + [BLOCK_PANE_TRIANGLE_ID, BLOCK_SLAB_ID]],
 	]
 	for spec: Array in specs:
 		var mat := BuildMaterial.new()
@@ -182,7 +192,7 @@ func _register_village_materials() -> void:
 		ids.assign(spec[5])
 		mat.allowed_block_ids = ids
 		mat.surface_material = load("res://data/building/%s.tres" % spec[0])
-		if spec[0] == "planks":
+		if spec[0] == "planks" or spec[0] == "weathered":
 			mat.solid_fraction = 0.5
 			mat.buoyant = true
 		build_materials.append(mat)
@@ -396,6 +406,19 @@ func _register_default_blocks() -> void:
 	thatch_ridge.can_rotate = true
 	thatch_ridge.rotation_steps = 4
 	register_block(thatch_ridge)
+
+	for spec: Array in [[BLOCK_THATCH_HIP_ID, "thatch_hip", 45.0], [BLOCK_THATCH_RIDGE_END_ID, "thatch_ridge_end", 135.0],
+			[BLOCK_THATCH_APEX_ID, "thatch_apex", 135.0]]:
+		var hip := BlockData.new()
+		hip.block_id = spec[0]
+		hip.block_name = spec[1]
+		hip.block_description = "BLOCK_%s_DESC" % String(spec[1]).to_upper()
+		hip.mesh = ThatchRoofMesh.generate_piece_mesh(spec[0])
+		hip.collision_shape = ThatchRoofMesh.generate_piece_collision(spec[0])
+		hip.can_rotate = true
+		hip.rotation_steps = 4
+		hip.icon_yaw = spec[2]
+		register_block(hip)
 
 	var pane_triangle := BlockData.new()
 	pane_triangle.block_id = BLOCK_PANE_TRIANGLE_ID

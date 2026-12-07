@@ -439,17 +439,20 @@ func _worn_insulation() -> float:
 
 
 ## Calor y luz de las hogueras y los hornos encendidos cercanos (los de más cerca mandan; no se
-## suman). En un refugio, además, el fuego caldea el aire de alrededor (FIRE_ROOM_SHARE).
+## suman). En un refugio, además, el fuego caldea el aire de alrededor (FIRE_ROOM_SHARE); dentro de una
+## casa (House), toda la casa, por grande que sea.
 func _update_fires() -> void:
 	_fire_heat = 0.0
 	_fire_light = 0.0
 	var pos := _player.global_position
+	var house := House.containing(get_tree(), pos)
 	for node in get_tree().get_nodes_in_group(Campfire.GROUP) + get_tree().get_nodes_in_group(Furnace.GROUP):
 		if not node.get(&"lit"):
 			continue
 		var fire := node as Node3D
 		var room: float = fire.call(&"heat_at", fire.global_position) * FIRE_ROOM_SHARE * shelter
-		room *= clampf(1.0 - fire.global_position.distance_to(pos) / FIRE_ROOM_RADIUS, 0.0, 1.0)
+		if house == null or not house.contains(fire.global_position):
+			room *= clampf(1.0 - fire.global_position.distance_to(pos) / FIRE_ROOM_RADIUS, 0.0, 1.0)
 		_fire_heat = maxf(_fire_heat, fire.call(&"heat_at", pos) + room)
 		_fire_light = maxf(_fire_light, fire.call(&"light_at", pos))
 

@@ -229,6 +229,11 @@ func _perform_raycast() -> void:
 		site_builder.update_aim(cam_origin, cam_dir, ray_distance + extra, cam_hit, reference_pos, ray_distance)
 	var on_site := site_builder != null and site_builder.is_aiming() \
 		and (not building_system.is_prop_mode() or building_system.is_sail_mode())
+	# Colocando un blueprint (barco, pozo, casa) el martillo no apunta: sin esto su ghost (el cubo, el
+	# resalte de la celda) se veía junto al del blueprint.
+	if blueprint_placer != null and blueprint_placer.is_active():
+		building_system.clear_target()
+		return
 	if fencing != null and fencing.active():
 		# Con una cerca en el martillo, el rayo es para ella (PlayerFencing): ni bloques ni obras.
 		building_system.clear_target()
@@ -489,6 +494,10 @@ func _on_hotbar_selection_changed(old_data: ItemData, new_data: ItemData) -> voi
 ## mira al cambiar la barra y al cambiar lo equipado, que también se puede hacer desde el muñeco.
 func _sync_build_mode() -> void:
 	var hammer := _holds_hammer()
+	# Soltar el martillo (otro hueco de la barra, o desequiparlo) deja de colocar el blueprint: su
+	# fantasma ya no se va al confirmar, se iría con el martillo.
+	if not hammer and blueprint_placer != null and blueprint_placer.is_active():
+		blueprint_placer.cancel()
 	if building_system.is_sail_mode() and not hammer:
 		building_system.select_placeable(null)
 	elif hammer and building_system.is_prop_mode() and not building_system.is_sail_mode():
@@ -654,6 +663,7 @@ func _ready():
 	build_menu.setup(building_system, inventory)
 	build_menu.closed.connect(capture_mouse.bind(true))
 	build_menu.well_requested.connect(_on_well_requested)
+	build_menu.house_requested.connect(_on_house_requested)
 	ship_spawn_menu = ShipSpawnMenu.new()
 	ship_spawn_menu.spawn_requested.connect(_on_ship_spawn_requested)
 	add_child(ship_spawn_menu)
@@ -1700,6 +1710,18 @@ func _on_well_requested(design: Dictionary, cell: float) -> void:
 	capture_mouse(true)
 	blueprint_placer.begin(WellDesign.blueprint(design, cell), planet, self, camera, true, tr("WELL_SITE_NAME"),
 		inventory, {"design": design, "cell": cell})
+	if blueprint_placer.is_active():
+		_set_scroll_consumers_enabled(false)
+
+
+## «Colocar la casa» del menú de bloques: la casa (HouseDesign) se coloca como un blueprint, asentada en
+## el suelo, y al confirmarla sale su obra con la casa (House).
+func _on_house_requested(design: Dictionary) -> void:
+	if not planet:
+		return
+	capture_mouse(true)
+	blueprint_placer.begin(HouseDesign.blueprint(design), planet, self, camera, true, tr("HOUSE_SITE_NAME"),
+		inventory, {}, {"design": HouseDesign.normalize(design)})
 	if blueprint_placer.is_active():
 		_set_scroll_consumers_enabled(false)
 
