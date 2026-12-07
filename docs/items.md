@@ -57,6 +57,8 @@ Van en `ItemData.traits` y se buscan por su tipo con
 | `DoorTrait` | Cierra un hueco de la construcción: las medidas con que sale en el menú de bloques y si va siempre de pie | puerta (1 × 3, de pie) y trampilla (1 × 1) de madera |
 | `RemedyTrait` | Cura: vida al momento, «Recuperándose» unos segundos, corta el sangrado, cierra las partes heridas y quita estados | milenrama, emplasto, bebedizo, tablilla |
 | `SeedTrait` | Se siembra en la tierra arada: su cultivo (`Crops.DATA`). La ficha dice qué da y en cuántos días | cebada, habas, semillas de nabo y de lino |
+| `LiquidContainerTrait` | Lleva un líquido (`Liquids`) en una parte de 0 a 1 que es de cada objeto (`InventoryItem.state`, se guarda con el inventario). El hueco enseña el % y la ficha el contenido; con algo dentro no se apila | cubo de madera (leche) |
+| `LivestockTrait` | Un animal comprado: al entrar en el inventario del jugador sale el animal (`FarmAnimal`) y el objeto se va | cabra, vaca, ternero, toro, macho cabrío |
 
 Un rasgo nuevo es una clase que hereda de `ItemTrait` en
 `scripts/items/traits/`, con su `describe()` para la ficha.
@@ -74,6 +76,8 @@ Un rasgo nuevo es una clase que hereda de `ItemTrait` en
 | Pluma | `feather` | Material de caza: las aves |
 | Fibra vegetal | `plant_fiber` | Se arranca de los arbustos |
 | Odre | `waterskin` | 20 tragos de agua |
+| Cubo de madera | `wooden_bucket` | Se ordeña en él; desde la barra se bebe a tragos del 10 %. Ver docs/livestock.md |
+| Pesebre | `manger` | Se planta; solo cebada y habas, de las que come el ganado sin pasto. Ver docs/livestock.md |
 | Milenrama | `yarrow` | Hierba que se arranca en los prados. Masticada: vida +3 y corta el 30 % del sangrado |
 | Emplasto de milenrama | `yarrow_poultice` | Corta todo el sangrado (un muñón, a medias), cierra el 35 % de cada parte herida, vida +5 y 12 s de recuperación |
 | Bebedizo de milenrama | `yarrow_draught` | 40 s de recuperación (+60), cierra el 15 % de las partes, quita la intoxicación y la sed (+15 %) |

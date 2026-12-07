@@ -8,8 +8,9 @@ extends CanvasLayer
 ## - a la derecha, la ficha del que está bajo el ratón (o del elegido): lo que cuesta al tamaño de
 ##   celda de ahora, lo que se lleva, para cuántos alcanza y si se gira;
 ## - arriba, el tamaño de celda.
-## Al final de los materiales, «Naval» (las piezas de casco y la vela) y «Puertas» (puertas y
-## trampillas a medida), cada una con su panel en lugar de los bloques y la ficha.
+## Al final de los materiales, «Naval» (las piezas de casco y la vela), «Puertas» (puertas y
+## trampillas a medida) y «Cercas» (postes y varas, portillos), cada una con su panel en lugar de los
+## bloques y la ficha.
 ## Un clic en un bloque (o «Construir con este bloque») lo deja como el que pone el martillo, en
 ## modo poner, y cierra el menú. Se abre desde la rueda del martillo o con su tecla, y se cierra con
 ## Esc, la tecla, el aspa o un clic fuera de la ventana.
@@ -27,6 +28,7 @@ const MATERIAL_ICON := 40.0
 const DIM := Color(1, 1, 1, 0.45)
 const NAVAL_CATEGORY := "naval"
 const DOORS_CATEGORY := "doors"
+const FENCES_CATEGORY := "fences"
 
 var building_system: BuildingSystem
 var inventory: Inventory
@@ -60,6 +62,7 @@ var _shown: ItemData = null
 var _center: VBoxContainer
 var _naval_panel: NavalBuildPanel
 var _door_panel: DoorBuildPanel
+var _fence_panel: FenceBuildPanel
 
 
 func _ready() -> void:
@@ -90,10 +93,14 @@ func open() -> void:
 	_material_id = NAVAL_CATEGORY if building_system.is_naval_mode() or building_system.is_sail_mode() else (mat.material_id if mat else "")
 	if building_system.is_door_mode():
 		_material_id = DOORS_CATEGORY
+	if building_system.is_fence_mode():
+		_material_id = FENCES_CATEGORY
 	if _material_id == NAVAL_CATEGORY:
 		_naval_panel.configure(building_system, inventory)
 	elif _material_id == DOORS_CATEGORY:
 		_door_panel.configure(building_system, inventory)
+	elif _material_id == FENCES_CATEGORY:
+		_fence_panel.configure(building_system, inventory)
 	_apply_scale()
 	visible = true
 	_refresh()
@@ -127,10 +134,17 @@ func _refresh() -> void:
 	_refresh_cell_buttons()
 	var naval := _material_id == NAVAL_CATEGORY
 	var doors := _material_id == DOORS_CATEGORY
-	_center.visible = not naval and not doors
-	_detail_box.visible = not naval and not doors
+	var fences := _material_id == FENCES_CATEGORY
+	_center.visible = not naval and not doors and not fences
+	_detail_box.visible = not naval and not doors and not fences
 	_naval_panel.visible = naval
 	_door_panel.visible = doors
+	_fence_panel.visible = fences
+	if fences:
+		if _fence_panel.building_system == null:
+			_fence_panel.configure(building_system, inventory)
+		else:
+			_fence_panel.refresh()
 	if naval:
 		if _naval_panel.building_system == null:
 			_naval_panel.configure(building_system, inventory)
@@ -244,6 +258,10 @@ func _build_ui() -> void:
 	body.add_child(_door_panel)
 	_door_panel.visible = false
 	_door_panel.piece_picked.connect(close)
+	_fence_panel = FenceBuildPanel.new()
+	body.add_child(_fence_panel)
+	_fence_panel.visible = false
+	_fence_panel.piece_picked.connect(close)
 
 	column.add_child(HSeparator.new())
 	var hint := _label("BUILD_MENU_HINT", &"HintLabel")
@@ -310,6 +328,7 @@ func _apply_scale() -> void:
 	_detail_box.custom_minimum_size.x = DETAIL_WIDTH * s
 	_naval_panel.apply_scale(s)
 	_door_panel.apply_scale(s)
+	_fence_panel.apply_scale(s)
 	for button: Button in _tile_buttons.values():
 		button.custom_minimum_size = TILE * s
 
@@ -362,6 +381,17 @@ func _rebuild_rail() -> void:
 	doors.pressed.connect(_set_material.bind(DOORS_CATEGORY))
 	_rail_detail.add_child(doors)
 	_material_buttons[DOORS_CATEGORY] = doors
+	var fences := Button.new()
+	fences.theme_type_variation = &"RailButton"
+	fences.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	fences.toggle_mode = true
+	fences.button_group = _rail_group
+	fences.focus_mode = Control.FOCUS_NONE
+	fences.text = "FENCE_BUILD_TITLE"
+	fences.set_pressed_no_signal(_material_id == FENCES_CATEGORY)
+	fences.pressed.connect(_set_material.bind(FENCES_CATEGORY))
+	_rail_detail.add_child(fences)
+	_material_buttons[FENCES_CATEGORY] = fences
 
 
 func _rebuild_recent() -> void:
@@ -388,6 +418,8 @@ func _set_material(mat_id: String) -> void:
 		_naval_panel.configure(building_system, inventory)
 	elif mat_id == DOORS_CATEGORY:
 		_door_panel.configure(building_system, inventory)
+	elif mat_id == FENCES_CATEGORY:
+		_fence_panel.configure(building_system, inventory)
 	_refresh()
 	for id: String in _material_buttons:
 		(_material_buttons[id] as Button).set_pressed_no_signal(id == mat_id)
@@ -453,7 +485,7 @@ func _pick(item: ItemData) -> void:
 # --- Ficha ----------------------------------------------------------------------------------------
 
 func _show(item: ItemData) -> void:
-	if _material_id == NAVAL_CATEGORY or _material_id == DOORS_CATEGORY:
+	if _material_id in [NAVAL_CATEGORY, DOORS_CATEGORY, FENCES_CATEGORY]:
 		_detail_box.visible = false
 		return
 	_shown = item

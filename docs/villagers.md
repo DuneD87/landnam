@@ -328,7 +328,7 @@ siguiente.
 | Oficio | Qué tiene |
 |---|---|
 | Leñera | Madera y ramas siempre; a veces fibra, antorchas o un hacha de piedra |
-| Huerto | Fibra y milenrama siempre; a veces emplastos y bebedizos, o una azada |
+| Huerto | Fibra y milenrama siempre; a veces emplastos y bebedizos, una azada, semillas y grano (ver docs/farming.md) y ganado: una cabra, un ternero, una vaca, un macho cabrío o un toro (ver docs/livestock.md) |
 | Banco | Herramientas y armas de piedra y sílex, arco, flechas, escudo, odre, escala; muy rara vez algo de bronce |
 | Herrería | Bronce: lingotes, hacha, pico, azada, espada, seax, lanza; mineral de cobre y estaño, carbón, anzuelos |
 | Tienda | De todo para el camino: odres, escalas, antorchas, petate, morrales, caña y cebo, flechas, arco, escudo, emplastos, tablillas, vidrio, comida |

@@ -59,6 +59,7 @@ var props := {
 	"throne": [preload("res://scripts/world/throne_visual.gd").make_mesh, 0, -32, 20],
 	"rowing_bench": [preload("res://scripts/world/rowing_bench_visual.gd").make_mesh, 0, -32, 20],
 	"feeding_trough": [preload("res://scripts/world/feeding_trough_visual.gd").make_mesh, 0, -32, 20],
+	"manger": [preload("res://scripts/livestock/manger_visual.gd").make_mesh, 0, -32, 20],
 	"water_trough": [preload("res://scripts/world/water_trough_visual.gd").make_mesh, 0, -32, 20],
 	"wooden_chest": [preload("res://scripts/world/wooden_chest_visual.gd").make_mesh, 0, -30, 20],
 	"hide_backpack": [preload("res://scripts/items/hide_backpack_visual.gd").make_mesh, -8, 155, 8],

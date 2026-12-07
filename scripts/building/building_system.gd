@@ -21,6 +21,7 @@ signal mirror_changed()
 signal action_mode_changed(mode: ActionMode)
 signal recent_blocks_changed()
 signal naval_piece_changed()
+signal fence_changed()
 
 ## Bloques recientes que recuerda el menú de bloques.
 const RECENT_LIMIT := 8
@@ -90,6 +91,9 @@ var current_action_mode: ActionMode = ActionMode.BUILD
 var recent_blocks: Array[ItemData] = []
 
 var naval_kind: int = -1
+## La cerca del menú de bloques (B → Cercas) que pone el martillo: &"fence" (postes y varas) o
+## &"fence_gate" (un portillo en un tramo), o &"" si no. La pone PlayerFencing, no este sistema.
+var fence_kind := &""
 var naval_size := NavalPiece.DEFAULT_SIZE
 var naval_profile := NavalPiece.Profile.ROUND
 var _naval_source: Dictionary = {}
@@ -171,6 +175,7 @@ func pick_block(item: ItemData) -> void:
 func select_block(block_id: int) -> void:
 	if BlockDatabase.get_block(block_id):
 		naval_kind = -1
+		_drop_fence()
 		selected_block_id = block_id
 		current_rotation_basis = Basis.IDENTITY
 		if selected_placeable:
@@ -234,6 +239,28 @@ func is_naval_mode() -> bool:
 	return naval_kind >= 0
 
 
+## Una cerca del menú de bloques ([kind]: &"fence" o &"fence_gate"): el martillo la pone desde ahora
+## (PlayerFencing).
+func pick_fence(kind: StringName) -> void:
+	if is_prop_mode():
+		select_placeable(null)
+	naval_kind = -1
+	fence_kind = kind
+	set_action_mode(ActionMode.BUILD)
+	clear_target()
+	fence_changed.emit()
+
+
+func is_fence_mode() -> bool:
+	return fence_kind != &""
+
+
+func _drop_fence() -> void:
+	if fence_kind != &"":
+		fence_kind = &""
+		fence_changed.emit()
+
+
 func pick_naval_piece(kind: int, size: Vector3i, profile: int = NavalPiece.Profile.ROUND,
 	icon: Texture2D = null) -> void:
 	if kind < NavalPiece.Kind.BOW or kind > NavalPiece.Kind.STERN:
@@ -292,6 +319,8 @@ func get_naval_plan() -> Dictionary:
 
 ## Selecciona el item placeable activo (null para volver al modo bloques).
 func select_placeable(item: ItemData) -> void:
+	if item:
+		_drop_fence()
 	if item and is_naval_mode():
 		naval_kind = -1
 		naval_piece_changed.emit()

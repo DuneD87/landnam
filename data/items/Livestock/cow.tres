@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://textures/icons/items/livestock/cow.png" id="1_icon"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_data"]
+[ext_resource type="Script" path="res://scripts/items/item_trait.gd" id="3_trait"]
+[ext_resource type="Script" path="res://scripts/items/traits/livestock_trait.gd" id="4_livestock"]
+
+[sub_resource type="Resource" id="Resource_livestock"]
+script = ExtResource("4_livestock")
+species = &"cow"
+
+[resource]
+script = ExtResource("2_data")
+id = &"cow"
+display_name = "ITEM_COW"
+description = "ITEM_COW_DESC"
+icon = ExtResource("1_icon")
+category = 0
+stackable = false
+max_stack = 1
+group = &"misc"
+traits = Array[ExtResource("3_trait")]([SubResource("Resource_livestock")])

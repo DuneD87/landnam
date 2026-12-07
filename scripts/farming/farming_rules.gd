@@ -1,9 +1,10 @@
 class_name FarmingRules
 extends Resource
 
-## Lo duro que es el campo (CropField): data/farming/farming_rules.tres. Por defecto nada se pierde: sin
-## agua o fuera de temporada lo sembrado no avanza, pero tampoco se seca ni se hiela; las reglas
-## duras se encienden aquí. Ver docs/farming.md.
+## Lo duro que es el campo (CropField) y el ganado (FarmAnimal): data/farming/farming_rules.tres. Por
+## defecto nada se pierde: sin agua o fuera de temporada lo sembrado no avanza, pero tampoco se seca ni
+## se hiela; el animal sin comer o sin beber no da leche ni crece, pero no muere. Las reglas duras se
+## encienden aquí. Ver docs/farming.md y docs/livestock.md.
 
 const PATH := "res://data/farming/farming_rules.tres"
 
@@ -21,6 +22,12 @@ const PATH := "res://data/farming/farming_rules.tres"
 ## Duro: tantos días seguidos sin agua secan lo sembrado (si drought_kills).
 @export var drought_kills := false
 @export var drought_days := 3.0
+## Lo rápido que pasa todo en el ganado: comer, beber, la leche, crecer las crías y la preñez (1: lo
+## de FarmAnimal.SPECIES).
+@export var livestock_speed := 1.0
+## Duro: tantos días seguidos sin comer o sin beber matan al animal (si starve_kills).
+@export var starve_kills := false
+@export var starve_days := 4.0
 
 static var _current: FarmingRules
 

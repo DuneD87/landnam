@@ -4,8 +4,9 @@ extends RefCounted
 ## Lo que la E usa cuando se apunta directamente a algo: el rayo del centro de la pantalla se prueba
 ## contra el volumen de cada cosa usable al alcance (lechos, cofres, los arcones de los poblados, tronos,
 ## bebederos, hogueras, hornos, bancos, botines, colonos y aldeanos, cadáveres, lo soltado, las lanzas
-## clavadas y lo que se recoge del suelo) y gana la primera que atraviesa. Muchas de ellas no tienen
-## colisión, así que no basta el raycast físico; este solo sirve para saber si algo se interpone (una pared).
+## clavadas, el ganado, los portillos y lo que se recoge del suelo) y gana la primera que atraviesa.
+## Muchas de ellas no tienen colisión, así que no basta el raycast físico; este solo sirve para saber
+## si algo se interpone (una pared).
 
 ## Alcance desde el pecho hasta el punto más cercano del volumen (m).
 const REACH := 2.6
@@ -51,7 +52,8 @@ static func aimed(player: PlayerController, from: Vector3, dir: Vector3, ray_hit
 
 	var boxed: Array[Node3D] = []
 	for group in [Bedroll.GROUP, Storage.GROUP, Throne.GROUP, WaterTrough.GROUP, Campfire.GROUP, Furnace.GROUP,
-			Workstation.GROUP, DeathLoot.GROUP, DroppedItem.GROUP, WoodenDoor.GROUP, SettlementStash.GROUP]:
+			Workstation.GROUP, DeathLoot.GROUP, DroppedItem.GROUP, WoodenDoor.GROUP, SettlementStash.GROUP,
+			FenceGate.GROUP]:
 		for node in tree.get_nodes_in_group(group):
 			boxed.append(node)
 	for node in tree.get_nodes_in_group(CombatProjectile.PICKUP_GROUP):
@@ -93,6 +95,23 @@ static func aimed(player: PlayerController, from: Vector3, dir: Vector3, ray_hit
 			best = person
 			best_t = t
 
+	# El ganado (FarmAnimal): una cápsula a lo largo del lomo.
+	for node in tree.get_nodes_in_group(FarmAnimal.GROUP):
+		var animal := node as FarmAnimal
+		if animal == null or not animal.is_inside_tree() or animal.global_position.distance_to(chest) > REACH + 3.0:
+			continue
+		var t := animal.ray_hit(from, dir)
+		if t < 0.0 or t >= best_t:
+			continue
+		var ends := animal.body_segment()
+		if chest.distance_to(Geometry3D.get_closest_point_to_segment(chest, ends[0], ends[1])) \
+				> REACH + float(animal._info.radius):
+			continue
+		if _blocked(t, wall_t, wall, animal):
+			continue
+		best = animal
+		best_t = t
+
 	for corpse in _corpses(player):
 		var center: Vector3 = corpse.get_lock_point()
 		var radius := CORPSE_RADIUS
@@ -116,6 +135,8 @@ static func use(player: PlayerController, target: Node) -> bool:
 		return false
 	if target is WoodenDoor:
 		target.toggle(player.global_position - player.gravity_direction)
+	elif target is FenceGate:
+		(target as FenceGate).toggle(player.global_position)
 	elif target is Bedroll:
 		player.survival.open_bedroll(target)
 	elif target is Storage:
@@ -132,6 +153,8 @@ static func use(player: PlayerController, target: Node) -> bool:
 		player.survival.open_death_loot(target)
 	elif target is Companion or target is Villager:
 		return player.villager_chat.try_talk(target)
+	elif target is FarmAnimal:
+		return LivestockActions.use(player, target)
 	elif target is FaunaCorpse or target is NPCController:
 		player.survival.open_corpse(target)
 	elif target is DroppedItem:

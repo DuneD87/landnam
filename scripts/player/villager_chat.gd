@@ -914,7 +914,12 @@ func _on_deal() -> void:
 		_player.inventory.remove_item(data, int(give[data]))
 	var gain := trade.deal(_villager.resident, v, take, give)
 	var received := {}
+	var herd := Livestock.keeper(get_tree())
 	for data: ItemData in take:
+		# El ganado no va al inventario: sale a su lado y lo sigue (Livestock).
+		if herd != null and data.get_trait(LivestockTrait) != null:
+			herd.receive(data, int(take[data]))
+			continue
 		received[data.id] = int(take[data])
 	BuildCost.give(received, _player.inventory, _player, _player.gravity_direction)
 	_say(VillagerTalk.pick(&"TRADE_DONE", _rng, _last_line))

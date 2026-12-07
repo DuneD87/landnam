@@ -28,7 +28,8 @@ func _init() -> void:
 
 
 ## [compare] es lo que se lleva puesto en el hueco del objeto (null si nada, o si es él mismo).
-func show_item(data: ItemData, quantity: int, compare: ItemData, hint: String) -> void:
+## [item]: el objeto en concreto, si se sabe (lo que lleva un recipiente).
+func show_item(data: ItemData, quantity: int, compare: ItemData, hint: String, item: InventoryItem = null) -> void:
 	_clear()
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", roundi(16 * ui_scale))
@@ -51,6 +52,8 @@ func show_item(data: ItemData, quantity: int, compare: ItemData, hint: String) -
 	var rows := stat_rows(data, compare)
 	if data.stackable and data.max_stack > 1 and quantity > 0:
 		rows.append(["CARD_QUANTITY", "%d / %d" % [quantity, data.max_stack], 0.0])
+	if item != null and data.get_trait(LiquidContainerTrait) != null:
+		rows.append(["CARD_CONTENTS", LiquidContainerTrait.contents_text(item), 0.0])
 	if not rows.is_empty():
 		_column.add_child(HSeparator.new())
 		var grid := GridContainer.new()

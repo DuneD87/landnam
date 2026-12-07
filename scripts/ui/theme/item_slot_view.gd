@@ -95,6 +95,11 @@ func show_item(icon: Texture2D, quantity := 1) -> void:
 	_refresh_style()
 
 
+## Lo que pone en la esquina de abajo en lugar de la cantidad (lo lleno de un recipiente: «60%»).
+func set_count_text(text: String) -> void:
+	_count.text = text
+
+
 func show_empty() -> void:
 	_filled = false
 	_icon.texture = null

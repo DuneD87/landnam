@@ -114,6 +114,12 @@ func setup(planet: Node3D, terrain: Node3D, player: Node3D, field: Dictionary, c
 	pets.entity_id = entity_id + "_pets"
 	add_child(pets)
 	pets.setup(planet, terrain, player)
+	# El ganado del jugador (FarmAnimal): el que compra al granjero.
+	var livestock := Livestock.new()
+	livestock.name = "Livestock"
+	livestock.entity_id = entity_id + "_livestock"
+	add_child(livestock)
+	livestock.setup(planet, terrain, player)
 	_people = SettlementVillagers.new()
 	_people.name = "Villagers"
 	add_child(_people)

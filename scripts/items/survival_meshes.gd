@@ -1065,6 +1065,24 @@ static func flatbread() -> ArrayMesh:
 	return b.commit(make_material)
 
 
+## Cubo de ordeñar (wooden_bucket): duelas de madera algo abiertas hacia arriba, dos aros de cuero y
+## un asa de cuerda en arco. El origen, en el fondo.
+static func bucket() -> ArrayMesh:
+	var b := ProcMesh.Builder.new()
+	ProcMesh.lathe(b.st(WeaponMeshes.WOOD), [Vector2(0.0, 0.0), Vector2(0.085, 0.0), Vector2(0.09, 0.012),
+		Vector2(0.108, 0.22), Vector2(0.1, 0.222), Vector2(0.083, 0.018), Vector2(0.0, 0.018)], 14)
+	for y in [0.045, 0.185]:
+		var r := lerpf(0.09, 0.108, (y - 0.012) / 0.208) + 0.003
+		ProcMesh.lathe(b.st(WeaponMeshes.LEATHER), [Vector2(r - 0.004, y - 0.012), Vector2(r, y - 0.012),
+			Vector2(r, y + 0.012), Vector2(r - 0.004, y + 0.012)], 14)
+	var handle := PackedVector3Array()
+	for k in 9:
+		var a := PI * k / 8.0
+		handle.append(Vector3(cos(a) * 0.104, 0.2 + sin(a) * 0.09, 0.0))
+	_tapered(b.st(WeaponMeshes.LEATHER), handle, 0.006, 0.006, 6)
+	return b.commit(make_material)
+
+
 ## Cuenco de madera con [kind] (PORRIDGE, las gachas; STEW, el guiso, con tropezones).
 static func bowl(kind: StringName) -> ArrayMesh:
 	var b := ProcMesh.Builder.new()

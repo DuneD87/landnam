@@ -12,6 +12,10 @@ const SPECIES := {
 	&"cow": {"scene": "res://scenes/animals/Cow.tscn", "idle": "Idle", "walk": "Walk_100", "lie": "", "speed": 0.8, "clip": 1.0},
 	&"calf": {"scene": "res://scenes/animals/Calf.tscn", "idle": "Idle", "walk": "Walk_60", "lie": "", "speed": 0.7, "clip": 1.0},
 	&"goat": {"scene": "res://scenes/animals/Goat.tscn", "idle": "idle", "walk": "walk", "lie": "laydown", "speed": 0.7, "clip": 1.0},
+	# Del ganado del jugador (FarmAnimal): el toro, el macho cabrío y el cabrito.
+	&"bull": {"scene": "res://scenes/animals/Buffalo.tscn", "idle": "A_Standstraight_Breathing", "walk": "A_WalkMedium_F", "lie": "A_Sitting_1", "speed": 0.9, "clip": 1.0},
+	&"buck": {"scene": "res://scenes/animals/Goat.tscn", "idle": "idle", "walk": "walk", "lie": "laydown", "speed": 0.7, "clip": 1.0, "tint": Color(0.62, 0.56, 0.5)},
+	&"kid": {"scene": "res://scenes/animals/Goat.tscn", "idle": "idle", "walk": "walk", "lie": "laydown", "speed": 0.7, "clip": 1.0, "tint": Color(0.9, 0.86, 0.8)},
 	&"horse": {"scene": "res://scenes/animals/Horse.tscn", "idle": "Idle", "walk": "G0_Walk", "lie": "", "speed": 1.3, "clip": 1.0},
 	&"donkey": {"scene": "res://scenes/animals/Donkey.tscn", "idle": "idle", "walk": "walk", "lie": "laydown", "speed": 0.9, "clip": 1.0},
 	&"labrador": {"scene": "res://scenes/animals/Labrador.tscn", "idle": "Idle", "walk": "walk_fwd_01", "lie": "idle_to_idle_lay_01", "speed": 1.1, "clip": 1.0},
@@ -105,8 +109,28 @@ static func _model_of(kind: StringName) -> Node3D:
 	for tree in model.find_children("*", "AnimationTree", true, false):
 		tree.get_parent().remove_child(tree)
 		tree.free()
-	model.transform = Transform3D.IDENTITY
+	# Su giro y su escala en la escena de la fauna se quedan (el búfalo viene a 0,01 y de lado); solo se
+	# quita el desplazamiento.
+	model.transform = Transform3D(model.transform.basis, Vector3.ZERO)
+	if SPECIES[kind].has("tint"):
+		_tint(model, SPECIES[kind].tint)
 	return model
+
+
+## Oscurece o aclara el modelo (el macho cabrío y el cabrito son la cabra): una copia de cada material,
+## multiplicada por [color].
+static func _tint(model: Node3D, color: Color) -> void:
+	for node in model.find_children("*", "MeshInstance3D", true, false):
+		var mesh_node := node as MeshInstance3D
+		if mesh_node.mesh == null:
+			continue
+		for i in mesh_node.mesh.get_surface_count():
+			var base := mesh_node.get_active_material(i) as BaseMaterial3D
+			if base == null:
+				continue
+			var copy := base.duplicate() as BaseMaterial3D
+			copy.albedo_color = base.albedo_color * color
+			mesh_node.set_surface_override_material(i, copy)
 
 
 func _ready() -> void:

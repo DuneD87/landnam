@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://textures/icons/items/survival/wooden_bucket.png" id="1_icon"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_data"]
+[ext_resource type="Script" path="res://scripts/items/item_trait.gd" id="3_trait"]
+[ext_resource type="Script" path="res://scripts/items/traits/liquid_container_trait.gd" id="4_liquid"]
+
+[sub_resource type="Resource" id="Resource_liquid"]
+script = ExtResource("4_liquid")
+
+[resource]
+script = ExtResource("2_data")
+id = &"wooden_bucket"
+display_name = "ITEM_WOODEN_BUCKET"
+description = "ITEM_WOODEN_BUCKET_DESC"
+icon = ExtResource("1_icon")
+category = 3
+scene_path = "res://scenes/items/survival/wooden_bucket.tscn"
+stackable = false
+max_stack = 1
+group = &"container"
+traits = Array[ExtResource("3_trait")]([SubResource("Resource_liquid")])

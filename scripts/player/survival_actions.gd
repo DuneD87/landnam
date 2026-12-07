@@ -2,8 +2,10 @@ class_name SurvivalActions
 extends Node
 
 ## Lo que hace el jugador para cubrir sus necesidades (SurvivalNeeds):
-## - Con algo de comer, un remedio (RemedyTrait: emplasto, bebedizo, tablilla) o un odre seleccionado
-##   en la barra, el clic lo come, se lo pone o bebe un trago; en el inventario, el doble clic.
+## - Con algo de comer, un remedio (RemedyTrait: emplasto, bebedizo, tablilla), un odre o un cubo con
+##   leche seleccionado en la barra, el clic lo come, se lo pone o bebe un trago; en el inventario, el
+##   doble clic. Mirando a un animal de granja, el cubo, el odre, la cebada y las habas son para él
+##   (LivestockActions).
 ## - Junto al agua dulce (un río, un lago o una charca), E bebe un trago si hay sed y llena todos
 ##   los odres. El agua del mar no quita la sed.
 ## - E sobre un animal muerto lo despelleja si se lleva en la mano algo que despelleje (el seax:
@@ -90,6 +92,13 @@ func use_item(data: ItemData, from_inventory: bool = false) -> bool:
 			notify(tr("SURV_PLACE_FROM_BAR"))
 		else:
 			_place(data, ground)
+		return true
+	# Mirando a un animal de granja: el cubo lo ordeña, la cebada y las habas le dan de comer, el odre de
+	# beber (LivestockActions).
+	if not from_inventory and LivestockActions.click(_player, data):
+		return true
+	if data.get_trait(LiquidContainerTrait) != null:
+		_drink_from_bucket(data)
 		return true
 	# Semillas: se siembran en la tierra arada que se mira (las habas, sin campo delante, se comen).
 	if data.get_trait(SeedTrait) != null and not from_inventory and _player.farming != null \
@@ -178,6 +187,26 @@ func _drink_from_skin() -> void:
 	needs.water -= 1
 	needs.drink()
 	notify(tr("SURV_DRINK_SKIN") % [needs.water, needs.water_capacity()])
+
+
+## Un trago (Liquids.SIP) del primer cubo de [data] que lleve algo.
+func _drink_from_bucket(data: ItemData) -> void:
+	if _cooldown > 0.0:
+		return
+	var bucket := LivestockActions.bucket_with(_player.inventory, data)
+	if bucket == null:
+		notify(tr("SURV_BUCKET_EMPTY"))
+		return
+	var liquid := LiquidContainerTrait.liquid_of(bucket)
+	var sip := Liquids.sip_of(liquid)
+	if sip == null:
+		return
+	_cooldown = USE_COOLDOWN
+	LiquidContainerTrait.take(bucket, Liquids.SIP)
+	_player.inventory.inventory_changed.emit()
+	_player.needs.eat(sip)
+	notify(tr("SURV_DRINK_BUCKET") % [Liquids.name_of(liquid).to_lower(),
+		roundi(LiquidContainerTrait.fill_of(bucket) * 100.0)])
 
 
 # --- E --------------------------------------------------------------------------------------------

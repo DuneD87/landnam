@@ -15,6 +15,7 @@ const BASE := {
 	&"gold_01": 25.0, &"glass_01": 2.0,
 	&"barley": 0.8, &"broad_bean": 0.6, &"turnip": 1.5, &"turnip_seed": 1.0, &"flax_seed": 1.0,
 	&"barley_flatbread": 2.0, &"roasted_beans": 1.0, &"roasted_turnip": 2.5,
+	&"goat": 30.0, &"calf": 35.0, &"cow": 70.0, &"buck": 25.0, &"bull": 60.0,
 	&"rock_crystal": 6.0, &"amethyst": 12.0, &"carnelian": 10.0, &"garnet": 20.0,
 	&"sapphire": 30.0, &"emerald": 35.0, &"ruby": 40.0, &"diamond": 60.0,
 }

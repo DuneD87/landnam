@@ -108,7 +108,18 @@ static var SURVIVAL := {
 	"barley_flatbread": [SurvivalMeshes.flatbread, 0.0, 0.0, 55.0, true],
 	"barley_porridge": [SurvivalMeshes.bowl.bind(SurvivalMeshes.PORRIDGE), 0.0, 0.0, 40.0, true],
 	"stew": [SurvivalMeshes.bowl.bind(SurvivalMeshes.STEW), 0.0, 0.0, 40.0, true],
+	"wooden_bucket": [SurvivalMeshes.bucket, 0.0, 0.0, 30.0, true],
 }
+## El ganado que se compra (LivestockTrait): su icono es el modelo de la fauna en su primer fotograma de
+## estar ([clip, giro, cabeceo]).
+const LIVESTOCK := {
+	"goat": ["idle", 62.0, -8.0],
+	"cow": ["Idle", 62.0, -8.0],
+	"calf": ["Idle", 62.0, -8.0],
+	"bull": ["A_Standstraight_Breathing", 62.0, -8.0],
+	"buck": ["idle", 62.0, -8.0],
+}
+const LIVESTOCK_ICON_DIR := "res://textures/icons/items/livestock/"
 const SURVIVAL_MESH_DIR := "res://data/items/meshes/survival/"
 const SURVIVAL_SCENE_DIR := "res://scenes/items/survival/"
 const SURVIVAL_ICON_DIR := "res://textures/icons/items/survival/"
@@ -131,7 +142,7 @@ func _run() -> void:
 	root.size = Vector2i(ICON_SIZE, ICON_SIZE)
 	root.transparent_bg = true
 	for dir in [MESH_DIR, SCENE_DIR, ICON_DIR, LITTER_DIR, LITTER_SCENE_DIR, SURVIVAL_MESH_DIR,
-			SURVIVAL_SCENE_DIR, SURVIVAL_ICON_DIR]:
+			SURVIVAL_SCENE_DIR, SURVIVAL_ICON_DIR, LIVESTOCK_ICON_DIR]:
 		DirAccess.make_dir_recursive_absolute(dir)
 	var only: PackedStringArray = []
 	for arg in OS.get_cmdline_user_args():
@@ -164,6 +175,12 @@ func _run() -> void:
 		if meshes_only:
 			continue
 		await render_survival(self, item_name, mesh)
+	for kind in LIVESTOCK:
+		if not only.is_empty() and kind not in only and "livestock" not in only:
+			continue
+		if meshes_only:
+			continue
+		await render_livestock(self, kind)
 	if only.is_empty() or "litter" in only:
 		for variant in LITTER_BRANCHES:
 			var path := LITTER_DIR + "fallen_branch_%d.res" % variant
@@ -238,3 +255,19 @@ static func render_survival(tree: SceneTree, id: String, mesh: Mesh) -> void:
 	model.mesh = mesh
 	var view: Array = SURVIVAL[id]
 	await ItemIconRenderer.render(tree, model, [view[1], view[2]], SURVIVAL_ICON_DIR + id + ".png", false, view[3])
+
+
+static func render_livestock(tree: SceneTree, kind: String) -> void:
+	var model := SettlementAnimal._model_of(StringName(kind))
+	if model == null:
+		push_error("livestock icon: no model for " + kind)
+		return
+	var view: Array = LIVESTOCK[kind]
+	var players := model.find_children("*", "AnimationPlayer", true, false)
+	if not players.is_empty():
+		var player := players[0] as AnimationPlayer
+		if player.has_animation(view[0]):
+			player.play(view[0])
+			player.seek(0.0, true)
+			player.pause()
+	await ItemIconRenderer.render(tree, model, [0.0, view[1]], LIVESTOCK_ICON_DIR + kind + ".png", false, view[2])

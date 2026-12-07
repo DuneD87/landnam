@@ -319,8 +319,10 @@ func get_save_data() -> Dictionary:
 	var entries: Array[Dictionary] = []
 	for i in items.size():
 		if items[i] != null:
-			entries.append({"item_id": str(items[i].data.id), "quantity": items[i].quantity,
-				"slot_index": i})
+			var entry := {"item_id": str(items[i].data.id), "quantity": items[i].quantity, "slot_index": i}
+			if not items[i].state.is_empty():
+				entry["state"] = items[i].state.duplicate(true)
+			entries.append(entry)
 	return {"max_slots": max_slots, "items": entries}
 
 
@@ -347,6 +349,9 @@ func restore_save_data(saved: Variant) -> bool:
 		if rules != null and (not rules.accepts(slot, data) or amount > rules.capacity(slot, data)):
 			return false
 		restored[slot] = InventoryItem.new(data, amount)
+		var state: Variant = entry.get("state")
+		if state is Dictionary:
+			restored[slot].state = (state as Dictionary).duplicate(true)
 	_max_slots = count
 	items = restored
 	inventory_changed.emit()

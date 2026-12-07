@@ -511,8 +511,9 @@ func _cmd_time(args: PackedStringArray) -> String:
 	return _paint(COLOR_INFO, tr("CON_TIME_SPEED") % WorldTime.speed)
 
 
-## Lo rápido que crecen los cultivos (FarmingRules.growth_speed), solo en esta sesión: no se guarda en
-## data/farming/farming_rules.tres y al reiniciar vuelve a lo de allí.
+## Lo rápido que crecen los cultivos y que pasa todo en el ganado (FarmingRules.growth_speed y
+## livestock_speed), solo en esta sesión: no se guarda en data/farming/farming_rules.tres y al reiniciar
+## vuelve a lo de allí.
 func _cmd_farm(args: PackedStringArray) -> String:
 	var rules := FarmingRules.current()
 	if not args.is_empty():
@@ -522,6 +523,7 @@ func _cmd_farm(args: PackedStringArray) -> String:
 		if not is_finite(value) or value < 0.1 or value > 100.0:
 			return _paint(COLOR_ERR, tr("CON_USAGE") % "farm speed <0.1-100>")
 		rules.growth_speed = value
+		rules.livestock_speed = value
 		return _paint(COLOR_INFO, tr("CON_FARM_SPEED") % rules.growth_speed)
 	# Sin argumentos, también el campo más cercano al jugador (CropField.debug_text).
 	var out := _paint(COLOR_INFO, tr("CON_FARM_SPEED") % rules.growth_speed)

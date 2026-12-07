@@ -60,8 +60,9 @@ Las medidas están en la escala base de 1440 px (`GameTheme.scale_for`). Si cues
 
 - **Izquierda:** los materiales, con lo que se lleva de cada uno, y los recientes. Los recientes son los
   últimos bloques elegidos de cualquier material (`BuildingSystem.recent_blocks`, 8 como mucho, solo en
-  la sesión). Al final de los materiales, **Naval** (ver «Piezas navales») y **Puertas** (ver «Puertas
-  y trampillas»), que enseñan su panel en lugar de los bloques y la ficha.
+  la sesión). Al final de los materiales, **Naval** (ver «Piezas navales»), **Puertas** (ver «Puertas
+  y trampillas») y **Cercas** (postes, varas y portillos sobre el terreno, ver docs/livestock.md), que
+  enseñan su panel en lugar de los bloques y la ficha.
 - **Centro:** los bloques del material. Los que no alcanza para poner ni uno salen apagados, pero se
   pueden elegir igual.
 - **Derecha:** la ficha del bloque bajo el ratón, o del elegido: el tamaño de celda, el coste por

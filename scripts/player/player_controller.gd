@@ -97,6 +97,8 @@ var sailing: PlayerSailing
 var hoe_preview: HoePreview
 ## El campo a mano: el modo de la azada, arar, sembrar, regar y cosechar.
 var farming: PlayerFarming
+## La cerca con el martillo (B → Cercas).
+var fencing: PlayerFencing
 ## Las obras (blueprints colocados por construir): apuntarlas, aportarles material y martillearlas.
 var site_builder: SiteBuilder
 ## Trepar por paredes que no se pueden andar y coronarlas (ver ClimbController).
@@ -227,6 +229,13 @@ func _perform_raycast() -> void:
 		site_builder.update_aim(cam_origin, cam_dir, ray_distance + extra, cam_hit, reference_pos, ray_distance)
 	var on_site := site_builder != null and site_builder.is_aiming() \
 		and (not building_system.is_prop_mode() or building_system.is_sail_mode())
+	if fencing != null and fencing.active():
+		# Con una cerca en el martillo, el rayo es para ella (PlayerFencing): ni bloques ni obras.
+		building_system.clear_target()
+		var near := not cam_hit.is_empty() and reference_pos.distance_to(cam_hit["position"]) <= ray_distance
+		_ray_hit = cam_hit if near else {}
+		fencing.aim(_ray_hit)
+		return
 	if cam_hit.is_empty() or on_site:
 		if building_system.build_mode:
 			building_system.clear_target()
@@ -708,6 +717,9 @@ func _ready():
 	farming = PlayerFarming.new()
 	farming.setup(self)
 	add_child(farming)
+	fencing = PlayerFencing.new()
+	fencing.setup(self)
+	add_child(fencing)
 	site_builder = SiteBuilder.new()
 	site_builder.setup(self)
 	add_child(site_builder)
@@ -1781,6 +1793,10 @@ func _handle_build_input(event: InputEvent) -> void:
 		return
 	var shift_held := Input.is_action_pressed("left_shift")
 
+	if event.is_action_pressed("attack_1") and fencing != null and fencing.active():
+		fencing.primary()
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed("attack_1"):
 		# La acción también llega desde el gatillo derecho del mando.
 		if (building_system.is_prop_mode() and not building_system.is_sail_mode()) or not site_builder.primary_pressed():

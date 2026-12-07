@@ -599,8 +599,8 @@ DEATH_LOOT_LABEL,[E] Recover your items,[E] Recuperar tus objetos,
 DEATH_LOOT_TITLE,Your lost items,Tus objetos perdidos,
 CON_HELP_TIME,Show the world speed or change it with time speed <1-120>.,Consulta el ritmo del mundo o cámbialo con time speed <1-120>.,
 CON_TIME_SPEED,World time: ×%.1f,Tiempo del mundo: ×%.1f,
-CON_HELP_FARM,Show how fast crops grow or change it with farm speed <0.1-100> (this session only).,Consulta lo rápido que crecen los cultivos o cámbialo con farm speed <0.1-100> (solo esta sesión).,
-CON_FARM_SPEED,Crop growth: ×%.1f,Crecimiento de los cultivos: ×%.1f,
+CON_HELP_FARM,Show how fast crops grow or change it (and livestock) with farm speed <0.1-100> (this session only).,Consulta lo rápido que crecen los cultivos o cámbialo (y el ganado) con farm speed <0.1-100> (solo esta sesión).,
+CON_FARM_SPEED,Crop growth and livestock: ×%.1f,Crecimiento de los cultivos y del ganado: ×%.1f,
 CON_FARM_NEAREST,"%d fields · nearest: %s","%d campos · el más cercano: %s",
 CON_FARM_FIELD,"%d cells, %d growth steps (last %.5f days), chill %.2f","%d celdas, %d pasos de crecer (el último, %.5f días), frío %.2f",
 CON_FARM_CROP,"%s: %d sown (%d drawn), %d-%d %% grown, lowest water %.2f days, season ×%.2f","%s: %d sembradas (%d dibujadas), crecido %d-%d %%, agua mín. %.2f días, estación ×%.2f",
@@ -2487,3 +2487,84 @@ SETTLER_NEED_HOE,needs a hoe in their pack.,necesita una azada en el morral.,col
 SETTLER_NEED_HOE_ME,I need a hoe in my pack.,Necesito una azada en el morral.,colonos
 SETTLER_NO_SEED,there is no seed (%s) in the base chests.,no hay semilla (%s) en los cofres de la base.,colonos
 SETTLER_NO_SEED_ME,There's no seed (%s) in the base chests.,No hay semilla (%s) en los cofres de la base.,colonos
+ITEM_WOODEN_BUCKET,Wooden bucket,Cubo de madera,ganado
+ITEM_WOODEN_BUCKET_DESC,"Staves bound with leather and a rope handle. Milk a cow or a goat into it (click with it on the bar, looking at the animal); drink from it on the bar a sip at a time.","Duelas atadas con cuero y un asa de cuerda. Se ordeña en él a una vaca o una cabra (clic con él en la barra, mirando al animal); desde la barra se bebe a tragos.",ganado
+LIQUID_MILK,Milk,Leche,ganado
+LIQUID_EMPTY,Empty,Vacío,ganado
+TRAIT_CARRIES,Carries,Lleva,ganado
+CARD_CONTENTS,Contents,Contenido,ganado
+SURV_BUCKET_EMPTY,The bucket is empty: milk a cow or a goat into it,El cubo está vacío: ordeña en él una vaca o una cabra,ganado
+SURV_DRINK_BUCKET,You drink %s · the bucket at %d %%,Bebes %s · el cubo al %d %%,ganado
+ITEM_GOAT,Goat,Cabra,ganado
+ITEM_GOAT_DESC,A milking goat. She follows you once bought; E tells her to wait or to follow. She grazes outside winter and drinks from troughs; fed and watered she gives milk for the bucket, and with a billy goat near she bears kids.,"Una cabra de leche. Comprada, te sigue; con E la mandas esperar o seguirte. Pasta fuera del invierno y bebe de los bebederos; comida y bebida, da leche para el cubo, y con un macho cabrío cerca pare cabritos.",ganado
+ITEM_COW,Cow,Vaca,ganado
+ITEM_COW_DESC,A milking cow. She follows you once bought; E tells her to wait or to follow. She grazes outside winter and drinks from troughs; fed and watered she fills a bucket of milk a day, and with a bull near she bears calves.,"Una vaca de leche. Comprada, te sigue; con E la mandas esperar o seguirte. Pasta fuera del invierno y bebe de los bebederos; comida y bebida, da un cubo de leche al día, y con un toro cerca pare terneros.",ganado
+ITEM_CALF,Calf,Ternero,ganado
+ITEM_CALF_DESC,A young calf. Fed and watered it grows into a cow in a few days. It follows you once bought; E tells it to wait or to follow.,"Un ternero. Comido y bebido, en unos días se hace vaca. Comprado, te sigue; con E lo mandas esperar o seguirte.",ganado
+TRAIT_MILK,Milk,Leche,ganado
+TRAIT_MILK_PER_DAY,%s %% of a bucket a day,%s %% de un cubo al día,ganado
+TRAIT_GROWS_UP,Grows up in,Crece en,ganado
+TRAIT_BREEDS_WITH,Breeds with,Cría con,ganado
+ITEM_BULL,Bull,Toro,ganado
+ITEM_BULL_DESC,"A bull. He gives no milk, but a cow near him (within some 15 m, or in the same pen) bears a calf if both are fed and watered and the pen has room. He follows you once bought; E tells him to wait or to follow.","Un toro. No da leche, pero la vaca que tenga cerca (a unos 15 m, o en su mismo cercado) pare un ternero si los dos están comidos y bebidos y en el cercado hay sitio. Comprado, te sigue; con E lo mandas esperar o seguirte.",ganado
+ITEM_BUCK,Billy goat,Macho cabrío,ganado
+ITEM_BUCK_DESC,"A billy goat. He gives no milk, but a goat near him (within some 15 m, or in the same pen) bears a kid if both are fed and watered and the pen has room. He follows you once bought; E tells him to wait or to follow.","Un macho cabrío. No da leche, pero la cabra que tenga cerca (a unos 15 m, o en su mismo cercado) pare un cabrito si los dos están comidos y bebidos y en el cercado hay sitio. Comprado, te sigue; con E lo mandas esperar o seguirte.",ganado
+LIVESTOCK_THE_BULL,the bull,el toro,ganado
+LIVESTOCK_THE_BUCK,the billy goat,el macho cabrío,ganado
+LIVESTOCK_THE_KID,the kid,el cabrito,ganado
+LIVESTOCK_PREGNANT,with young: %d %%,preñada: %d %%,ganado
+LIVESTOCK_RESTING,resting after the birth,descansa del parto,ganado
+LIVESTOCK_NO_ROOM,no room for young here,aquí no cabe una cría más,ganado
+LIVESTOCK_NO_MATE,no male near,sin macho cerca,ganado
+LIVESTOCK_BORN,%s has given birth: %s,%s ha parido: %s,ganado
+LIVESTOCK_THE_COW,the cow,la vaca,ganado
+LIVESTOCK_THE_GOAT,the goat,la cabra,ganado
+LIVESTOCK_THE_CALF,the calf,el ternero,ganado
+LIVESTOCK_FOLLOWS,%s follows you,%s te sigue,ganado
+LIVESTOCK_WAITS,%s waits here,%s se queda aquí,ganado
+LIVESTOCK_FOOD,food: %s,comida: %s,ganado
+LIVESTOCK_WATER,water: %s,agua: %s,ganado
+LIVESTOCK_MILK,milk: %d %%,leche: %d %%,ganado
+LIVESTOCK_GROWN,grown: %d %%,crecido: %d %%,ganado
+LIVESTOCK_LEVEL_OK,fine,bien,ganado
+LIVESTOCK_LEVEL_LOW,low,poca,ganado
+LIVESTOCK_LEVEL_NONE,none,nada,ganado
+LIVESTOCK_SLAUGHTER_CONFIRM,Press E again to slaughter %s,Pulsa E otra vez para sacrificar a %s,ganado
+LIVESTOCK_SLAUGHTERED,You slaughter %s,Sacrificas a %s,ganado
+LIVESTOCK_NO_MILK_KIND,%s gives no milk,%s no da leche,ganado
+LIVESTOCK_BUCKET_FULL,No room in your buckets: drink or empty one first,No cabe más en tus cubos: bebe o vacía uno antes,ganado
+LIVESTOCK_UDDER_EMPTY,%s has no milk yet: come back later,%s aún no tiene leche: vuelve más tarde,ganado
+LIVESTOCK_UDDER_HUNGRY,%s gives no milk: it needs food and water,%s no da leche: le falta comida o agua,ganado
+LIVESTOCK_MILKED,You milk %s · the bucket at %d %%,Ordeñas a %s · el cubo al %d %%,ganado
+LIVESTOCK_NOT_HUNGRY,%s is not hungry,%s no tiene hambre,ganado
+LIVESTOCK_FED,%s eats some %s · %s,%s come %s · %s,ganado
+LIVESTOCK_NOT_THIRSTY,%s is not thirsty,%s no tiene sed,ganado
+LIVESTOCK_WATERED,%s drinks from the waterskin · %s,%s bebe del odre · %s,ganado
+LIVESTOCK_GREW_UP,%s has grown: now it is %s,%s ha crecido: ya es %s,ganado
+LIVESTOCK_STARVED,%s has died of hunger or thirst,%s ha muerto de hambre o de sed,ganado
+LIVESTOCK_WAITS_PEN,%s stays in the pen,%s se queda en el cercado,ganado
+ITEM_MANGER,Manger,Pesebre,ganado
+ITEM_MANGER_DESC,"A low plank box with a rack of rods. Put barley or beans in it (E): the livestock waiting nearby eat from it when there is no grazing, as in winter.","Un cajón bajo de tablas con un enrejado de varas. Se le echa cebada o habas (E): el ganado que espera cerca come de él cuando no hay pasto, como en invierno.",ganado
+FENCE_BUILD_TITLE,Fences,Cercas,ganado
+FENCE_KIND_FENCE,Rail fence,Cerca de varas,ganado
+FENCE_KIND_FENCE_GATE,Gate,Portillo,ganado
+FENCE_DESCRIPTION,"Posts driven into the ground with three rods tied between them. Click on the ground to drive each post, 1 to 3 m from the last; click on the first post to close the pen. Click on the end of an open fence to carry it on.","Postes clavados en el suelo con tres varas atadas entre ellos. Clic en el suelo para clavar cada poste, a entre 1 y 3 m del anterior; clic en el primer poste para cerrar el cercado. Clic en la punta de una cerca abierta para seguirla.",ganado
+FENCE_GATE_DESCRIPTION,A plank gate on leather hinges in place of a stretch of rods. Click on a stretch of fence to put it there; E opens and closes it. It gives back the rods.,Una hoja de tablas con bisagras de cuero en lugar de un tramo de varas. Clic en un tramo de la cerca para ponerla; E la abre y la cierra. Devuelve las varas.,ganado
+FENCE_COST_SPAN,Each post with its rods:,Cada poste con sus varas:,ganado
+FENCE_COST_GATE,Each gate:,Cada portillo:,ganado
+FENCE_BUILD_HINT,"With the hammer: H switches to removing posts and stretches, which gives back what they cost.","Con el martillo: H pasa a quitar postes y tramos, que devuelven lo que costaron.",ganado
+FENCE_BUILD_USE,Build with the hammer,Construir con el martillo,ganado
+FENCE_STARTED,First post: drive the next one 1 to 3 m away,Primer poste: clava el siguiente a entre 1 y 3 m,ganado
+FENCE_CONTINUE,You carry on the fence from this post,Sigues la cerca desde este poste,ganado
+FENCE_CLOSED,Pen closed: %d m²,Cercado cerrado: %d m²,ganado
+FENCE_GATE_DONE,Gate in place: E opens it,Portillo puesto: E lo abre,ganado
+FENCE_MISSING,You need %s,Te falta: %s,ganado
+FENCE_AIM_SEGMENT,Aim at a stretch of fence,Apunta a un tramo de la cerca,ganado
+FENCE_ALREADY_GATE,There is already a gate there,Ahí ya hay un portillo,ganado
+FENCE_TOO_FAR,Too far from the last post (3 m at most),Demasiado lejos del último poste (3 m como mucho),ganado
+FENCE_TOO_CLOSE,Too close to another post (1 m at least),Demasiado cerca de otro poste (1 m como poco),ganado
+FENCE_TOO_STEEP,Too steep,Demasiado empinado,ganado
+FENCE_TOO_LONG,The fence can't be any longer,La cerca no puede ser más larga,ganado
+FENCE_NEED_GROUND,Posts go into the ground,Los postes van clavados en el suelo,ganado
+FENCE_CHAIN_HERE,The fence goes on from here,La cerca sigue desde aquí,ganado
+FENCE_POST_THERE,There is already a post there,Ahí ya hay un poste,ganado

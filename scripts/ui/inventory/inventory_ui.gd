@@ -972,9 +972,11 @@ func _on_slot_hovered(slot: ItemSlotView, on: bool, context: StringName) -> void
 	var data: ItemData = null
 	var quantity := 1
 	var hint := ""
+	var shown: InventoryItem = null
 	match context:
 		&"inventory":
 			var item: InventoryItem = (slot as InventorySlot).item
+			shown = item
 			if item:
 				data = item.data
 				quantity = item.quantity
@@ -983,6 +985,7 @@ func _on_slot_hovered(slot: ItemSlotView, on: bool, context: StringName) -> void
 				hint += " · " + tr("INV_HINT_DOUBLE_DRINK" if item.data.get_trait(WaterContainerTrait) != null else "INV_HINT_DOUBLE_EAT")
 		&"loot":
 			var item: InventoryItem = (slot as InventorySlot).item
+			shown = item
 			if item:
 				data = item.data
 				quantity = item.quantity
@@ -1030,7 +1033,7 @@ func _on_slot_hovered(slot: ItemSlotView, on: bool, context: StringName) -> void
 				for equipment: EquipmentSlot in character_window.equipment_slots.values():
 					if equipment.has_item() and equipment.equipped_item.data.id == data.id:
 						quantity += equipment.equipped_item.quantity
-		_card.show_item(data, quantity, compare, hint)
+		_card.show_item(data, quantity, compare, hint, shown)
 	elif context not in [&"equipment", &"campfire", &"furnace"]:
 		return
 	_card_slot = slot

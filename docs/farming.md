@@ -136,9 +136,11 @@ da la altura de vóxel en vóxel y las matas quedaban en el aire.
 | `rain_cap_days` | 1,5 | Hasta cuánta humedad deja la lluvia |
 | `frost_spoils` | no | Una helada (`Crops.frozen`: 0,1 por encima de su frío máximo) echa a perder lo que no está maduro |
 | `drought_kills` | no | `drought_days` (3) días seguidos sin agua secan lo sembrado |
+| `livestock_speed` | 1,0 | Lo rápido que pasa todo en el ganado (docs/livestock.md) |
+| `starve_kills` | no | `starve_days` (4) días seguidos sin comer o sin beber matan al animal |
 
-Para probar, la consola: `farm speed <0.1-100>` cambia `growth_speed` solo en la sesión (no toca el
-`.tres`); `farm` sin nada dice cuánto está.
+Para probar, la consola: `farm speed <0.1-100>` cambia `growth_speed` y `livestock_speed` solo en la
+sesión (no toca el `.tres`); `farm` sin nada dice cuánto está.
 
 ## El Labrador
 
@@ -211,5 +213,5 @@ Lo que se ve (surcos, matas, la hierba que se aparta) y el labrador trabajando, 
   no lo ven.
 - Los surcos solo se ven en los 16 campos más cercanos. Un campo más allá de 400 m es tierra normal.
 - La lluvia solo moja los campos cerca del jugador.
-- Pendiente: la ganadería y el Pastor (fase 2); el estiércol, el heno, el lino hilado y el queso
-  (fase 3).
+- Pendiente: el Pastor (fase 2, ver docs/livestock.md); el estiércol, el heno, el lino hilado y el
+  queso (fase 3).
