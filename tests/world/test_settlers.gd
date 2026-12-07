@@ -179,6 +179,14 @@ func _run() -> void:
 		await _check_food_drop()
 	if _want("zones"):
 		await _check_zones()
+	if _want("duties"):
+		await _check_duties()
+	await _clear()
+	if _want("throne"):
+		await _check_throne()
+	await _clear()
+	if _want("hunt_bow"):
+		await _check_hunt_bow()
 	Engine.time_scale = 1.0
 	print("RESULT: %d failures" % failures)
 	get_tree().quit(1 if failures > 0 else 0)
@@ -1093,6 +1101,124 @@ func _check_zones() -> void:
 	zones.remove(id, _companions.get_companions())
 	check(zones.list.is_empty() and settlers.all(func(c: Companion) -> bool: return c.work.job == SettlerWork.Job.NONE),
 		"al quitarla, los suyos lo dejan")
+	# Un rectángulo largo (40 × 8 m) a lo largo de X: lo de dentro vale aunque quede más lejos que el
+	# lado corto, y lo de fuera no, aunque quede más cerca del centro.
+	var middle := Vector3(-40.0, 0.0, 20.0)
+	var xf := _terrain.global_transform.affine_inverse()
+	var rect := zones.add(SettlerWork.Job.FELL, 0, xf * middle, 0.0, 1, Vector2(20.0, 4.0), xf.basis * Vector3.RIGHT)
+	zones.rename(int(rect.id), "  Bosque del río  ")
+	check(is_equal_approx(float(rect.radius), Vector2(20.0, 4.0).length()), "el radio del rectángulo es el que lo contiene")
+	await _wait(SettlerZones.TICK + 0.5)
+	var worker: Array[Companion] = zones.members(int(rect.id), _companions.get_companions())
+	check(worker.size() == 1 and worker[0].work.zone_half == Vector2(20.0, 4.0), "el que va lleva el rectángulo")
+	if worker.size() == 1:
+		var area := worker[0].work.area()
+		check(area.is_rect() and area.has(middle + Vector3(18.0, 0.0, 0.0)) and not area.has(middle + Vector3(0.0, 0.0, 6.0)),
+			"dentro a lo largo, fuera a lo ancho")
+		var back := SettlerWork.new(worker[0])
+		back.restore(worker[0].work.save_data())
+		check(back.zone_half == Vector2(20.0, 4.0) and back.zone_axis.is_equal_approx(worker[0].work.zone_axis),
+			"el trabajo se guarda con el rectángulo")
+	var copy_rect := SettlerZones.new()
+	copy_rect.restore(zones.save_data())
+	var again := copy_rect.find(int(rect.id))
+	check(again.get("half") == Vector2(20.0, 4.0) and again.get("name") == "Bosque del río"
+		and SettlerZones.title(again, self) == "Bosque del río", "la zona se guarda con su forma y su nombre")
+	var ring := WorkArea.make(middle, _terrain.global_position, Vector3.RIGHT, Vector2(20.0, 4.0))
+	var corner := ring.edge(0.0)
+	check(corner.distance_to(ring.at(-1, -1)) < 0.01 and ring.edge(0.5).distance_to(ring.at(1, 1)) < 0.01,
+		"la vuelta del borde pasa por las esquinas")
+	zones.remove(int(rect.id), _companions.get_companions())
+	await _clear()
+
+
+## La jornada (SettlerDuties): varias tareas en equilibrio, el cofre de herramientas, pedir al jugador y
+## el herrero.
+func _check_duties() -> void:
+	_player.global_position = Vector3(0.0, 0.05, 0.0)
+	var wood := _item(SettlerWork.WOOD_ID)
+	var stone := _item(SettlerWork.STONE_ID)
+	var stock := _chest(Vector3(-6.0, 0.0, -6.0))
+	var tools := _chest(Vector3(-4.0, 0.0, 4.0))
+	tools.set_job(SettlerTools.TOOL_CHEST, true)
+	var c := _spawn(Vector3(-2.0, 0.05, 0.0), Companion.Mode.SETTLE)
+	c.settle_here(_local(c.global_position))
+	var duties := c.work.duties
+	var two := duties.add(SettlerDuties.make(SettlerWork.Job.FELL)) and duties.add(SettlerDuties.make(SettlerWork.Job.MINE))
+	check(two and not duties.add(SettlerDuties.make(SettlerWork.Job.FELL)) and duties.list.size() == 2,
+		"dos tareas en la jornada, sin repetir")
+	check(c.work.job == SettlerWork.Job.FELL, "empieza por la primera")
+	# Equilibrio: va a lo que más falta en los cofres.
+	stock.inventory.add_item(wood, 150)
+	duties._stuck = 0.0
+	duties._pick(true)
+	check(c.work.job == SettlerWork.Job.MINE, "con madera y sin piedra, a picar")
+	stock.inventory.remove_item(wood, 150)
+	stock.inventory.add_item(stone, 150)
+	duties._pick(true)
+	check(c.work.job == SettlerWork.Job.FELL, "con piedra y sin madera, a talar")
+	stock.inventory.remove_item(stone, 150)
+	duties.list[0].worked = 600.0
+	duties.list[1].worked = 0.0
+	duties._skip.clear()
+	duties._pick(true)
+	check(c.work.job == SettlerWork.Job.MINE, "con lo mismo en los cofres, a la que menos tiempo lleva")
+	# Sin herramienta en ningún sitio y sin herrero: la pide y va a pedírsela al jugador.
+	duties._asked.clear()
+	duties._switch(0)
+	check(SettlerTools.asked_by(c) == &"axe" and duties.wanting.has(&"axe"), "sin hacha la pide")
+	check(duties.errand != null and duties.errand.kind == SettlerErrand.Kind.ASK, "y va a pedírsela al jugador")
+	await _wait(6.0)
+	check(c.global_position.distance_to(_player.global_position) < 4.0, "llega hasta el jugador (%.1f m)"
+		% c.global_position.distance_to(_player.global_position))
+	# Con el hacha en el cofre de herramientas va a por ella y deja allí lo que no usa.
+	tools.inventory.add_item(_item(&"stone_axe_01"), 1)
+	c.pack.add_item(_item(&"fishing_rod"), 1)
+	duties.errand = null
+	duties._switch(0)
+	check(duties.errand != null and duties.errand.kind == SettlerErrand.Kind.CHEST, "con el hacha en el cofre, va a por ella")
+	var left := 20.0
+	while left > 0.0 and duties.errand != null:
+		await _wait(1.0)
+		left -= 1.0
+	check(SettlerTools.has(c, &"axe") and tools.inventory.get_item_count(_item(&"stone_axe_01")) == 0,
+		"coge el hacha del cofre")
+	check(tools.inventory.get_item_count(_item(&"fishing_rod")) == 1 and not SettlerTools.has(c, &"rod"),
+		"y deja la caña, que no le vale para su jornada")
+	check(SettlerTools.asked_by(c) != &"axe", "ya no pide el hacha")
+	# El herrero hace lo que se pide con lo de los cofres y lo deja en el cofre de herramientas.
+	var smith := _spawn(Vector3(-3.0, 0.05, -3.0), Companion.Mode.SETTLE)
+	smith.settle_here(_local(smith.global_position))
+	smith.work.duties.set_only(SettlerDuties.make(SettlerWork.Job.SMITH))
+	check(smith.work.job == SettlerWork.Job.SMITH, "el herrero tiene su oficio")
+	var asker := _spawn(Vector3(-1.0, 0.05, 3.0), Companion.Mode.SETTLE)
+	asker.settle_here(_local(asker.global_position))
+	asker.work.duties.set_only(SettlerDuties.make(SettlerWork.Job.MINE))
+	check(SettlerTools.asked_by(asker) == &"pick" and asker.work.duties.errand == null,
+		"con herrero en la base no va al jugador: se la pide a él")
+	for id: StringName in [&"branch_01", &"plant_fiber", &"stone_01"]:
+		stock.inventory.add_item(_item(id), 10)
+	var recipe := SettlerTools.recipe_for(&"pick")
+	if recipe != null and recipe.station != &"":
+		var bench := load("res://scenes/world/stone_workbench.tscn") if ResourceLoader.exists("res://scenes/world/stone_workbench.tscn") else null
+		if bench != null:
+			var station := (bench as PackedScene).instantiate() as Node3D
+			_host.add_child(station)
+			station.global_position = Vector3(-5.0, 0.0, -1.0)
+		for id: StringName in recipe.inputs:
+			stock.inventory.add_item(_item(id), int(recipe.inputs[id]) * 2)
+	left = 60.0
+	while left > 0.0 and not SettlerTools.has(asker, &"pick"):
+		await _wait(1.0)
+		left -= 1.0
+	check(SettlerTools.has(asker, &"pick"), "el herrero le hace el pico y él va a por él al cofre (%.0f s, herrero: «%s»)"
+		% [60.0 - left, smith.work.describe()])
+	# Se guarda con su trabajo.
+	var back := SettlerWork.new(c)
+	back.restore(c.work.save_data())
+	check(back.duties.list.size() == 2 and int(back.duties.list[1].job) == SettlerWork.Job.MINE, "la jornada se guarda")
+	stock.queue_free()
+	tools.queue_free()
 	await _clear()
 
 
@@ -1459,3 +1585,135 @@ func _check_climb() -> void:
 	wall.queue_free()
 	_companions.formation = SettlementCompanions.Formation.WEDGE
 	await _clear()
+
+
+## El panel del trono (ThronePanel) colono a colono, sin abrir la vista: la lista, la ficha, añadir una
+## tarea sin zona, alrededor de su casa, en una zona nueva y en una que ya hay; varios elegidos; la
+## pestaña de zonas (nombre, cupo, una nueva para los sin tareas) y quitar tareas y zonas.
+func _check_throne() -> void:
+	var throne := Throne.new()
+	_host.add_child(throne)
+	throne.global_position = Vector3(0.0, 0.05, 0.0)
+	var a := _spawn(Vector3(3.0, 0.05, 0.0), Companion.Mode.SETTLE)
+	a.settle_here(_local(a.global_position))
+	var b := _spawn(Vector3(-3.0, 0.05, 0.0), Companion.Mode.SETTLE)
+	b.settle_here(_local(b.global_position))
+	var view := ThroneView.new()
+	add_child(view)
+	view._throne = throne
+	view._zones = view._ring_node()
+	view.visible = true
+	view._layout()
+	view._refresh()
+	var panel := view._panel
+	check(view._settlers.size() == 2 and panel._page.get_child_count() == 3,
+		"la lista: «elegir a todos» y una fila por colono (%d)" % panel._page.get_child_count())
+	view.pick_only(a)
+	check(view.picked().size() == 1 and view.picked()[0] == a and panel._signature.contains(str(a.get_instance_id())),
+		"pinchar a uno enseña su ficha")
+	panel._choose_task(SettlerOrders.find(SettlerWork.Job.COOK))
+	view._refresh()
+	check(a.work.duties.has_job(SettlerWork.Job.COOK) and panel.pending.is_empty(), "el cocinero se añade sin zona")
+	panel._choose_task(SettlerOrders.find(SettlerWork.Job.FELL))
+	view._refresh()
+	check(not panel.pending.is_empty(), "talar pregunta dónde")
+	view.give_job(panel.pending, ThroneView.WHERE_HOME)
+	check(a.work.duties.has_job(SettlerWork.Job.FELL) and a.work.duties.list.size() == 2,
+		"alrededor de su casa: dos tareas")
+	var mine := SettlerOrders.find(SettlerWork.Job.MINE)
+	panel._choose_task(mine)
+	view.start_placing(panel.pending, false)
+	view._refresh()
+	var area := WorkArea.make(throne.global_position + Vector3(12.0, 0.0, 0.0), _terrain.global_position,
+		Vector3.RIGHT, Vector2(8.0, 6.0))
+	view._assign(SettlerWork.Job.MINE, area)
+	var zones := view.base_zones()
+	check(zones.size() == 1 and a.work.duties.has_zone(int(zones[0].id)) and a.work.duties.list.size() == 3,
+		"zona nueva marcada: se suma a su jornada")
+	var id := int(zones[0].id) if not zones.is_empty() else -1
+	view.pick_only(b)
+	panel._choose_task(mine)
+	view._refresh()
+	view.give_job(panel.pending, id)
+	view._refresh()
+	check(b.work.duties.has_zone(id) and view.zone_members(id).size() == 2, "otro, a la zona que ya hay")
+	view.toggle_pick(a)
+	view._refresh()
+	check(view.picked().size() == 2, "Ctrl+clic: dos elegidos")
+	view.give_job(SettlerOrders.find(SettlerWork.Job.WATER), ThroneView.WHERE_HOME)
+	check(a.work.duties.has_job(SettlerWork.Job.WATER) and b.work.duties.has_job(SettlerWork.Job.WATER),
+		"lo añadido es para los dos")
+	view.select_zone(id)
+	view._refresh()
+	check(panel.tab == ThronePanel.Tab.ZONES and panel._zone_name != null, "la zona elegida, en su pestaña")
+	view._on_zone_name("Cantera")
+	view._on_zone_quota(1)
+	view._refresh()
+	check(SettlerZones.title(view.zone_by_id(id), view) == "Cantera" and int(view.zone_by_id(id).quota) == 3,
+		"nombre y cupo")
+	panel.new_zone = true
+	view._refresh()
+	view.start_placing(SettlerOrders.find(SettlerWork.Job.FELL), true)
+	view._refresh()
+	view._assign(SettlerWork.Job.FELL, WorkArea.make(throne.global_position + Vector3(-12.0, 0.0, 0.0),
+		_terrain.global_position, Vector3.RIGHT, Vector2(6.0, 6.0)))
+	view._refresh()
+	check(view.base_zones().size() == 2 and not a.work.duties.has_zone(view._zone_sel)
+		and not b.work.duties.has_zone(view._zone_sel), "nueva zona desde la pestaña: no es de los elegidos")
+	var before := a.work.duties.list.size()
+	view._on_duty_remove(a, 0)
+	check(a.work.duties.list.size() == before - 1, "quitar una tarea de su ficha")
+	view._zone_sel = id
+	view._on_zone_remove()
+	check(not a.work.duties.has_zone(id) and not b.work.duties.has_zone(id), "quitar la zona se la quita a los suyos")
+	view.clear_jobs()
+	check(a.work.duties.list.is_empty() and b.work.duties.list.is_empty(), "que lo dejen todo")
+	view._panel.tab = ThronePanel.Tab.SETTLERS
+	view._selected.clear()
+	view._refresh()
+	check(panel._page.get_child_count() == 3, "vuelta a la lista")
+	view.queue_free()
+	throne.queue_free()
+
+
+## El cazador con arco: solo con arco y flechas caza (le tira desde lejos); sin arco, coge uno con flechas
+## del cofre de herramientas.
+func _check_hunt_bow() -> void:
+	_player.global_position = Vector3(0.0, 0.05, 0.0)
+	var chest := _chest(Vector3(-6.0, 0.0, 0.0))
+	var arrow := _item(&"arrow")
+	var c := _spawn(Vector3(0.0, 0.05, 2.0), Companion.Mode.SETTLE)
+	c.settle_here(_local(c.global_position))
+	c.pack.add_item(_item(&"hunting_bow"), 1)
+	c.pack.add_item(arrow, 10)
+	c._weapon = null
+	check(c.armed() and SettlerTools.has(c, &"weapon"), "con arco y flechas está armado aunque no lleve arma de mano")
+	var deer := (load("res://scenes/animals/Deer.tscn") as PackedScene).instantiate() as NPCController
+	_host.add_child(deer)
+	deer.set_physics_process(false)
+	deer.perception.set_physics_process(false)
+	deer.global_position = Vector3(18.0, 0.05, 2.0)
+	c.work.duties.set_only(SettlerDuties.make(SettlerWork.Job.HUNT, 0, _local(Vector3(12.0, 0.0, 2.0)), 30.0))
+	await _wait(10.0)
+	var shot := 10 - c.pack.get_item_count(arrow)
+	check(c.work.status != SettlerWork.Status.BLOCKED and shot > 0,
+		"caza con el arco: %d flechas tiradas (%s)" % [shot, c.work.describe()])
+	check(c.global_position.distance_to(deer.global_position) > Companion.BOW_MIN,
+		"desde lejos (a %.1f m)" % c.global_position.distance_to(deer.global_position))
+	if is_instance_valid(deer):
+		deer.queue_free()
+	# Otro cazador, con lanza y sin arco: del cofre de herramientas coge el arco y flechas.
+	var tools := _chest(Vector3(-4.0, 0.0, 4.0))
+	tools.set_job(SettlerTools.TOOL_CHEST, true)
+	tools.inventory.add_item(_item(&"hunting_bow"), 1)
+	tools.inventory.add_item(arrow, 50)
+	var h := _spawn(Vector3(-2.0, 0.05, 4.0), Companion.Mode.SETTLE)
+	h.settle_here(_local(h.global_position))
+	h.pack.add_item(_item(&"flint_spear"), 1)
+	h.work.duties.set_only(SettlerDuties.make(SettlerWork.Job.HUNT))
+	check(h.work.duties.errand != null and h.work.duties.errand.bow, "el cazador sin arco va a por uno al cofre")
+	await _wait(5.0)
+	check(h._can_shoot() and h.pack.get_item_count(arrow) == SettlerTools.ARROWS,
+		"y vuelve con arco y %d flechas" % h.pack.get_item_count(arrow))
+	chest.queue_free()
+	tools.queue_free()

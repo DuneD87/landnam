@@ -363,3 +363,8 @@ func _fire() -> Campfire:
 			best = fire
 			best_d = d
 	return best
+
+
+## Entre una cosa y otra (SettlerDuties).
+func can_switch() -> bool:
+	return _phase == Phase.SEEK

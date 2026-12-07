@@ -119,6 +119,14 @@ static func settler_doing(c: Companion) -> Dictionary:
 			_:
 				if w.task == null and w.gathered > 0:
 					parts.append(tr_key("SETTLER_SAY_GATHERED") % w.gathered)
+	# El resto de su jornada (SettlerDuties).
+	var others: Array[String] = []
+	for i in w.duties.list.size():
+		if i != w.duties.current:
+			var duty: Dictionary = w.duties.list[i]
+			others.append(tr_key(SettlerOrders.name_of(int(duty.job) as SettlerWork.Job, int(duty.shift))).to_lower())
+	if not others.is_empty():
+		parts.append(tr_key("SETTLER_SAY_ALSO") % ", ".join(others))
 	return {"key": key, "text": " ".join(parts)}
 
 

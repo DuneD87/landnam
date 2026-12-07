@@ -775,7 +775,7 @@ func settle_here(at := Vector3.INF) -> void:
 	_goto = Vector3.INF
 	# El trabajo en campo era de ir con el jugador: viviendo aquí, se le manda otro desde el trono.
 	if work.field:
-		work.stop()
+		work.clear()
 	mode = Mode.SETTLE
 	base = at if at.is_finite() else _terrain.global_transform.affine_inverse() * global_position
 	return_base = Vector3.INF
@@ -1574,9 +1574,13 @@ func _pick() -> NPCController:
 	return best
 
 
-static func _alive(creature: NPCController) -> bool:
-	return creature != null and is_instance_valid(creature) and creature.active and not creature.is_dead \
-		and not creature.dormant
+## Sin tipo en el parámetro: una fiera ya liberada (que desaparece mientras se la apunta) da false, no un
+## error de tipo.
+static func _alive(creature: Variant) -> bool:
+	if creature == null or not is_instance_valid(creature):
+		return false
+	var npc := creature as NPCController
+	return npc != null and npc.active and not npc.is_dead and not npc.dormant
 
 
 ## Si [creature] es de las suyas: le ataca a él, o al jugador o a otro compañero (peleando: la presa que
@@ -1695,6 +1699,11 @@ func _show_weapon() -> void:
 
 
 # --- Arco -----------------------------------------------------------------------------------------
+
+## Si tiene con qué pelear: un arma de mano (o la herramienta de su oficio) o un arco con flechas.
+func armed() -> bool:
+	return _weapon != null or _can_shoot()
+
 
 ## Si puede disparar: lleva arco y le quedan flechas.
 func _can_shoot() -> bool:
@@ -2262,7 +2271,7 @@ func _leave_base() -> void:
 	if mode == Mode.SETTLE and base.is_finite():
 		return_base = base
 		return_work = work.save_data()
-	work.stop()
+	work.clear()
 	_wake()
 	_look = Vector3.INF
 	_chore = Chore.STAND

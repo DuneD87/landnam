@@ -1,0 +1,282 @@
+class_name SettlerTools extends RefCounted
+
+## Las herramientas de los oficios de los colonos: qué pide cada oficio (KINDS, kinds_for), si algo del
+## morral vale (fits), el cofre de herramientas de la base (los Storage marcados con TOOL_CHEST en
+## «Para colonos»; sin ninguno, cualquier cofre de la base que acepte de todo) y los pedidos: lo que un
+## colono no tiene ni encuentra se apunta aquí (request) para que lo haga el herrero (SettlerSmith) o,
+## sin herrero, para pedírselo al jugador (SettlerDuties). El arma vale también un arco con flechas; y el
+## cazador sin arco coge del cofre uno con sus flechas si lo hay (wants_bow, find_bow), sin pedirlo. Ver
+## docs/villagers.md (La jornada).
+
+## La marca del cofre de herramientas (Storage.jobs).
+const TOOL_CHEST := &"tools"
+## Cada clase de herramienta: lo que se hace para ella (el herrero, con su receta) y su nombre.
+const KINDS := {
+	&"axe": {"item": &"stone_axe_01", "name": "SETTLER_TOOL_AXE"},
+	&"pick": {"item": &"stone_pickaxe_01", "name": "SETTLER_TOOL_PICK"},
+	&"hammer": {"item": &"stone_hammer_01", "name": "SETTLER_TOOL_HAMMER"},
+	&"hoe": {"item": &"stone_hoe_01", "name": "SETTLER_TOOL_HOE"},
+	&"rod": {"item": &"fishing_rod", "name": "SETTLER_TOOL_ROD"},
+	&"skin": {"item": &"waterskin", "name": "SETTLER_TOOL_SKIN"},
+	&"weapon": {"item": &"flint_spear", "name": "SETTLER_TOOL_WEAPON"},
+}
+
+## Las flechas que coge el cazador del cofre de herramientas con el arco (o hasta tener tantas).
+const ARROWS := 30
+
+## Los pedidos: instance_id del colono -> {"who": Companion, "kind"}.
+static var _requests := {}
+
+
+## Lo que necesita el oficio [job] para trabajar.
+static func kinds_for(job: SettlerWork.Job) -> Array[StringName]:
+	match job:
+		SettlerWork.Job.FELL:
+			return [&"axe"]
+		SettlerWork.Job.MINE:
+			return [&"pick"]
+		SettlerWork.Job.CLEAR:
+			return [&"axe", &"pick"]
+		SettlerWork.Job.BUILD:
+			return [&"hammer"]
+		SettlerWork.Job.HUNT, SettlerWork.Job.GUARD:
+			return [&"weapon"]
+		SettlerWork.Job.FISH:
+			return [&"rod"]
+		SettlerWork.Job.WATER:
+			return [&"skin"]
+		SettlerWork.Job.FARM:
+			return [&"hoe"]
+	return []
+
+
+## Lo que se queda en el morral con el oficio [job] aunque no le haga falta para empezar (el labrador
+## riega con odres).
+static func keeps_for(job: SettlerWork.Job) -> Array[StringName]:
+	var out := kinds_for(job)
+	if job == SettlerWork.Job.FARM:
+		out.append(&"skin")
+	return out
+
+
+## Si [data] vale como herramienta de clase [kind].
+static func fits(kind: StringName, data: ItemData) -> bool:
+	if data == null:
+		return false
+	match kind:
+		&"axe":
+			return TreeFelling.fells(data)
+		&"pick":
+			return RockMining.mines(data)
+		&"hammer":
+			return data.tool_type == ItemData.ToolType.HAMMER
+		&"hoe":
+			return TerrainLeveling.levels(data)
+		&"rod":
+			return data.get_trait(FishingRodTrait) != null
+		&"skin":
+			return data.get_trait(WaterContainerTrait) != null
+		&"weapon":
+			return Companion._strikes_with(data)
+	return false
+
+
+## Si [data] es herramienta de alguna clase.
+static func is_tool(data: ItemData) -> bool:
+	for kind: StringName in KINDS:
+		if fits(kind, data):
+			return true
+	return false
+
+
+static func has(c: Companion, kind: StringName) -> bool:
+	# Para pelear vale también un arco con flechas.
+	if kind == &"weapon" and c._can_shoot():
+		return true
+	for item in c.pack.get_all_items():
+		if item != null and fits(kind, item.data):
+			return true
+	return false
+
+
+## Lo que le falta a [c] para el oficio [job].
+static func missing(c: Companion, job: SettlerWork.Job) -> Array[StringName]:
+	var out: Array[StringName] = []
+	for kind in kinds_for(job):
+		if not has(c, kind):
+			out.append(kind)
+	return out
+
+
+## El nombre (traducido con [node]) de la clase [kind].
+static func name_of(kind: StringName, node: Node) -> String:
+	return node.tr(String(KINDS.get(kind, {}).get("name", "SETTLER_TOOL_WEAPON")))
+
+
+## Los cofres de herramientas a menos de [reach] m de [home] (mundo): los marcados con TOOL_CHEST y, si
+## no hay ninguno, los que aceptan de todo (no los comederos), del más cercano a [from].
+static func chests(tree: SceneTree, home: Vector3, reach: float, from: Vector3) -> Array[Storage]:
+	var marked: Array[Storage] = []
+	var open: Array[Storage] = []
+	for node in tree.get_nodes_in_group(Storage.GROUP):
+		var chest := node as Storage
+		if chest == null or not chest.is_inside_tree() or chest.is_queued_for_deletion() or chest.feeder \
+				or chest.inventory == null or chest.global_position.distance_to(home) > reach:
+			continue
+		if chest.jobs.has(TOOL_CHEST):
+			marked.append(chest)
+		elif chest.jobs.is_empty():
+			open.append(chest)
+	var out := marked if not marked.is_empty() else open
+	out.sort_custom(func(a: Storage, b: Storage) -> bool:
+		return a.global_position.distance_to(from) < b.global_position.distance_to(from))
+	return out
+
+
+## El cofre de [from] con una herramienta de clase [kind], o null.
+static func find(from: Array[Storage], kind: StringName) -> Storage:
+	for chest in from:
+		for item in chest.inventory.get_all_items():
+			if item != null and fits(kind, item.data):
+				return chest
+	return null
+
+
+## Si [c], con el oficio [job], iría a por un arco con flechas al cofre: el cazador que no puede disparar.
+static func wants_bow(c: Companion, job: SettlerWork.Job) -> bool:
+	return job == SettlerWork.Job.HUNT and not c._can_shoot()
+
+
+## El cofre de [from] con lo que le falta a [c] para disparar: un arco (si no lleva) y flechas para él (en el
+## cofre o en su morral), o null.
+static func find_bow(from: Array[Storage], c: Companion) -> Storage:
+	for chest in from:
+		var bow := c.gear.bow if c.gear.bow != null else _best_bow(chest.inventory)
+		if bow == null or bow.ammo_id == &"":
+			continue
+		var ammo := ItemCatalog.get_item(bow.ammo_id)
+		if ammo != null and (chest.inventory.get_item_count(ammo) > 0 or c.pack.get_item_count(ammo) > 0):
+			return chest
+	return null
+
+
+static func _best_bow(bag: Inventory) -> ItemData:
+	var best: ItemData
+	for item in bag.get_all_items():
+		if item != null and item.data.weapon_type == ItemData.WeaponType.BOW \
+				and item.data.category == ItemData.Category.WEAPON and item.data.ammo_id != &"" \
+				and (best == null or item.data.damage > best.damage):
+			best = item.data
+	return best
+
+
+## De [chest] al morral de [c], un arco si no lleva y flechas para el suyo hasta ARROWS. Lo que coge.
+static func take_bow(c: Companion, chest: Storage) -> int:
+	var taken := 0
+	var bow := c.gear.bow
+	if bow == null:
+		bow = _best_bow(chest.inventory)
+		if bow == null or SettlerTask.move(chest.inventory, c.pack, bow, 1) <= 0:
+			return 0
+		taken += 1
+	var ammo := ItemCatalog.get_item(bow.ammo_id) if bow.ammo_id != &"" else null
+	if ammo != null:
+		var want := ARROWS - c.pack.get_item_count(ammo)
+		if want > 0:
+			taken += SettlerTask.move(chest.inventory, c.pack, ammo, mini(want, chest.inventory.get_item_count(ammo)))
+	return taken
+
+
+## De [chest] al morral de [c], la mejor herramienta de cada clase de [kinds] que le falte (con [bow], también
+## un arco con flechas: take_bow); y del morral al cofre, las herramientas que no valen para ninguna clase
+## de [keep]. Lo que coge, cuántas.
+static func swap(c: Companion, chest: Storage, kinds: Array[StringName], keep: Array[StringName], bow := false) -> int:
+	var taken := 0
+	# Primero deja lo que sobra: así hay sitio en el morral.
+	for item in c.pack.get_all_items():
+		if item == null or not is_tool(item.data):
+			continue
+		var kept := false
+		for kind in keep:
+			kept = kept or fits(kind, item.data)
+		if not kept:
+			SettlerTask.move(c.pack, chest.inventory, item.data, item.quantity)
+	for kind in kinds:
+		if has(c, kind):
+			continue
+		var best: ItemData
+		var best_score := -INF
+		for item in chest.inventory.get_all_items():
+			if item == null or not fits(kind, item.data):
+				continue
+			var score := float(item.data.damage) + item.data.harvest_multiplier
+			if score > best_score:
+				best = item.data
+				best_score = score
+		if best != null and SettlerTask.move(chest.inventory, c.pack, best, 1) > 0:
+			taken += 1
+	if bow and not c._can_shoot():
+		taken += take_bow(c, chest)
+	if taken > 0:
+		c.refresh_weapon()
+	return taken
+
+
+# --- Pedidos --------------------------------------------------------------------------------------
+
+## [c] pide una herramienta de clase [kind] (una a la vez: la última que pide).
+static func request(c: Companion, kind: StringName) -> void:
+	_requests[c.get_instance_id()] = {"who": c, "kind": kind}
+
+
+## Ya no pide nada.
+static func clear(c: Companion) -> void:
+	_requests.erase(c.get_instance_id())
+
+
+## Lo que pide [c], o &"".
+static func asked_by(c: Companion) -> StringName:
+	var entry: Dictionary = _requests.get(c.get_instance_id(), {})
+	return entry.get("kind", &"")
+
+
+## Los pedidos de los colonos con su base a menos de [reach] m de [home] (mundo): [{"who", "kind"}], el
+## más antiguo antes. Quita los de los que ya no están.
+static func pending(home: Vector3, reach: float) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for id in _requests.keys():
+		var entry: Dictionary = _requests[id]
+		if not is_instance_valid(entry.who):
+			_requests.erase(id)
+			continue
+		var c := entry.who as Companion
+		if c.dead or c.mode != Companion.Mode.SETTLE or not c.base.is_finite():
+			_requests.erase(id)
+			continue
+		if (c._terrain.global_transform * c.base).distance_to(home) <= reach:
+			out.append(entry)
+	return out
+
+
+## Si hay un colono herrero (con el herrero en su jornada) con la base a menos de [reach] m de [home].
+static func smith_near(tree: SceneTree, home: Vector3, reach: float) -> bool:
+	var companions := tree.get_first_node_in_group(SettlementCompanions.GROUP) as SettlementCompanions
+	if companions == null:
+		return false
+	for c in companions.get_companions():
+		if c.mode != Companion.Mode.SETTLE or not c.base.is_finite():
+			continue
+		if (c._terrain.global_transform * c.base).distance_to(home) > reach:
+			continue
+		if c.work.duties.has_job(SettlerWork.Job.SMITH):
+			return true
+	return false
+
+
+## La receta de lo que se hace para la clase [kind], o null.
+static func recipe_for(kind: StringName) -> RecipeData:
+	var item: StringName = KINDS.get(kind, {}).get("item", &"")
+	for recipe in Recipes.all():
+		if recipe.result == item:
+			return recipe
+	return null

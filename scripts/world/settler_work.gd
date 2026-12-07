@@ -37,7 +37,7 @@ class_name SettlerWork extends RefCounted
 ## lo traiga); al cocinero, en mano. Lo que nadie necesita sigue al cofre o al morral.
 
 ## Los nuevos, al final: se guardan por número.
-enum Job {NONE, FELL, MINE, CLEAR, BUILD, GUARD, HUNT, FISH, COOK, WATER, FARM}
+enum Job {NONE, FELL, MINE, CLEAR, BUILD, GUARD, HUNT, FISH, COOK, WATER, FARM, SMITH}
 ## Cómo va, para la charla (y en el futuro, lo que se ve sobre él). BLOCKED: parado por lo que dice
 ## reason (los oficios de SettlerTask).
 enum Status {IDLE, WORKING, NO_TOOL, NO_CHEST, CHEST_FULL, DONE, OFF_HOURS, AWAY, BLOCKED}
@@ -52,7 +52,7 @@ const JOB_IDS := {Job.FELL: &"fell", Job.MINE: &"mine", Job.CLEAR: &"clear", Job
 const JOB_NAMES := {Job.FELL: "SETTLER_JOB_FELL", Job.MINE: "SETTLER_JOB_MINE", Job.CLEAR: "SETTLER_JOB_CLEAR",
 	Job.BUILD: "SETTLER_JOB_BUILD", Job.GUARD: "SETTLER_JOB_GUARD", Job.HUNT: "SETTLER_JOB_HUNT",
 	Job.FISH: "SETTLER_JOB_FISH", Job.COOK: "SETTLER_JOB_COOK", Job.WATER: "SETTLER_JOB_WATER",
-	Job.FARM: "SETTLER_JOB_FARM"}
+	Job.FARM: "SETTLER_JOB_FARM", Job.SMITH: "SETTLER_JOB_SMITH"}
 ## Con hambre (o con sed) trabaja a este ritmo; con las dos, a su cuadrado.
 const HUNGRY_PACE := 0.5
 ## Dónde busca (m): alrededor de la base, o la zona que se limpia.
@@ -118,9 +118,13 @@ static var _claims := {}
 
 var job := Job.NONE
 var status := Status.IDLE
-## La zona (marco del terreno; Vector3.INF: alrededor de la base) y su radio.
+## La zona (marco del terreno; Vector3.INF: alrededor de la base) y su radio (en un rectángulo, el del
+## círculo que lo contiene). Las zonas del trono son rectángulos: la mitad de cada lado (zone_half; en
+## cero, un círculo) y el eje de los lados largos (zone_axis, marco del terreno). Ver area().
 var zone := Vector3.INF
 var zone_radius := WORK_RADIUS
+var zone_half := Vector2.ZERO
+var zone_axis := Vector3.ZERO
 ## La zona del trono (SettlerZones) a la que va, o -1 (la suya sola, o alrededor de la base).
 var zone_id := -1
 ## Lo que lleva sacado desde que se le dio el trabajo.
@@ -136,6 +140,9 @@ var reason_key := ""
 var reason_args := []
 ## Quien lleva el oficio si no es talar, picar ni limpiar; si no, null.
 var task: SettlerTask
+## Su jornada: las tareas que tiene y cuál hace ahora (en el colono; ver SettlerDuties). Lo que se le
+## manda con assign desde fuera pasa a ser toda su jornada.
+var duties: SettlerDuties
 ## Trabaja en campo (ver arriba): sin base ni horario, y lo sacado, a su morral si no hay cofre cerca.
 var field := false
 ## En campo, lo que lleva a quien lo necesita: {"to": la obra (BlueprintSite) o el cocinero (Companion),
@@ -184,6 +191,7 @@ var _task_frame := -1
 func _init(companion: Companion) -> void:
 	_c = companion
 	_c.pack.item_added.connect(_on_pack_added)
+	duties = SettlerDuties.new(self)
 
 
 ## Lo que saca de verdad (la leña y las piedras entran en su morral al partir y al picar) cuenta en
@@ -204,20 +212,51 @@ func busy() -> bool:
 
 ## Empieza [what] (en [at], marco del terreno, si es limpiar: si no, alrededor de la base). [turn]: el
 ## turno del guardia (0 de día, 1 de noche) o lo que siembra el labrador (Crops.LIST). [in_field]: en
-## campo (ver arriba).
-func assign(what: Job, at := Vector3.INF, radius := -1.0, turn := 0, in_field := false) -> void:
+## campo (ver arriba). Con [half] (la mitad de cada lado, m) la zona es un rectángulo de eje [axis]
+## (marco del terreno) y [radius] no cuenta.
+func assign(what: Job, at := Vector3.INF, radius := -1.0, turn := 0, in_field := false, half := Vector2.ZERO,
+		axis := Vector3.ZERO) -> void:
 	stop()
 	zone_id = -1
 	field = in_field
 	job = what
 	zone = at
-	zone_radius = radius if radius > 0.0 else (CLEAR_RADIUS if what == Job.CLEAR else WORK_RADIUS)
+	zone_half = half if at.is_finite() else Vector2.ZERO
+	zone_axis = axis
+	zone_radius = zone_half.length() if zone_half != Vector2.ZERO \
+		else (radius if radius > 0.0 else (CLEAR_RADIUS if what == Job.CLEAR else WORK_RADIUS))
 	shift = turn
 	gathered = 0
 	status = Status.WORKING
 	task = _make_task(what)
 	if task != null:
 		task.start()
+	if not duties.switching:
+		duties.adopt()
+
+
+## Lo deja todo: el oficio y la jornada («Deja eso» del trono, al irse de la base).
+func clear() -> void:
+	stop()
+	duties.clear()
+
+
+## Si puede dejar lo de ahora por otra tarea de su jornada: entre un árbol (o una roca) y el siguiente,
+## sin nada que llevar, o lo que diga su oficio.
+func at_rest() -> bool:
+	if _away:
+		return true
+	if task != null:
+		return task.can_switch()
+	return _target == null and _step == Step.SEEK and _delivery.is_empty() and _swing_left <= 0.0 \
+		and _carried() == 0
+
+
+## Su zona en el mundo (WorkArea): la marcada o, sin ella, el círculo de alrededor de la base.
+func area() -> WorkArea:
+	var xf := _c._terrain.global_transform
+	return WorkArea.make(xf * (zone if zone.is_finite() else _c.base), xf.origin, xf.basis * zone_axis,
+		zone_half if zone.is_finite() else Vector2.ZERO, zone_radius)
 
 
 func _make_task(what: Job) -> SettlerTask:
@@ -236,6 +275,8 @@ func _make_task(what: Job) -> SettlerTask:
 			return SettlerWater.new(self)
 		Job.FARM:
 			return SettlerFarm.new(self)
+		Job.SMITH:
+			return SettlerSmith.new(self)
 	return null
 
 
@@ -278,6 +319,9 @@ func on_duty(hour: float) -> bool:
 
 ## Si a la hora [hour] duerme (el guardia de noche, de día).
 func sleeps(hour: float) -> bool:
+	# Con la guardia de noche en la jornada duerme de día, haga lo que haga ahora.
+	if duties.night_guard() and not (task is SettlerGuard):
+		return hour >= SettlerGuard.NIGHT_REST.x and hour < SettlerGuard.NIGHT_REST.y
 	return task.sleeps(hour) if task != null else Villager._is_night(hour)
 
 
@@ -460,6 +504,9 @@ func step(delta: float) -> Array:
 		_release()
 	if status == Status.OFF_HOURS or status == Status.AWAY:
 		status = Status.WORKING
+	# A por una herramienta (al cofre o al jugador): antes que el oficio.
+	if duties.errand != null:
+		return duties.errand.step(delta)
 	# Llevando lo sacado a quien lo necesita: eso primero (se empieza entre una pieza y otra).
 	if not _delivery.is_empty():
 		return _delivering(delta)
@@ -1002,6 +1049,7 @@ static func _room(inventory: Inventory, data: ItemData) -> bool:
 ## rocas del instancer y lo que haya quedado a medias (troncos caídos, trozos).
 func _find(trees: bool, rocks: bool) -> Node3D:
 	var center := _c._terrain.global_transform * (zone if zone.is_finite() else _c.base)
+	var shape := area()
 	var best: Node3D
 	var best_d := INF
 	# Los árboles y las rocas con cuerpo cuelgan del instancer del terreno (cerca de la cámara). Una
@@ -1013,6 +1061,8 @@ func _find(trees: bool, rocks: bool) -> Node3D:
 		if not (instancer is VoxelInstancer and instancer.has_meta(TreeFelling.META)):
 			continue
 		for body in InstancerBodyIndex.of(instancer).query(center, zone_radius):
+			if not shape.has(body.global_position):
+				continue
 			if _is_tree(body):
 				if trees:
 					candidates.append(body)
@@ -1025,7 +1075,7 @@ func _find(trees: bool, rocks: bool) -> Node3D:
 		groups.append_array([FracturedRock.GROUP, RockFragment.GROUP])
 	for group in groups:
 		for node in _c.get_tree().get_nodes_in_group(group):
-			if node is Node3D and (node as Node3D).global_position.distance_to(center) < zone_radius:
+			if node is Node3D and shape.has((node as Node3D).global_position):
 				candidates.append(node)
 	for node in candidates:
 		if not _valid(node) or _taken(node) or _skip.get(node.get_instance_id(), 0.0) > _now():
@@ -1187,6 +1237,7 @@ func say_stuck(what: Array) -> String:
 ## jugador (un aviso: «Thorgerd: Necesito un hacha en el morral»), y no repite el mismo antes de
 ## NOTICE_REPEAT s.
 func watch(delta: float) -> void:
+	duties.tick(delta)
 	# El oficio que ha dejado de dar pasos (a dormir, a pelear, a charlar...) recoge lo suyo (la caña).
 	if task != null and _task_frame >= 0 and Engine.get_physics_frames() - _task_frame > 2:
 		_task_frame = -1
@@ -1251,13 +1302,16 @@ func _describe() -> String:
 
 
 func save_data() -> Dictionary:
-	if not active() and rates.is_empty():
+	if not active() and rates.is_empty() and duties.list.is_empty():
 		return {}
 	var out := {"job": int(job), "radius": zone_radius, "gathered": gathered, "rates": rates.duplicate()}
 	if field:
 		out.field = true
 	if zone.is_finite():
 		out.zone = [zone.x, zone.y, zone.z]
+	if zone_half != Vector2.ZERO:
+		out.half = [zone_half.x, zone_half.y]
+		out.axis = [zone_axis.x, zone_axis.y, zone_axis.z]
 	if shift != 0:
 		out.shift = shift
 	if zone_id >= 0:
@@ -1266,6 +1320,8 @@ func save_data() -> Dictionary:
 		var extra := task.save_data()
 		if not extra.is_empty():
 			out.task = extra
+	if not duties.list.is_empty():
+		out.duties = duties.save_data()
 	return out
 
 
@@ -1273,11 +1329,20 @@ func restore(data: Dictionary) -> void:
 	var raw: Array = data.get("zone", [])
 	var what := int(data.get("job", 0)) as Job
 	if what != Job.NONE:
+		var half: Array = data.get("half", [])
+		var axis: Array = data.get("axis", [])
 		assign(what, Vector3(raw[0], raw[1], raw[2]) if raw.size() == 3 else Vector3.INF,
-			float(data.get("radius", -1.0)), int(data.get("shift", 0)), bool(data.get("field", false)))
+			float(data.get("radius", -1.0)), int(data.get("shift", 0)), bool(data.get("field", false)),
+			Vector2(half[0], half[1]) if half.size() == 2 else Vector2.ZERO,
+			Vector3(axis[0], axis[1], axis[2]) if axis.size() == 3 else Vector3.ZERO)
 		if task != null:
 			task.restore(data.get("task", {}))
 		zone_id = int(data.get("zone_id", -1))
+	if data.has("duties"):
+		duties.restore(data.duties)
+	elif zone_id >= 0 and not duties.list.is_empty():
+		# De antes de la jornada: su zona del trono.
+		duties.list[0].zone_id = zone_id
 	gathered = int(data.get("gathered", 0))
 	var saved: Dictionary = data.get("rates", {})
 	for key in saved:

@@ -264,3 +264,8 @@ func _has_trough() -> bool:
 		return true
 	w.block("SETTLER_NO_TROUGH")
 	return false
+
+
+## Entre una cosa y otra (SettlerDuties).
+func can_switch() -> bool:
+	return _phase == Phase.SEEK

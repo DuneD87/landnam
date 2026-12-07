@@ -480,3 +480,8 @@ func _find_spot() -> bool:
 	_spot = shore[0]
 	_water = shore[1]
 	return true
+
+
+## Entre una cosa y otra (SettlerDuties).
+func can_switch() -> bool:
+	return _phase != Phase.DEPOSIT

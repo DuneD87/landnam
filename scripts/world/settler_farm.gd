@@ -10,8 +10,9 @@ class_name SettlerFarm extends SettlerTask
 ##    de la base que tenga agua (sin odre o sin agua, solo la lluvia);
 ## 3. sembrar lo arado vacío con la semilla de su cultivo, de su morral o, si no lleva, de los cofres de
 ##    la base;
-## 4. arar lo que falta de su zona (las celdas a menos de su radio del centro, como mucho MAX_CELLS, de un
-##    campo que empieza en el centro o del que ya haya allí) con la azada de su morral.
+## 4. arar lo que falta de su zona (las celdas que caen en su rectángulo, WorkArea, como mucho MAX_CELLS,
+##    de un campo que empieza en el centro con los surcos a lo largo de la zona, o del que ya haya allí)
+##    con la azada de su morral.
 ## Sin nada que hacer, hace su vida y vuelve a mirar (SettlerWork.rest_done). Nunca dos en la misma
 ## celda (_claims).
 ##
@@ -29,9 +30,12 @@ const TROUGH_REACH := 1.6
 const ACT_TIME := 1.4
 const HOE_SPEED := 1.0
 const HOE_PAUSE := Vector2(0.3, 0.7)
-## Celdas como mucho por zona, y su radio como mucho (m).
-const MAX_CELLS := 64
-const MAX_RADIUS := 6.0
+## Celdas como mucho por zona (un campo entero, CropField.SPAN de lado) y, en una zona redonda (las de
+## partidas viejas), su radio como mucho (m). El plan de la zona se rehace cada PLAN_EVERY s (o al
+## cambiar de campo): con un campo grande son miles de celdas.
+const MAX_CELLS := CropField.SPAN * CropField.SPAN
+const MAX_RADIUS := CropField.SPAN * 0.5
+const PLAN_EVERY := 10.0
 ## Lo que lleva cosechado antes de ir al cofre; la semilla que se guarda en el morral.
 const UNLOAD := 16
 const SEED_STOCK := 12
@@ -55,6 +59,10 @@ var _away_left := 0.0
 var _water := 0
 ## Las celdas que no se pueden arar (algo encima, roca): no se vuelven a intentar.
 var _skip := {}
+## El último plan (_plan), de qué campo, y hasta cuándo vale.
+var _plan_cache: Array = []
+var _plan_field := -1
+var _plan_until := -INF
 var _chest: Storage
 var _trough: WaterTrough
 
@@ -402,6 +410,7 @@ func away(delta: float, _hour: float) -> void:
 			break
 		if not _field.cells.has(key):
 			continue
+		_cell = key
 		if _field.ripe(key):
 			_harvest_cell()
 			done += 1
@@ -431,15 +440,18 @@ func away(delta: float, _hour: float) -> void:
 ## aún no hay (lo empieza el primer azadazo).
 func _find_field() -> CropField:
 	var middle := center()
-	var radius := _radius()
+	var shape := _shape()
 	var best: CropField
-	var best_d := radius + CropField.CELL
+	var best_d := INF
 	for node in c.get_tree().get_nodes_in_group(CropField.GROUP):
 		var field := node as CropField
 		if field == null or field.is_queued_for_deletion():
 			continue
 		for key: Vector2i in field.cells:
-			var d := field.cell_center(key).distance_to(middle)
+			var at := field.cell_center(key)
+			if not shape.has(at, CropField.CELL):
+				continue
+			var d := at.distance_to(middle)
 			if d < best_d:
 				best = field
 				best_d = d
@@ -447,19 +459,30 @@ func _find_field() -> CropField:
 
 
 ## Las celdas de su zona: las de la rejilla de su campo (o de la que empezará en el centro) con el
-## centro a menos de su radio, de la más cercana al centro a la más lejana, como mucho MAX_CELLS, y
-## que quepan en el campo.
+## centro dentro de ella, de la más cercana al centro a la más lejana, como mucho MAX_CELLS, y que
+## quepan en el campo. Se guarda PLAN_EVERY s.
 func _plan() -> Array:
+	var field_id := _field.get_instance_id() if _field != null and is_instance_valid(_field) else 0
+	var now := SettlerWork._now()
+	if field_id == _plan_field and now < _plan_until:
+		return _plan_cache
+	_plan_cache = _make_plan()
+	_plan_field = field_id
+	_plan_until = now + PLAN_EVERY
+	return _plan_cache
+
+
+func _make_plan() -> Array:
 	var middle := center()
-	var radius := _radius()
+	var shape := _shape()
 	var origin_key := _field.key_of(middle) if _field != null else Vector2i.ZERO
-	var span := ceili(radius / CropField.CELL)
+	var span := ceili(shape.bound() / CropField.CELL)
 	var out: Array = []
 	for dx in range(-span, span + 1):
 		for dz in range(-span, span + 1):
 			var key := origin_key + Vector2i(dx, dz)
 			var at := _field.cell_center(key) if _field != null else _virtual_center(key)
-			if at.distance_to(middle) > radius:
+			if not shape.has(at):
 				continue
 			if _field != null and not _field.cells.has(key) and not _field._fits(key):
 				continue
@@ -480,8 +503,12 @@ func _virtual_center(key: Vector2i) -> Vector3:
 	return middle + x * key.x * CropField.CELL + z * key.y * CropField.CELL
 
 
-func _radius() -> float:
-	return minf(w.zone_radius, MAX_RADIUS)
+## Su zona; la redonda, de MAX_RADIUS m como mucho.
+func _shape() -> WorkArea:
+	var shape := w.area()
+	if not shape.is_rect():
+		shape.radius = minf(shape.radius, MAX_RADIUS)
+	return shape
 
 
 ## El centro de la celda en la que trabaja (mundo), o INF.
@@ -499,6 +526,10 @@ func _up_at(point: Vector3) -> Vector3:
 
 ## Hacia dónde van los surcos de un campo nuevo: hacia su base (en el plano), si la tiene.
 func _along(up: Vector3) -> Vector3:
+	# En una zona rectangular, a lo largo de ella: así las celdas quedan alineadas con su borde.
+	var shape := w.area()
+	if shape.is_rect():
+		return shape.x.slide(up).normalized()
 	var toward := (c._terrain.global_transform * c.base - center()) if c.base.is_finite() else Vector3.ZERO
 	toward -= up * toward.dot(up)
 	return toward.normalized() if toward.length_squared() > 0.01 else TerrainLeveling.frame(up).x
@@ -619,3 +650,8 @@ func _release() -> void:
 	for key: String in _claims.keys():
 		if _claims[key] == c or not is_instance_valid(_claims[key]):
 			_claims.erase(key)
+
+
+## Entre una cosa y otra (SettlerDuties).
+func can_switch() -> bool:
+	return _phase == Phase.SEEK

@@ -102,6 +102,15 @@ static func draw(ci: RID, key: StringName, at: Vector2, size: float, color: Colo
 			for k in 4:
 				_line(ci, base, at + Vector2(lerpf(-h, h * 0.2, k / 3.0), h), color, w * 0.8)
 			_line(ci, base + Vector2(-h * 0.3, -h * 0.05), base + Vector2(h * 0.2, h * 0.15), color, w)
+		&"smith":
+			# Un yunque: la mesa con su pico, el cuello y el pie.
+			_fill(ci, [at + Vector2(-h * 0.95, -h * 0.45), at + Vector2(h * 0.75, -h * 0.45), at + Vector2(h * 0.75, -h * 0.05),
+				at + Vector2(-h * 0.35, -h * 0.05)], color)
+			_fill(ci, [at + Vector2(-h * 0.25, -h * 0.05), at + Vector2(h * 0.35, -h * 0.05), at + Vector2(h * 0.25, h * 0.45),
+				at + Vector2(-h * 0.15, h * 0.45)], color)
+			_fill(ci, [at + Vector2(-h * 0.6, h * 0.45), at + Vector2(h * 0.7, h * 0.45), at + Vector2(h * 0.7, h * 0.75),
+				at + Vector2(-h * 0.6, h * 0.75)], color)
+			_line(ci, at + Vector2(-h * 0.1, -h * 0.95), at + Vector2(h * 0.45, -h * 0.6), color, w)
 		&"build":
 			# Un mazo: el mango y la cabeza.
 			_line(ci, at + Vector2(0, h), at + Vector2(0, -h * 0.4), color, w)

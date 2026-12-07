@@ -3,17 +3,20 @@ extends CanvasLayer
 
 ## Sentado en el trono (Throne): E junto a uno sienta al jugador (village/throne_sit, luego
 ## village/throne_idle en bucle, con su AnimationPlayer y el árbol de animación parado, como al
-## dormir) y abre la vista de la base: una cámara ortográfica desde arriba, inclinada (R y F, o arrastrando
-## con el botón central, que además la gira), con los
-## colonos que viven cerca (Throne.MANAGE_RADIUS) señalados con su nombre, sus zonas de trabajo
-## pintadas en el suelo; abajo, en tarjetas como las del grupo (CompanionCards: retrato, nombre, oficio,
-## cómo va, vida, comida y agua), para elegirlos (uno o varios; doble clic lleva la vista hasta él); y, a
-## la derecha, cuántos hay de cada oficio (pinchando uno se eligen todos los que lo tienen) y los oficios
-## (SettlerOrders, por categoría) que se les mandan (SettlerWork). Arriba a la izquierda, lo que tiene la
-## base (BaseSupplies): camas por colono y para cuántos días hay comida y agua. Los oficios se mandan: casi todos en una zona que se marca con un círculo (clic; la rueda cambia
-## el radio) o alrededor de su base (clic derecho). Es el único sitio donde se mandan oficios. La vista se
-## mueve con WASD y se acerca con la rueda. E o Escape lo levantan (sentarse al revés); un golpe
-## también. Ver docs/villagers.md.
+## dormir) y abre la vista de la base: una cámara desde arriba, inclinada (R y F, o arrastrando con el
+## botón central, que además la gira), con los colonos que viven cerca (Throne.MANAGE_RADIUS) señalados
+## con su nombre y las zonas de trabajo pintadas en el suelo con su cartel. Abajo, sus tarjetas
+## (CompanionCards: retrato, nombre, oficio, cómo va, vida, comida y agua); arriba a la izquierda, lo que
+## tiene la base (BaseSupplies). A la derecha, el panel (ThronePanel), colono a colono: pinchando a uno
+## (en su tarjeta, en su nombre en el mapa o en la lista del panel) sale su ficha con su jornada
+## (SettlerDuties) y «Añadir tarea»: el oficio y luego dónde, en una zona que ya hay, alrededor de su casa
+## o en una nueva que se marca arrastrando de esquina a esquina (WorkArea, con los lados a lo largo de la
+## vista; un clic, un cuadrado del lado que da la rueda). Ctrl+clic elige a varios: lo que se añade es
+## para todos. Arrastrar una tarjeta hasta una zona del mapa también se la añade. La pestaña de zonas las
+## lista; la elegida (también pinchando dentro de ella en el mapa) se renombra, cambia su cupo o se quita
+## (Supr). Es el único sitio donde se mandan oficios. La vista se mueve con WASD y se acerca con la rueda.
+## Escape da un paso atrás (deja la zona a medio marcar, la elegida, los elegidos) y al final lo levanta,
+## como E (sentarse al revés); un golpe también. Ver docs/villagers.md.
 ##
 ## A distancia (REMOTE_ACTION, try_remote): a menos de Throne.MANAGE_RADIUS m de un trono se abre la misma
 ## vista sin sentarse, empezando sobre el jugador; el cuerpo se queda donde está, como con cualquier
@@ -23,6 +26,9 @@ enum Phase {NONE, SITTING, SEATED, STANDING, REMOTE}
 
 ## La tecla que abre la vista a distancia.
 const REMOTE_ACTION := &"throne_view"
+## Dónde se da una tarea sin zona del trono (give_job): sin zona (el cocinero) o alrededor de su casa.
+const WHERE_NONE := -2
+const WHERE_HOME := -1
 
 const SIT_ANIM := &"village/throne_sit"
 const IDLE_ANIM := &"village/throne_idle"
@@ -52,9 +58,11 @@ const LABEL_LIFT := 26.0
 ## que NAME_ONLY m de alto, solo el nombre (sin el oficio), que si no se amontonan.
 const LABEL_PIXEL := 0.0004
 const NAME_ONLY := 110.0
-## Las zonas que se marcan (m) y lo que cambia la rueda cada paso.
-const ZONE_RADIUS := Vector2(4.0, 60.0)
-const ZONE_STEP := 2.0
+## El lado del cuadrado que se marca con un clic (m: entre WorkArea.MIN_SIDE y MAX_SIDE) y lo que lo
+## cambia la rueda cada paso; arrastrando menos de DRAG_MIN m es un clic.
+const ZONE_SIDE := 24.0
+const ZONE_STEP := 4.0
+const DRAG_MIN := 1.5
 ## Los círculos en el suelo: segmentos, ancho (fracción del alto de la vista) y colores por trabajo.
 const RING_SEGMENTS := 72
 const RING_WIDTH := 0.006
@@ -97,7 +105,9 @@ var _markers: MeshInstance3D
 var _placing := SettlerWork.Job.NONE
 ## El turno del guardia que se está marcando (0 de día, 1 de noche).
 var _placing_shift := 0
-var _zone_radius := 12.0
+var _zone_side := ZONE_SIDE
+## Donde se pulsó para arrastrar la zona (mundo), o INF.
+var _drag_from := Vector3.INF
 var _cursor := Vector3.INF
 var _cursor_ring: MeshInstance3D
 var _zones: MeshInstance3D
@@ -105,9 +115,17 @@ var _ring_material: StandardMaterial3D
 var _labels := {}
 ## Las zonas (SettlerZones): la elegida (id, o -1) y el cartel de cada una (id -> Label3D).
 var _zone_sel := -1
+## La zona de la fila del panel bajo el ratón (se resalta en el mapa), o -1.
+var hover_zone := -1
 var _zone_labels := {}
-var _zone_box: VBoxContainer
-var _zone_title: Label
+## La zona que se marca es para los que no tienen tareas (desde la pestaña de zonas), no para los elegidos.
+var _placing_free := false
+## Arrastrando una tarjeta hasta una zona: la que se pulsó (-1, ninguna), dónde, y si ya se arrastra.
+var _card_press := -1
+var _card_press_at := Vector2.ZERO
+var _card_drag := false
+## La tarjeta se pulsó con Ctrl o Mayúsculas: elige a varios.
+var _card_multi := false
 var _selected := {}
 var _settlers: Array[Companion] = []
 var _refresh_left := 0.0
@@ -115,27 +133,16 @@ var _refresh_left := 0.0
 var _sat_frame := -1
 
 var _root: Control
-var _panel: PanelContainer
-var _margin: MarginContainer
-var _box: VBoxContainer
+## El panel de la derecha: la lista de colonos, la ficha del elegido y las zonas.
+var _panel: ThronePanel
 ## Las tarjetas de los colonos (en el orden de _settlers) y sus retratos.
 var _cards: CompanionCards
 var _portraits: CompanionPortraits
-var _empty: Label
 ## Lo de la base: el panel, su título y una fila por cosa (camas, comida, agua): {value, detail, meter}.
 var _supplies: PanelContainer
 var _supplies_margin: MarginContainer
 var _supplies_title: Label
 var _supply_rows := {}
-var _hint: Label
-var _keys: Label
-var _orders: Array[Button] = []
-var _order_list: Array[Dictionary] = []
-var _stop_button: Button
-var _follow_button: Button
-## Cuántos hay de cada oficio: "job:shift" (o "idle") -> su botón.
-var _summary: HFlowContainer
-var _summary_buttons := {}
 ## Los iconos de los botones, para darles tamaño con la escala ([textura, lado base]).
 var _glyphs: Array = []
 var _ui_scale := 1.0
@@ -180,7 +187,7 @@ func try_remote() -> bool:
 		return false
 	var throne := Throne.nearest(get_tree(), _player.global_position, Throne.MANAGE_RADIUS)
 	if throne == null:
-		_player.hotbar.notify(tr("THRONE_TOO_FAR") % roundi(Throne.MANAGE_RADIUS))
+		_notify(tr("THRONE_TOO_FAR") % roundi(Throne.MANAGE_RADIUS))
 		return false
 	_throne = throne
 	_phase = Phase.REMOTE
@@ -368,7 +375,8 @@ func _open_view() -> void:
 		var local := _throne.global_transform.affine_inverse() * _player.global_position
 		var flat := Vector2(local.x, local.z).limit_length(PAN_LIMIT)
 		_pan = Vector3(flat.x, 0.0, flat.y)
-	_keys.text = tr("THRONE_KEYS_REMOTE") % _key_name() if _phase == Phase.REMOTE else tr("THRONE_KEYS")
+	_panel.set_keys(tr("THRONE_KEYS_REMOTE") % _key_name() if _phase == Phase.REMOTE else tr("THRONE_KEYS"))
+	_panel.reset()
 	_ring_material = StandardMaterial3D.new()
 	_ring_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_ring_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -400,6 +408,12 @@ func _close_view() -> void:
 		return
 	visible = false
 	_placing = SettlerWork.Job.NONE
+	_drag_from = Vector3.INF
+	_card_press = -1
+	_card_drag = false
+	_placing_free = false
+	hover_zone = -1
+	_panel.reset()
 	for label in _labels.values():
 		if is_instance_valid(label):
 			(label as Node).queue_free()
@@ -440,8 +454,14 @@ func _ring_node() -> MeshInstance3D:
 	return node
 
 
+## Escribiendo el nombre de una zona.
+func _typing() -> bool:
+	return _panel != null and _panel.typing()
+
 func _update_view(delta: float) -> void:
 	var move := Vector2(Input.get_axis(&"move_left", &"move_right"), Input.get_axis(&"move_back", &"move_forward"))
+	if _typing():
+		move = Vector2.ZERO
 	if move != Vector2.ZERO:
 		# Adelante es hacia donde mira la cámara, sobre el suelo.
 		var up := _up()
@@ -453,14 +473,25 @@ func _update_view(delta: float) -> void:
 		if flat.length() > PAN_LIMIT:
 			flat = flat.normalized() * PAN_LIMIT
 		_pan = Vector3(flat.x, 0.0, flat.z)
-	var tilt := float(Input.is_physical_key_pressed(KEY_R)) - float(Input.is_physical_key_pressed(KEY_F))
+	var tilt := 0.0 if _typing() else float(Input.is_physical_key_pressed(KEY_R)) - float(Input.is_physical_key_pressed(KEY_F))
 	if tilt != 0.0:
 		_pitch = clampf(_pitch + tilt * TILT_SPEED * delta, PITCH.x, PITCH.y)
 	_update_camera()
 	_place_cards()
 	_draw_markers()
 	_cursor = _mouse_ground()
+	if _card_press >= 0 and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		_release_card(get_viewport().get_mouse_position())
+	# Soltado donde la suelta no llega a esta vista (el panel, las tarjetas): con el ratón sobre el suelo
+	# se marca; sobre el panel, no.
+	if _drag_from.is_finite() and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		var area := _placing_area()
+		_drag_from = Vector3.INF
+		if area != null:
+			_assign(_placing, area)
 	_draw_cursor()
+	if _placing != SettlerWork.Job.NONE:
+		_update_hint()
 	_update_labels()
 	_refresh_left -= delta
 	if _refresh_left <= 0.0:
@@ -517,17 +548,48 @@ func _mouse_ground() -> Vector3:
 	return hit.position if not hit.is_empty() else Vector3.INF
 
 
-## El círculo de la zona que se marca, bajo el ratón.
+## La zona que se marca, bajo el ratón.
 func _draw_cursor() -> void:
 	var mesh := _cursor_ring.mesh as ImmediateMesh
 	mesh.clear_surfaces()
-	if _placing == SettlerWork.Job.NONE or not _cursor.is_finite():
+	var area := _placing_area()
+	if area == null:
 		return
 	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _ring_material)
 	var color := SettlerOrders.color_of(_placing, _placing_shift)
 	color.a = ZONE_ALPHA
-	_ring(mesh, _cursor, _zone_radius, color)
+	_outline(mesh, area, color)
 	mesh.surface_end()
+
+
+## La zona que se está marcando (WorkArea), o null: arrastrando, el rectángulo de _drag_from al ratón
+## con los lados a lo largo de la vista; si no, el cuadrado de _zone_side m centrado en el ratón. Sin
+## pasar de WorkArea.MAX_SIDE de lado (el campo del labrador, de CropField.SPAN) ni bajar de MIN_SIDE.
+func _placing_area() -> WorkArea:
+	if _placing == SettlerWork.Job.NONE or not _cursor.is_finite() or _terrain() == null:
+		return null
+	var origin := _terrain().global_position
+	var limit := _max_side(_placing)
+	var dragged := _drag_from.is_finite() and _drag_from.distance_to(_cursor) >= DRAG_MIN
+	var anchor := _drag_from if dragged else _cursor
+	var up := (anchor - origin).normalized()
+	var x := _camera.global_basis.x.slide(up).normalized() if _camera != null else Vector3.ZERO
+	if not dragged:
+		var side := clampf(_zone_side, WorkArea.MIN_SIDE, limit)
+		return WorkArea.make(_cursor, origin, x, Vector2(side, side) * 0.5)
+	var probe := WorkArea.make(anchor, origin, x, Vector2.ONE)
+	var d := _cursor - anchor
+	var u := clampf(d.dot(probe.x), -limit, limit)
+	var v := clampf(d.dot(probe.z), -limit, limit)
+	var size := Vector2(maxf(absf(u), WorkArea.MIN_SIDE), maxf(absf(v), WorkArea.MIN_SIDE))
+	var center := anchor + probe.x * signf(u if u != 0.0 else 1.0) * size.x * 0.5 \
+		+ probe.z * signf(v if v != 0.0 else 1.0) * size.y * 0.5
+	return WorkArea.make(center, origin, x, size * 0.5)
+
+
+## El lado más largo de una zona de [job] (m).
+static func _max_side(job: SettlerWork.Job) -> float:
+	return float(CropField.SPAN) if job == SettlerWork.Job.FARM else WorkArea.MAX_SIDE
 
 
 ## Un aro bajo cada colono, en el plano de sus pies (sin buscar el suelo: va cada fotograma), que se ve
@@ -545,7 +607,41 @@ func _draw_markers() -> void:
 			var r := radius * (1.6 if c == hovered else 1.0)
 			_ring(mesh, c.global_position, r, SELECTED_COLOR if _selected.has(c) else LABEL_COLOR, false, 24,
 				r * (0.25 if c == hovered else 0.18))
+	# Una línea de cada elegido (y del de la tarjeta bajo el ratón) a cada zona de su jornada; la de lo que
+	# hace ahora, más viva.
+	var width := maxf(_size * RING_WIDTH * 0.8, 0.12)
+	for c in _settlers:
+		if not is_instance_valid(c) or not (_selected.has(c) or c == hovered):
+			continue
+		var duties := c.work.duties
+		for i in duties.list.size():
+			var duty := duties.list[i]
+			if not (duty.at as Vector3).is_finite():
+				continue
+			var color := SettlerOrders.color_of(int(duty.job) as SettlerWork.Job, int(duty.shift))
+			color.a = 0.95 if i == duties.current else 0.4
+			_segment(mesh, c.global_position, c._terrain.global_transform * (duty.at as Vector3), color,
+				width * (1.5 if i == duties.current else 1.0))
+	# Arrastrando una tarjeta: de él hasta el ratón.
+	if _card_drag and _card_press >= 0 and _card_press < _settlers.size() and _cursor.is_finite():
+		_segment(mesh, _settlers[_card_press].global_position, _cursor, SELECTED_COLOR, width * 1.5)
 	mesh.surface_end()
+
+
+## Una cinta recta de [from] a [to] (mundo), algo por encima del suelo, de [width] m, en [mesh].
+func _segment(mesh: ImmediateMesh, from: Vector3, to: Vector3, color: Color, width: float) -> void:
+	var up := (from - _terrain().global_position).normalized() if _terrain() != null else _up()
+	var along := (to - from)
+	if along.length() < 0.5:
+		return
+	var side := along.cross(up).normalized() * width * 0.5
+	var to_local := _throne.global_transform.affine_inverse()
+	var a := to_local * (from + up * 0.6)
+	var b := to_local * (to + up * 0.6)
+	var sl := _throne.global_basis.inverse() * side
+	for v in [a - sl, a + sl, b + sl, a - sl, b + sl, b - sl]:
+		mesh.surface_set_color(color)
+		mesh.surface_add_vertex(v)
 
 
 ## Las zonas de los colonos: la marcada o, sin ella, su radio alrededor de la base (más tenue).
@@ -564,9 +660,10 @@ func _draw_zones() -> void:
 				mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _ring_material)
 				started = true
 			var color := SettlerOrders.color_of(int(zone.job) as SettlerWork.Job, int(zone.shift))
-			color.a = 1.0 if int(zone.id) == _zone_sel else ZONE_ALPHA
-			_ring(mesh, center, float(zone.radius), color, true, RING_SEGMENTS,
-				maxf(_size * RING_WIDTH, 0.15) * (2.2 if int(zone.id) == _zone_sel else 1.0))
+			var lit := int(zone.id) == _zone_sel or int(zone.id) == hover_zone
+			color.a = 1.0 if lit else ZONE_ALPHA
+			_outline(mesh, WorkArea.of_zone(zone, _terrain()), color,
+				maxf(_size * RING_WIDTH, 0.15) * (2.2 if lit else 1.0))
 	for c in _settlers:
 		var work := c.work
 		# El cocinero no tiene zona; los de una zona del trono ya están dibujados con ella.
@@ -584,9 +681,49 @@ func _draw_zones() -> void:
 		color.a = ZONE_ALPHA
 		if not work.zone.is_finite():
 			color.a *= 0.45
-		_ring(mesh, center, work.zone_radius, color)
+		_outline(mesh, work.area(), color)
 	if started:
 		mesh.surface_end()
+
+
+## El borde de [area] (WorkArea) pegado al suelo, de [width] m de ancho (sin él, el de las zonas), en
+## [mesh] (marco del trono): una cinta que en las esquinas se ensancha para no abrirse.
+func _outline(mesh: ImmediateMesh, area: WorkArea, color: Color, width := -1.0) -> void:
+	var space := _throne.get_world_3d().direct_space_state
+	var to_local := _throne.global_transform.affine_inverse()
+	var half := width * 0.5 if width > 0.0 else maxf(_size * RING_WIDTH, 0.15)
+	var points := area.outline(RING_SEGMENTS, 4.0)
+	var count := points.size() - 1
+	if count < 3:
+		return
+	var up := area.up
+	# Hacia fuera en cada vértice: la media de los dos tramos que se juntan en él.
+	var normals := PackedVector3Array()
+	normals.resize(count)
+	for i in count:
+		var prev := points[(i - 1 + count) % count]
+		var next := points[i + 1]
+		var a := (points[i] - prev).cross(up).normalized()
+		var b := (next - points[i]).cross(up).normalized()
+		var n := (a + b).normalized()
+		if n.dot(points[i] - area.center) < 0.0:
+			n = -n
+			a = -a
+		normals[i] = n / maxf(n.dot(a), 0.5)
+	var inner := PackedVector3Array()
+	var outer := PackedVector3Array()
+	for i in count + 1:
+		var p := points[i % count]
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(p + up * 40.0, p - up * 40.0, PhysicsLayers.WORLD))
+		if not hit.is_empty():
+			p = hit.position
+		p += up * 0.2
+		inner.append(to_local * (p - normals[i % count] * half))
+		outer.append(to_local * (p + normals[i % count] * half))
+	for i in count:
+		for v in [inner[i], outer[i], outer[i + 1], inner[i], outer[i + 1], inner[i + 1]]:
+			mesh.surface_set_color(color)
+			mesh.surface_add_vertex(v)
 
 
 ## Un aro de [radius] m alrededor de [center] (mundo), pegado al suelo ([ground]; si no, en el plano de
@@ -638,6 +775,8 @@ func _update_labels() -> void:
 			_labels[c] = label
 		label.global_position = c.global_position + c.up_direction * 1.9
 		var job := tr(SettlerOrders.name_of(c.work.job, c.work.shift))
+		if c.work.duties.list.size() > 1:
+			job += " (+%d)" % (c.work.duties.list.size() - 1)
 		var name := String(c.resident.get("name", ""))
 		label.text = name if _size > NAME_ONLY else "%s\n%s" % [name, job]
 		label.modulate = SELECTED_COLOR if _selected.has(c) else LABEL_COLOR
@@ -671,10 +810,10 @@ func _update_zone_labels() -> void:
 				_zone_labels[id] = label
 			label.global_position = center + (center - _terrain().global_position).normalized() * 1.0
 			var job := int(zone.job) as SettlerWork.Job
-			label.text = tr("THRONE_ZONE_LABEL") % [tr(SettlerOrders.name_of(job, int(zone.shift))),
+			label.text = tr("THRONE_ZONE_LABEL") % [SettlerZones.title(zone, self),
 				zones.members(id, _settlers).size(), int(zone.quota)]
 			var color := SettlerOrders.color_of(job, int(zone.shift)).lightened(0.35)
-			label.modulate = SELECTED_COLOR if id == _zone_sel else color
+			label.modulate = SELECTED_COLOR if id == _zone_sel or id == hover_zone else color
 	for id in _zone_labels.keys():
 		if not seen.has(id):
 			if is_instance_valid(_zone_labels[id]):
@@ -707,6 +846,13 @@ func _on_zone_quota(step: int) -> void:
 	_refresh()
 
 
+## Le cambia el nombre a la zona elegida.
+func _on_zone_name(text: String) -> void:
+	var zones := _zones_obj()
+	if zones != null and _zone_sel >= 0:
+		zones.rename(_zone_sel, text)
+
+
 ## Quita la zona elegida: los suyos lo dejan.
 func _on_zone_remove() -> void:
 	var zones := _zones_obj()
@@ -726,16 +872,37 @@ func _all_companions() -> Array[Companion]:
 func _input(event: InputEvent) -> void:
 	if _phase == Phase.NONE or Engine.get_process_frames() == _sat_frame:
 		return
+	# Escribiendo el nombre de una zona, las teclas son del texto (Escape lo deja).
+	if _typing() and event is InputEventKey:
+		if event.is_action_pressed(&"ui_cancel"):
+			_panel.release_typing()
+			get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed(&"action") or (_phase == Phase.REMOTE and event.is_action_pressed(REMOTE_ACTION)
 			and not event.is_echo()):
 		stand_up()
 		get_viewport().set_input_as_handled()
+	elif event is InputEventKey and event.pressed and not event.echo \
+			and (event.physical_keycode == KEY_DELETE or event.physical_keycode == KEY_BACKSPACE) \
+			and _zone_sel >= 0 and _placing == SettlerWork.Job.NONE and _panel.tab == ThronePanel.Tab.ZONES:
+		# Supr (o retroceso): quita la zona elegida.
+		_on_zone_remove()
+		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed(&"ui_cancel"):
+		# Un paso atrás: la zona a medio marcar, la orden a medias, la zona elegida, los elegidos; y al
+		# final se levanta.
 		if _placing != SettlerWork.Job.NONE:
-			_placing = SettlerWork.Job.NONE
-			_refresh()
+			cancel_placing()
+		elif not _panel.pending.is_empty() or _panel.new_zone:
+			_panel.pending = {}
+			_panel.new_zone = false
+		elif _zone_sel >= 0:
+			_zone_sel = -1
+		elif not _selected.is_empty():
+			_selected.clear()
 		else:
 			stand_up()
+		_refresh()
 		get_viewport().set_input_as_handled()
 
 
@@ -745,6 +912,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	# Arrastrando con el botón central: arriba y abajo inclina, a los lados gira.
 	var motion := event as InputEventMouseMotion
 	if motion != null:
+		if _card_press >= 0 and not _card_drag and motion.position.distance_to(_card_press_at) > 10.0:
+			_card_drag = true
+			_update_hint()
 		if _dragging:
 			_pitch = clampf(_pitch + motion.relative.y * DRAG, PITCH.x, PITCH.y)
 			_yaw -= motion.relative.x * DRAG
@@ -756,7 +926,23 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	var click := event as InputEventMouseButton
-	if click == null or not click.pressed:
+	if click == null:
+		return
+	if click.pressed and _typing():
+		_panel.release_typing()
+	# Al soltar el botón izquierdo se marca la zona que se arrastraba (o el cuadrado, si no se movió), o
+	# se suelta la tarjeta que se arrastraba.
+	if not click.pressed:
+		if click.button_index == MOUSE_BUTTON_LEFT and _card_press >= 0:
+			_release_card(click.position)
+			get_viewport().set_input_as_handled()
+			return
+		if click.button_index == MOUSE_BUTTON_LEFT and _drag_from.is_finite():
+			var area := _placing_area()
+			_drag_from = Vector3.INF
+			if area != null:
+				_assign(_placing, area)
+			get_viewport().set_input_as_handled()
 		return
 	if _cards.covers(click.position):
 		_on_cards_click(click)
@@ -766,23 +952,20 @@ func _unhandled_input(event: InputEvent) -> void:
 		MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
 			var sign := -1.0 if click.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0
 			if _placing != SettlerWork.Job.NONE:
-				_zone_radius = clampf(_zone_radius - sign * ZONE_STEP, ZONE_RADIUS.x, ZONE_RADIUS.y)
-				_refresh()
+				_zone_side = clampf(_zone_side - sign * ZONE_STEP, WorkArea.MIN_SIDE, _max_side(_placing))
+				_update_hint()
 			else:
 				_size = clampf(_size * (1.0 + sign * 0.12), ZOOM.x, ZOOM.y)
 		MOUSE_BUTTON_LEFT:
 			if _placing != SettlerWork.Job.NONE:
 				if _cursor.is_finite():
-					_assign(_placing, _cursor, _zone_radius)
+					_drag_from = _cursor
 			else:
-				_pick(click.position)
+				_pick(click.position, click.ctrl_pressed or click.shift_pressed)
 		MOUSE_BUTTON_RIGHT:
-			# Alrededor de su base; limpiar y la guardia piden zona: se cancela.
-			if _placing != SettlerWork.Job.NONE and _zone_of(_placing, _placing_shift) != SettlerOrders.Zone.REQUIRED \
-					and not _selected.is_empty():
-				_assign(_placing, Vector3.INF, -1.0)
-			_placing = SettlerWork.Job.NONE
-			_refresh()
+			# Deja la zona a medio marcar.
+			if _placing != SettlerWork.Job.NONE:
+				cancel_placing()
 		_:
 			return
 	get_viewport().set_input_as_handled()
@@ -806,13 +989,104 @@ func _on_cards_click(click: InputEventMouseButton) -> void:
 				return
 			var c := _settlers[k]
 			if click.double_click:
-				_selected[c] = true
+				pick_only(c)
 				_look_at(c)
-			elif _selected.has(c):
-				_selected.erase(c)
-			else:
-				_selected[c] = true
-			_refresh()
+				return
+			# Al soltar: si no se ha movido, la elige o la deja; si se ha arrastrado a una zona, se la añade.
+			_card_press = k
+			_card_press_at = click.position
+			_card_drag = false
+			_card_multi = click.ctrl_pressed or click.shift_pressed
+
+
+## Suelta la tarjeta pulsada en [at] (pantalla): sin arrastrar, enseña su ficha (con Ctrl o Mayúsculas,
+## lo suma a los elegidos o lo quita); arrastrada hasta una zona del mapa, se la añade a su jornada (y a la
+## de los elegidos, si él lo está).
+func _release_card(at: Vector2) -> void:
+	var k := _card_press
+	var dragged := _card_drag
+	_card_press = -1
+	_card_drag = false
+	if k < 0 or k >= _settlers.size() or not is_instance_valid(_settlers[k]):
+		return
+	var c := _settlers[k]
+	if not dragged:
+		if _card_multi:
+			toggle_pick(c)
+		else:
+			pick_only(c)
+		return
+	var id := _zone_at(at)
+	if id < 0:
+		_notify(tr("THRONE_DROP_MISS"))
+		_refresh()
+		return
+	var who: Array[Companion] = [c]
+	if _selected.has(c):
+		who.clear()
+		for other in _selected.keys():
+			if is_instance_valid(other) and not (other as Companion).dead:
+				who.append(other as Companion)
+	_add_to_zone(id, who)
+	_refresh()
+
+
+## La zona del trono bajo [at] (pantalla): la más pequeña que contiene el suelo de ahí, o la de su cartel.
+func _zone_at(at: Vector2) -> int:
+	var zones := _zones_obj()
+	if zones == null:
+		return -1
+	var best := -1
+	var ground := _cursor
+	if ground.is_finite():
+		var best_size := INF
+		for zone in zones.list:
+			var area := WorkArea.of_zone(zone, _terrain())
+			if area.has(ground, 1.0) and area.bound() < best_size:
+				best = int(zone.id)
+				best_size = area.bound()
+	if best >= 0:
+		return best
+	var best_d := PICK_PIXELS
+	for id in _zone_labels:
+		var label: Label3D = _zone_labels[id]
+		if label == null or _camera.is_position_behind(label.global_position):
+			continue
+		var d := _camera.unproject_position(label.global_position).distance_to(at)
+		if d < best_d:
+			best = id
+			best_d = d
+	return best
+
+
+## Añade la zona [id] a la jornada de [who], subiéndole el cupo para que quepan.
+func _add_to_zone(id: int, who: Array[Companion]) -> void:
+	var zones := _zones_obj()
+	var zone := zones.find(id) if zones != null else {}
+	if zone.is_empty():
+		return
+	var added := 0
+	for c in who:
+		if c.work.duties.has_zone(id):
+			continue
+		if c.work.duties.list.size() >= SettlerDuties.MAX:
+			_notify(tr("THRONE_DUTY_FULL") % String(c.resident.get("name", "")))
+			continue
+		zones.join(id, c)
+		added += 1
+	var members := zones.members(id, _all_companions()).size()
+	if members > int(zone.quota):
+		zones.set_quota(id, members)
+	if added > 0:
+		_notify(tr("THRONE_DUTY_ADDED") % [SettlerZones.title(zone, self), added])
+
+
+## Quita la tarea [i] de la jornada de [c] (desde su ficha).
+func _on_duty_remove(c: Companion, i: int) -> void:
+	if not is_instance_valid(c) or i < 0 or i >= c.work.duties.list.size():
+		return
+	c.work.duties.remove_at(i)
+	_refresh()
 
 
 ## Lleva el centro de la vista hasta [c] (sin pasar de PAN_LIMIT).
@@ -822,11 +1096,12 @@ func _look_at(c: Companion) -> void:
 	_pan = flat.limit_length(PAN_LIMIT)
 
 
-## El colono de la tarjeta bajo el ratón, o null.
+## El colono de la tarjeta (o de la fila del panel) bajo el ratón, o null.
 func _hovered() -> Companion:
 	var k := _cards.hover
-	return _settlers[k] if k >= 0 and k < _settlers.size() and is_instance_valid(_settlers[k]) else null
-
+	if k >= 0 and k < _settlers.size() and is_instance_valid(_settlers[k]):
+		return _settlers[k]
+	return _panel.hovered if _panel != null and is_instance_valid(_panel.hovered) else null
 
 ## Las tarjetas abajo, de la izquierda al panel; y la que está bajo el ratón.
 func _place_cards() -> void:
@@ -837,10 +1112,10 @@ func _place_cards() -> void:
 	var mouse := get_viewport().get_mouse_position()
 	_cards.hover = -1 if _panel.get_global_rect().has_point(mouse) else _cards.card_at(mouse)
 
-
-## Elige (o deja) al colono cuyo nombre está bajo [at] (pantalla).
-func _pick(at: Vector2) -> void:
-	# El cartel de una zona: la elige (o la deja).
+## Un clic en el mapa en [at] (pantalla): en el nombre de un colono, su ficha (con [multi], lo suma a los
+## elegidos o lo quita); en una zona (su cartel o su suelo), si se está eligiendo dónde va una tarea de su
+## oficio, esa; si no, la elige en la pestaña de zonas (o la deja).
+func _pick(at: Vector2, multi := false) -> void:
 	var zone_best := -1
 	var zone_d := PICK_PIXELS
 	for id in _zone_labels:
@@ -861,83 +1136,253 @@ func _pick(at: Vector2) -> void:
 		if d < best_d:
 			best = c
 			best_d = d
+	# Sin cartel ni nombre cerca: la zona en cuyo suelo se pincha.
+	if zone_best < 0 and best == null:
+		zone_best = _zone_at(at)
 	if zone_best >= 0 and (best == null or zone_d < best_d):
-		_zone_sel = -1 if _zone_sel == zone_best else zone_best
-		_refresh()
+		var pending := _panel.pending
+		var z := zone_by_id(zone_best)
+		if not pending.is_empty() and not _selected.is_empty() and not z.is_empty() \
+				and int(z.job) == int(pending.job) \
+				and (not SettlerOrders.uses_shift(pending.job) or int(z.shift) == int(pending.shift)):
+			give_job(pending, zone_best)
+			return
+		select_zone(zone_best, true)
 		return
 	if best == null:
 		return
-	if _selected.has(best):
-		_selected.erase(best)
+	if multi:
+		toggle_pick(best)
 	else:
-		_selected[best] = true
-	_refresh()
+		pick_only(best)
 
-
-## Manda [job] a los elegidos: en la zona de [at] (mundo; INF, alrededor de su base) de [radius] m.
-## Con zona ([at] finito) queda como zona del trono (SettlerZones) con un cupo de tantos como elegidos
-## (al menos uno), que llenan los sin oficio si no se elige a nadie.
-func _assign(job: SettlerWork.Job, at: Vector3, radius: float) -> void:
+## Marcada la zona [area] (WorkArea) de [job]: queda como zona del trono (SettlerZones) y se añade a la
+## jornada de los elegidos, con un cupo de tantos como ellos; desde la pestaña de zonas (_placing_free) o
+## sin nadie elegido, con cupo de uno, que llenan los que no tienen tareas.
+func _assign(job: SettlerWork.Job, area: WorkArea) -> void:
 	var shift := _placing_shift if SettlerOrders.uses_shift(job) else 0
 	var chosen: Array[Companion] = []
-	for c in _selected.keys():
-		if is_instance_valid(c) and not (c as Companion).dead:
-			chosen.append(c as Companion)
+	if not _placing_free:
+		chosen = picked()
 	var zones := _zones_obj()
-	if at.is_finite() and zones != null and _terrain() != null:
-		var local := _terrain().global_transform.affine_inverse() * at
-		var zone := zones.add(job, shift, local, radius, maxi(chosen.size(), 1))
-		if not zone.is_empty():
-			for c in chosen:
-				zones.join(int(zone.id), c)
-			zones.tick(SettlerZones.TICK, _all_companions())
-			_zone_sel = int(zone.id)
-			_placing = SettlerWork.Job.NONE
-			_refresh()
-			return
-	for companion in chosen:
-		var local := companion._terrain.global_transform.affine_inverse() * at if at.is_finite() else Vector3.INF
-		companion.work.assign(job, local, radius, shift)
 	_placing = SettlerWork.Job.NONE
-	_refresh()
-
-
-func _on_order(job: SettlerWork.Job, shift := 0) -> void:
-	# Sin nadie elegido solo se marcan zonas (con cupo, que llenan los que no tienen oficio).
-	if _selected.is_empty() and (job == SettlerWork.Job.NONE or _zone_of(job, shift) == SettlerOrders.Zone.NONE):
+	_placing_free = false
+	_panel.pending = {}
+	_panel.new_zone = false
+	if area == null or zones == null or _terrain() == null:
+		_refresh()
 		return
-	if job == SettlerWork.Job.NONE:
-		for c in _selected.keys():
-			if is_instance_valid(c):
-				(c as Companion).work.stop()
-		_placing = SettlerWork.Job.NONE
-	elif _zone_of(job, shift) == SettlerOrders.Zone.NONE:
-		# Sin zona (el cocinero: la hoguera de su base).
-		_placing_shift = shift
-		_assign(job, Vector3.INF, -1.0)
-	else:
-		_placing = job
-		_placing_shift = shift
+	var xf := _terrain().global_transform.affine_inverse()
+	var zone := zones.add(job, shift, xf * area.center, area.bound(), maxi(chosen.size(), 1), area.half,
+		xf.basis * area.x)
+	if zone.is_empty():
+		_notify(tr("THRONE_ZONES_FULL") % SettlerZones.MAX_ZONES)
+		_refresh()
+		return
+	for c in chosen:
+		if c.work.duties.list.size() >= SettlerDuties.MAX:
+			_notify(tr("THRONE_DUTY_FULL") % String(c.resident.get("name", "")))
+			continue
+		zones.join(int(zone.id), c)
+	zones.tick(SettlerZones.TICK, _all_companions())
+	if chosen.is_empty():
+		_zone_sel = int(zone.id)
 	_refresh()
 
+# --- Lo que manda el panel ------------------------------------------------------------------------
+
+## Los elegidos, en el orden de la lista.
+func picked() -> Array[Companion]:
+	var out: Array[Companion] = []
+	for c in _settlers:
+		if _selected.has(c) and is_instance_valid(c) and not c.dead:
+			out.append(c)
+	return out
+
+
+## Enseña la ficha de [c] (solo él elegido).
+func pick_only(c: Companion) -> void:
+	_selected.clear()
+	_selected[c] = true
+	_panel.tab = ThronePanel.Tab.SETTLERS
+	_zone_sel = -1
+	_panel.pending = {}
+	_refresh()
+
+
+## Suma [c] a los elegidos o lo quita.
+func toggle_pick(c: Companion) -> void:
+	if _selected.has(c):
+		_selected.erase(c)
+	else:
+		_selected[c] = true
+	_panel.tab = ThronePanel.Tab.SETTLERS
+	_zone_sel = -1
+	_refresh()
+
+
+## Pinchado en la lista del panel: su ficha o, con Ctrl o Mayúsculas, sumarlo a los elegidos.
+func pick_from_panel(c: Companion) -> void:
+	if Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_SHIFT):
+		toggle_pick(c)
+	else:
+		pick_only(c)
+
+
+## Elige la zona [id] en la pestaña de zonas (con [toggle], si ya lo estaba, la deja) y la enseña.
+func select_zone(id: int, toggle := false) -> void:
+	_zone_sel = -1 if toggle and _zone_sel == id else id
+	_panel.tab = ThronePanel.Tab.ZONES
+	_panel.new_zone = false
+	_refresh()
+
+
+## Le da a los elegidos la orden [order] (de SettlerOrders) en [where]: la zona del trono con ese id, o
+## WHERE_HOME (alrededor de su casa) o WHERE_NONE (sin zona). Se suma a su jornada.
+func give_job(order: Dictionary, where: int) -> void:
+	var job := int(order.job) as SettlerWork.Job
+	var shift := int(order.shift) if SettlerOrders.uses_shift(job) else 0
+	var chosen := picked()
+	_panel.pending = {}
+	if where >= 0:
+		_add_to_zone(where, chosen)
+	else:
+		for c in chosen:
+			if not c.work.duties.add(SettlerDuties.make(job, shift)):
+				if c.work.duties.list.size() >= SettlerDuties.MAX:
+					_notify(tr("THRONE_DUTY_FULL") % String(c.resident.get("name", "")))
+	_refresh()
+
+
+## Empieza a marcar en el mapa una zona de [order]; con [free], para los que no tienen tareas.
+func start_placing(order: Dictionary, free: bool) -> void:
+	_placing = int(order.job) as SettlerWork.Job
+	_placing_shift = int(order.shift)
+	_placing_free = free or _selected.is_empty()
+	_drag_from = Vector3.INF
+	_panel.pending = order if not free else {}
+	_refresh()
+
+
+## Deja la zona a medio marcar.
+func cancel_placing() -> void:
+	_placing = SettlerWork.Job.NONE
+	_placing_free = false
+	_drag_from = Vector3.INF
+	_panel.pending = {}
+	_panel.new_zone = false
+	_refresh()
+
+
+## Los elegidos lo dejan todo: jornada vacía.
+func clear_jobs() -> void:
+	for c in picked():
+		c.work.clear()
+	_refresh()
+
+
+## Las zonas del trono de esta base (las que se ven desde él), por oficio.
+func base_zones() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var zones := _zones_obj()
+	if zones == null or not is_instance_valid(_throne):
+		return out
+	for z in zones.list:
+		if _zone_world(z).distance_to(_throne.global_position) <= Throne.MANAGE_RADIUS + float(z.radius):
+			out.append(z)
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var ra := SettlerOrders.ORDERS.find(SettlerOrders.find(int(a.job) as SettlerWork.Job, int(a.shift)))
+		var rb := SettlerOrders.ORDERS.find(SettlerOrders.find(int(b.job) as SettlerWork.Job, int(b.shift)))
+		return ra < rb if ra != rb else int(a.id) < int(b.id))
+	return out
+
+
+func zone_by_id(id: int) -> Dictionary:
+	var zones := _zones_obj()
+	return zones.find(id) if zones != null else {}
+
+
+func zone_members(id: int) -> Array[Companion]:
+	var zones := _zones_obj()
+	return zones.members(id, _settlers) if zones != null else [] as Array[Companion]
+
+
+## Lo que mide [zone] («40 × 24 m»).
+func zone_size(z: Dictionary) -> String:
+	var half: Vector2 = z.get("half", Vector2.ZERO)
+	var size := half * 2.0 if half != Vector2.ZERO else Vector2.ONE * float(z.radius) * 2.0
+	return tr("THRONE_ZONE_SIZE") % [roundi(size.x), roundi(size.y)]
+
+
+## Qué hace [c] ahora, en una frase.
+func status_of(c: Companion) -> String:
+	var status := c.work.describe()
+	return status if status != "" else tr("THRONE_IDLE") + c.work.wants()
+
+
+## Si [c] está parado por algo que le falta.
+func is_stuck(c: Companion) -> bool:
+	return c.work.status in [SettlerWork.Status.NO_TOOL, SettlerWork.Status.NO_CHEST,
+		SettlerWork.Status.CHEST_FULL, SettlerWork.Status.BLOCKED]
+
+
+## Las herramientas que le faltan a [c] y a quién se las ha pedido.
+func wanting_of(c: Companion) -> String:
+	var names: Array[String] = []
+	for kind in c.work.duties.wanting:
+		names.append(SettlerTools.name_of(kind, self))
+	var home: Vector3 = c._terrain.global_transform * c.base if c.base.is_finite() else c.global_position
+	var smith := SettlerTools.smith_near(get_tree(), home, SettlerWork.CHEST_REACH)
+	return tr("THRONE_DUTY_WANTS_SMITH" if smith else "THRONE_DUTY_WANTS_PLAYER") % ", ".join(names)
+
+
+## Dónde se hace la tarea [duty] de una jornada, para enseñar.
+func duty_place(duty: Dictionary) -> String:
+	var job := int(duty.job) as SettlerWork.Job
+	if job == SettlerWork.Job.COOK or job == SettlerWork.Job.SMITH:
+		return tr("THRONE_DUTY_FIRE") if job == SettlerWork.Job.COOK else tr("THRONE_DUTY_BENCH")
+	var z := zone_by_id(int(duty.zone_id)) if int(duty.zone_id) >= 0 else {}
+	if not z.is_empty():
+		return tr("THRONE_DUTY_IN_ZONE") % [SettlerZones.title(z, self), zone_size(z)]
+	if (duty.at as Vector3).is_finite():
+		return tr("THRONE_DUTY_SPOT")
+	return tr("THRONE_DUTY_HOME")
+
+
+## Lleva la vista hasta la tarea [i] de [c] (su zona o, sin ella, su casa).
+func look_at_duty(c: Companion, i: int) -> void:
+	if i >= c.work.duties.list.size():
+		return
+	var at: Vector3 = c.work.duties.list[i].at
+	if not at.is_finite():
+		at = c.base
+	if at.is_finite():
+		_look_at_point(c._terrain.global_transform * at)
+	var id := int(c.work.duties.list[i].zone_id)
+	if id >= 0:
+		hover_zone = id
+
+
+func look_at_zone(id: int) -> void:
+	var z := zone_by_id(id)
+	if not z.is_empty():
+		_look_at_point(_zone_world(z))
+
+
+## Un aviso en la barra del jugador.
+func _notify(text: String) -> void:
+	if _player != null and _player.hotbar != null:
+		_player.hotbar.notify(text)
+
+
+## Lleva el centro de la vista hasta [point] (mundo; sin pasar de PAN_LIMIT).
+func _look_at_point(point: Vector3) -> void:
+	var local := _throne.global_transform.affine_inverse() * point
+	_pan = Vector3(local.x, 0.0, local.z).limit_length(PAN_LIMIT)
 
 func _zone_of(job: SettlerWork.Job, shift: int) -> SettlerOrders.Zone:
 	var order := SettlerOrders.find(job, shift)
 	return order.zone if not order.is_empty() else SettlerOrders.Zone.BASE
-
-
-## Elige a todos los que tienen el oficio [key] ("job:shift", o "idle": los que no tienen).
-func _select_job(key: String) -> void:
-	_selected.clear()
-	for c in _settlers:
-		if _job_key(c) == key:
-			_selected[c] = true
-	_refresh()
-
-
-static func _job_key(c: Companion) -> String:
-	var order := SettlerOrders.of(c)
-	return "%d:%d" % [order.job, order.shift] if not order.is_empty() else "idle"
 
 
 ## Los elegidos se van con el jugador (los que quepan en el grupo): lo siguen en cuanto se levante.
@@ -957,7 +1402,7 @@ func _on_follow() -> void:
 		went += 1
 	_placing = SettlerWork.Job.NONE
 	if went > 0 or left > 0:
-		_player.hotbar.notify(tr("THRONE_FOLLOW_SOME") % [went, left] if left > 0 else tr("THRONE_FOLLOW_DONE") % went)
+		_notify(tr("THRONE_FOLLOW_SOME") % [went, left] if left > 0 else tr("THRONE_FOLLOW_DONE") % went)
 	_refresh()
 
 
@@ -1003,55 +1448,45 @@ func _refresh() -> void:
 		if ra != rb:
 			return ra < rb
 		return String(a.resident.get("name", "")).naturalnocasecmp_to(String(b.resident.get("name", ""))) < 0)
-	var counts := {}
 	var cards: Array[Dictionary] = []
-	var picked: Array[bool] = []
+	var picks: Array[bool] = []
 	for c in _settlers:
 		_portraits.request(c)
 		cards.append(_card_of(c))
-		picked.append(_selected.has(c))
-		var key := _job_key(c)
-		counts[key] = int(counts.get(key, 0)) + 1
+		picks.append(_selected.has(c))
 	_cards.ui_scale = _ui_scale
 	_cards.help = tr("THRONE_CARDS_HELP")
-	_cards.show_roster(cards, picked)
-	for key: String in _summary_buttons:
-		var button := _summary_buttons[key] as Button
-		button.visible = counts.has(key)
-		button.text = str(counts.get(key, 0))
-	_summary.visible = not _settlers.is_empty()
-	_empty.visible = _settlers.is_empty()
-	for i in _orders.size():
-		var order: Dictionary = _order_list[i]
-		_orders[i].disabled = _selected.is_empty() and _zone_of(order.job, order.shift) == SettlerOrders.Zone.NONE
-	_update_zone_box()
-	_stop_button.disabled = _selected.is_empty()
-	_follow_button.disabled = _selected.is_empty()
-	if _placing == SettlerWork.Job.GUARD:
-		_hint.text = tr("THRONE_HINT_GUARD") % [roundi(_zone_radius), roundi(SettlerGuard.POST_RADIUS)]
-	elif _placing != SettlerWork.Job.NONE and _selected.is_empty():
-		_hint.text = tr("THRONE_HINT_ZONE_FREE") % roundi(_zone_radius)
-	elif _placing != SettlerWork.Job.NONE:
-		var required := _zone_of(_placing, _placing_shift) == SettlerOrders.Zone.REQUIRED
-		_hint.text = tr("THRONE_HINT_CLEAR" if required else "THRONE_HINT_ZONE") % roundi(_zone_radius)
+	_cards.show_roster(cards, picks)
+	if _placing != SettlerWork.Job.NONE:
+		_update_hint()
+	elif _panel.tab == ThronePanel.Tab.ZONES:
+		_panel.set_hint(tr("THRONE_HINT_ZONES"))
 	elif _selected.is_empty():
-		_hint.text = tr("THRONE_HINT_SELECT")
+		_panel.set_hint(tr("THRONE_HINT_SELECT"))
+	elif _selected.size() == 1:
+		_panel.set_hint(tr("THRONE_HINT_ONE"))
 	else:
-		_hint.text = tr("THRONE_HINT_ORDER") % _selected.size()
+		_panel.set_hint(tr("THRONE_HINT_ORDER") % _selected.size())
+	_panel.refresh()
 	_update_supplies()
 	_draw_zones()
 
 
-## La zona elegida en el panel: su oficio, cuántos trabajan de su cupo y los botones.
-func _update_zone_box() -> void:
-	var zones := _zones_obj()
-	var zone := zones.find(_zone_sel) if zones != null and _zone_sel >= 0 else {}
-	_zone_box.visible = not zone.is_empty()
-	if zone.is_empty():
+## Lo que se dice marcando una zona: cómo, y lo que mide la que sale bajo el ratón.
+func _update_hint() -> void:
+	if _card_drag:
+		_panel.set_hint(tr("THRONE_HINT_DROP"))
 		return
-	var job := int(zone.job) as SettlerWork.Job
-	_zone_title.text = tr("THRONE_ZONE_TITLE") % [tr(SettlerOrders.name_of(job, int(zone.shift))),
-		zones.members(_zone_sel, _settlers).size(), int(zone.quota)]
+	var area := _placing_area()
+	var size := area.half * 2.0 if area != null else Vector2(_zone_side, _zone_side)
+	var dims := tr("THRONE_ZONE_SIZE") % [roundi(size.x), roundi(size.y)]
+	if _placing == SettlerWork.Job.GUARD:
+		_panel.set_hint(tr("THRONE_HINT_GUARD") % [dims, floori(SettlerGuard.POST_RADIUS * sqrt(2.0))])
+	elif _placing_free:
+		_panel.set_hint(tr("THRONE_HINT_ZONE_FREE") % dims)
+	else:
+		var required := _zone_of(_placing, _placing_shift) == SettlerOrders.Zone.REQUIRED
+		_panel.set_hint(tr("THRONE_HINT_CLEAR" if required else "THRONE_HINT_ZONE") % dims)
 
 
 ## El panel de la base: camas por colono y para cuántos días hay comida y agua (BaseSupplies), cada una
@@ -1135,7 +1570,19 @@ func _card_of(c: Companion) -> Dictionary:
 	return {"name": String(c.resident.get("name", "")), "state": status, "warn": stuck or c.meals.wanting(),
 		"glyph": order.glyph if not order.is_empty() else SettlerOrders.IDLE_GLYPH,
 		"glyph_color": order.color if not order.is_empty() else SettlerOrders.IDLE_COLOR,
-		"bars": CompanionCards.bars_of(c), "down": c.dead, "portrait": CompanionPortraits.cached(c)}
+		"bars": CompanionCards.bars_of(c), "down": c.dead, "portrait": CompanionPortraits.cached(c),
+		"duties": _duty_glyphs(c)}
+
+
+## Los dibujos de la jornada de [c] para su tarjeta: [[dibujo, color, si es la de ahora]].
+static func _duty_glyphs(c: Companion) -> Array:
+	var out: Array = []
+	var duties := c.work.duties
+	for i in duties.list.size():
+		var order := SettlerOrders.find(int(duties.list[i].job) as SettlerWork.Job, int(duties.list[i].shift))
+		if not order.is_empty():
+			out.append([order.glyph, order.color, i == duties.current])
+	return out
 
 
 func _on_portrait(key: String, texture: Texture2D) -> void:
@@ -1146,19 +1593,6 @@ func _on_portrait(key: String, texture: Texture2D) -> void:
 			_cards.set_portrait(k, texture)
 
 
-## Un botón con el dibujo [glyph] de [color] (OrderGlyphs) delante del texto.
-func _icon_button(row: Container, text: String, glyph: StringName, color: Color, pressed: Callable) -> Button:
-	var button := Button.new()
-	button.text = text
-	button.focus_mode = Control.FOCUS_NONE
-	var texture := GlyphTexture.new(glyph, ORDER_ICON, color)
-	button.icon = texture
-	_glyphs.append([texture, ORDER_ICON])
-	button.pressed.connect(pressed)
-	row.add_child(button)
-	return button
-
-
 func _build_ui() -> void:
 	_root = Control.new()
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1167,107 +1601,12 @@ func _build_ui() -> void:
 	_cards = CompanionCards.new()
 	_cards.numbers = false
 	_root.add_child(_cards)
-	_panel = PanelContainer.new()
-	_panel.theme_type_variation = &"WindowPanel"
+	_panel = ThronePanel.new()
+	_panel.view = self
 	_panel.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
 	_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_root.add_child(_panel)
-	_margin = MarginContainer.new()
-	_panel.add_child(_margin)
-	_box = VBoxContainer.new()
-	_margin.add_child(_box)
-	var title := Label.new()
-	title.text = "THRONE_TITLE"
-	title.theme_type_variation = &"HeaderLabel"
-	_box.add_child(title)
-	_box.add_child(HSeparator.new())
-
-	# Cuántos hay de cada oficio; pinchando, se eligen todos esos.
-	_summary = HFlowContainer.new()
-	_box.add_child(_summary)
-	for order: Dictionary in SettlerOrders.ORDERS:
-		var key := "%d:%d" % [order.job, order.shift]
-		var button := _icon_button(_summary, "", order.glyph, order.color, _select_job.bind(key))
-		button.tooltip_text = tr("THRONE_PICK_JOB") % tr(order.name)
-		_summary_buttons[key] = button
-	var idle := _icon_button(_summary, "", SettlerOrders.IDLE_GLYPH, SettlerOrders.IDLE_COLOR, _select_job.bind("idle"))
-	idle.tooltip_text = tr("THRONE_PICK_IDLE")
-	_summary_buttons["idle"] = idle
-
-	var all_row := HBoxContainer.new()
-	_box.add_child(all_row)
-	for pair in [["THRONE_ALL", true], ["THRONE_NONE", false]]:
-		var button := Button.new()
-		button.text = pair[0]
-		button.focus_mode = Control.FOCUS_NONE
-		button.pressed.connect(_select_all.bind(pair[1]))
-		all_row.add_child(button)
-	_empty = Label.new()
-	_empty.text = "THRONE_EMPTY"
-	_empty.theme_type_variation = &"HintLabel"
-	_empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_box.add_child(_empty)
-
-	# Los oficios, por categoría, y las órdenes de siempre.
-	_box.add_child(HSeparator.new())
-	var orders_title := Label.new()
-	orders_title.text = "THRONE_ORDERS"
-	orders_title.theme_type_variation = &"SectionLabel"
-	_box.add_child(orders_title)
-	for category in SettlerOrders.CATEGORIES:
-		var name := Label.new()
-		name.text = SettlerOrders.CATEGORY_NAMES[category]
-		name.theme_type_variation = &"HintLabel"
-		_box.add_child(name)
-		var flow := HFlowContainer.new()
-		_box.add_child(flow)
-		for order in SettlerOrders.in_category(category):
-			_orders.append(_icon_button(flow, order.order, order.glyph, order.color,
-				_on_order.bind(order.job, order.shift)))
-			_order_list.append(order)
-	var general := HFlowContainer.new()
-	_box.add_child(general)
-	_stop_button = _icon_button(general, "SETTLER_ORDER_STOP", &"stop", GameTheme.BONE,
-		_on_order.bind(SettlerWork.Job.NONE))
-	_follow_button = _icon_button(general, "THRONE_ORDER_FOLLOW", &"follow", GameTheme.BONE, _on_follow)
-	_follow_button.tooltip_text = "THRONE_ORDER_FOLLOW_TIP"
-	# La zona elegida (pinchando su cartel): su cupo y quitarla.
-	_zone_box = VBoxContainer.new()
-	_box.add_child(_zone_box)
-	_zone_box.add_child(HSeparator.new())
-	_zone_title = Label.new()
-	_zone_title.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	_zone_title.theme_type_variation = &"SectionLabel"
-	_zone_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_zone_box.add_child(_zone_title)
-	var zone_row := HBoxContainer.new()
-	_zone_box.add_child(zone_row)
-	for pair in [["−", -1], ["+", 1]]:
-		var button := Button.new()
-		button.text = pair[0]
-		button.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-		button.focus_mode = Control.FOCUS_NONE
-		button.custom_minimum_size.x = 36
-		button.pressed.connect(_on_zone_quota.bind(pair[1]))
-		zone_row.add_child(button)
-	var remove := Button.new()
-	remove.text = "THRONE_ZONE_REMOVE"
-	remove.focus_mode = Control.FOCUS_NONE
-	remove.pressed.connect(_on_zone_remove)
-	zone_row.add_child(remove)
-	_zone_box.visible = false
-	_hint = Label.new()
-	_hint.theme_type_variation = &"HintLabel"
-	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_box.add_child(_hint)
-	_box.add_child(HSeparator.new())
 	_build_supplies()
-	_keys = Label.new()
-	_keys.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	_keys.text = tr("THRONE_KEYS")
-	_keys.theme_type_variation = &"HintLabel"
-	_keys.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_box.add_child(_keys)
 
 
 ## El panel de la base, arriba a la izquierda: el título y una fila por cosa, con su dibujo, su nombre,
@@ -1328,13 +1667,10 @@ func _layout() -> void:
 	var ui_scale := GameTheme.scale_for(get_viewport())
 	_root.theme = GameTheme.build(ui_scale)
 	_ui_scale = ui_scale
-	_panel.custom_minimum_size.x = 460.0 * ui_scale
-	_panel.offset_left = -460.0 * ui_scale
+	_panel.set_ui_scale(ui_scale)
 	for pair: Array in _glyphs:
 		(pair[0] as GlyphTexture).side = float(pair[1]) * ui_scale
-	_box.add_theme_constant_override("separation", roundi(10.0 * ui_scale))
 	for side in ["left", "top", "right", "bottom"]:
-		_margin.add_theme_constant_override("margin_" + side, roundi(20.0 * ui_scale))
 		_supplies_margin.add_theme_constant_override("margin_" + side, roundi(16.0 * ui_scale))
 	_supplies.custom_minimum_size.x = SUPPLIES_W * ui_scale
 	_supplies.position = Vector2.ONE * CARDS_MARGIN * ui_scale

@@ -938,8 +938,9 @@ en el morral*). Lejos del jugador cada uno sigue a su manera, sin moverse.
   falta, se queda parado diciendo qué (*faltan 12 de Madera en los cofres*). Varios comparten obra: cada
   uno descuenta lo que ya traen los demás. Acabada, avisa y lo sobrante vuelve al cofre. Lleva la cuenta
   de los bloques puestos. Lejos: un viaje cada 30 s y un martillazo cada 2,5 s.
-- **Guardia** (`SettlerGuard`, **Guardia de día / de noche**): vigila la zona marcada. Hasta 5 m es un **puesto** (se queda en el centro mirando alrededor);
-  más grande, una **ronda** por 8 puntos de su borde, parándose a mirar hacia fuera. El de día vigila
+- **Guardia** (`SettlerGuard`, **Guardia de día / de noche**): vigila la zona marcada. Hasta 7 m de lado (5 m del centro a la esquina) es un **puesto** (se queda
+  en el centro mirando alrededor); más grande, una **ronda** por 8 puntos repartidos por su borde, un
+  poco hacia dentro, parándose a mirar hacia fuera. El de día vigila
   desde que se levanta hasta que se acuesta; el de noche, de 21:30 a 6:30, y duerme de 9 a 17. De turno
   va a por las fieras que atacan a la vista (lobos, osos, leones...) en cuanto entran en su zona o a
   menos de 12 m de ella, da la alarma en la barra (como mucho cada 45 s) y los otros guardias a menos de
@@ -950,7 +951,8 @@ en el morral*). Lejos del jugador cada uno sigue a su manera, sin moverse.
   `AnimSplice`, que empalma las piernas de `loco/crouch_idle` con el tronco y los brazos del `butcher`
   del jugador; lo que da es lo del jugador, `HuntingLoot`, con el cuchillo que lleve) y lo lleva al
   cofre; sin cocinero en la base, la carne al comedero (ver arriba). También despieza lo muerto sin despellejar de su zona. Necesita un arma
-  (o la herramienta de su oficio). Los animales solo aparecen cerca del jugador: si no ve ninguno y está
+  (o la herramienta de su oficio) o un **arco con flechas**: con arco le tira desde lejos, como en una
+  pelea (ver *Con arco*), y solo si se le acerca pasa a la mano. Los animales solo aparecen cerca del jugador: si no ve ninguno y está
   fuera de su zona, va a ella antes de darla por vacía. Lejos: 4 de carne y 1 de piel cada 8 minutos.
 - **Pescador** (`SettlerFish`, **Ponte a pescar**): necesita una **caña** (sin gastar anzuelos ni cebo).
   Busca la orilla más cercana de su zona (tantea el agua en anillos cada 3 m y vuelve hacia tierra hasta
@@ -980,7 +982,8 @@ en el morral*). Lejos del jugador cada uno sigue a su manera, sin moverse.
   (saca lo que quepa en los bebederos), si ya había encontrado su orilla o si el mapa dice que en su zona
   hay un río o un lago, echa sus odres una vez cada 2 minutos. Lo que lleva y su orilla se guardan.
 - **Labrador** (`SettlerFarm`, **Sembrar cebada / habas / nabos / lino**): ara un campo (`CropField`) en
-  su zona marcada (como mucho 6 m de radio y 64 celdas) con la **azada** de su morral, lo siembra con la
+  su zona marcada (el rectángulo entero, de 32 × 32 m como mucho: lo que da de sí un campo, `CropField.SPAN`;
+  las zonas redondas de partidas viejas, 16 m de radio) con la **azada** de su morral, lo siembra con la
   semilla de su cultivo (del morral o de los cofres), lo riega con odres llenados en el bebedero y cosecha
   lo maduro. Lo cosechado va al comedero (lo que se come, sin cocinero) o al cofre que acepte su oficio;
   de su semilla se queda 12. Sin azada o sin semilla, parado. Lejos no ara: cada 40 s cosecha, siembra
@@ -990,6 +993,49 @@ Con hambre o con sed todos van a la mitad de ritmo (con las dos, a un cuarto).
 
 La carga pendiente del cocinero y del cazador se guarda con su oficio: al cargar la partida o volver
 a la base después de acompañar al jugador, siguen entregando lo que llevaban en el morral.
+
+- **Herrero** (`SettlerSmith`, **Haz herramientas**): hace las herramientas que piden los colonos de su
+  base (ver *La jornada*) y no hay en el cofre de herramientas. Busca la receta de lo pedido
+  (`SettlerTools.KINDS`: hacha, pico y martillo de piedra, azada, caña, odre, lanza de sílex), coge de los
+  cofres de la base lo que gasta, la hace a golpes durante 12 s junto a su estación (el banco de piedra de
+  la base) o donde esté si es a mano, la deja en el cofre de herramientas y avisa («Thorgerd ha hecho un
+  pico de piedra: está en el cofre de herramientas»). Si falta material o la estación, se queda parado
+  diciendo qué. No necesita herramienta ni zona. Lejos: una cada 90 s sin moverse.
+
+### La jornada
+
+Cada colono tiene una **jornada** (`SettlerDuties`, en `SettlerWork.duties`): hasta 6 tareas, cada una un
+oficio con su zona (la del trono o alrededor de la base). Hace una cada vez, como antes su único oficio, y
+cambia de una a otra solo:
+
+- **En equilibrio**: cada tarea tiene una cuenta que suma lo servida que está la base de lo suyo (la leña
+  y la piedra de los cofres contra 200, los días de comida de los comederos contra 5, lo lleno de los
+  bebederos, si hay obras sin acabar o herramientas pedidas) y la parte del tiempo que le ha dedicado
+  últimamente (se olvida a la mitad cada 30 minutos). Va a la más baja: con mucha madera y nada de piedra,
+  a picar; si van parejas, reparte el tiempo por igual.
+- **Sin ir y venir**: trabaja al menos 90 s en la de ahora y espera a acabar lo que tiene entre manos (el
+  árbol o la roca y su viaje al cofre, la presa, la tanda de peces...); luego mira cada 15 s y solo cambia
+  si la otra gana con claridad.
+- **Parada** 8 s (sin herramienta, sin cofre, cofre lleno, nada que hacer): la deja 3 minutos y pasa a
+  otra.
+- **La guardia** va por turnos: en su turno es lo que hace; fuera, no cuenta. Con la guardia de noche en
+  la jornada duerme de día.
+- **Lejos** decide igual, sin moverse.
+
+**Herramientas.** Al empezar una tarea mira si tiene la herramienta de su oficio (`SettlerTools`): hacha
+(talar), pico (picar), las dos (limpiar), martillo (construir), arma (cazar, guardia), caña (pescar), odre
+(agua) o azada (labrar); para cazar y la guardia vale también un arco con flechas. Si le falta y está en el **cofre de herramientas** (un cofre con
+**Herramientas** marcado en «Para colonos»; sin ninguno, cualquier cofre de la base que acepte de todo),
+va a por ella (`SettlerErrand`) y deja allí las que no le valen para ninguna tarea de su jornada (el
+labrador se queda los odres). Si no está, **la pide**: con un herrero en la base, se la hará él; sin
+herrero, si el jugador está a menos de 90 m de la base, va hasta él y se lo dice en la barra («Me hace
+falta un pico para hacer de cantero... háblame y pásamelo al morral»), como mucho cada 5 minutos por
+cosa. Mientras, hace otra tarea de su jornada. Lejos, lo del cofre lo coge sin moverse. El **cazador**
+sin arco con flechas, si en el cofre de herramientas hay un arco y flechas para él, va a por ellos al
+empezar y luego cada 2 minutos (sin pedirlos): se lleva el arco y flechas hasta tener 30.
+
+La jornada se guarda con su trabajo (también al irse con el jugador y volver, y al morir y volver). La
+de las partidas viejas es su único oficio.
 
 ### El trono
 
@@ -1012,32 +1058,64 @@ se sienta (`ThroneView`: `village/throne_sit` y luego `village/throne_idle`, en 
   los comederos y los morrales, a 24 horas de saciado por colono y día; bien desde 3 días, mal por
   debajo de 1; aparte, lo que hay en los cofres, que no comen hasta que pasa al comedero, y cuántos
   tienen hambre) y **agua** (los tragos de los bebederos, para cuántos días y cuántos tienen sed);
-- a la derecha, arriba, cuántos hay de cada oficio (su icono y el número; pinchando uno se eligen
-  todos los que lo tienen, también los que no tienen ninguno);
 - abajo, en el sitio de la hotbar (que se quita con sus orbes mientras tanto), los colonos con su base
   a menos de 90 m del trono (`Throne.MANAGE_RADIUS`) en tarjetas, las mismas que la barra de la rueda del grupo (`CompanionCards`): su retrato
   (`CompanionPortraits`), el dibujo de su oficio, su nombre, cómo va (en naranja, si está parado por algo
   o le falta comida o agua; con el ratón encima sale entero si no cabe) y sus barras de vida, comida y
   agua. Van ordenados por oficio y nombre; si no caben, se pasan con las flechas o la rueda sobre ellas.
-  Clic elige o deja a uno (también pinchando su nombre en el mapa; **Todos** y **Ninguno**, en el panel)
-  y doble clic lleva la vista hasta él; con el ratón sobre una tarjeta, su aro en el mapa se agranda;
-- a la derecha, debajo de los números de cada oficio, los oficios por categoría, cada uno con su
-  dibujo (`OrderGlyphs`, el mismo trazo que la rueda del grupo) en el color de su zona: **Recursos** (Tala árboles, Pica piedra, Limpia una zona), **Comida**
-  (Sal a cazar, Ponte a pescar, Cocina, Trae agua), **Campo** (Sembrar cebada, habas, nabos o lino),
-  **Obras** (Construye las obras) y **Defensa** (Guardia de día,
-  Guardia de noche); aparte, **Deja eso** y **Seguidme**. Salvo cocinar, sale un círculo bajo el ratón: clic lo pone (la rueda cambia el radio, de
-  4 a 60 m); con clic derecho van alrededor de su base, y limpiar y la guardia se cancelan.
-  Con zona, la orden queda como **zona del trono** (`SettlerZones`, en `SettlementCompanions.zones`, que
-  se guarda): su oficio, su círculo y un **cupo** de tantos como elegidos. Sin elegir a nadie también se
-  puede marcar (cupo 1). Cada 3 s, los colonos sin oficio cuya base está a menos de 200 m la van llenando
-  hasta el cupo, el más cercano antes, y si sobra alguno, el más lejano lo deja; quien recibe otra orden
-  sale de ella y entra otro. En el mapa sale con su cartel («Tala árboles · 2/3»); pinchándolo se elige y
-  en el panel salen **−** y **+** (el cupo, hasta 20) y **Quitar zona**, que para a los suyos. Una zona de
-  limpiar se quita sola al quedar limpia.
-  **Seguidme** se lleva a los elegidos que quepan en el grupo: dejan la base (acordándose de ella y de
-  su trabajo) y siguen al jugador en cuanto se levanta.
+  Clic abre su ficha en el panel (también pinchando su nombre en el mapa), Ctrl+clic (o Mayúsculas) lo
+  suma a los elegidos o lo quita, y doble clic lleva la vista hasta él; con el ratón sobre una tarjeta,
+  su aro en el mapa se agranda y salen sus líneas. **Arrastrar su tarjeta** hasta una zona del mapa se la
+  añade a la jornada (si está elegido, a todos los elegidos; el cupo crece para que quepan);
+- a la derecha, el **panel** (`ThronePanel`), pensado colono a colono, con dos pestañas y todo dentro de
+  una lista que se desplaza (nunca se corta); abajo, la ayuda de lo que se está haciendo y las teclas.
+  - **Colonos**. Sin nadie elegido, una fila por colono: el dibujo de su oficio de ahora, su nombre, qué
+    hace, los dibujos de su jornada si tiene varias tareas y **!** si está parado por algo o le falta
+    comida o agua; con el ratón encima salen sus líneas en el mapa. **Elegir a todos**, para darles a
+    todos lo mismo. Pinchando una fila (o su tarjeta, o su nombre en el mapa) sale su **ficha**: **◀
+    Todos** para volver, **Ver** lleva la vista hasta él, qué hace ahora (en naranja si está parado) y su
+    **jornada**: cada tarea con su dibujo, el oficio (▶ y en amarillo, la de ahora), dónde la hace (la
+    zona con su nombre y lo que mide, alrededor de su casa, la hoguera o el banco de la base), la parte
+    de su tiempo que le dedica, **◎** (lleva la vista hasta allí) y **✕** (la quita). Debajo, la
+    herramienta que le falta y a quién la ha pedido. Luego **Añadir tarea**: los oficios por categoría,
+    cada uno con su dibujo (`OrderGlyphs`, el mismo trazo que la rueda del grupo) en el color de su
+    zona: **Recursos** (Tala árboles, Pica piedra, Limpia una zona), **Comida** (Sal a cazar, Ponte a
+    pescar, Cocina, Trae agua), **Campo** (Sembrar cebada, habas, nabos o lino), **Obras** (Construye
+    las obras, Haz herramientas) y **Defensa** (Guardia de día, Guardia de noche). Cocinar y hacer
+    herramientas se añaden sin más; los demás preguntan **dónde**: en una de las zonas que ya hay de
+    ese oficio (con cuántos trabajan y lo que mide; al pasar el ratón se resalta en el mapa, y también
+    vale pinchar dentro de ella en el mapa), **Alrededor de su casa** (un círculo de 60 m; no para
+    limpiar, labrar ni la guardia) o **Marcar una zona nueva en el mapa**. Al final, **Seguidme** (se
+    lleva a los elegidos que quepan en el grupo: dejan la base acordándose de ella y de su trabajo y
+    siguen al jugador en cuanto se levanta) y **Que lo deje todo** (jornada vacía). Con varios elegidos
+    (Ctrl+clic), la ficha dice cuántos son, cada uno con **✕** para quitarlo, y lo que se añade es para
+    todos. Todo **se suma** a la jornada: para cambiarla, se quitan tareas con ✕.
+  - **Zonas**. Las zonas del trono de la base, por oficio: su nombre, el oficio, cuántos trabajan de
+    cuántos caben y lo que mide. Pinchando una (o dentro de ella en el mapa) se elige: su **nombre** (se
+    escribe; vacío, el del oficio, y es el que sale en su cartel), **Caben** con **−** y **+** (el cupo,
+    hasta 20), quién trabaja en ella (pinchando su nombre, su ficha), **Ver** y **Quitar zona** (o la
+    tecla Supr), que se la quita a los suyos. **+ Nueva zona** marca una para los colonos sin tareas.
 
-E o Escape lo levantan (sentarse al revés) y aparece de pie delante del trono; un golpe también.
+  Una zona nueva es un **rectángulo** (`WorkArea`) que se marca arrastrando de esquina a esquina, con los
+  lados a lo largo de la vista (girar la vista con el botón central gira la zona), o con un clic, un
+  cuadrado centrado en él cuyo lado cambia la rueda; de 4 a 120 m de lado (la del labrador, hasta 32 m,
+  lo que da un campo). Mientras se marca, la ayuda dice cuánto mide; clic derecho o Esc la dejan.
+  Queda como **zona del trono** (`SettlerZones`, en `SettlementCompanions.zones`, que se guarda): su
+  oficio, su rectángulo, su nombre y un **cupo** de tantos como elegidos (desde la pestaña de zonas, 1).
+  Cada 3 s, los colonos sin nada en su jornada cuya base está a menos de 200 m la van llenando hasta el
+  cupo, el más cercano antes, y si sobra alguno, el más lejano lo deja. Quien tiene la zona en su jornada
+  cuenta en su cupo aunque ahora haga otra cosa. En el mapa sale con su cartel («Tala árboles · 2/3»).
+  Una zona de limpiar se quita sola al quedar limpia. Las zonas de las partidas viejas siguen siendo
+  círculos. En el mundo, cada zona del trono a menos de 200 m del jugador se ve con sus **mojones**
+  (`ZoneMarkers`): una estaca en cada esquina con una cinta del color de su oficio, clavada en el suelo
+  en cuanto este tiene colisión cerca.
+- en el mapa, de cada elegido (y del de la tarjeta o la fila bajo el ratón) sale una línea hasta cada
+  zona de su jornada (más viva la de ahora); en su tarjeta, los dibujos de su jornada en columna junto al
+  retrato, y sobre su cabeza, «Leñador (+2)».
+
+**Escape** da un paso atrás: deja la zona a medio marcar, luego la tarea a medias, la zona elegida y los
+elegidos; con nada de eso, lo levanta. E lo levanta (sentarse al revés) y aparece de pie delante del
+trono; un golpe también.
 
 **A distancia**: con U (`throne_view`, se cambia en las opciones) a menos de 90 m de un trono
 (`Throne.MANAGE_RADIUS`, el mismo radio que sus colonos) se abre la misma vista sin sentarse

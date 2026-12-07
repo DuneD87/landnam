@@ -74,17 +74,20 @@ func step(delta: float) -> Array:
 		if _pause_left <= 0.0 and not is_post():
 			_point = posmod(_point + _turn, POINTS)
 		return still()
-	var middle := center()
-	var up := (middle - c._terrain.global_position).normalized()
-	var side := up.cross(Vector3.UP if absf(up.y) < 0.99 else Vector3.RIGHT).normalized()
-	var out := side.rotated(up, TAU * _point / POINTS)
-	var dest := middle if is_post() else middle + out * w.zone_radius * RING
+	var shape := w.area()
+	var middle := shape.center
+	var up := shape.up
+	# La ronda va por POINTS puntos del borde (un poco adentro, RING); en el rectángulo, repartidos
+	# por la vuelta.
+	var rim := middle.lerp(shape.edge(float(_point) / POINTS), RING)
+	var out := (rim - middle).slide(up).normalized() if rim.distance_to(middle) > 0.1 else shape.x
+	var dest := middle if is_post() else rim
 	if walk(dest, ARRIVE, delta, self) == Walk.GOING:
 		return [heading, Companion.WALK_SPEED]
 	# Ha llegado (o no puede acercarse más): mira hacia fuera un rato.
 	_pause_left = c._rng.randf_range(PAUSE.x, PAUSE.y)
 	if is_post():
-		out = side.rotated(up, c._rng.randf() * TAU)
+		out = shape.x.rotated(up, c._rng.randf() * TAU)
 	_look = c._terrain.global_transform.basis.inverse() * out
 	return still()
 

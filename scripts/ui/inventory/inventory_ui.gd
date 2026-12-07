@@ -784,6 +784,18 @@ func _build_loot() -> VBoxContainer:
 				_storage.set_job(id, on))
 		_storage_jobs.add_child(toggle)
 		_storage_job_buttons[id] = toggle
+	# El cofre de herramientas: de él cogen los colonos las de sus tareas y en él deja el herrero lo que
+	# hace (SettlerTools).
+	var tools := Button.new()
+	tools.text = "INV_STORAGE_TOOLS"
+	tools.tooltip_text = "INV_STORAGE_TOOLS_TIP"
+	tools.toggle_mode = true
+	tools.focus_mode = Control.FOCUS_NONE
+	tools.toggled.connect(func(on: bool) -> void:
+		if is_instance_valid(_storage):
+			_storage.set_job(SettlerTools.TOOL_CHEST, on))
+	_storage_jobs.add_child(tools)
+	_storage_job_buttons[SettlerTools.TOOL_CHEST] = tools
 	box.add_child(_storage_jobs)
 	_loot_hint = _label("INV_HINT_TO_INVENTORY", &"HintLabel")
 	_loot_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

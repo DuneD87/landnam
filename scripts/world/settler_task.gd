@@ -29,6 +29,11 @@ func stop() -> void:
 	pass
 
 
+## Si puede dejarlo ahora por otra tarea de su jornada (SettlerDuties) sin perder nada a medias.
+func can_switch() -> bool:
+	return true
+
+
 ## Dónde guardarlo si está en algo que no se guarda (el andamio del constructor), o Vector3.INF.
 func ground_spot() -> Vector3:
 	return Vector3.INF
@@ -224,8 +229,6 @@ const ANGLES := 16
 const SHORE_STEP := 0.75
 const SHORE_STEPS := 16
 const WATER_DEPTH := 0.6
-## Los tanteos por anillo de map_water.
-const MAP_ANGLES := 8
 
 
 ## La orilla de su zona más cercana a él: el agua más cercana (con [fresh], solo la dulce: ríos, lagos y
@@ -241,15 +244,17 @@ func find_shore(fresh := false) -> Array:
 	tool.channel = VoxelBuffer.CHANNEL_SDF
 	var origin := terrain.global_position
 	var middle := center()
-	var up := (middle - origin).normalized()
-	var side := up.cross(Vector3.UP if absf(up.y) < 0.99 else Vector3.RIGHT).normalized()
+	var shape := w.area()
+	var up := shape.up
+	var side := shape.x
 	var best := Vector3.INF
 	var best_d := INF
 	var r := RING_STEP
 	while r <= w.zone_radius:
 		for k in ANGLES:
 			var point := middle + side.rotated(up, TAU * k / ANGLES) * r
-			if not _wet(terrain, tool, origin, point, sea) or (fresh and not _fresh(point, terrain, sea)):
+			if not shape.has(point) or not _wet(terrain, tool, origin, point, sea) \
+					or (fresh and not _fresh(point, terrain, sea)):
 				continue
 			var d := point.distance_to(c.global_position)
 			if d < best_d:
@@ -279,7 +284,7 @@ func find_shore(fresh := false) -> Array:
 ## no avanza).
 func toward_zone(delta: float) -> Array:
 	var target := center()
-	var reach := w.zone_radius * 0.5
+	var reach := w.area().inner() * 0.5
 	if flat_to(target) <= reach:
 		return []
 	if walk(target, reach, delta, w) != Walk.GOING:
@@ -298,22 +303,23 @@ func map_water(fresh := false) -> bool:
 	if core == null or map == null or not map.has_water:
 		return false
 	var origin := c._terrain.global_position
-	var middle := center()
-	var up := (middle - origin).normalized()
-	var side := up.cross(Vector3.UP if absf(up.y) < 0.99 else Vector3.RIGHT).normalized()
+	var shape := w.area()
 	var rivers := core.get_river_network() if fresh else {}
-	for r: float in [0.0, w.zone_radius * 0.5, w.zone_radius]:
-		for k in MAP_ANGLES:
-			var dir := (middle + side.rotated(up, TAU * k / MAP_ANGLES) * r - origin).normalized()
-			if not fresh:
-				if map.depth_at_dir(dir) >= WATER_DEPTH:
-					return true
-				continue
-			if not RiverField.nearby_channel_at(rivers, dir, WaterAccess.RIVER_REACH).is_empty():
+	# Por una rejilla de 5 × 5 puntos de la zona (en el círculo, los que caen dentro).
+	for i in 25:
+		var point := shape.at((i % 5) * 0.5 - 1.0, floori(i / 5.0) * 0.5 - 1.0)
+		if not shape.has(point):
+			continue
+		var dir := (point - origin).normalized()
+		if not fresh:
+			if map.depth_at_dir(dir) >= WATER_DEPTH:
 				return true
-			var body := map.water_body_at_dir(dir)
-			if not body.is_empty() and int(body.type) >= WorldMapData.WaterType.LAKE:
-				return true
+			continue
+		if not RiverField.nearby_channel_at(rivers, dir, WaterAccess.RIVER_REACH).is_empty():
+			return true
+		var body := map.water_body_at_dir(dir)
+		if not body.is_empty() and int(body.type) >= WorldMapData.WaterType.LAKE:
+			return true
 	return false
 
 

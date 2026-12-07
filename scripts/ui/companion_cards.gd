@@ -14,7 +14,8 @@ extends Control
 ## encima.
 ##
 ## Cada tarjeta (roster) es {name, state (ya traducidos), down, portrait (o null), bars: [[0-1, Color]],
-## y opcionales glyph y glyph_color (su oficio, OrderGlyphs) y warn (el estado, en naranja)}.
+## y opcionales glyph y glyph_color (su oficio, OrderGlyphs), warn (el estado, en naranja) y duties (su
+## jornada: [[dibujo, color, si es la de ahora]])}.
 
 const CARD_W := 164.0
 const MIN_W := 132.0
@@ -269,6 +270,23 @@ func _draw_card(k: int, card: Rect2, font: Font, font_size: int, small: int) -> 
 		var tint: Color = entry.get("glyph_color", GameTheme.BONE)
 		tint.a *= maxf(alpha, 0.6)
 		OrderGlyphs.draw(get_canvas_item(), entry.glyph, at, glyph_side * 0.8, tint)
+	# Su jornada, si tiene más de una tarea: sus dibujos en columna a la izquierda del retrato; la de ahora,
+	# con aro de bronce.
+	var duties: Array = entry.get("duties", [])
+	if duties.size() > 1:
+		var small_side := GLYPH * 0.72 * s
+		for i in duties.size():
+			var duty: Array = duties[i]
+			var at := Vector2(frame.position.x + small_side * 0.5 + 2.0 * s,
+				frame.position.y + small_side * 0.5 + 2.0 * s + i * (small_side + 2.0 * s))
+			if at.y + small_side * 0.5 > frame.end.y:
+				break
+			draw_circle(at, small_side * 0.58, Color(GameTheme.IRON_DEEP, 0.85))
+			if bool(duty[2]):
+				draw_arc(at, small_side * 0.58, 0.0, TAU, 20, GameTheme.BRONZE, maxf(1.0, 1.5 * s), true)
+			var duty_tint: Color = duty[1]
+			duty_tint.a *= maxf(alpha, 0.6)
+			OrderGlyphs.draw(get_canvas_item(), duty[0], at, small_side * 0.78, duty_tint)
 	# El nombre y qué hace.
 	var inner := w - pad * 2.0
 	var name_size := roundi(font_size * 0.86)

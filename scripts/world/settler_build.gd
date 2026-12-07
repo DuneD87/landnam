@@ -421,7 +421,7 @@ func _site_ok() -> bool:
 
 ## La obra sin acabar de su zona más cercana a él, o null.
 func _find_site() -> BlueprintSite:
-	var middle := center()
+	var shape := w.area()
 	var best: BlueprintSite
 	var best_d := INF
 	for node in c.get_tree().get_nodes_in_group(BlueprintSite.GROUP):
@@ -429,7 +429,7 @@ func _find_site() -> BlueprintSite:
 		if site == null or not SettlerWork._valid(site) or site.is_complete() \
 				or float(_skip.get(site.get_instance_id(), 0.0)) > SettlerWork._now():
 			continue
-		if site.get_center().distance_to(middle) > w.zone_radius + site.get_radius():
+		if not shape.has(site.get_center(), site.get_radius()):
 			continue
 		var d := site.get_center().distance_to(c.global_position)
 		if d < best_d:
@@ -547,3 +547,8 @@ func _block_short(no_chest: bool) -> void:
 		w.block("SETTLER_BUILD_SHORT", [int(_short[id]), data.get_display_name() if data != null else String(id)])
 		return
 	w.block("")
+
+
+## Entre una cosa y otra (SettlerDuties).
+func can_switch() -> bool:
+	return _phase == Phase.SEEK

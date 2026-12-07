@@ -43,6 +43,8 @@ const ORDERS := [
 		"glyph": &"farm_flax", "category": Category.FIELD, "zone": Zone.REQUIRED, "color": Color(0.5, 0.65, 1.0)},
 	{"job": SettlerWork.Job.BUILD, "shift": 0, "order": "SETTLER_ORDER_BUILD", "name": "SETTLER_JOB_BUILD",
 		"glyph": &"build", "category": Category.WORKS, "zone": Zone.BASE, "color": Color(0.95, 0.85, 0.45)},
+	{"job": SettlerWork.Job.SMITH, "shift": 0, "order": "SETTLER_ORDER_SMITH", "name": "SETTLER_JOB_SMITH",
+		"glyph": &"smith", "category": Category.WORKS, "zone": Zone.NONE, "color": Color(0.8, 0.62, 0.5)},
 	{"job": SettlerWork.Job.GUARD, "shift": 0, "order": "THRONE_ORDER_GUARD_DAY", "name": "SETTLER_JOB_GUARD_DAY",
 		"glyph": &"guard_day", "category": Category.DEFENSE, "zone": Zone.REQUIRED, "color": Color(0.95, 0.3, 0.3)},
 	{"job": SettlerWork.Job.GUARD, "shift": 1, "order": "THRONE_ORDER_GUARD_NIGHT", "name": "SETTLER_JOB_GUARD_NIGHT",

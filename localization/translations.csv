@@ -1847,7 +1847,6 @@ SETTLER_JOB_CLEAR,Clearing,Desbroce,colonos
 SETTLER_JOB_NONE,Nothing,Nada,colonos
 SETTLER_ORDER_FELL,Cut trees,Tala árboles,colonos
 SETTLER_ORDER_MINE,Quarry stone,Pica piedra,colonos
-SETTLER_ORDER_STOP,Leave that,Deja eso,colonos
 SETTLER_WORKING,%s · %d gathered,%s · lleva %d,colonos
 SETTLER_OFF_HOURS,%s · %d gathered · resting until the next shift,%s · lleva %d · descansa hasta el siguiente turno,colonos
 SETTLER_AWAY,%s · %d gathered · working out of sight,%s · lleva %d · trabaja lejos de ti,colonos
@@ -1872,14 +1871,12 @@ ITEM_THRONE_DESC,"A high-backed seat of logs, hides and antlers. Sit on it to lo
 ITEM_ROWING_BENCH,Rowing bench,Bancada,colonos
 ITEM_ROWING_BENCH_DESC,"A plank seat on two boards. Place it on a deck and order your companions to the benches: next to the gunwale they take an oar and row; further in they just sit.","Un asiento de tablón sobre dos tablas. Plántala en la cubierta y manda a tus compañeros a los bancos: junto a la borda cogen un remo y reman; más adentro solo se sientan.",colonos
 THRONE_TITLE,Base settlers,Colonos de la base,colonos
-THRONE_ALL,All,Todos,colonos
-THRONE_NONE,None,Ninguno,colonos
 THRONE_EMPTY,No settlers live near this throne. Ask a companion to stay and live here.,No vive ningún colono cerca de este trono. Pide a un compañero que se quede a vivir aquí.,colonos
 THRONE_ORDERS,Orders,Órdenes,colonos
 THRONE_ORDER_CLEAR,Clear an area,Limpia una zona,colonos
 THRONE_IDLE,No work: lives at the base.,Sin trabajo: hace su vida en la base.,colonos
-THRONE_HINT_SELECT,"Pick settlers in the cards below or click their names on the map. With nobody picked, an order marks an area that those without a job fill; click its label to change how many.","Elige colonos en las tarjetas de abajo o pincha sus nombres en el mapa. Sin elegir a nadie, una orden marca una zona que llenan los que no tienen oficio; pincha su cartel para cambiar cuántos.",colonos
-THRONE_CARDS_HELP,Click: choose · Double click: look at them,Clic: elegir · Doble clic: ir a verlo,colonos
+THRONE_HINT_SELECT,"Click a settler (in the list, on their card or by their name on the map) to see their workday and give them tasks. Ctrl+click picks several.","Pincha un colono (en la lista, en su tarjeta o en su nombre en el mapa) para ver su jornada y darle tareas. Ctrl+clic elige a varios.",colonos
+THRONE_CARDS_HELP,Click: their sheet · Ctrl+click: pick several · Double click: look at them · Drag onto an area: add it,Clic: su ficha · Ctrl+clic: elegir a varios · Doble clic: ir a verlo · Arrastrar a una zona: añadírsela,colonos
 THRONE_BASE_TITLE,Base supplies · %d settlers,Recursos de la base · %d colonos,colonos
 THRONE_BEDS,Beds,Camas,colonos
 THRONE_BEDS_OK,One for each settler,Una por colono,colonos
@@ -1898,9 +1895,9 @@ THRONE_WATER_TROUGHS,%d / %d sips in %d troughs,%d / %d tragos en %d bebederos,c
 THRONE_NO_TROUGH,No water trough: make one at the stone workbench,Sin bebedero: hazlo en el banco de piedra,colonos
 THRONE_HUNGRY_COUNT,%d hungry,%d con hambre,colonos
 THRONE_THIRSTY_COUNT,%d thirsty,%d con sed,colonos
-THRONE_HINT_ORDER,%d chosen. Give them an order.,%d elegidos. Dales una orden.,colonos
-THRONE_HINT_ZONE,"Click: mark the area · Wheel: radius (%d m) · Right click: around their base · Esc: cancel","Clic: marca la zona · Rueda: radio (%d m) · Clic derecho: alrededor de su base · Esc: cancelar",colonos
-THRONE_HINT_CLEAR,"Click: mark the area to clear · Wheel: radius (%d m) · Right click or Esc: cancel","Clic: marca la zona a limpiar · Rueda: radio (%d m) · Clic derecho o Esc: cancelar",colonos
+THRONE_HINT_ORDER,%d chosen: whatever you add is added for all of them. Ctrl+click adds or drops one.,%d elegidos: lo que añadas se lo añades a todos. Ctrl+clic suma o quita a uno.,colonos
+THRONE_HINT_ZONE,Drag corner to corner: mark the area · Click: a square (wheel: its side) · Turn the view to turn it · %s · Right click or Esc: cancel,Arrastra de esquina a esquina: marca la zona · Clic: un cuadrado (rueda: su lado) · Gira la vista para girarla · %s · Clic derecho o Esc: cancelar,colonos
+THRONE_HINT_CLEAR,Drag corner to corner: mark the area to clear · Click: a square (wheel: its side) · %s · Right click or Esc: cancel,Arrastra de esquina a esquina: marca la zona a limpiar · Clic: un cuadrado (rueda: su lado) · %s · Clic derecho o Esc: cancelar,colonos
 THRONE_KEYS,"WASD: move the view · R/F or middle drag: tilt (and turn) · Wheel: zoom · E or Esc: stand up","WASD: mover la vista · R/F o arrastrar con el botón central: inclinar (y girar) · Rueda: acercar o alejar · E o Esc: levantarse",colonos
 SETTLER_JOB_BUILD,Builder,Constructor,colonos
 SETTLER_JOB_GUARD,Guard,Guardia,colonos
@@ -1957,9 +1954,7 @@ THRONE_ORDER_FOLLOW,Follow me,Seguidme,colonos
 THRONE_ORDER_FOLLOW_TIP,The chosen settlers leave the base and follow you once you stand up (the group holds up to 6).,Los elegidos dejan la base y te siguen en cuanto te levantes (en el grupo caben 6).,colonos
 THRONE_FOLLOW_DONE,%d will follow you.,Te seguirán %d.,colonos
 THRONE_FOLLOW_SOME,%d will follow you; %d do not fit in the group.,Te seguirán %d; %d no caben en el grupo.,colonos
-THRONE_HINT_GUARD,"Click: mark what to guard · Wheel: radius (%d m; up to %d m it is a fixed post, beyond that a patrol) · Right click or Esc: cancel","Clic: marca lo que vigilar · Rueda: radio (%d m; hasta %d m es un puesto fijo, más allá una ronda) · Clic derecho o Esc: cancelar",colonos
-THRONE_PICK_JOB,Pick all: %s,Elegir a todos: %s,colonos
-THRONE_PICK_IDLE,Pick all without a trade,Elegir a todos los que no tienen oficio,colonos
+THRONE_HINT_GUARD,"Drag corner to corner: mark what to guard · Click: a square (wheel: its side) · %s (up to %d m a side it is a fixed post, beyond that a patrol) · Right click or Esc: cancel","Arrastra de esquina a esquina: marca lo que vigilar · Clic: un cuadrado (rueda: su lado) · %s (hasta %d m de lado es un puesto fijo, más allá una ronda) · Clic derecho o Esc: cancelar",colonos
 SETTLER_CAT_RESOURCES,Resources,Recursos,colonos
 SETTLER_CAT_FOOD,Food,Comida,colonos
 SETTLER_CAT_WORKS,Building,Obras,colonos
@@ -2121,9 +2116,10 @@ ITEM_BEARPAW_BOOT_DESC,Leather boots banded with bronze over the instep and the 
 ITEM_BEARPAW_CLOAK,Bearpaw cloak,Capa Garra de Oso,
 ITEM_BEARPAW_CLOAK_DESC,A long wool cloak hemmed with mail. It keeps out the cold.,Una capa larga de lana con el ribete de malla. Abriga del frío.,
 THRONE_ZONE_LABEL,%s · %d/%d,%s · %d/%d,colonos
-THRONE_ZONE_TITLE,Area: %s · %d of %d working,Zona: %s · trabajan %d de %d,colonos
 THRONE_ZONE_REMOVE,Remove area,Quitar zona,colonos
-THRONE_HINT_ZONE_FREE,Click: mark an area for anyone without a job (−/+ on its label to change how many) · Wheel: radius (%d m) · Esc: cancel,Clic: marca una zona para los que no tienen oficio (pincha su cartel para cambiar cuántos) · Rueda: radio (%d m) · Esc: cancelar,colonos
+THRONE_ZONE_SIZE,%d × %d m,%d × %d m,colonos
+THRONE_ZONE_NAME_TIP,The area's name (empty: its job's),El nombre de la zona (vacío: el de su oficio),colonos
+THRONE_HINT_ZONE_FREE,Drag corner to corner: mark an area for whoever has no tasks · Click: a square (wheel: its side) · %s · Right click or Esc: cancel,Arrastra de esquina a esquina: marca una zona para los que no tienen tareas · Clic: un cuadrado (rueda: su lado) · %s · Clic derecho o Esc: cancelar,colonos
 VTALK_QUEST_RESCUE_1,%s went out towards %s for firewood and hasn't come back. Would you look for them?,%s salió hacia %s a por leña y no ha vuelto. ¿Lo buscarías?,aldeanos
 VTALK_QUEST_RESCUE_2,Nobody has seen %s since yesterday. They went towards %s... I fear the worst.,Nadie ha visto a %s desde ayer. Se fue hacia %s... Me temo lo peor.,aldeanos
 VTALK_QUEST_RESCUE_3,"%s is lost out there, towards %s, and the beasts are about. Bring them home, please.","%s anda perdido por ahí, hacia %s, y rondan las fieras. Tráelo a casa, por favor.",aldeanos
@@ -2589,6 +2585,39 @@ WELL_DRY,No water yet: %s m dug. Keep digging the mouth with the pickaxe,Aún si
 WELL_DRINK,You drink from the well,Bebes del pozo,pozos
 WELL_EMPTY,The well is empty: it refills by itself,El pozo está vacío: se rellena solo,pozos
 WELL_LEVEL,Well · %d/%d sips,Pozo · %d/%d tragos,pozos
+SETTLER_JOB_SMITH,Smith,Herrero,colonos
+SETTLER_ORDER_SMITH,Make tools,Haz herramientas,colonos
+SETTLER_TOOL_AXE,an axe,un hacha,colonos
+SETTLER_TOOL_PICK,a pick,un pico,colonos
+SETTLER_TOOL_HAMMER,a hammer,un martillo,colonos
+SETTLER_TOOL_HOE,a hoe,una azada,colonos
+SETTLER_TOOL_ROD,a fishing rod,una caña,colonos
+SETTLER_TOOL_SKIN,a waterskin,un odre,colonos
+SETTLER_TOOL_WEAPON,a weapon,un arma,colonos
+SETTLER_ASK_TOOL_ME,"I need %s to work as %s and there is none in the tool chest. If you can, talk to me and put it in my pack.","Me hace falta %s para hacer de %s y en el cofre de herramientas no hay. Si puedes, háblame y pásamelo al morral.",colonos
+SETTLER_SMITH_MAKING,Smith · making %s,Herrero · haciendo %s,colonos
+SETTLER_SMITH_STATION,a %s at the base,un %s en la base,colonos
+SETTLER_SMITH_LACKS,the tools asked for need: %s.,para las herramientas que piden falta: %s.,colonos
+SETTLER_SMITH_LACKS_ME,To make the tools they ask for I need: %s.,Para hacer las herramientas que piden me falta: %s.,colonos
+SETTLER_NEED_TOOL_CHEST,"needs a tool chest at the base (a chest with “Tools” marked, or one that takes everything).","necesita un cofre de herramientas en la base (un cofre con «Herramientas» marcado, o uno que lo acepte todo).",colonos
+SETTLER_NEED_TOOL_CHEST_ME,I need a tool chest at the base.,Necesito un cofre de herramientas en la base.,colonos
+SETTLER_SMITH_DONE,%s has made %s: it is in the tool chest.,%s ha hecho %s: está en el cofre de herramientas.,colonos
+INV_STORAGE_TOOLS,Tools,Herramientas,colonos
+INV_STORAGE_TOOLS_TIP,The tool chest: settlers take the tools for their tasks from it and leave the ones they don't use; the smith leaves what he makes here.,El cofre de herramientas: los colonos cogen de él las de sus tareas y dejan las que no usan; el herrero deja aquí lo que hace.,colonos
+THRONE_DUTY_NONE,No tasks: lives at the base and fills any area with room. Add one below.,Sin tareas: hace su vida en la base y va a las zonas con hueco. Añádele una aquí abajo.,colonos
+THRONE_DUTY_HINT,"Works first at what the base lacks most, sharing out the time; ▶ is what they do now.",Trabaja primero en lo que más falta a la base y reparte el tiempo; ▶ es lo que hace ahora.,colonos
+THRONE_DUTY_WANTS_SMITH,Missing: %s (asked of the smith).,Le falta: %s (se la ha pedido al herrero).,colonos
+THRONE_DUTY_WANTS_PLAYER,Missing: %s (no smith: will ask you if you are at the base).,Le falta: %s (sin herrero: te la pedirá si estás en la base).,colonos
+THRONE_DUTY_SPOT,marked spot,sitio marcado,colonos
+THRONE_DUTY_SHARE_TIP,Part of their recent working time,Parte de su tiempo de trabajo de los últimos días,colonos
+THRONE_DUTY_REMOVE,Remove this task from their workday,Quitar esta tarea de su jornada,colonos
+THRONE_DROP_MISS,Drop the card on an area.,Suelta la tarjeta sobre una zona.,colonos
+THRONE_DUTY_FULL,%s already has as many tasks as fit in a workday.,%s ya tiene todas las tareas que caben en una jornada.,colonos
+THRONE_DUTY_ADDED,%s added to the workday of %d.,%s añadida a la jornada de %d.,colonos
+THRONE_HINT_DROP,Drop the card on an area to add it to their workday.,Suelta la tarjeta sobre una zona para añadírsela a su jornada.,colonos
+SETTLER_SAY_FARM,I work the field %s.,Trabajo el campo %s.,colonos
+SETTLER_SAY_SMITH,I make the tools the others ask for and leave them in the tool chest.,Hago las herramientas que me piden los demás y las dejo en el cofre de herramientas.,colonos
+SETTLER_SAY_ALSO,My workday also has: %s; I go wherever the base needs it most.,En mi jornada también tengo: %s; voy a lo que más le haga falta a la base.,colonos
 HOUSE_BUILD_TITLE,Houses,Casas,casas
 HOUSE_DESCRIPTION,An Iron Age house of dry-stone walls under a hipped thatch roof. It is laid out like a blueprint and built with the hammer; every chimney has a real hearth on the ground floor.,"Una casa de la edad del hierro, de muros de piedra seca bajo un tejado de paja a cuatro aguas. Se coloca como un blueprint y se levanta con el martillo; cada chimenea tiene un hogar de verdad en la planta baja.",casas
 HOUSE_LENGTH,"Length (X, along the ridge)","Largo (X, a lo largo de la cumbrera)",casas
@@ -2646,3 +2675,40 @@ ITEM_BLOCK_BRACE_WEATHERED,Weathered plank brace,Riostra de madera curtida,casas
 ITEM_BLOCK_THATCH_HIP_STRAW,Long-straw hip corner,Limatesa de bálago,casas
 ITEM_BLOCK_THATCH_RIDGE_END_STRAW,Long-straw ridge end,Remate de cumbrera de bálago,casas
 ITEM_BLOCK_THATCH_APEX_STRAW,Long-straw apex,Cúspide de bálago,casas
+THRONE_TAB_SETTLERS,Settlers (%d),Colonos (%d),colonos
+THRONE_TAB_ZONES,Areas (%d),Zonas (%d),colonos
+THRONE_PICK_ALL,Pick all,Elegir a todos,colonos
+THRONE_PICK_ALL_TIP,"Picks every settler, to give them all the same task.","Elige a todos los colonos, para darles a todos la misma tarea.",colonos
+THRONE_BACK,◀ Everyone,◀ Todos,colonos
+THRONE_LOOK,Look,Ver,colonos
+THRONE_WORKDAY,Workday,Jornada,colonos
+THRONE_ADD_TASK,Add a task,Añadir tarea,colonos
+THRONE_DUTY_LOOK,Look at where they do it,Ver dónde lo hace,colonos
+THRONE_DUTY_FIRE,at the base fire,en la hoguera de la base,colonos
+THRONE_DUTY_BENCH,at the base workbench,en el banco de la base,colonos
+THRONE_DUTY_IN_ZONE,%s · %s,%s · %s,colonos
+THRONE_DUTY_HOME,around their home,alrededor de su casa,colonos
+THRONE_GROUP_TITLE,%d settlers chosen,%d colonos elegidos,colonos
+THRONE_GROUP_DROP,Drop them from the chosen,Quitarlo de los elegidos,colonos
+THRONE_GROUP_ADD,The task is added to the workday of all of them.,La tarea se añade a la jornada de todos ellos.,colonos
+THRONE_WHERE,%s: where?,%s: ¿dónde?,colonos
+THRONE_WHERE_MARKING,"Mark it on the map: drag corner to corner, or click for a square.","Márcala en el mapa: arrastra de esquina a esquina, o un clic para un cuadrado.",colonos
+THRONE_WHERE_ZONE,%s · %d working · %s,%s · trabajan %d · %s,colonos
+THRONE_WHERE_NO_ZONE,There is no area for this yet.,Aún no hay ninguna zona para esto.,colonos
+THRONE_WHERE_HOME,Around their home,Alrededor de su casa,colonos
+THRONE_WHERE_NEW,Mark a new area on the map,Marcar una zona nueva en el mapa,colonos
+THRONE_CANCEL,Cancel,Cancelar,colonos
+THRONE_ORDER_FREE,Drop everything,Que lo deje todo,colonos
+THRONE_ORDER_FREE_TIP,Empties their workday: they live at the base and fill any area with room.,Vacía su jornada: hace su vida en la base y va a las zonas con hueco.,colonos
+THRONE_NEW_ZONE,+ New area,+ Nueva zona,colonos
+THRONE_NEW_ZONE_PICK,New area: what for?,Zona nueva: ¿para qué?,colonos
+THRONE_NEW_ZONE_HINT,"Settlers without tasks fill it, as many as fit (you choose afterwards).","La llenan los colonos sin tareas, tantos como quepan (lo eliges después).",colonos
+THRONE_ZONES_NONE,There are no areas. Make one here or while giving a settler a task.,No hay zonas. Haz una aquí o al darle una tarea a un colono.,colonos
+THRONE_ZONE_LINE,%s · %d of %d · %s,%s · %d de %d · %s,colonos
+THRONE_ZONE_QUOTA,Room for %d,Caben %d,colonos
+THRONE_ZONE_WHO,Working here:,Trabajan aquí:,colonos
+THRONE_ZONE_NOBODY,Nobody yet: settlers without tasks will come.,Nadie aún: vendrán los que no tengan tareas.,colonos
+THRONE_ZONE_WHO_TIP,Open their sheet,Ver su ficha,colonos
+THRONE_ZONES_FULL,There can be no more than %d areas.,No puede haber más de %d zonas.,colonos
+THRONE_HINT_ZONES,"Click an area (here or inside it on the map) to rename it, change how many fit or remove it (Delete). Esc goes back.","Pincha una zona (aquí o dentro de ella en el mapa) para cambiarle el nombre o cuántos caben, o quitarla (Supr). Esc vuelve atrás.",colonos
+THRONE_HINT_ONE,You can also drag their card onto an area of the map to add it. Esc goes back.,También puedes arrastrar su tarjeta hasta una zona del mapa para añadírsela. Esc vuelve atrás.,colonos

@@ -2,8 +2,9 @@ class_name SettlerHunt extends SettlerTask
 
 ## El colono cazador: caza las presas de su zona (las criaturas que huyen al herirlas: ciervos,
 ## cabras...; a las fieras no va) y trae la carne y las pieles. Necesita un arma en el morral (o la
-## herramienta de su oficio). Va a por la presa más cercana como en una pelea (Companion.order_attack:
-## corre hasta tenerla a tiro y golpea); la que se le escapa de la zona la deja SettlerWork.SKIP_TIME
+## herramienta de su oficio) o un arco con flechas. Va a por la presa más cercana como en una pelea
+## (Companion.order_attack: con arco y flechas le tira desde lejos; si no, corre hasta tenerla a tiro y
+## golpea); la que se le escapa de la zona la deja SettlerWork.SKIP_TIME
 ## s. Muerta, va hasta ella, la despieza (BUTCHER_TIME s; lo que da es lo del jugador, HuntingLoot,
 ## con el cuchillo que lleve) y lo lleva al cofre de la base que acepte su oficio. También despieza
 ## los animales muertos que encuentre en su zona (los que mata un guardia o el jugador y deja sin
@@ -70,7 +71,7 @@ func describe() -> String:
 
 
 func step(delta: float) -> Array:
-	if c._weapon == null:
+	if not c.armed():
 		w.block("SETTLER_NEED_WEAPON")
 		return still()
 	if _phase != Phase.SEEK or w.status != SettlerWork.Status.BLOCKED:
@@ -117,7 +118,7 @@ func _seek(delta: float) -> Array:
 		_prey = null
 		# Los animales solo aparecen cerca del jugador: fuera de su zona, antes de darla por vacía, va
 		# a ella (lejos del jugador caza en abstracto).
-		if flat_to(center()) > w.zone_radius * 0.5:
+		if not w.area().has(c.global_position, -w.area().inner() * 0.5):
 			_empty_seeks = 0
 			_to_zone = true
 			return still()
@@ -239,7 +240,7 @@ func _food_stop() -> Storage:
 
 
 func away(delta: float, _hour: float) -> void:
-	if c._weapon == null:
+	if not c.armed():
 		w.block("SETTLER_NEED_WEAPON")
 		return
 	var meat := ItemCatalog.get_item(HuntingLoot.MEAT)
@@ -291,12 +292,13 @@ func _find(dead: bool) -> NPCController:
 	var best: NPCController
 	var best_d := INF
 	var now := SettlerWork._now()
+	var shape := w.area()
 	var candidates: Array = c.get_tree().get_nodes_in_group(AmbientAnimal.GROUP) if dead \
 		else CreatureGrid.near(middle, w.zone_radius)
 	for node in candidates:
 		var creature := node as NPCController
 		if creature == null or not SettlerWork._valid(creature) or float(_skip.get(creature.get_instance_id(), 0.0)) > now \
-				or creature.global_position.distance_to(middle) > w.zone_radius:
+				or not shape.has(creature.global_position):
 			continue
 		if dead:
 			if not creature.is_dead or creature.butchered or creature.inventory == null:
@@ -308,3 +310,8 @@ func _find(dead: bool) -> NPCController:
 			best = creature
 			best_d = d
 	return best
+
+
+## Entre una cosa y otra (SettlerDuties).
+func can_switch() -> bool:
+	return _phase == Phase.SEEK

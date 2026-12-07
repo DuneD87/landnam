@@ -75,8 +75,9 @@ var _here := Vector3.INF
 var _dead := {}
 ## Lo que ha trepado el jugador, para que el grupo suba detrás (Companion._to_route).
 var routes := ClimbRoutes.new()
-## Las zonas de trabajo de la base, con su cupo (se marcan desde el trono).
+## Las zonas de trabajo de la base, con su cupo (se marcan desde el trono), y sus mojones en el mundo.
 var zones := SettlerZones.new()
+var _markers: ZoneMarkers
 ## Los colonos de la partida que aún se visten en el hilo ({"entry", "village", "who", "local", "pieces",
 ## "tool"} y, ya vestidos, "model"), la tarea del hilo y su candado.
 var _pending: Array[Dictionary] = []
@@ -94,6 +95,9 @@ func setup(manager: SettlementManager, host: Node3D, terrain: Node3D, player: No
 	_villages = field.get("villages", [])
 	_prefabs = prefabs
 	_seed = int(SettlementField.settings(cfg).seed)
+	_markers = ZoneMarkers.new()
+	_markers.name = "ZoneMarkers"
+	add_child(_markers)
 	add_to_group(GameManager.SAVEABLE_GROUP)
 	add_to_group(GROUP)
 
@@ -233,6 +237,8 @@ func _physics_process(delta: float) -> void:
 	_tick_returning(delta)
 	routes.update(_player, _terrain, delta)
 	zones.tick(delta, get_companions())
+	if _markers != null:
+		_markers.update(zones, _terrain, _player, delta)
 	var here := _terrain.global_transform.affine_inverse() * _player.global_position
 	_here = here
 	if _trail.is_empty() or _trail[_trail.size() - 1].distance_to(here) > TRAIL_BREAK:

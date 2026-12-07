@@ -151,8 +151,9 @@ Es un oficio de colono (`SettlerFarm`, `SettlerWork.Job.FARM`) en la categoría 
 - **Sembrar nabos**
 - **Sembrar lino**
 
-Cada orden pide su zona. Su campo son las celdas a menos del radio de la zona (como mucho 6 m y 64
-celdas), empezando por el centro. El cultivo va en el turno de la orden, como el día y la noche de la
+Cada orden pide su zona, un rectángulo de 32 × 32 m como mucho (lo que da de sí un campo,
+`CropField.SPAN`). Su campo son las celdas que caen dentro, empezando por el centro, con los surcos a
+lo largo de la zona; un labrador solo tarda en arar uno grande, y se le puede poner otro. El cultivo va en el turno de la orden, como el día y la noche de la
 guardia.
 
 Cada vez que acaba algo, mira qué toca, por este orden:
