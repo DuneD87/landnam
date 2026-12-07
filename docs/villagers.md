@@ -840,8 +840,9 @@ lo asado y, si en la base no hay cocinero, el cazador y el pescador dejan en él
 traen (`SettlerTask.food_drop`; lo demás, al cofre), porque de los cofres no come nadie; al abrirlo no salen los oficios. El **bebedero** (`water_trough`,
 banco de piedra: 8 de madera y 2 pieles; `WaterTrough`) guarda hasta 60 tragos, como los odres, y se ve
 el agua subir. Con E el jugador vierte en él lo que llevan sus odres; si no lleva agua y tiene sed, bebe
-de él; si no, dice cuánto tiene. También lo llena la lluvia (hasta 4 tragos por hora de juego; la
-nieve, la mitad), pero solo a menos de 200 m del jugador, porque el tiempo es el del sitio del jugador.
+de él; si no, dice cuánto tiene. También lo llena la lluvia (hasta 240 tragos por hora de juego, lleno
+en unos 40 s de lluvia fuerte; la nieve, la mitad), pero solo a menos de 200 m del jugador, porque el
+tiempo es el del sitio del jugador.
 Lo que tiene se guarda con él.
 
 **Defiende la base**: pelea como el compañero, con lo que ataca a menos de 25 m de la base a él, a

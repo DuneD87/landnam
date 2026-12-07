@@ -15,11 +15,12 @@ const ITEM_ID := &"water_trough"
 const REACH := 2.6
 const CAPACITY := 60
 ## Lo que le echa la lluvia más fuerte (tragos por hora de juego); la nieve, la mitad. Solo a menos de
-## RAIN_REACH m de la cámara; se mira cada RAIN_CHECK s.
-const RAIN_SIPS_PER_HOUR := 4.0
+## RAIN_REACH m de la cámara; se mira cada RAIN_CHECK s. Con el día de una hora real (150 s la hora de
+## juego), la lluvia fuerte lo llena de vacío en unos 40 s: llueve y se ve subir el agua.
+const RAIN_SIPS_PER_HOUR := 240.0
 const SNOW_SHARE := 0.5
 const RAIN_REACH := 200.0
-const RAIN_CHECK := 5.0
+const RAIN_CHECK := 1.0
 const VisualScript = preload("res://scripts/world/water_trough_visual.gd")
 
 var water := 0:
