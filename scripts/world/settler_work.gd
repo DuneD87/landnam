@@ -430,7 +430,8 @@ func _delivering(delta: float) -> Array:
 		else (to as Node3D).global_position
 	var reach := SettlerBuild.STAND_REACH if to is BlueprintSite else HAND_REACH
 	var flat := (dest - _c.global_position).slide(_c.up_direction).length()
-	if flat > reach:
+	# A la obra basta con tenerla a mano (SettlerBuild.at_hand), sin atinar con su sitio exacto.
+	if flat > reach and not (to is BlueprintSite and SettlerBuild.at_hand(to, _c.global_position)):
 		var heading := _c.steer(dest, reach * 0.8, delta)
 		if _approaching(to, _c.steer_remaining(dest), delta):
 			return [heading, Companion.JOG_SPEED if flat > Companion.JOG_FROM else WALK_SPEED]

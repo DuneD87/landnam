@@ -22,13 +22,26 @@ class_name SettlerBuild extends SettlerTask
 
 enum Phase {SEEK, FETCH, HAUL, HAMMER, RETURN}
 
-## Lo que carga en un viaje (unidades), y a qué distancia de la caja de la obra se pone (m).
+## Lo que carga en un viaje (unidades), y a qué distancia de la caja de la obra se pone (m): con
+## STAND_REACH de holgura queda siempre a más de CLEAR, sin pisar las celdas del borde (que se tapaba él
+## mismo: la obra decía «blocked» y no ponía nada).
 const CARRY := 60
-const STAND_OFF := 0.9
+const STAND_OFF := 1.3
 const STAND_REACH := 0.7
-## Si no llega a su sitio pero está a menos de esto de la obra (el alcance del jugador), martillea
-## desde donde está.
+## A mano (at_hand): a entre CLEAR y ARRIVE_NEAR m de la caja en el plano, y no muy por debajo ni por
+## encima de ella (BELOW, ABOVE). Ahí aporta y martillea sin ir a su sitio exacto.
+const CLEAR := BlueprintSite.BODY_RADIUS + 0.15
+const ARRIVE_NEAR := 2.5
+const BELOW := 2.5
+const ABOVE := 1.0
+## Si no llega a su sitio pero está a menos de esto de la caja (el alcance del jugador), martillea
+## desde donde está, y desde entonces ese es su sitio.
 const FAR_REACH := 8.0
+## Su sitio (_pick_spot): tanteos cada SPOT_STEP m alrededor de la caja; si no llega a uno, prueba otro a
+## más de SPOT_SPREAD m de los fallidos, hasta MAX_SPOTS; luego deja la obra un rato.
+const SPOT_STEP := 2.0
+const SPOT_SPREAD := 3.0
+const MAX_SPOTS := 4
 const HIT_PAUSE := Vector2(0.25, 0.6)
 const HIT_SPEED := 1.1
 ## Lejos: cada cuánto hace un viaje y da un martillazo (s).
@@ -41,6 +54,10 @@ const AWAY_HIT := 2.5
 static var _hauls := {}
 
 var _site: BlueprintSite
+## Su sitio junto a _spot_site (en el marco de la obra; INF sin escoger) y los que no ha alcanzado (x, z).
+var _spot := Vector3.INF
+var _spot_site: BlueprintSite
+var _failed: Array[Vector2] = []
 var _phase := Phase.SEEK
 var _chest: Storage
 var _swing_left := 0.0
@@ -63,6 +80,7 @@ func stop() -> void:
 	wants_pick = false
 	_hauls.erase(c.get_instance_id())
 	_site = null
+	_spot_site = null
 	_swing_left = 0.0
 
 
@@ -197,8 +215,8 @@ func _load(from: Inventory) -> void:
 
 
 func _hauling(delta: float) -> Array:
-	var state := walk(_stand_point(), STAND_REACH, delta, _site)
-	if state == Walk.GOING:
+	# Si no llega a ningún lado de la obra, lo deja igual, como en el cofre.
+	if _reach_site(delta) == Walk.GOING:
 		return [heading, SettlerWork.WALK_SPEED]
 	_site.deposit(c.pack)
 	_hauls.erase(c.get_instance_id())
@@ -210,13 +228,14 @@ func _hauling(delta: float) -> Array:
 ## Como el jugador: desde el suelo junto a la obra, martillazo tras martillazo, sin importar a qué
 ## altura vaya lo que pone.
 func _hammering(delta: float, hammer: ItemData) -> Array:
-	var spot := _stand_point()
-	var state := walk(spot, STAND_REACH, delta, _site)
+	var state := _reach_site(delta)
 	if state == Walk.GOING:
 		return [heading, SettlerWork.WALK_SPEED]
-	if state == Walk.GAVE_UP and flat_to(spot) > FAR_REACH:
+	if state == Walk.GAVE_UP:
 		_skip[_site.get_instance_id()] = SettlerWork._now() + SettlerWork.SKIP_TIME
 		_site = null
+		# Cuando vuelva a ella, con los lados de nuevo por probar.
+		_spot_site = null
 		return still()
 	var to := _site.get_center() - c.global_position
 	c._face(to, delta)
@@ -225,7 +244,14 @@ func _hammering(delta: float, hammer: ItemData) -> Array:
 	if _pause_left > 0.0 or toward == Vector3.ZERO or c.facing().angle_to(toward) > deg_to_rad(30.0):
 		return still()
 	# Sin nada que poner ahora (falta material, o estorba alguien): a ver qué toca.
-	if _site.work_problem(_bodies()) != &"":
+	var bodies := _bodies()
+	var problem := _site.work_problem(bodies)
+	if problem == &"blocked" and _site.work_problem(bodies.filter(func(p: Vector3) -> bool:
+			return p != c.global_position)) == &"":
+		# El que estorba es él: a otro lado de la obra.
+		_spot_failed()
+		return still()
+	if problem != &"":
 		_phase = Phase.SEEK
 		_wait_left = 1.0
 		return still()
@@ -405,13 +431,94 @@ func demand() -> Array:
 	return [site, need] if not need.is_empty() else []
 
 
-## Dónde se pone para aportar y martillear (mundo): el punto más cercano a él de la caja de la obra
-## agrandada STAND_OFF m (si está dentro, sale por la cara más cercana), a su altura.
-func _stand_point() -> Vector3:
-	return stand_point_for(_site, c.global_position)
+## Hasta la obra, a aportar o martillear: Walk.THERE si ya la tiene a mano (at_hand) o ha llegado a su
+## sitio (_pick_spot), Walk.GOING andando, Walk.GAVE_UP si no llega a ningún lado de ella. El sitio se
+## escoge una vez y no se mueve con él: si fuera el punto de la caja más cercano en cada paso, al rodear
+## algo se desliza y el camino (Companion.steer) se tira y se vuelve a buscar sin acabar nunca.
+func _reach_site(delta: float) -> Walk:
+	if _spot_site != _site:
+		_spot_site = _site
+		_failed.clear()
+		_pick_spot()
+	if at_hand(_site, c.global_position):
+		w._approach_for = null
+		return Walk.THERE
+	if not _spot.is_finite():
+		return Walk.GAVE_UP
+	var spot := _site.global_transform * _spot
+	var state := walk(spot, STAND_REACH, delta, _site)
+	if state != Walk.GAVE_UP:
+		return state
+	if box_gap(_site, c.global_position) <= FAR_REACH:
+		# No llega, pero la tiene al alcance: martillea desde aquí, y aquí vuelve en el siguiente viaje
+		# (sin perder otra vez GIVE_UP s en cada martillazo intentando llegar).
+		_spot = _site.global_transform.affine_inverse() * c.global_position
+		return Walk.THERE
+	_spot_failed()
+	return Walk.GOING if _spot.is_finite() else Walk.GAVE_UP
 
 
-## Como _stand_point, para cualquiera que esté en [from] y vaya a [site].
+## Apunta su sitio como fallido y escoge otro (o ninguno: INF).
+func _spot_failed() -> void:
+	if _spot.is_finite():
+		_failed.append(Vector2(_spot.x, _spot.z))
+	_pick_spot()
+
+
+## Escoge su sitio: de los puntos de alrededor de la caja agrandada STAND_OFF m (el más cercano de la
+## caja y uno cada SPOT_STEP m por el borde), el más cercano a él que no esté junto a uno fallido; INF si
+## ya ha fallado MAX_SPOTS.
+func _pick_spot() -> void:
+	_spot = Vector3.INF
+	if _site == null or _failed.size() >= MAX_SPOTS:
+		return
+	var to_local := _site.global_transform.affine_inverse()
+	var here := to_local * c.global_position
+	var box := _site.get_box().grow(STAND_OFF)
+	var nearest := to_local * stand_point_for(_site, c.global_position)
+	var points: Array[Vector2] = [Vector2(nearest.x, nearest.z)]
+	var corners: Array[Vector2] = [Vector2(box.position.x, box.position.z), Vector2(box.end.x, box.position.z),
+		Vector2(box.end.x, box.end.z), Vector2(box.position.x, box.end.z)]
+	for k in 4:
+		var a := corners[k]
+		var b := corners[(k + 1) % 4]
+		var steps := maxi(1, ceili(a.distance_to(b) / SPOT_STEP))
+		for s in steps:
+			points.append(a.lerp(b, float(s) / steps))
+	var from := Vector2(here.x, here.z)
+	var best_d := INF
+	for point in points:
+		var near_failed := false
+		for failed in _failed:
+			if failed.distance_to(point) < SPOT_SPREAD:
+				near_failed = true
+				break
+		var d := point.distance_to(from)
+		if not near_failed and d < best_d:
+			best_d = d
+			_spot = Vector3(point.x, here.y, point.y)
+
+
+## Lo que hay en el plano de [at] (mundo) a la caja de [site] (0 dentro), o INF si queda más de BELOW m por
+## debajo o ABOVE m por encima de ella.
+static func box_gap(site: BlueprintSite, at: Vector3) -> float:
+	var box := site.get_box()
+	var local := site.global_transform.affine_inverse() * at
+	if local.y < box.position.y - BELOW or local.y > box.end.y + ABOVE:
+		return INF
+	var dx := maxf(maxf(box.position.x - local.x, local.x - box.end.x), 0.0)
+	var dz := maxf(maxf(box.position.z - local.z, local.z - box.end.z), 0.0)
+	return Vector2(dx, dz).length()
+
+
+## Si quien está en [at] tiene [site] a mano para aportar y martillear: cerca de su caja, sin pisarla.
+static func at_hand(site: BlueprintSite, at: Vector3) -> bool:
+	var gap := box_gap(site, at)
+	return gap >= CLEAR and gap <= ARRIVE_NEAR
+
+
+## El punto más cercano a [from] (mundo) de la caja de [site] agrandada STAND_OFF m (si está dentro, sale
+## por la cara más cercana), a su altura.
 static func stand_point_for(site: BlueprintSite, from: Vector3) -> Vector3:
 	var frame := site.global_transform
 	var box := site.get_box().grow(STAND_OFF)

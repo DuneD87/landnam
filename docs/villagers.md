@@ -950,8 +950,12 @@ en el morral*). Lejos del jugador cada uno sigue a su manera, sin moverse.
   piedra del cantero está en el suyo) lo que le falta a la obra (hasta 60 unidades por viaje), lo aporta
   como el jugador con la E y la martillea desde fuera de su caja con el golpe vertical, que pone lo mismo
   que un martillazo del jugador. Como el jugador, martillea siempre desde el suelo, al pie de la obra, a
-  la altura que vaya lo que pone: sin andamios ni escaleras. Si en los cofres no hay nada de lo que
-  falta, se queda parado diciendo qué (*faltan 12 de Madera en los cofres*). Varios comparten obra: cada
+  la altura que vaya lo que pone: sin andamios ni escaleras. Su sitio lo escoge una vez por obra (el
+  punto más cercano de alrededor de la caja, a 1,3 m, para no pisar las celdas del borde) y no lo mueve
+  mientras anda; a menos de 2,5 m de la caja ya la tiene a mano y no busca más. Si en 12 s no se acerca:
+  a menos de 8 m, martillea desde donde está y ese queda como su sitio; más lejos, prueba otro lado
+  (hasta 4) y luego deja la obra 2 minutos. Si el que tapa lo que falta por poner es él, se cambia de
+  lado. Si en los cofres no hay nada de lo que falta, se queda parado diciendo qué (*faltan 12 de Madera en los cofres*). Varios comparten obra: cada
   uno descuenta lo que ya traen los demás. Acabada, avisa y lo sobrante vuelve al cofre. Lleva la cuenta
   de los bloques puestos. Lejos: un viaje cada 30 s y un martillazo cada 2,5 s. Sin obra que levantar,
   si una obra de muralla de su zona espera su terreno (`Wall.waits_for_ground`), lo abre él a pico
