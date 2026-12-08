@@ -2771,7 +2771,7 @@ ROAD_SUMMARY,"%s m wide · on flat ground about %d pickaxe strikes every 10 m, m
 ROAD_BUILD_HINT,"It costs nothing but work. Walking and running along roads, village streets and trails is faster. A tree, a rock or something built on a section has to be cleared before working it.","No cuesta más que el trabajo. Por las calzadas, las calles de las villas y las sendas se anda más deprisa. Un árbol, una roca o algo construido encima de un tramo hay que quitarlo antes de trabajarlo.",calzadas
 ROAD_BUILD_USE,Lay out the road,Trazar la calzada,calzadas
 ROAD_SITE_NAME,Road,Calzada,calzadas
-ROAD_PLACE_HINT,"Left click: a point · on the last one, or E / Enter: finish · right click: remove the last point · wheel: width · Del: remove the road section you look at (in red) · Shift + Del: the whole road · Esc: leave","Clic izquierdo: un punto · en el último, o E / Intro: terminar · clic derecho: quitar el último punto · rueda: ancho · Supr: quitar el tramo de calzada que miras (en rojo) · Mayús + Supr: la calzada entera · Esc: salir",calzadas
+ROAD_PLACE_HINT,"Left click: a point · on the last one, or E / Enter: finish · right click: remove the last point · another tool keeps the layout for later · wheel: width · Del: remove the road section you look at (in red) · Shift + Del: the whole road · Esc twice: discard","Clic izquierdo: un punto · en el último, o E / Intro: terminar · clic derecho: quitar el último punto · con otra herramienta, el trazado espera · rueda: ancho · Supr: quitar el tramo de calzada que miras (en rojo) · Mayús + Supr: la calzada entera · Esc dos veces: descartar",calzadas
 ROAD_PLACE_STATS,%s m · %s m wide · %d sections · about %d pickaxe strikes,%s m · %s m de ancho · %d tramos · unos %d golpes de pico,calzadas
 ROAD_PLACE_START,Put the points along the way,Pon los puntos a lo largo del camino,calzadas
 ROAD_PLACE_READY,Ready: E or Enter to lay it out,Lista: E o Intro para trazarla,calzadas
@@ -2793,3 +2793,61 @@ ROAD_PIECE_ALREADY,This section is done (%d %%): you touch it up · %d of %d · 
 ROAD_FINISHED,The road is finished!,¡Calzada terminada!,calzadas
 ROAD_BLOCKED,"Something is in the way on this section: clear the tree, the rock or what is built","Algo estorba en este tramo: quita el árbol, la roca o lo construido",calzadas
 ROAD_PIECE_REMOVED,Road section removed (the ground stays as it is),Tramo de calzada quitado (el terreno se queda como está),calzadas
+WALL_BUILD_TITLE,Walls,Murallas,murallas
+WALL_DESCRIPTION,"A dry-stone wall to close in a settlement, with a wall-walk on top, watchtowers at the corners you choose and a great gate between two towers. You lay it out point by point, open its ground with the pickaxe like a road and raise it with the hammer.","Una muralla de piedra seca para cerrar un poblado, con adarve por arriba, torres de vigilancia en las esquinas que elijas y un portón grande entre dos torres. Se traza punto a punto, se abre su terreno a pico como una calzada y se levanta con el martillo.",murallas
+WALL_HEIGHT,Height,Alto,murallas
+WALL_THICKNESS,Thickness,Grueso,murallas
+WALL_TOWER_SHAPE,Towers,Torres,murallas
+WALL_TOWER_ROUND,Round,Redondas,murallas
+WALL_TOWER_SQUARE,Square,Cuadradas,murallas
+WALL_TOWER_SIZE,Tower size,Medida de la torre,murallas
+WALL_TOWER_DIAMETER,Tower diameter,Diámetro de la torre,murallas
+WALL_TOWER_SIDE,Tower side,Lado de la torre,murallas
+WALL_TOWER_ABOVE,Floors above the wall,Pisos sobre el muro,murallas
+WALL_GATE_WIDTH,Gate width,Ancho del portón,murallas
+WALL_GATE_HEIGHT,Gate height,Alto del portón,murallas
+WALL_SUMMARY,"Wall %d m high and %d m thick: about %d stones every 10 m · each tower, about %d stones (%d floors) · the gate, about %d stones","Muro de %d m de alto y %d m de grueso: unas %d piedras cada 10 m · cada torre, unas %d piedras (%d pisos) · el portón, unas %d piedras",murallas
+WALL_BUILD_HINT,Each point gets a tower (T removes it). On a slope the wall steps down and the wall-walk gets ramps. You climb to the wall-walk through the towers' stairs. The towers and the gate need some wood for floors and doors.,Cada punto lleva torre (T la quita). En una ladera el muro baja escalonado y el adarve lleva rampas. Al adarve se sube por la escalera de las torres. Las torres y el portón piden algo de madera para los suelos y las puertas.,murallas
+WALL_BUILD_USE,Lay out the wall,Trazar la muralla,murallas
+WALL_SITE_NAME,Wall,Muralla,murallas
+WALL_SITE_RUN,Curtain wall,Lienzo de muralla,murallas
+WALL_SITE_TOWER,Wall tower,Torre de muralla,murallas
+WALL_SITE_GATE,Gatehouse,Portón de muralla,murallas
+WALL_SITE_GROUND,First open the ground it stands on with the pickaxe (the amber stakes),Primero hay que abrir con el pico el terreno que pisa (las estacas ámbar),murallas
+WALL_PLACE_HINT,"Left click: a point · on the first one, close the enclosure · on the last one, or E / Enter: lay it out · right click: remove the last point · another tool keeps the layout for later · T: tower on/off at the point you look at · P: gate on the side you look at · F: parapet to the other side · wheel: height · Del: remove the wall you look at · Esc twice: discard","Clic izquierdo: un punto · en el primero, cerrar el recinto · en el último, o E / Intro: trazarla · clic derecho: quitar el último punto · con otra herramienta, el trazado espera · T: torre sí o no en el punto que miras · P: portón en el lado que miras · F: parapeto al otro lado · rueda: alto · Supr: quitar la muralla que miras · Esc dos veces: descartar",murallas
+WALL_PLACE_STATS,%s m · %d sides · %d towers · %d gates · %d m high,%s m · %d lienzos · %d torres · %d portones · %d m de alto,murallas
+WALL_PLACE_COST,About %d pickaxe strikes and %d stones,Unos %d golpes de pico y unas %d piedras,murallas
+WALL_PLACE_START,Put the points around the settlement,Pon los puntos alrededor del poblado,murallas
+WALL_PLACE_READY,"Ready: E or Enter to lay it out, or click the first point to close the enclosure","Lista: E o Intro para trazarla, o clic en el primer punto para cerrar el recinto",murallas
+WALL_PLACE_READY_CLOSED,"Enclosure closed: E, Enter or click to lay it out","Recinto cerrado: E, Intro o clic para trazarla",murallas
+WALL_PLACE_BEGIN,"Laying out a wall: click around the settlement, on the first point to close it","Trazando una muralla: clic alrededor del poblado, en el primer punto para cerrarla",murallas
+WALL_PLACE_FIRST,First point: keep putting points along the wall,Primer punto: sigue poniendo puntos a lo largo de la muralla,murallas
+WALL_PLACE_CLOSED,Enclosure closed (right click opens it again),Recinto cerrado (clic derecho lo vuelve a abrir),murallas
+WALL_PLACE_NO_POINT,Look at one of the points,Mira a uno de los puntos,murallas
+WALL_PLACE_NO_SIDE,Look at one of the sides of the wall,Mira a uno de los lados de la muralla,murallas
+WALL_TOWER_ON,Tower at this point,Torre en este punto,murallas
+WALL_TOWER_OFF,No tower at this point: the walls meet at a mitre,Sin torre en este punto: los lienzos se juntan a inglete,murallas
+WALL_GATE_ON,Gate on this side,Portón en este lado,murallas
+WALL_GATE_OFF,Gate removed,Portón quitado,murallas
+WALL_FLIP_CLOSED,An enclosure always has its parapet facing outwards,Un recinto lleva siempre el parapeto hacia fuera,murallas
+WALL_FLIPPED,Parapet on the other side,Parapeto al otro lado,murallas
+WALL_PLACED,Wall laid out: open its ground with the pickaxe and raise it with the hammer,Muralla trazada: abre su terreno con el pico y levántala con el martillo,murallas
+WALL_NONE_AIMED,There is no laid-out wall where you are looking,No hay ninguna muralla trazada donde miras,murallas
+WALL_REMOVED,Wall removed: its unfinished works are gone and what you gave them is back (what is built stays),Muralla quitada: sus obras sin acabar se van y lo que les diste vuelve (lo levantado se queda),murallas
+WALL_PLACE_STEEP,Too steep between two towers or at the gate: at most %d %% along the wall,Demasiado empinada entre dos torres o en el portón: como mucho un %d %% a lo largo,murallas
+WALL_PLACE_LONG,Too long: at most %d m per side. Put a point in between,Demasiado largo: como mucho %d m por lado. Pon un punto en medio,murallas
+WALL_PLACE_SHORT,A side is too short for its towers,Un lado es demasiado corto para sus torres,murallas
+WALL_PLACE_GATE_ROOM,The gate and its towers need %d m on that side and it is %d m long,El portón y sus torres piden %d m en ese lado y mide %d m,murallas
+WALL_GROUND_WORK,Wall: section at %d %% · %d of %d ground sections done · about %d strikes left · %d of %d works ready for the hammer,Muralla: tramo al %d %% · %d de %d tramos de terreno hechos · faltan unos %d golpes · %d de %d obras listas para el martillo,murallas
+WALL_GROUND_FINISHED,The wall's ground is open: raise it with the hammer!,¡El terreno de la muralla está abierto: levántala con el martillo!,murallas
+TRACE_DISCARD_CONFIRM,Esc again to discard the layout,Esc otra vez para descartar el trazado,calzadas y murallas
+TRACE_DISCARDED,Layout discarded,Trazado descartado,calzadas y murallas
+SETTLER_JOB_DIG,Digger,Cavador,colonos
+SETTLER_ORDER_DIG,Open the ground,Abre el terreno,colonos
+GROUP_WORK_DIG,Dig,Cavad,colonos
+SETTLER_NEED_PICK,needs a pickaxe in their pack.,necesita un pico en el morral.,colonos
+SETTLER_NEED_PICK_ME,I need a pickaxe in my pack.,Necesito un pico en el morral.,colonos
+SETTLER_DIG_WORKING,%s · opening a section at %d%%,%s · abriendo un tramo al %d%%,colonos
+SETTLER_DIG_IDLE,%s · %d strikes,%s · lleva %d golpes,colonos
+SETTLER_DIG_OFF,%s · %d strikes · resting until the next shift,%s · lleva %d golpes · descansa hasta el siguiente turno,colonos
+SETTLER_DIG_AWAY,%s · %d strikes · waits for you to come back to dig,%s · lleva %d golpes · espera a que vuelvas para cavar,colonos

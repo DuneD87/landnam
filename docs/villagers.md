@@ -748,7 +748,7 @@ grupo solo avisa. Lo hecho sale en el aviso de la barra.
 - **Retirada**: dejan la pelea y vuelven corriendo con el jugador (los que esperaban también); durante
   12 s no pelean ni se revuelven.
 - **Trabajad**: al apuntarla se despliega por fuera un arco con los oficios (talad, picad, limpiad,
-  cazad, pescad, cocinad, construid); el elegido va a los elegidos, alrededor de lo que mira el jugador
+  cazad, pescad, cocinad, construid, cavad); el elegido va a los elegidos, alrededor de lo que mira el jugador
   (como en Id allí; un árbol o una roca también valen). Se ponen con él **en campo**
   (`Companion.field_work`, `SettlerWork.field`): esperan allí trabajando, sin horario, hasta que se les
   mande otra cosa (cualquier otra orden los saca). Es el mismo trabajo que el de los colonos, con estas
@@ -958,7 +958,18 @@ en el morral*). Lejos del jugador cada uno sigue a su manera, sin moverse.
   se guarda: al cargar está al pie de la escalera y lo vuelve a plantar. Si en los cofres no hay nada de lo que
   falta, se queda parado diciendo qué (*faltan 12 de Madera en los cofres*). Varios comparten obra: cada
   uno descuenta lo que ya traen los demás. Acabada, avisa y lo sobrante vuelve al cofre. Lleva la cuenta
-  de los bloques puestos. Lejos: un viaje cada 30 s y un martillazo cada 2,5 s.
+  de los bloques puestos. Lejos: un viaje cada 30 s y un martillazo cada 2,5 s. Sin obra que levantar,
+  si una obra de muralla de su zona espera su terreno (`Wall.waits_for_ground`), lo abre él a pico
+  (`SettlerDig` con `only_grid`); para eso pide un **pico** como cualquier herramienta
+  (`SettlerBuild.wants_pick`) y se lo queda en la jornada. Ver [Murallas](walls.md).
+- **Cavador** (`SettlerDig`, **Abre el terreno**): abre a pico los tramos sin abrir de las calzadas de
+  su zona, también las franjas y las explanadas de las murallas ([Calzadas](roads.md),
+  [Murallas](walls.md)). Necesita un **pico**. Se pone al lado del tramo, fuera de la franja, y le da
+  golpes como los del jugador (`Road.work_hit`, con la fuerza de su pico) hasta dejarlo hecho. Va antes a
+  los tramos que espera una obra de muralla (`Wall.awaited`) y, de ellos y de los demás, al más
+  cercano. Cada tramo lo abre uno solo, y el que tiene algo encima lo deja 45 s. La piedra que sale va al
+  cofre de los mineros cada 20. En la jornada hace falta mientras quede terreno sin abrir a 60 m de la
+  base. Lejos del jugador no cava (el terreno no está cargado): espera a que vuelva.
 - **Guardia** (`SettlerGuard`, **Guardia de día / de noche**): vigila la zona marcada. Hasta 7 m de lado (5 m del centro a la esquina) es un **puesto** (se queda
   en el centro mirando alrededor); más grande, una **ronda** por 8 puntos repartidos por su borde, un
   poco hacia dentro, parándose a mirar hacia fuera. El de día vigila

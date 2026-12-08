@@ -138,6 +138,16 @@ static func normalize(config: Dictionary) -> Dictionary:
 	if top not in TOPS:
 		top = DEFAULT.top
 	var d := {"shape": shape, "top": top}
+	# Los huecos de más (una torre de muralla, WallDesign: las puertas al adarve), si los lleva.
+	var extra: Array = config.get("openings", [])
+	if not extra.is_empty():
+		var cells: Array = []
+		for cell: Variant in extra:
+			if cell is Array and (cell as Array).size() == 3:
+				cells.append([int(cell[0]), int(cell[1]), int(cell[2])])
+			elif cell is Vector3i:
+				cells.append([cell.x, cell.y, cell.z])
+		d["openings"] = cells
 	for axis: String in ["floors", "length", "width", "wing", "diameter", "chimneys"]:
 		d[axis] = int(config.get(axis, DEFAULT[axis]))
 	# En el orden en que dependen unas de otras: el ancho de la casa larga no pasa del largo; el largo de
@@ -808,6 +818,10 @@ static func blueprint(design: Dictionary) -> Dictionary:
 	for window in windows(d):
 		b.erase(_key(window.cell))
 
+	# Los huecos de más (las puertas de una torre de muralla al adarve).
+	for cell: Vector3i in openings(d):
+		b.erase(_key(cell))
+
 	# Las chimeneas, pegadas al muro de atrás: el hogar entre dos jambas, la campana encima y el cañón
 	# hasta salir por el faldón.
 	var cz := CHIMNEY_Z
@@ -986,6 +1000,27 @@ static func _merlon(fp: Dictionary, c: Vector2i) -> bool:
 ## iglesia, la torre en cada piso y la nave en el suyo, cada una contando desde su centro.
 static func windows(design: Dictionary) -> Array[Dictionary]:
 	var d := normalize(design)
+	var gaps := openings(d)
+	if gaps.is_empty():
+		return _windows(d)
+	# Donde hay un hueco de más (una puerta al adarve) no va ventana: su marco la estrecharía.
+	var out: Array[Dictionary] = []
+	for window in _windows(d):
+		if not gaps.has(window.cell):
+			out.append(window)
+	return out
+
+
+## Los huecos de más de [design] ("openings": las puertas de una torre de muralla al adarve), en celdas
+## del blueprint.
+static func openings(design: Dictionary) -> Array[Vector3i]:
+	var out: Array[Vector3i] = []
+	for cell: Array in design.get("openings", []):
+		out.append(Vector3i(int(cell[0]), int(cell[1]), int(cell[2])))
+	return out
+
+
+static func _windows(d: Dictionary) -> Array[Dictionary]:
 	if str(d.shape) == "long":
 		return _long_windows(d)
 	var out: Array[Dictionary] = []

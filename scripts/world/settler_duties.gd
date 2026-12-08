@@ -44,7 +44,7 @@ const ASK_REACH := 90.0
 const ASK_REPEAT := 300.0
 ## Lo que dicen los oficios cuando les falta la herramienta (SettlerWork.block).
 const TOOL_KEYS := ["SETTLER_NEED_WEAPON", "SETTLER_NEED_ROD", "SETTLER_NEED_HAMMER", "SETTLER_NEED_HOE",
-	"SETTLER_NEED_SKIN"]
+	"SETTLER_NEED_SKIN", "SETTLER_NEED_PICK"]
 
 ## Las tareas: {"job" (SettlerWork.Job), "shift", "zone_id" (-1: sin zona del trono), "at" (marco del
 ## terreno; INF: alrededor de la base), "radius", "half", "axis" (la forma, WorkArea), "worked" (s)}.
@@ -309,13 +309,16 @@ func _fullness(job: SettlerWork.Job, stock: Dictionary) -> float:
 			return 0.0 if bool(stock.sites) else 1.0
 		SettlerWork.Job.SMITH:
 			return 0.0 if bool(stock.requests) else 1.0
+		SettlerWork.Job.DIG:
+			return 0.0 if bool(stock.ground) else 1.0
 	return 0.5
 
 
 ## Lo que hay en la base: leña y piedra de los cofres, días de comida, lo lleno de los bebederos (0-1),
 ## si hay obras sin acabar y si hay herramientas pedidas.
 func _stock() -> Dictionary:
-	var out := {"wood": 0, "stone": 0, "food_days": FOOD_DAYS, "water": 1.0, "sites": false, "requests": false}
+	var out := {"wood": 0, "stone": 0, "food_days": FOOD_DAYS, "water": 1.0, "sites": false, "requests": false,
+		"ground": false}
 	var home := _w.home()
 	if not home.is_finite():
 		return out
@@ -348,7 +351,23 @@ func _stock() -> Dictionary:
 			out.sites = true
 			break
 	out.requests = not SettlerTools.pending(home, SettlerWork.CHEST_REACH).is_empty()
+	out.ground = _ground_near(tree, home)
 	return out
+
+
+## Si hay terreno de calzada o de muralla sin abrir a menos de SettlerWork.WORK_RADIUS m de [home].
+static func _ground_near(tree: SceneTree, home: Vector3) -> bool:
+	for node in tree.get_nodes_in_group(Road.GROUP):
+		var road := node as Road
+		if road == null or road.is_queued_for_deletion() or road.finished_pieces() >= road.pieces():
+			continue
+		var terrain := road.voxel_terrain()
+		if terrain == null:
+			continue
+		for k in road.pieces():
+			if road.progress[k] < 1.0 and terrain.to_global(road.nodes[k]).distance_to(home) <= SettlerWork.WORK_RADIUS:
+				return true
+	return false
 
 
 ## Pasa a la tarea [i]: se la manda a su SettlerWork y mira sus herramientas.

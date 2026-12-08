@@ -111,6 +111,13 @@ static func draw(ci: RID, key: StringName, at: Vector2, size: float, color: Colo
 			_fill(ci, [at + Vector2(-h * 0.6, h * 0.45), at + Vector2(h * 0.7, h * 0.45), at + Vector2(h * 0.7, h * 0.75),
 				at + Vector2(-h * 0.6, h * 0.75)], color)
 			_line(ci, at + Vector2(-h * 0.1, -h * 0.95), at + Vector2(h * 0.45, -h * 0.6), color, w)
+		&"dig":
+			# El tramo abierto: el suelo a los lados, la zanja llana en medio, y un pico encima.
+			_poly(ci, [at + Vector2(-h, h * 0.2), at + Vector2(-h * 0.55, h * 0.2), at + Vector2(-h * 0.3, h * 0.75),
+				at + Vector2(h * 0.3, h * 0.75), at + Vector2(h * 0.55, h * 0.2), at + Vector2(h, h * 0.2)], color, w)
+			_line(ci, at + Vector2(h * 0.4, h * 0.05), at + Vector2(-h * 0.2, -h * 0.8), color, w * 0.9)
+			_poly(ci, [at + Vector2(-h * 0.8, -h * 0.3), at + Vector2(-h * 0.45, -h * 0.75), at + Vector2(h * 0.15, -h * 0.95)],
+				color, w * 1.1)
 		&"build":
 			# Un mazo: el mango y la cabeza.
 			_line(ci, at + Vector2(0, h), at + Vector2(0, -h * 0.4), color, w)

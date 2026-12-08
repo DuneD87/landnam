@@ -10,8 +10,9 @@ extends CanvasLayer
 ## - arriba, el tamaño de celda.
 ## Al final de los materiales, «Naval» (las piezas de casco y la vela), «Puertas» (puertas y
 ## trampillas a medida), «Cercas» (postes y varas, portillos), «Pozos» (el brocal a medida: lo coloca
-## el jugador, well_requested), «Casas» (la casa a medida: house_requested) y «Calzadas» (el ancho; se
-## trazan punto a punto: road_requested), cada una con su panel en lugar de los bloques y la ficha.
+## el jugador, well_requested), «Casas» (la casa a medida: house_requested), «Calzadas» (el ancho; se
+## trazan punto a punto: road_requested) y «Murallas» (el muro, las torres y el portón; se trazan punto a
+## punto: wall_requested), cada una con su panel en lugar de los bloques y la ficha.
 ## Un clic en un bloque (o «Construir con este bloque») lo deja como el que pone el martillo, en
 ## modo poner, y cierra el menú. Se abre desde la rueda del martillo o con su tecla, y se cierra con
 ## Esc, la tecla, el aspa o un clic fuera de la ventana.
@@ -24,6 +25,8 @@ signal well_requested(design: Dictionary, cell: float)
 signal house_requested(design: Dictionary)
 ## «Trazar la calzada» (RoadBuildPanel): su ancho (m).
 signal road_requested(width: float)
+## «Trazar la muralla» (WallBuildPanel): las medidas de WallDesign.
+signal wall_requested(design: Dictionary)
 
 const BACKDROP_SHADER := preload("res://shaders/ui/backdrop.gdshader")
 ## Medidas en la escala base de 1440 px de alto.
@@ -39,6 +42,7 @@ const FENCES_CATEGORY := "fences"
 const WELLS_CATEGORY := "wells"
 const HOUSES_CATEGORY := "houses"
 const ROADS_CATEGORY := "roads"
+const WALLS_CATEGORY := "walls"
 
 var building_system: BuildingSystem
 var inventory: Inventory
@@ -76,6 +80,7 @@ var _fence_panel: FenceBuildPanel
 var _well_panel: WellBuildPanel
 var _house_panel: HouseBuildPanel
 var _road_panel: RoadBuildPanel
+var _wall_panel: WallBuildPanel
 
 
 func _ready() -> void:
@@ -151,7 +156,8 @@ func _refresh() -> void:
 	var wells := _material_id == WELLS_CATEGORY
 	var houses := _material_id == HOUSES_CATEGORY
 	var roads := _material_id == ROADS_CATEGORY
-	var own_panel := naval or doors or fences or wells or houses or roads
+	var walls := _material_id == WALLS_CATEGORY
+	var own_panel := naval or doors or fences or wells or houses or roads or walls
 	_center.visible = not own_panel
 	_detail_box.visible = not own_panel
 	_naval_panel.visible = naval
@@ -160,6 +166,12 @@ func _refresh() -> void:
 	_well_panel.visible = wells
 	_house_panel.visible = houses
 	_road_panel.visible = roads
+	_wall_panel.visible = walls
+	if walls:
+		if _wall_panel.building_system == null:
+			_wall_panel.configure(building_system, inventory)
+		else:
+			_wall_panel.refresh()
 	if roads:
 		if _road_panel.building_system == null:
 			_road_panel.configure(building_system, inventory)
@@ -315,6 +327,12 @@ func _build_ui() -> void:
 	_road_panel.road_picked.connect(func(width: float) -> void:
 		close()
 		road_requested.emit(width))
+	_wall_panel = WallBuildPanel.new()
+	body.add_child(_wall_panel)
+	_wall_panel.visible = false
+	_wall_panel.wall_picked.connect(func(design: Dictionary) -> void:
+		close()
+		wall_requested.emit(design))
 
 	column.add_child(HSeparator.new())
 	var hint := _label("BUILD_MENU_HINT", &"HintLabel")
@@ -385,6 +403,7 @@ func _apply_scale() -> void:
 	_well_panel.apply_scale(s)
 	_house_panel.apply_scale(s)
 	_road_panel.apply_scale(s)
+	_wall_panel.apply_scale(s)
 	for button: Button in _tile_buttons.values():
 		button.custom_minimum_size = TILE * s
 
@@ -481,6 +500,17 @@ func _rebuild_rail() -> void:
 	roads.pressed.connect(_set_material.bind(ROADS_CATEGORY))
 	_rail_detail.add_child(roads)
 	_material_buttons[ROADS_CATEGORY] = roads
+	var walls := Button.new()
+	walls.theme_type_variation = &"RailButton"
+	walls.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	walls.toggle_mode = true
+	walls.button_group = _rail_group
+	walls.focus_mode = Control.FOCUS_NONE
+	walls.text = "WALL_BUILD_TITLE"
+	walls.set_pressed_no_signal(_material_id == WALLS_CATEGORY)
+	walls.pressed.connect(_set_material.bind(WALLS_CATEGORY))
+	_rail_detail.add_child(walls)
+	_material_buttons[WALLS_CATEGORY] = walls
 
 
 func _rebuild_recent() -> void:
@@ -515,6 +545,8 @@ func _set_material(mat_id: String) -> void:
 		_house_panel.configure(building_system, inventory)
 	elif mat_id == ROADS_CATEGORY:
 		_road_panel.configure(building_system, inventory)
+	elif mat_id == WALLS_CATEGORY:
+		_wall_panel.configure(building_system, inventory)
 	_refresh()
 	for id: String in _material_buttons:
 		(_material_buttons[id] as Button).set_pressed_no_signal(id == mat_id)
@@ -581,7 +613,7 @@ func _pick(item: ItemData) -> void:
 
 func _show(item: ItemData) -> void:
 	if _material_id in [NAVAL_CATEGORY, DOORS_CATEGORY, FENCES_CATEGORY, WELLS_CATEGORY, HOUSES_CATEGORY,
-			ROADS_CATEGORY]:
+			ROADS_CATEGORY, WALLS_CATEGORY]:
 		_detail_box.visible = false
 		return
 	_shown = item

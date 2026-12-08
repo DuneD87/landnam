@@ -266,10 +266,13 @@ func work_per_hit() -> float:
 
 ## Por qué ahora un golpe no pondría nada: &"missing" (le falta material para todo lo que queda),
 ## &"blocked" (lo único que se puede poner está donde está alguien de [bodies], posiciones de los
-## pies en el mundo) o &"done"; &"" si pondría algo.
+## pies en el mundo), &"ground" (la obra de una muralla cuyo terreno aún no se ha abierto a pico:
+## Wall.waits_for_ground) o &"done"; &"" si pondría algo.
 func work_problem(bodies: Array = []) -> StringName:
 	if is_complete():
 		return &"done"
+	if Wall.waits_for_ground(get_grid_id()):
+		return &"ground"
 	var boxes := _body_boxes(bodies)
 	var blocked := false
 	for i in range(_cursor, _state.size()):

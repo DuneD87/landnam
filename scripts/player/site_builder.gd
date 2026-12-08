@@ -233,6 +233,8 @@ func _problem_text(problem: StringName) -> String:
 			return tr("SITE_BLOCKED")
 		&"done":
 			return tr("SITE_DONE")
+		&"ground":
+			return tr("WALL_SITE_GROUND")
 	return ""
 
 

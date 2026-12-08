@@ -8,8 +8,10 @@ extends Node3D
 ## se ve más tenue) y donde flota hay que rellenar. El tramo que trabajaría el golpe de pico (Road.aimed,
 ## mirado como el golpe) se resalta. Los tramos terminados ya los pinta el terreno.
 ##
-## Trazando una calzada (RoadPlacer) se ven todas las de alrededor, también lo terminado (tenue), y el
-## tramo que se mira va en rojo: es el que quita Supr (con mayúsculas, la calzada entera).
+## Trazando una calzada (RoadPlacer) o una muralla (WallPlacer) se ven todas las de alrededor, también lo
+## terminado (tenue), y el tramo que se mira va en rojo: es el que quita Supr (con mayúsculas, la calzada
+## entera; trazando murallas, la muralla entera). El terreno de las murallas (la franja y la explanada de
+## cada torre) son calzadas como las demás.
 
 ## Hasta dónde de los pies se marcan los tramos (m) y cada cuánto se rehace (s).
 const REACH := 80.0
@@ -95,7 +97,8 @@ func _active() -> bool:
 
 
 func _tracing() -> bool:
-	return _player.road_placer != null and _player.road_placer.is_active()
+	return (_player.road_placer != null and _player.road_placer.is_active()) \
+		or (_player.wall_placer != null and _player.wall_placer.is_active())
 
 
 ## Rehace las marcas de los tramos cercanos. false si no hay ninguno que marcar.
@@ -136,10 +139,14 @@ func _rebuild() -> bool:
 
 
 ## El tramo [k] de [road] (marco del terreno): el velo, los bordes y las estacas. Trazando ([tracing]),
-## lo terminado tenue y el apuntado en rojo.
+## lo terminado tenue y el apuntado en rojo. La explanada de una torre de muralla (una calzada de un
+## tramo más ancho que largo) va redonda.
 func _piece(road: Road, k: int, is_aimed: bool, tracing: bool) -> void:
 	var a := road.nodes[k]
 	var b := road.nodes[k + 1]
+	if road.wall_id != "" and road.pieces() == 1 and road.width > a.distance_to(b) * 2.0:
+		_pad(road, is_aimed, tracing)
+		return
 	var up_a := a.normalized()
 	var up_b := b.normalized()
 	var across := (b - a).cross((up_a + up_b) * 0.5).normalized()
@@ -172,6 +179,40 @@ func _piece(road: Road, k: int, is_aimed: bool, tracing: bool) -> void:
 		_stake(corner[0], corner[1], across, stake_color)
 
 
+## La explanada redonda de una torre de muralla ([road], de un tramo): el velo, el borde y estacas
+## alrededor, con los colores de un tramo.
+func _pad(road: Road, is_aimed: bool, tracing: bool) -> void:
+	var center := (road.nodes[0] + road.nodes[1]) * 0.5
+	var up := center.normalized()
+	var x := (road.nodes[1] - road.nodes[0]).normalized()
+	var z := up.cross(x).normalized()
+	var radius := road.width * 0.5
+	var color := PENDING_COLOR.lerp(DONE_COLOR, road.progress[0])
+	var veil := VEIL_AIM_ALPHA if is_aimed else VEIL_ALPHA
+	var highlight := AIM_COLOR
+	if tracing and is_aimed:
+		color = REMOVE_COLOR
+		highlight = REMOVE_COLOR
+	elif tracing and road.progress[0] >= 1.0:
+		color = FINISHED_COLOR
+		veil = FINISHED_ALPHA
+	var sides := 24
+	var lift := up * LIFT
+	for i in sides:
+		var a0 := TAU * i / sides
+		var a1 := TAU * (i + 1) / sides
+		var p0 := center + (x * cos(a0) + z * sin(a0)) * radius + lift
+		var p1 := center + (x * cos(a1) + z * sin(a1)) * radius + lift
+		var q0 := center + (x * cos(a0) + z * sin(a0)) * (radius - EDGE) + lift
+		var q1 := center + (x * cos(a1) + z * sin(a1)) * (radius - EDGE) + lift
+		for v: Vector3 in [center + lift, q0, q1]:
+			_mesh.surface_set_color(Color(color, veil))
+			_mesh.surface_add_vertex(v)
+		_quad(p0, p1, q1, q0, Color(highlight if is_aimed else color, EDGE_ALPHA))
+		if i % 3 == 0:
+			_stake(p0, up, (p0 - center).normalized().cross(up), Color(highlight if is_aimed else color, STAKE_ALPHA))
+
+
 ## Una estaca en [at] hacia [up]: dos tiras cruzadas, para que se vea de cualquier lado.
 func _stake(at: Vector3, up: Vector3, across: Vector3, color: Color) -> void:
 	var side := across * STAKE_WIDTH * 0.5
@@ -190,6 +231,8 @@ func _quad(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, color: Color) -> 
 ## El tramo que trabajaría ahora un golpe de pico: lo que mira la cámara a su alcance, como
 ## ActionController.dig_ahead; trazando, el que se mira (el que quitaría Supr). [Road, tramo] o [].
 func _aimed() -> Array:
+	if _player.wall_placer != null and _player.wall_placer.is_active():
+		return _player.wall_placer.aimed_piece()
 	if _tracing():
 		return _player.road_placer.aimed_piece()
 	if not RockMining.mines(_player.combat.weapon()):

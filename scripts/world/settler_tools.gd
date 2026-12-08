@@ -33,7 +33,7 @@ static func kinds_for(job: SettlerWork.Job) -> Array[StringName]:
 	match job:
 		SettlerWork.Job.FELL:
 			return [&"axe"]
-		SettlerWork.Job.MINE:
+		SettlerWork.Job.MINE, SettlerWork.Job.DIG:
 			return [&"pick"]
 		SettlerWork.Job.CLEAR:
 			return [&"axe", &"pick"]
@@ -56,6 +56,9 @@ static func keeps_for(job: SettlerWork.Job) -> Array[StringName]:
 	var out := kinds_for(job)
 	if job == SettlerWork.Job.FARM:
 		out.append(&"skin")
+	# El constructor abre con pico el terreno de las obras de muralla (SettlerBuild).
+	if job == SettlerWork.Job.BUILD:
+		out.append(&"pick")
 	return out
 
 
@@ -105,6 +108,10 @@ static func missing(c: Companion, job: SettlerWork.Job) -> Array[StringName]:
 	for kind in kinds_for(job):
 		if not has(c, kind):
 			out.append(kind)
+	# El constructor con una obra de muralla que espera su terreno: también un pico, para abrirlo.
+	if job == SettlerWork.Job.BUILD and c.work.task is SettlerBuild and (c.work.task as SettlerBuild).wants_pick \
+			and not has(c, &"pick"):
+		out.append(&"pick")
 	return out
 
 

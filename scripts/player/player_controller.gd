@@ -66,6 +66,13 @@ var minimap: Minimap
 var blueprint_placer: BlueprintPlacer
 ## El trazado de una calzada (B → Calzadas), punto a punto.
 var road_placer: RoadPlacer
+var wall_placer: WallPlacer
+## El trazado con el que se estaba (&"road" o &"wall"): aparcado al soltar el martillo o al colocar otra
+## cosa, se vuelve a él con el martillo en la mano (_resume_trace). Esc dos veces lo descarta: el
+## primero avisa y deja DISCARD_WINDOW ms para el segundo (_discard_until).
+var _last_trace := &""
+var _discard_until := 0
+const DISCARD_WINDOW := 3000
 ## Rueda del martillo (clic derecho con el martillo en la mano).
 var build_radial: BuildRadialMenu
 var debug_stats: DebugStats
@@ -502,8 +509,9 @@ func _sync_build_mode() -> void:
 	# fantasma ya no se va al confirmar, se iría con el martillo.
 	if not hammer and blueprint_placer != null and blueprint_placer.is_active():
 		blueprint_placer.cancel()
-	if not hammer and road_placer != null and road_placer.is_active():
-		road_placer.cancel()
+	# Un trazado a medias no se pierde: se aparca y se sigue viendo (_resume_trace vuelve a él).
+	if not hammer:
+		_hold_traces()
 	if building_system.is_sail_mode() and not hammer:
 		building_system.select_placeable(null)
 	elif hammer and building_system.is_prop_mode() and not building_system.is_sail_mode():
@@ -673,6 +681,7 @@ func _ready():
 	build_menu.well_requested.connect(_on_well_requested)
 	build_menu.house_requested.connect(_on_house_requested)
 	build_menu.road_requested.connect(_on_road_requested)
+	build_menu.wall_requested.connect(_on_wall_requested)
 	ship_spawn_menu = ShipSpawnMenu.new()
 	ship_spawn_menu.spawn_requested.connect(_on_ship_spawn_requested)
 	add_child(ship_spawn_menu)
@@ -689,6 +698,9 @@ func _ready():
 	road_placer = RoadPlacer.new()
 	road_placer.finished.connect(_set_scroll_consumers_enabled.bind(true))
 	add_child(road_placer)
+	wall_placer = WallPlacer.new()
+	wall_placer.finished.connect(_set_scroll_consumers_enabled.bind(true))
+	add_child(wall_placer)
 	# Después de la cámara en el árbol: recibe la entrada antes que ella y se queda el ratón.
 	build_radial = BuildRadialMenu.new()
 	build_radial.option_chosen.connect(_on_build_radial_chosen)
@@ -1361,8 +1373,11 @@ func _process(_delta: float) -> void:
 	_perform_raycast()
 	if blueprint_placer and blueprint_placer.is_active():
 		blueprint_placer.update_aim()
-	if road_placer and road_placer.is_active():
+	if road_placer and road_placer.has_draft():
 		road_placer.update_aim()
+	if wall_placer and wall_placer.has_draft():
+		wall_placer.update_aim()
+	_resume_trace()
 	_update_path_pace(_delta)
 
 
@@ -1487,8 +1502,8 @@ func _input(event):
 		if blueprint_placer and blueprint_placer.is_active():
 			blueprint_placer.cancel()
 			return
-		if road_placer and road_placer.is_active():
-			road_placer.cancel()
+		if (road_placer and road_placer.is_active()) or (wall_placer and wall_placer.is_active()):
+			_discard_trace()
 			return
 		if build_radial and build_radial.is_open():
 			build_radial.close()
@@ -1576,6 +1591,8 @@ func _input(event):
 	if blueprint_placer.is_active() and _handle_blueprint_placement(event):
 		return
 	if road_placer.is_active() and _handle_road_placement(event):
+		return
+	if wall_placer.is_active() and _handle_wall_placement(event):
 		return
 
 	if free_flight_enabled:
@@ -1745,6 +1762,7 @@ func _on_blueprint_load_requested(blueprint_name: String, as_static: bool) -> vo
 
 	grid_manipulator_menu.close()
 	capture_mouse(true)
+	_hold_traces()
 	blueprint_placer.begin(data, planet, self, camera, as_static, blueprint_name, inventory)
 	# La rueda solo se le cede al placer si de verdad ha arrancado; si no, el zoom se quedaría
 	# apagado para siempre.
@@ -1759,6 +1777,7 @@ func _on_well_requested(design: Dictionary, cell: float) -> void:
 	if not planet:
 		return
 	capture_mouse(true)
+	_hold_traces()
 	blueprint_placer.begin(WellDesign.blueprint(design, cell), planet, self, camera, true, tr("WELL_SITE_NAME"),
 		inventory, {"design": design, "cell": cell})
 	if blueprint_placer.is_active():
@@ -1771,6 +1790,7 @@ func _on_house_requested(design: Dictionary) -> void:
 	if not planet:
 		return
 	capture_mouse(true)
+	_hold_traces()
 	blueprint_placer.begin(HouseDesign.blueprint(design), planet, self, camera, true, tr("HOUSE_SITE_NAME"),
 		inventory, {}, {"design": HouseDesign.normalize(design)})
 	if blueprint_placer.is_active():
@@ -1783,17 +1803,124 @@ func _on_road_requested(width: float) -> void:
 	if not planet:
 		return
 	capture_mouse(true)
+	wall_placer.hold()
 	road_placer.aim_collision_mask = ray_collision_mask & ~PhysicsLayers.CLIMBABLE
 	road_placer.begin(planet, self, camera, width)
 	if road_placer.is_active():
+		_last_trace = &"road"
 		_set_scroll_consumers_enabled(false)
 		hotbar.notify(tr("ROAD_PLACE_BEGIN"))
 
 
-## Si se está colocando un blueprint o trazando una calzada: el clic y la rueda son suyos.
+## «Trazar la muralla» del menú de bloques: se traza punto a punto (WallPlacer) y queda una muralla
+## (Wall): su terreno, que se abre a picazos, y sus obras, que se levantan con el martillo.
+func _on_wall_requested(design: Dictionary) -> void:
+	if not planet:
+		return
+	capture_mouse(true)
+	road_placer.hold()
+	wall_placer.aim_collision_mask = ray_collision_mask & ~PhysicsLayers.CLIMBABLE
+	wall_placer.begin(planet, self, camera, design)
+	if wall_placer.is_active():
+		_last_trace = &"wall"
+		_set_scroll_consumers_enabled(false)
+		hotbar.notify(tr("WALL_PLACE_BEGIN"))
+
+
+## Aparca los trazados a medias (calzada y muralla): se siguen viendo, sin recoger nada.
+func _hold_traces() -> void:
+	if road_placer != null:
+		road_placer.hold()
+	if wall_placer != null:
+		wall_placer.hold()
+
+
+## Con el martillo en la mano y nada más entre manos (ni otro trazado, ni un blueprint, ni el menú),
+## vuelve al último trazado aparcado.
+func _resume_trace() -> void:
+	if _last_trace == &"" or road_placer == null or wall_placer == null:
+		return
+	var road := _last_trace == &"road"
+	if not (road_placer.has_draft() if road else wall_placer.has_draft()):
+		_last_trace = &""
+		return
+	if road_placer.is_active() or wall_placer.is_active() or blueprint_placer.is_active() \
+			or build_menu.visible or not _holds_hammer():
+		return
+	if road:
+		road_placer.resume()
+	else:
+		wall_placer.resume()
+	_set_scroll_consumers_enabled(false)
+
+
+## Esc trazando: el primero avisa; otro antes de DISCARD_WINDOW ms descarta el trazado.
+func _discard_trace() -> void:
+	var now := Time.get_ticks_msec()
+	if now > _discard_until:
+		_discard_until = now + DISCARD_WINDOW
+		hotbar.notify(tr("TRACE_DISCARD_CONFIRM"))
+		return
+	_discard_until = 0
+	if road_placer.is_active():
+		road_placer.cancel()
+	if wall_placer.is_active():
+		wall_placer.cancel()
+	hotbar.notify(tr("TRACE_DISCARDED"))
+
+
+## Si se está colocando un blueprint o trazando una calzada o una muralla: el clic y la rueda son suyos.
 func is_placing() -> bool:
 	return (blueprint_placer != null and blueprint_placer.is_active()) \
-		or (road_placer != null and road_placer.is_active())
+		or (road_placer != null and road_placer.is_active()) \
+		or (wall_placer != null and wall_placer.is_active())
+
+
+## Trazando una muralla: clic izquierdo pone un punto (en el primero, cierra el recinto; en el último, la
+## termina), derecho quita el último, E o Intro la trazan, T quita o pone la torre del punto que se mira,
+## P el portón en el lado que se mira, F da la vuelta al parapeto, la rueda cambia el alto y Supr quita la
+## muralla trazada que se mira. Devuelve true si el evento se ha consumido.
+func _handle_wall_placement(event: InputEvent) -> bool:
+	var message := ""
+	var consumed := true
+	var key := event as InputEventKey
+	var pressed := key != null and key.pressed and not key.echo
+	if event.is_action_pressed("attack_1"):
+		var points := wall_placer.point_count()
+		message = wall_placer.click()
+		if message == "" and not wall_placer.is_active():
+			message = tr("WALL_PLACED")
+		elif message == "" and points == 0:
+			message = tr("WALL_PLACE_FIRST")
+	elif event.is_action_pressed("attack_2"):
+		wall_placer.undo()
+	elif event.is_action_pressed("action") or (pressed and key.keycode in [KEY_ENTER, KEY_KP_ENTER]):
+		message = wall_placer.confirm()
+		if message == "":
+			message = tr("WALL_PLACED")
+	elif pressed and key.keycode == KEY_T:
+		message = wall_placer.toggle_tower()
+	elif pressed and key.keycode == KEY_P:
+		message = wall_placer.toggle_gate()
+	elif pressed and key.keycode == KEY_F:
+		message = wall_placer.flip()
+	elif pressed and key.keycode == KEY_DELETE:
+		var back: Variant = wall_placer.remove_aimed()
+		if back == null:
+			message = tr("WALL_NONE_AIMED")
+		else:
+			BuildCost.give(back, inventory, self, gravity_direction)
+			message = tr("WALL_REMOVED")
+	elif event is InputEventMouseButton and event.pressed \
+			and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		wall_placer.change_height(1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -1)
+	else:
+		consumed = false
+	if message != "":
+		hotbar.notify(message)
+	if consumed:
+		get_viewport().set_input_as_handled()
+	return consumed
 
 
 ## Trazando una calzada: clic izquierdo pone un punto (en el último, la termina), derecho quita el

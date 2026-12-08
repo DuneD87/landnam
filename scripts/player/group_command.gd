@@ -35,11 +35,11 @@ const GOTO_RANGE := 80.0
 ## Trabajad: los oficios que se despliegan, en orden, y su texto en la rueda (el dibujo, el de
 ## SettlerOrders).
 const WORK_JOBS: Array[SettlerWork.Job] = [SettlerWork.Job.FELL, SettlerWork.Job.MINE, SettlerWork.Job.CLEAR,
-	SettlerWork.Job.HUNT, SettlerWork.Job.FISH, SettlerWork.Job.COOK, SettlerWork.Job.BUILD]
+	SettlerWork.Job.HUNT, SettlerWork.Job.FISH, SettlerWork.Job.COOK, SettlerWork.Job.BUILD, SettlerWork.Job.DIG]
 const WORK_LABELS := {SettlerWork.Job.FELL: "GROUP_WORK_FELL", SettlerWork.Job.MINE: "GROUP_WORK_MINE",
 	SettlerWork.Job.CLEAR: "GROUP_WORK_CLEAR", SettlerWork.Job.HUNT: "GROUP_WORK_HUNT",
 	SettlerWork.Job.FISH: "GROUP_WORK_FISH", SettlerWork.Job.COOK: "GROUP_WORK_COOK",
-	SettlerWork.Job.BUILD: "GROUP_WORK_BUILD"}
+	SettlerWork.Job.BUILD: "GROUP_WORK_BUILD", SettlerWork.Job.DIG: "GROUP_WORK_DIG"}
 ## El número sobre la cabeza: a MARK_HEIGHT m sobre los pies.
 const MARK_HEIGHT := Villager.BODY_HEIGHT + 0.45
 const MARK_ON := Color(0.93, 0.78, 0.45)

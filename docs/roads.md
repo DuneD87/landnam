@@ -23,11 +23,18 @@ Con el martillo, **B → Calzadas** elige el ancho (de 2 a 6 m, de medio en medi
 |---|---|
 | Clic izquierdo | Pone un punto donde se mira (a menos de 60 m de los pies: `POINT_REACH`); otra vez en el último (a menos de 1,2 m), la termina |
 | E o Intro | Termina la calzada |
-| Clic derecho | Quita el último punto; sin puntos, sale |
+| Clic derecho | Quita el último punto; sin puntos, nada |
 | Rueda | El ancho |
 | Supr | Quita el tramo de calzada que se mira (en rojo); si está en medio, la calzada se parte en dos, cada una con lo hecho (`Road.remove_piece`). Lo cavado se queda en el terreno |
 | Mayúsculas + Supr | Quita la calzada entera que se mira |
-| Esc | Sale sin trazarla |
+| Esc dos veces | Descarta el trazado |
+
+**El trazado a medias no se pierde.** Al soltar el martillo, al colocar otra cosa (una casa, un pozo,
+un blueprint) o al empezar otro trazado, se aparca (`hold`): se sigue viendo, sin la mirada, pero no
+recoge teclas, así que se puede, por ejemplo, cavar con el pico mirándolo. Con el martillo en la mano y
+nada más entre manos, se vuelve a él solo (`PlayerController._resume_trace`). Volver a pedirlo desde
+el menú también sigue con él, con las medidas nuevas. Solo se descarta con **Esc dos veces**: el primero
+avisa y el segundo, antes de 3 s, lo descarta. No se guarda con la partida.
 
 Una franja enseña la calzada sobre su perfil (se ve a través del terreno): en verde lo que vale y en rojo
 los tramos que no. Un poste marca cada punto y un aro del ancho de la calzada, donde iría el siguiente

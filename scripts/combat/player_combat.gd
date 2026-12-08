@@ -1567,14 +1567,26 @@ func _harvest(data: ItemData) -> void:
 				player.survival.notify(tr("WELL_FOUND") % player.action_controller.last_well.capacity())
 			&"well_water":
 				player.survival.notify(tr("WELL_HAS_WATER"))
-			&"road_work", &"road_piece", &"road_done":
+			&"road_work", &"road_piece", &"road_done", &"road_finished":
 				var road := player.action_controller.last_road
-				var key := {&"road_work": "ROAD_WORK", &"road_piece": "ROAD_PIECE_DONE", &"road_done": "ROAD_PIECE_ALREADY"}
 				var piece := player.action_controller.last_road_piece
-				player.survival.notify(tr(key[dug]) % [roundi(road.progress[piece] * 100.0),
-					road.finished_pieces(), road.pieces(), road.hits_left()])
-			&"road_finished":
-				player.survival.notify(tr("ROAD_FINISHED"))
+				var wall := Wall.of(player.get_tree(), road.wall_id)
+				if wall != null:
+					# La franja o la explanada de una muralla: cómo va todo su terreno y cuántas obras se
+					# pueden levantar ya.
+					var ground := wall.ground_totals()
+					var ready := wall.ready_parts()
+					if ground[0] >= ground[1]:
+						player.survival.notify(tr("WALL_GROUND_FINISHED"))
+					else:
+						player.survival.notify(tr("WALL_GROUND_WORK") % [roundi(road.progress[piece] * 100.0),
+							ground[0], ground[1], ground[2], ready[0], ready[1]])
+				elif dug == &"road_finished":
+					player.survival.notify(tr("ROAD_FINISHED"))
+				else:
+					var key := {&"road_work": "ROAD_WORK", &"road_piece": "ROAD_PIECE_DONE", &"road_done": "ROAD_PIECE_ALREADY"}
+					player.survival.notify(tr(key[dug]) % [roundi(road.progress[piece] * 100.0),
+						road.finished_pieces(), road.pieces(), road.hits_left()])
 			&"road_blocked":
 				player.survival.notify(tr("ROAD_BLOCKED"))
 	if not done:

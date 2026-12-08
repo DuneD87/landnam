@@ -10,16 +10,19 @@ extends Node3D
 ## - Clic izquierdo: pone un punto donde se mira (a menos de POINT_REACH m). Otra vez en el último,
 ##   la termina.
 ## - E o Intro: termina la calzada: queda trazada (Road) para abrirla a picazos.
-## - Clic derecho: quita el último punto; sin puntos, sale.
+## - Clic derecho: quita el último punto.
 ## - Rueda: el ancho. Supr: quita el tramo de calzada que se mira (en rojo: RoadGuide enseña las
 ##   calzadas de alrededor mientras se traza); si está en medio, la calzada se parte en dos. Mayúsculas
 ##   + Supr: la calzada entera. Lo cavado se queda en el terreno.
-## - Esc: sale sin trazarla.
+## - Esc dos veces: descarta el trazado.
+##
+## El trazado a medias no se pierde al soltar el martillo ni al trazar otra cosa: se aparca (hold), se
+## sigue viendo y se vuelve a él con el martillo en la mano (resume). Solo dura la sesión.
 ##
 ## Cada lado se mide al poner su punto (Road.sample): luego, lejos, su terreno puede no estar cargado.
 ## El lado hasta donde se mira se vuelve a medir según se mueve la mirada (PREVIEW_INTERVAL).
 
-## Se emite al salir del trazado.
+## Se emite al salir del trazado o al aparcarlo (hold).
 signal finished()
 
 ## Hasta dónde de los pies se pone un punto (m): más lejos el terreno no está cargado a su detalle.
@@ -45,6 +48,8 @@ var _player: Node3D
 var _camera: Camera3D
 var _terrain: VoxelLodTerrain
 var _active := false
+## El trazado a medias, aparcado (hold): se ve, pero no recoge nada.
+var _held := false
 var _width := Road.DEFAULT_WIDTH
 ## Los puntos puestos (marco del terreno) y lo medido bajo cada lado (Road.sample).
 var _points := PackedVector3Array()
@@ -89,7 +94,13 @@ func _ready() -> void:
 	add_child(_mesh_instance)
 
 
+## Si se está trazando (con un trazado a medias aparcado, no: has_draft).
 func is_active() -> bool:
+	return _active and not _held
+
+
+## Si hay un trazado, a medias o aparcado.
+func has_draft() -> bool:
 	return _active
 
 
@@ -100,6 +111,15 @@ func point_count() -> int:
 
 ## Empieza a trazar una calzada de [road_width] m en [planet] (con voxel_terrain).
 func begin(planet: Node3D, player: Node3D, camera: Camera3D, road_width: float) -> void:
+	if _active and planet == _planet and is_instance_valid(_terrain):
+		# Un trazado a medias: sigue con él, con el ancho nuevo.
+		_player = player
+		_camera = camera
+		_held = false
+		_show_hud()
+		change_width(roundi((road_width - _width) / Road.WIDTH_STEP))
+		update_aim()
+		return
 	_terrain = planet.get("voxel_terrain") as VoxelLodTerrain if planet != null else null
 	if _terrain == null or player == null or camera == null:
 		return
@@ -113,6 +133,7 @@ func begin(planet: Node3D, player: Node3D, camera: Camera3D, road_width: float) 
 	_preview_from = Vector3.INF
 	_layout = {}
 	_active = true
+	_held = false
 	_mesh_instance.visible = true
 	_show_hud()
 	update_aim()
@@ -123,8 +144,34 @@ func cancel() -> void:
 		_end()
 
 
+## Aparca el trazado a medias (al soltar el martillo, o al trazar otra cosa): se sigue viendo, sin la
+## mirada, pero no recoge nada hasta resume(). Solo se pierde con cancel() (Esc dos veces).
+func hold() -> void:
+	if not _active or _held:
+		return
+	_held = true
+	_aim_ok = false
+	_preview_edge = {}
+	_preview_from = Vector3.INF
+	_relayout()
+	_draw()
+	if _hud != null:
+		_hud.visible = false
+	finished.emit()
+
+
+## Vuelve al trazado aparcado (hold).
+func resume() -> void:
+	if not _active or not _held:
+		return
+	_held = false
+	_show_hud()
+	update_aim()
+
+
 func _end() -> void:
 	_active = false
+	_held = false
 	_points = PackedVector3Array()
 	_edges.clear()
 	_layout = {}
@@ -137,7 +184,12 @@ func _end() -> void:
 
 ## Cada fotograma: lo que se mira, el lado hasta ahí (cada PREVIEW_INTERVAL) y la franja.
 func update_aim() -> void:
-	if not _active or _camera == null or not _camera.current or not is_instance_valid(_terrain):
+	if not _active or not is_instance_valid(_terrain):
+		return
+	if _held:
+		_mesh_instance.global_transform = _terrain.global_transform
+		return
+	if _camera == null or not _camera.current:
 		return
 	var hit := _aim_hit()
 	_aim_ok = not hit.is_empty() and hit.collider is VoxelLodTerrain
@@ -179,12 +231,11 @@ func click() -> String:
 	return ""
 
 
-## Clic derecho: quita el último punto; sin puntos, sale.
+## Clic derecho: quita el último punto; sin puntos, nada (se sale con Esc dos veces).
 func undo() -> void:
 	if not _active:
 		return
 	if _points.is_empty():
-		_end()
 		return
 	_points.remove_at(_points.size() - 1)
 	if not _edges.is_empty():
@@ -228,11 +279,15 @@ func confirm() -> String:
 	return ""
 
 
-## El tramo de calzada que se mira (Road.aimed): [Road, tramo] o [].
+## El tramo de calzada que se mira (Road.aimed): [Road, tramo] o []. La franja de una muralla no: es de
+## la muralla (se quita trazando murallas).
 func aimed_piece() -> Array:
 	if not _active or not _aim_ok:
 		return []
-	return Road.aimed(get_tree(), _terrain.to_global(_aim))
+	var spot := Road.aimed(get_tree(), _terrain.to_global(_aim))
+	if not spot.is_empty() and (spot[0] as Road).wall_id != "":
+		return []
+	return spot
 
 
 ## Supr: quita el tramo que se mira (la calzada se parte en dos si está en medio) o, con [whole], la

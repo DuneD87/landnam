@@ -13,7 +13,11 @@ class_name SettlerBuild extends SettlerTask
 ## martillazo cada AWAY_HIT s. En campo (SettlerWork.field) usa primero lo de su morral y luego los
 ## cofres de cerca de la zona; lo que sobra se queda en el morral. Lo que falta a su obra lo piden a
 ## los que recolectan en campo cerca (demand, SettlerWork.plan_delivery), que lo traen directo a la obra
-## y se apuntan en _hauls como uno más. Ver docs/villagers.md.
+## y se apuntan en _hauls como uno más.
+##
+## Sin obra que levantar, si en su zona hay una obra de muralla que espera su terreno
+## (Wall.waits_for_ground), lo abre él con el pico (SettlerDig con only_grid); sin pico, lo pide como
+## cualquier herramienta (wants_pick, SettlerTools.missing). Ver docs/villagers.md.
 
 enum Phase {SEEK, FETCH, HAUL, HAMMER, RETURN}
 
@@ -56,9 +60,15 @@ var _trip_left := 0.0
 var _hit_left := 0.0
 ## Lo que falta y no hay en los cofres: {id: cantidad} (para decirlo).
 var _short := {}
+## El que abre el terreno de una obra de muralla (SettlerDig), y si le hace falta un pico para eso.
+var _digger: SettlerDig
+var wants_pick := false
 
 
 func stop() -> void:
+	if _digger != null:
+		_digger.stop()
+	wants_pick = false
 	_remove_scaffold()
 	_hauls.erase(c.get_instance_id())
 	_site = null
@@ -80,6 +90,8 @@ func describe() -> String:
 # --- Cerca ----------------------------------------------------------------------------------------
 
 func step(delta: float) -> Array:
+	if _digger != null and _digger._swing_left > 0.0:
+		return _digger._swinging(delta)
 	if _swing_left > 0.0:
 		_swing_left -= delta
 		if _impact_at >= 0.0:
@@ -103,7 +115,11 @@ func step(delta: float) -> Array:
 		_site = _find_site()
 		_phase = Phase.SEEK
 		if _site == null:
-			# Sin obra: lo que le haya quedado en el morral, al cofre.
+			# Sin obra: el terreno de una obra de muralla, si espera; si no, lo que le haya quedado en el
+			# morral, al cofre.
+			var digging := _dig_ground(delta)
+			if not digging.is_empty():
+				return digging
 			if _leftovers() > 0:
 				var going := _returning(delta)
 				if _phase == Phase.RETURN:
@@ -416,7 +432,7 @@ func _hammer() -> ItemData:
 
 
 func _site_ok() -> bool:
-	return SettlerWork._valid(_site) and not _site.is_complete()
+	return SettlerWork._valid(_site) and not _site.is_complete() and not Wall.waits_for_ground(_site.get_grid_id())
 
 
 ## La obra sin acabar de su zona más cercana a él, o null.
@@ -428,6 +444,9 @@ func _find_site() -> BlueprintSite:
 		var site := node as BlueprintSite
 		if site == null or not SettlerWork._valid(site) or site.is_complete() \
 				or float(_skip.get(site.get_instance_id(), 0.0)) > SettlerWork._now():
+			continue
+		# La obra de una muralla con el terreno sin abrir: aún no se puede levantar.
+		if Wall.waits_for_ground(site.get_grid_id()):
 			continue
 		if not shape.has(site.get_center(), site.get_radius()):
 			continue
@@ -551,4 +570,46 @@ func _block_short(no_chest: bool) -> void:
 
 ## Entre una cosa y otra (SettlerDuties).
 func can_switch() -> bool:
-	return _phase == Phase.SEEK
+	return _phase == Phase.SEEK and (_digger == null or _digger.can_switch())
+
+
+## Sin obra que levantar: abre a pico el terreno de la obra de muralla de su zona que lo espera (la más
+## cercana). [hacia dónde, a qué velocidad], o [] si no hay ninguna o no tiene con qué.
+func _dig_ground(delta: float) -> Array:
+	var waiting := _waiting_site()
+	wants_pick = waiting != null
+	if waiting == null:
+		if _digger != null:
+			_digger.stop()
+		return []
+	if _digger == null:
+		_digger = SettlerDig.new(w)
+	var pick := _digger.pick_tool()
+	if pick == null:
+		w.block("SETTLER_NEED_PICK")
+		return still()
+	if _digger.only_grid != waiting.get_grid_id():
+		_digger.stop()
+		_digger.only_grid = waiting.get_grid_id()
+	var going := _digger.work_step(delta, pick)
+	if going.is_empty():
+		return []
+	w.status = SettlerWork.Status.WORKING
+	return going
+
+
+## La obra de muralla de su zona, la más cercana, que espera su terreno, o null.
+func _waiting_site() -> BlueprintSite:
+	var shape := w.area()
+	var best: BlueprintSite
+	var best_d := INF
+	for node in c.get_tree().get_nodes_in_group(BlueprintSite.GROUP):
+		var site := node as BlueprintSite
+		if site == null or not SettlerWork._valid(site) or site.is_complete() \
+				or not Wall.waits_for_ground(site.get_grid_id()) or not shape.has(site.get_center(), site.get_radius()):
+			continue
+		var d := site.get_center().distance_to(c.global_position)
+		if d < best_d:
+			best = site
+			best_d = d
+	return best

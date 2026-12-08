@@ -86,6 +86,27 @@ func toggle(from: Vector3) -> void:
 	grid.set_prop_state(_key(), state)
 	AudioManager.play_3d(&"door_open" if open_side != 0 else &"door_close", center)
 	set_process(true)
+	# Las dos hojas de un portón (WallDesign: "gate" en su estado) se abren y se cierran juntas, hacia
+	# el mismo lado.
+	var gate := str(state.get("gate", ""))
+	if gate != "":
+		for node in get_tree().get_nodes_in_group(GROUP):
+			var twin := node as WoodenDoor
+			if twin != null and twin != self and twin._grid() == grid:
+				var twin_info: Dictionary = grid.get_all_props().get(twin._key(), {})
+				if str(twin_info.get("state", {}).get("gate", "")) == gate:
+					twin._follow(grid, twin_info, open_side)
+
+
+## La otra hoja de un portón: va hacia [side] (0, cerrada) con la que se ha empujado.
+func _follow(grid: GridBase, info: Dictionary, side: int) -> void:
+	open_side = side
+	if side != 0:
+		_swing_side = side
+	var state: Dictionary = info.get("state", {}).duplicate(true)
+	state["open"] = open_side
+	grid.set_prop_state(_key(), state)
+	set_process(true)
 
 
 func _process(delta: float) -> void:

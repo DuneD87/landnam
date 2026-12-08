@@ -77,6 +77,10 @@ var work := PackedFloat32Array()
 var cut := PackedFloat32Array()
 var progress := PackedFloat32Array()
 
+## La muralla (Wall) de la que es la franja o la explanada de una torre, o "": no se quita con Supr al
+## trazar calzadas y lo que dice el pico al cavarla es de la muralla.
+var wall_id := ""
+
 var entity_id := ""
 var save_category := "planet"
 var discard_on_load := true
@@ -243,6 +247,17 @@ static func profile(edges: Array[Dictionary], road_width: float, sea_radius := 0
 		for i in range(1, heights.size() - 1):
 			heights[i] = (before[i - 1] + before[i] * 2.0 + before[i + 1]) * 0.25
 	heights = _limit_grade(line, heights)
+	return layout(line, center, sides, missing, heights, road_width, sea_radius)
+
+
+## Lo que sale de un perfil ya hecho: los puntos [line] (marco del terreno), lo medido en cada uno
+## ([center], [sides], [missing], como en sample) y la altura del perfil en cada uno ([heights], m según
+## su vertical): {"nodes", "work", "cut", "problems", "length", "hits"}, como profile. También lo usa la
+## muralla (WallDesign), que fija sus propias alturas.
+static func layout(line: PackedVector3Array, center: PackedFloat32Array, sides: PackedVector2Array,
+		missing: PackedByteArray, heights: PackedFloat32Array, road_width: float, sea_radius := 0.0) -> Dictionary:
+	var out := {"nodes": PackedVector3Array(), "work": PackedFloat32Array(), "cut": PackedFloat32Array(),
+		"problems": PackedInt32Array(), "length": 0.0, "hits": 0}
 	for i in line.size():
 		out.nodes.append(line[i] + line[i].normalized() * heights[i])
 	var length := 0.0
@@ -419,6 +434,7 @@ func remove_piece(k: int) -> Road:
 		tail = Road.create(get_parent() as Node3D, {"nodes": nodes.slice(k + 1), "work": work.slice(k + 1),
 			"cut": cut.slice(k + 1)}, width)
 		tail.progress = progress.slice(k + 1)
+		tail.wall_id = wall_id
 	if k == 0:
 		queue_free()
 	else:
@@ -657,11 +673,12 @@ func get_save_data() -> Dictionary:
 	for p in nodes:
 		points.append_array([p.x, p.y, p.z])
 	return {"width": width, "nodes": points, "work": Array(work), "cut": Array(cut),
-		"progress": Array(progress)}
+		"progress": Array(progress), "wall": wall_id}
 
 
 func restore_save_data(data: Dictionary) -> void:
 	width = float(data.get("width", width))
+	wall_id = str(data.get("wall", ""))
 	var points: Array = data.get("nodes", [])
 	nodes = PackedVector3Array()
 	for i in range(0, points.size() - 2, 3):

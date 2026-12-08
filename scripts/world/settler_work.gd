@@ -37,7 +37,9 @@ class_name SettlerWork extends RefCounted
 ## lo traiga); al cocinero, en mano. Lo que nadie necesita sigue al cofre o al morral.
 
 ## Los nuevos, al final: se guardan por número.
-enum Job {NONE, FELL, MINE, CLEAR, BUILD, GUARD, HUNT, FISH, COOK, WATER, FARM, SMITH}
+## DIG: abrir a pico el terreno de calzadas y murallas (SettlerDig). Los nuevos, siempre al final: se
+## guardan por número.
+enum Job {NONE, FELL, MINE, CLEAR, BUILD, GUARD, HUNT, FISH, COOK, WATER, FARM, SMITH, DIG}
 ## Cómo va, para la charla (y en el futuro, lo que se ve sobre él). BLOCKED: parado por lo que dice
 ## reason (los oficios de SettlerTask).
 enum Status {IDLE, WORKING, NO_TOOL, NO_CHEST, CHEST_FULL, DONE, OFF_HOURS, AWAY, BLOCKED}
@@ -52,7 +54,7 @@ const JOB_IDS := {Job.FELL: &"fell", Job.MINE: &"mine", Job.CLEAR: &"clear", Job
 const JOB_NAMES := {Job.FELL: "SETTLER_JOB_FELL", Job.MINE: "SETTLER_JOB_MINE", Job.CLEAR: "SETTLER_JOB_CLEAR",
 	Job.BUILD: "SETTLER_JOB_BUILD", Job.GUARD: "SETTLER_JOB_GUARD", Job.HUNT: "SETTLER_JOB_HUNT",
 	Job.FISH: "SETTLER_JOB_FISH", Job.COOK: "SETTLER_JOB_COOK", Job.WATER: "SETTLER_JOB_WATER",
-	Job.FARM: "SETTLER_JOB_FARM", Job.SMITH: "SETTLER_JOB_SMITH"}
+	Job.FARM: "SETTLER_JOB_FARM", Job.SMITH: "SETTLER_JOB_SMITH", Job.DIG: "SETTLER_JOB_DIG"}
 ## Con hambre (o con sed) trabaja a este ritmo; con las dos, a su cuadrado.
 const HUNGRY_PACE := 0.5
 ## Dónde busca (m): alrededor de la base, o la zona que se limpia.
@@ -277,6 +279,8 @@ func _make_task(what: Job) -> SettlerTask:
 			return SettlerFarm.new(self)
 		Job.SMITH:
 			return SettlerSmith.new(self)
+		Job.DIG:
+			return SettlerDig.new(self)
 	return null
 
 
