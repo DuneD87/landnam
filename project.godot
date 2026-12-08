@@ -301,6 +301,7 @@ locale/translations=PackedStringArray("res://localization/translations.en.transl
 3d_physics/layer_13="pickup"
 3d_physics/layer_14="climbable"
 3d_physics/layer_17="sea_ice_floor"
+3d_physics/layer_18="furniture"
 
 [physics]
 

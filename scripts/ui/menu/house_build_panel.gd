@@ -1,20 +1,36 @@
 class_name HouseBuildPanel
 extends HBoxContainer
 
-## La casa del menú de bloques (B → Casas), a medida como el pozo: el largo (X, a lo largo de la
-## cumbrera) y el ancho (Z) por fuera de los muros, los pisos y las chimeneas (HouseDesign), con su vista
-## (que se gira arrastrando), lo que mide y lo que cuesta. «Colocar la casa» cierra el menú y la pone a
-## colocar como un blueprint (BlueprintPlacer, con la obra y la House).
+## La casa del menú de bloques (B → Casas), a medida como el pozo: la forma (casa larga, en L, redonda,
+## torre cuadrada o campanario) y sus medidas (HouseDesign.fields: largo, ancho o lado, ala, diámetro,
+## pisos, chimeneas y, en las torres, si acaban en paja o en almenas), con su vista (que se gira
+## arrastrando), lo que mide y lo que cuesta. «Colocar la casa» cierra el menú y la pone a colocar como un
+## blueprint (BlueprintPlacer, con la obra y la House).
 signal house_picked(design: Dictionary)
 
-const AXES := ["length", "width", "floors", "chimneys"]
-const AXIS_LABELS := ["HOUSE_LENGTH", "HOUSE_WIDTH", "HOUSE_FLOORS", "HOUSE_CHIMNEYS"]
+## Las medidas numéricas, cada una con su fila (se ven las de la forma elegida).
+const AXES := ["length", "width", "wing", "diameter", "floors", "chimneys"]
+const AXIS_LABELS := ["HOUSE_LENGTH", "HOUSE_WIDTH", "HOUSE_WING", "HOUSE_DIAMETER", "HOUSE_FLOORS", "HOUSE_CHIMNEYS"]
+## El texto de cada forma: nombre, descripción y consejo.
+const SHAPE_TEXT := {
+	"long": ["HOUSE_SHAPE_LONG", "HOUSE_DESCRIPTION", "HOUSE_BUILD_HINT"],
+	"ell": ["HOUSE_SHAPE_ELL", "HOUSE_DESC_ELL", "HOUSE_HINT_ELL"],
+	"round": ["HOUSE_SHAPE_ROUND", "HOUSE_DESC_ROUND", "HOUSE_HINT_ROUND"],
+	"tower": ["HOUSE_SHAPE_TOWER", "HOUSE_DESC_TOWER", "HOUSE_HINT_TOWER"],
+	"bell": ["HOUSE_SHAPE_BELL", "HOUSE_DESC_BELL", "HOUSE_HINT_BELL"],
+}
 
 var building_system: BuildingSystem
 var inventory: Inventory
 var _design := {}
 var _syncing := false
 var _fields: Array[SpinBox] = []
+var _field_labels: Array[Label] = []
+var _shape: OptionButton
+var _top: OptionButton
+var _top_label: Label
+var _description: Label
+var _hint: Label
 var _summary: Label
 var _cost: Label
 var _reason: Label
@@ -81,7 +97,22 @@ func _build_ui() -> void:
 	_controls = VBoxContainer.new()
 	panel.add_child(_controls)
 	_controls.add_child(_label("HOUSE_BUILD_TITLE", &"CardTitle"))
-	_controls.add_child(_label("HOUSE_DESCRIPTION", &"StatLabel"))
+	_shape = OptionButton.new()
+	for shape: String in HouseDesign.SHAPES:
+		_shape.add_item(SHAPE_TEXT[shape][0])
+	_shape.item_selected.connect(func(index: int) -> void:
+		if _syncing:
+			return
+		var shape: String = HouseDesign.SHAPES[index]
+		_design.shape = shape
+		_design.floors = HouseDesign.SHAPE_FLOORS[shape]
+		# Las torres dejan las chimeneas a 0: la casa vuelve con una.
+		if HouseDesign.has_stacks(_design):
+			_design.chimneys = maxi(int(_design.get("chimneys", 0)), 1)
+		_refresh())
+	_controls.add_child(_shape)
+	_description = _label("HOUSE_DESCRIPTION", &"StatLabel")
+	_controls.add_child(_description)
 	_controls.add_child(HSeparator.new())
 	var fields := GridContainer.new()
 	fields.columns = 2
@@ -89,13 +120,15 @@ func _build_ui() -> void:
 		var label := _label(AXIS_LABELS[axis], &"StatLabel")
 		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		fields.add_child(label)
+		_field_labels.append(label)
 		var field := SpinBox.new()
-		# El ancho va de dos en dos: impar, para que la cumbrera caiga en una fila.
-		field.step = 2.0 if AXES[axis] == "width" else 1.0
+		# El ancho y el diámetro van de dos en dos: impares, para que la cumbrera y la puerta caigan en
+		# una fila.
+		field.step = 2.0 if AXES[axis] in ["width", "diameter"] else 1.0
 		field.rounded = true
 		# Los pisos no tienen tope: las flechas llegan a FLOORS.y y se puede escribir más.
 		field.allow_greater = AXES[axis] == "floors"
-		if axis < 2:
+		if AXES[axis] in ["length", "width", "wing", "diameter"]:
 			field.suffix = "m"
 		field.value_changed.connect(func(value: float) -> void:
 			if not _syncing:
@@ -103,6 +136,17 @@ func _build_ui() -> void:
 				_refresh())
 		fields.add_child(field)
 		_fields.append(field)
+	_top_label = _label("HOUSE_TOP", &"StatLabel")
+	_top_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fields.add_child(_top_label)
+	_top = OptionButton.new()
+	for top: String in HouseDesign.TOPS:
+		_top.add_item("HOUSE_TOP_" + top.to_upper())
+	_top.item_selected.connect(func(index: int) -> void:
+		if not _syncing:
+			_design.top = HouseDesign.TOPS[index]
+			_refresh())
+	fields.add_child(_top)
 	_controls.add_child(fields)
 	_summary = _label("", &"StatLabel")
 	_controls.add_child(_summary)
@@ -111,7 +155,8 @@ func _build_ui() -> void:
 	var spacer := Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_controls.add_child(spacer)
-	_controls.add_child(_label("HOUSE_BUILD_HINT", &"HintLabel"))
+	_hint = _label("HOUSE_BUILD_HINT", &"HintLabel")
+	_controls.add_child(_hint)
 	_reason = _label("", &"WorseLabel")
 	_controls.add_child(_reason)
 	_use = Button.new()
@@ -142,15 +187,29 @@ func _build_stage() -> void:
 
 func _refresh() -> void:
 	_design = HouseDesign.normalize(_design)
+	var shape: String = _design.shape
+	var shown := HouseDesign.fields(shape)
 	_syncing = true
-	var limits := [HouseDesign.LENGTH, Vector2i(HouseDesign.min_width(int(_design.floors)),
-		mini(HouseDesign.WIDTH.y, int(_design.length))),
-		HouseDesign.FLOORS, Vector2i(0, HouseDesign.max_chimneys(int(_design.length), int(_design.floors)))]
+	_shape.selected = HouseDesign.SHAPES.find(shape)
+	_top.selected = HouseDesign.TOPS.find(str(_design.top))
+	_top_label.visible = "top" in shown
+	_top.visible = "top" in shown
 	for axis in AXES.size():
-		var range_limits: Vector2i = limits[axis]
+		var key: String = AXES[axis]
+		var range_limits := HouseDesign.limit(_design, key)
 		_fields[axis].min_value = range_limits.x
-		_fields[axis].max_value = range_limits.y
-		_fields[axis].value = int(_design[AXES[axis]])
+		_fields[axis].max_value = maxi(range_limits.x, range_limits.y)
+		_fields[axis].value = int(_design[key])
+		_fields[axis].visible = key in shown
+		_field_labels[axis].visible = key in shown
+		# En las torres, el ancho es el lado; en la iglesia, lo que se elige es su torre.
+		if key == "width":
+			_field_labels[axis].text = "HOUSE_TOWER_SIDE" if shape == "bell" \
+				else "HOUSE_SIDE" if shape == "tower" else "HOUSE_WIDTH"
+		elif key == "floors":
+			_field_labels[axis].text = "HOUSE_TOWER_FLOORS" if shape == "bell" else "HOUSE_FLOORS"
+	_description.text = SHAPE_TEXT[shape][1]
+	_hint.text = SHAPE_TEXT[shape][2]
 	_syncing = false
 
 	var data := HouseDesign.blueprint(_design)
@@ -163,8 +222,19 @@ func _refresh() -> void:
 			materials[id] = material.surface_material if material != null else null
 	_mesh.mesh = ChunkMeshBuilder.build_mesh(blocks, HouseDesign.CELL, Transform3D.IDENTITY, materials)
 	_mesh.position = -HouseDesign.outer_size(_design) * 0.5
-	_summary.text = tr("HOUSE_SUMMARY") % [int(_design.length), int(_design.width), int(_design.floors),
-		int(_design.chimneys), ItemTrait.number(HouseDesign.outer_size(_design).y)]
+	var size := HouseDesign.span(_design)
+	var parts: Array[String] = [tr("HOUSE_SUMMARY_SIZE") % [size.x, size.y, int(_design.floors),
+		ItemTrait.number(HouseDesign.outer_size(_design).y)]]
+	if HouseDesign.has_stacks(_design):
+		parts.append(tr("HOUSE_SUMMARY_CHIMNEYS") % int(_design.chimneys))
+	elif HouseDesign.hearth_count(_design) > 0:
+		parts.append(tr("HOUSE_SUMMARY_HEARTH"))
+	if shape == "bell":
+		parts.append(tr("HOUSE_SUMMARY_BELL"))
+	if HouseDesign.battlements(_design):
+		parts.append(tr("HOUSE_SUMMARY_BATTLEMENTS"))
+	parts.append(tr("HOUSE_SUMMARY_BLOCKS"))
+	_summary.text = " · ".join(parts)
 	var cost := HouseDesign.cost(_design)
 	var lines: Array[String] = []
 	for row: Array in BuildCost.rows(cost, inventory):

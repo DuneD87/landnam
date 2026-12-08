@@ -37,6 +37,11 @@ func _ready() -> void:
 		entity_id = "rowing_bench_%d_%d" % [Time.get_unix_time_from_system(), randi()]
 
 
+## Dónde quedan las caderas de quien se sienta (local).
+func seat_point() -> Vector3:
+	return SEAT
+
+
 ## Si está libre para [who] (nadie, o él mismo).
 func is_free_for(who: Node3D) -> bool:
 	return not is_instance_valid(occupant) or occupant == who

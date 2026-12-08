@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="SoundEvent" format=3]
+
+[ext_resource type="Script" path="res://scripts/audio/sound_event.gd" id="1_sound_event"]
+[ext_resource type="AudioStream" path="res://audio/effects/bell_toll_01.wav" id="2_clip"]
+[ext_resource type="AudioStream" path="res://audio/effects/bell_toll_02.wav" id="3_clip"]
+[ext_resource type="AudioStream" path="res://audio/effects/bell_toll_03.wav" id="4_clip"]
+
+[resource]
+script = ExtResource("1_sound_event")
+event_id = &"bell_toll"
+streams = Array[AudioStream]([ExtResource("2_clip"), ExtResource("3_clip"), ExtResource("4_clip")])
+volume_db = 4.0
+volume_jitter_db = 0.8
+pitch_jitter = 0.01
+max_distance = 600.0
+unit_size = 25.0
+high_frequency_attenuation_db = -6.0
+max_voices = 3
+cooldown = 0.3

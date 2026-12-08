@@ -4,7 +4,8 @@ extends RefCounted
 ## Lo que la E usa cuando se apunta directamente a algo: el rayo del centro de la pantalla se prueba
 ## contra el volumen de cada cosa usable al alcance (lechos, cofres, los arcones de los poblados, tronos,
 ## bebederos, pozos, hogueras, hornos, bancos, botines, colonos y aldeanos, cadáveres, lo soltado, las
-## lanzas clavadas, el ganado, los portillos y lo que se recoge del suelo) y gana la primera que atraviesa.
+## lanzas clavadas, el ganado, los portillos, la campana del campanario y su soga, y lo que se recoge del
+## suelo) y gana la primera que atraviesa.
 ## Muchas de ellas no tienen colisión, así que no basta el raycast físico; este solo sirve para saber
 ## si algo se interpone (una pared).
 
@@ -53,7 +54,7 @@ static func aimed(player: PlayerController, from: Vector3, dir: Vector3, ray_hit
 	var boxed: Array[Node3D] = []
 	for group in [Bedroll.GROUP, Storage.GROUP, Throne.GROUP, WaterTrough.GROUP, Well.GROUP, Campfire.GROUP, Furnace.GROUP,
 			Workstation.GROUP, DeathLoot.GROUP, DroppedItem.GROUP, WoodenDoor.GROUP, SettlementStash.GROUP,
-			FenceGate.GROUP]:
+			FenceGate.GROUP, TowerBell.GROUP]:
 		for node in tree.get_nodes_in_group(group):
 			boxed.append(node)
 	for node in tree.get_nodes_in_group(CombatProjectile.PICKUP_GROUP):
@@ -137,6 +138,8 @@ static func use(player: PlayerController, target: Node) -> bool:
 		target.toggle(player.global_position - player.gravity_direction)
 	elif target is FenceGate:
 		(target as FenceGate).toggle(player.global_position)
+	elif target is TowerBell:
+		return (target as TowerBell).ring(player)
 	elif target is Bedroll:
 		player.survival.open_bedroll(target)
 	elif target is Storage:

@@ -6,12 +6,41 @@ extends RefCounted
 ## Sirve para dos preguntas distintas: qué piezas han quedado sueltas (analyze) y qué trozos han
 ## dejado de estar sostenidos por el suelo (analyze_support). Solo datos planos, sin nodos:
 ## seguro en WorkerThreadPool.
+##
+## Las piezas inclinadas (rampas, esquinas, las del tejado de paja...: "leaning" en grids_data) se
+## apoyan también por las aristas: un tejado escalonado sube una celda en alto y otra hacia dentro en
+## cada fila, y cada pieza solo toca a la de abajo por la arista, donde sus caras inclinadas se juntan.
+## Dos cubos que solo se tocan por una arista siguen sin sostenerse uno al otro.
 
 const _DIRS: Array[Vector3i] = [
 	Vector3i(1, 0, 0), Vector3i(-1, 0, 0),
 	Vector3i(0, 1, 0), Vector3i(0, -1, 0),
 	Vector3i(0, 0, 1), Vector3i(0, 0, -1),
 ]
+## Las doce vecinas por arista.
+const _EDGE_DIRS: Array[Vector3i] = [
+	Vector3i(1, 1, 0), Vector3i(1, -1, 0), Vector3i(-1, 1, 0), Vector3i(-1, -1, 0),
+	Vector3i(0, 1, 1), Vector3i(0, 1, -1), Vector3i(0, -1, 1), Vector3i(0, -1, -1),
+	Vector3i(1, 0, 1), Vector3i(1, 0, -1), Vector3i(-1, 0, 1), Vector3i(-1, 0, -1),
+]
+## Los bloques que llenan su celda hasta las caras (o se apoyan solo por ellas): no se apoyan por las
+## aristas. Los demás (rampas, esquinas, paja, tornapuntas, curvas del casco...) sí.
+const _BOXY_IDS: Array[int] = [
+	BlockDatabase.BLOCK_CUBE_ID, BlockDatabase.BLOCK_PANE_ID, BlockDatabase.BLOCK_NAVAL_FULL_ID,
+	BlockDatabase.BLOCK_POST_ID, BlockDatabase.BLOCK_BEAM_ID, BlockDatabase.BLOCK_SLAB_ID,
+	BlockDatabase.BLOCK_BEAM_L_ID,
+]
+
+
+## Lo que necesita analyze_support de [grid] (en el hilo principal): sus celdas, su celda y las de las
+## piezas inclinadas, que se apoyan también por las aristas.
+static func support_data(grid: GridBase) -> Dictionary:
+	var blocks := grid.get_all_blocks()
+	var leaning: Array[Vector3i] = []
+	for cell: Vector3i in blocks:
+		if int(blocks[cell].get("block_id", 0)) not in _BOXY_IDS:
+			leaning.append(cell)
+	return {"cells": blocks.keys(), "cell_size": grid.cell_size, "leaning": leaning}
 
 
 ## grids_data: [{cells: Array de Vector3i, cell_size: float}], en espacio del body.
@@ -47,6 +76,7 @@ static func analyze_support(grids_data: Array, anchors: Array, min_span: int,
 	var owners: Array = raster["owners"]
 	var fine: Dictionary = raster["fine"]
 	var extent: Vector3i = raster["extent"]
+	var leaning: Dictionary = raster["leaning"]
 	var longest := maxi(maxi(extent.x, extent.y), extent.z)
 
 	var anchored: Dictionary = {}
@@ -59,7 +89,7 @@ static func analyze_support(grids_data: Array, anchors: Array, min_span: int,
 	# terreno. Si no pudo, cero apoyos no significa "flota", significa "no lo sé", y decidir con eso
 	# tira edificios enteros. Con el dato fiable sí cae: es el caso de minarle los cimientos.
 	if anchored.is_empty():
-		return _group_components(fine, owners, raster["cell_sizes"], {}) if anchors_reliable else []
+		return _group_components(fine, owners, raster["cell_sizes"], {}, leaning) if anchors_reliable else []
 
 	# El alcance sale del tamaño de la CIMENTACIÓN, no del edificio. Salía del lado mayor del
 	# bounding box, y a esa escala un único bloque apoyado sostenía un casco de 23.000: el alcance
@@ -90,6 +120,13 @@ static func analyze_support(grids_data: Array, anchors: Array, min_span: int,
 			if fine.has(n) and not depth.has(n):
 				depth[n] = d + 1
 				queue.append(n)
+		if leaning.is_empty():
+			continue
+		for dir in _EDGE_DIRS:
+			var n: Vector3i = c + dir
+			if fine.has(n) and not depth.has(n) and (leaning.has(fine[c]) or leaning.has(fine[n])):
+				depth[n] = d + 1
+				queue.append(n)
 
 	# Un bloque se sostiene si CUALQUIERA de sus celdas finas quedó dentro del alcance.
 	var supported: Dictionary = {}
@@ -103,7 +140,7 @@ static func analyze_support(grids_data: Array, anchors: Array, min_span: int,
 
 	if falling.is_empty():
 		return []
-	return _group_components(fine, owners, raster["cell_sizes"], falling)
+	return _group_components(fine, owners, raster["cell_sizes"], falling, leaning)
 
 
 ## Rasteriza las grids a la rejilla del cell_size más fino. Devuelve {finest, owners, fine, extent},
@@ -124,12 +161,19 @@ static func _rasterize(grids_data: Array) -> Dictionary:
 	var cell_sizes := PackedFloat32Array()
 	for gd2: Dictionary in grids_data:
 		cell_sizes.append(gd2["cell_size"])
+	# Los índices de bloque de las piezas inclinadas.
+	var leaning: Dictionary = {}
 	for gi in grids_data.size():
 		var gd: Dictionary = grids_data[gi]
 		var scale: float = (gd["cell_size"] as float) / finest
+		var tilted := {}
+		for p: Vector3i in gd.get("leaning", []):
+			tilted[p] = true
 		for p: Vector3i in gd["cells"]:
 			var owner_idx := owners.size()
 			owners.append([gi, p])
+			if tilted.has(p):
+				leaning[owner_idx] = true
 			var lo := Vector3i((Vector3(p) * scale).round())
 			var hi := Vector3i((Vector3(p + Vector3i.ONE) * scale).round()) - Vector3i.ONE
 			for x in range(lo.x, hi.x + 1):
@@ -145,13 +189,14 @@ static func _rasterize(grids_data: Array) -> Dictionary:
 		extent = bmax - bmin + Vector3i.ONE
 
 	return {"finest": finest, "owners": owners, "fine": fine, "cell_sizes": cell_sizes,
-		"extent": extent}
+		"extent": extent, "leaning": leaning}
 
 
 ## Agrupa en componentes conexas los bloques cuyo índice esté en 'subset' (todos si va vacío),
-## sin atravesar los que no lo están. Devuelve [{count, groups}] de mayor a menor.
+## sin atravesar los que no lo están; con [leaning], las piezas inclinadas se juntan también por las
+## aristas. Devuelve [{count, groups}] de mayor a menor.
 static func _group_components(fine: Dictionary, owners: Array, cell_sizes: PackedFloat32Array,
-	subset: Dictionary) -> Array:
+	subset: Dictionary, leaning: Dictionary = {}) -> Array:
 	var owner_label := PackedInt32Array()
 	owner_label.resize(owners.size())
 	owner_label.fill(-1)
@@ -169,6 +214,15 @@ static func _group_components(fine: Dictionary, owners: Array, cell_sizes: Packe
 			for dir in _DIRS:
 				var n: Vector3i = c + dir
 				if not fine.has(n) or seen.has(n) or not _in_subset(fine[n], subset):
+					continue
+				seen[n] = true
+				queue.append(n)
+			if leaning.is_empty():
+				continue
+			for dir in _EDGE_DIRS:
+				var n: Vector3i = c + dir
+				if not fine.has(n) or seen.has(n) or not _in_subset(fine[n], subset) \
+						or not (leaning.has(fine[c]) or leaning.has(fine[n])):
 					continue
 				seen[n] = true
 				queue.append(n)

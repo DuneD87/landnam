@@ -660,6 +660,8 @@ func _ready():
 	free_flight_enabled = true
 	visible = false
 	collision_model.disabled = true
+	# Los muebles de las casas (los bancos de la iglesia) solo chocan con el jugador.
+	collision_mask |= PhysicsLayers.FURNITURE
 	build_menu.setup(building_system, inventory)
 	build_menu.closed.connect(capture_mouse.bind(true))
 	build_menu.well_requested.connect(_on_well_requested)

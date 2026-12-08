@@ -160,7 +160,7 @@ static func _emit_from_block_type(st: SurfaceTool, block_id: int, offset: Vector
 		5:  _emit_pane_slope(st, offset, rot, size, flip)
 		6:  ThatchRoofMesh.emit(st, false, offset, rot, size, flip)
 		7:  ThatchRoofMesh.emit(st, true, offset, rot, size, flip)
-		16, 17, 18: ThatchRoofMesh.emit_piece(st, block_id, offset, rot, size, flip)
+		16, 17, 18, 19, 20, 21, 22: ThatchRoofMesh.emit_piece(st, block_id, offset, rot, size, flip)
 		8:
 			var inset := BlockMeshGenerator.PANE_INSET if hidden.get(Vector3i(0, 0, -1), false) else 0.0
 			_emit_pane_triangle(st, offset, rot, size, flip, inset)

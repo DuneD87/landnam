@@ -1,17 +1,23 @@
 class_name House
 extends Node3D
 
-## Una casa: la obra de piedra seca y paja de HouseDesign (BlueprintSite) y lo que no son bloques. Al
-## acabarse la obra (o al colocarla construyendo gratis):
+## Una casa: la obra de piedra seca y paja de HouseDesign (BlueprintSite), de cualquiera de sus formas, y
+## lo que no son bloques. Al acabarse la obra (o al colocarla construyendo gratis):
 ## - en cada hogar arde una hoguera de verdad (Campfire, con hearth: no se desmonta): se le echa leña,
 ##   asa, da luz y calor como cualquiera. Dentro de la casa, su calor llega a toda la sala
 ##   (SurvivalNeeds, contains);
-## - encendida, su chimenea echa humo por arriba, hacia donde sopla el viento;
-## - los remates que se ven en las casas de verdad: un tronco curtido a lo largo de la cumbrera, lajas
-##   de piedra por las limatesas, una corona de piedras en cada chimenea, los flecos de paja del alero,
-##   los marcos hondos de madera de las ventanas, el marco y el escalón de la puerta. Salen de los
-##   bloques que siguen en pie (se rehacen si la grid cambia), así que quitar la cumbrera con el martillo
-##   quita su tronco y tapar una ventana quita su marco.
+## - encendida, su chimenea echa humo por arriba (en la casa redonda, por la punta del tejado), hacia
+##   donde sopla el viento;
+## - en la torre de la iglesia cuelga la campana (TowerBell), que se tañe con E y llama a los colonos,
+##   que se sientan en los bancos de la nave (uno ChurchSeat por sitio; los bancos chocan solo con el
+##   jugador, PhysicsLayers.FURNITURE);
+## - los remates que se ven en las casas de verdad: un tronco curtido a lo largo de las cumbreras, lajas
+##   de piedra por las limatesas, un pináculo en la punta de los tejados que acaban en una (en la torre de
+##   la iglesia, una cruz), una corona de
+##   piedras en cada chimenea, los flecos de paja del alero, los marcos hondos de madera de las ventanas,
+##   el marco y el escalón de la puerta y la viga de la campana. Salen de los bloques que siguen en pie
+##   (se rehacen si la grid cambia), así que quitar la cumbrera con el martillo quita su tronco y tapar
+##   una ventana quita su marco.
 ##
 ## El marco del nodo es el de la grid de la casa: la esquina de fuera, abajo, con Y en la vertical. Su
 ## grid (grid_id) cuenta siempre como apoyada en el suelo (anchors), como el brocal de un pozo. Sin la
@@ -39,13 +45,17 @@ const SMOKE_WIND := 0.35
 const SMOKE_COLOR := Color(0.42, 0.41, 0.4)
 ## Los remates: radio del tronco de la cumbrera y lo que asoma por encima de la paja; lajas de las
 ## limatesas (largo, grueso, ancho; cada cuánto, m; lo que se levantan sobre la paja); corona de las
-## chimeneas (lado y alto, m).
+## chimeneas (lado y alto, m); el pináculo (alto, m) y la viga de la campana (alto y fondo, m).
 const LOG_RADIUS := 0.17
 const LOG_LIFT := 0.1
 const SLAB_SIZE := Vector3(0.5, 0.1, 0.38)
 const SLAB_STEP := Vector2(0.42, 0.85)
 const SLAB_LIFT := 0.07
 const CROWN_SIZE := Vector2(1.3, 0.26)
+const FINIAL_HEIGHT := 0.9
+## La cruz de la torre de la iglesia (m): alto, ancho del travesaño y radio de los palos.
+const CROSS_SIZE := Vector3(1.6, 0.85, 0.07)
+const BEAM_SIZE := Vector2(0.26, 0.3)
 ## Los flecos del alero: lo que cuelgan por debajo del canto de la paja y lo que suben por él (m).
 const FRINGE_DROP := 0.26
 const FRINGE_RISE := 0.2
@@ -86,6 +96,10 @@ var built := false
 ## La hoguera de cada hogar (null si aún no la hay).
 var _fires: Array = []
 var _smoke: Array[GPUParticles3D] = []
+var _bell: TowerBell
+## Los bancos de la iglesia: su choque y un asiento por sitio.
+var _pews: StaticBody3D
+var _seats: Array[ChurchSeat] = []
 var _decor: MeshInstance3D
 var _decor_version := -1
 ## Las SurfaceTool de los remates que han recibido algo (las vacías no se pegan a la malla).
@@ -157,6 +171,8 @@ func _process(delta: float) -> void:
 				queue_free()
 		return
 	built = has_blocks and not site
+	_ensure_bell()
+	_ensure_pews()
 	if built:
 		_ensure_fires()
 		if grid.edit_version != _decor_version:
@@ -168,9 +184,9 @@ func _process(delta: float) -> void:
 	_update_smoke(grid)
 
 
-## Si [world_pos] cae dentro de los muros, del suelo a la cumbrera.
+## Si [world_pos] cae dentro de los muros (sobre su planta), del suelo a la punta del tejado.
 func contains(world_pos: Vector3) -> bool:
-	return HouseDesign.interior(design).has_point(global_transform.affine_inverse() * world_pos)
+	return HouseDesign.holds(design, global_transform.affine_inverse() * world_pos)
 
 
 ## La hoguera del hogar [i], si la hay.
@@ -193,7 +209,7 @@ func _has_site() -> bool:
 ## Una hoguera en cada hogar: la que ya esté ahí (cargada con la partida) o una nueva. Si se quitó el
 ## hogar (el suelo bajo él), no se pone.
 func _ensure_fires() -> void:
-	var count := HouseDesign.chimney_columns(design).size()
+	var count := HouseDesign.hearth_count(design)
 	_fires.resize(count)
 	var grid := GridManager.get_grid(grid_id)
 	for i in count:
@@ -227,11 +243,79 @@ func _release_fires() -> void:
 	_fires.clear()
 
 
+# --- La campana ----------------------------------------------------------------------------------
+
+## La campana del campanario acabado: colgada de su viga, con la soga hasta la planta baja.
+func _ensure_bell() -> void:
+	var want := built and str(design.get("shape", "")) == "bell"
+	if want and (_bell == null or not is_instance_valid(_bell)):
+		_bell = TowerBell.new()
+		add_child(_bell)
+		var pivot := HouseDesign.bell_pivot(design)
+		_bell.position = pivot
+		_bell.setup(self, pivot.y - (1.0 + HouseDesign.ROPE_LOW) * HouseDesign.CELL)
+	elif not want and _bell != null:
+		if is_instance_valid(_bell):
+			_bell.queue_free()
+		_bell = null
+
+
+## Los bancos de la iglesia acabada: el choque (solo con el jugador) y los asientos.
+func _ensure_pews() -> void:
+	var want := built and str(design.get("shape", "")) == "bell"
+	if want and (_pews == null or not is_instance_valid(_pews)):
+		_pews = StaticBody3D.new()
+		_pews.name = "Pews"
+		_pews.collision_layer = PhysicsLayers.FURNITURE
+		_pews.collision_mask = 0
+		for box in HouseDesign.pew_boxes(design):
+			var shape := CollisionShape3D.new()
+			var cube := BoxShape3D.new()
+			cube.size = box.size
+			shape.shape = cube
+			shape.position = box.get_center()
+			_pews.add_child(shape)
+		add_child(_pews)
+		_seats.clear()
+		var i := 0
+		for at in HouseDesign.pew_seats(design):
+			var seat := ChurchSeat.new()
+			seat.name = "Seat%d" % i
+			seat.entity_id = "%s_seat_%d" % [entity_id, i]
+			seat.transform = at
+			seat.aisle = HouseDesign.pew_aisle(design, at)
+			add_child(seat)
+			_seats.append(seat)
+			i += 1
+	elif not want and _pews != null:
+		if is_instance_valid(_pews):
+			_pews.queue_free()
+		_pews = null
+		for seat in _seats:
+			if is_instance_valid(seat):
+				seat.queue_free()
+		_seats.clear()
+
+
+## Los asientos de los bancos de la iglesia acabada, de delante atrás (vacío si no es una iglesia).
+func church_seats() -> Array[ChurchSeat]:
+	var out: Array[ChurchSeat] = []
+	for seat in _seats:
+		if is_instance_valid(seat) and not seat.is_queued_for_deletion():
+			out.append(seat)
+	return out
+
+
+## La campana, si la tiene (el campanario acabado).
+func bell() -> TowerBell:
+	return _bell if _bell != null and is_instance_valid(_bell) else null
+
+
 # --- Humo ------------------------------------------------------------------------------------------
 
 ## Humo por la boca de cada chimenea con su hoguera encendida y el cañón en pie.
 func _update_smoke(grid: GridBase) -> void:
-	var count := HouseDesign.chimney_columns(design).size()
+	var count := HouseDesign.hearth_count(design)
 	while _smoke.size() < count:
 		var emitter := _make_smoke()
 		add_child(emitter)
@@ -332,12 +416,18 @@ func _rebuild_decor(grid: GridBase) -> void:
 	fringe.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(entity_id)
-	_ridge_log(wood, grid)
-	_hip_slabs(stone, grid, rng)
+	for roof: Dictionary in HouseDesign.roofs(design):
+		if roof.crest:
+			_ridge_log(wood, grid, roof)
+		if (roof.rect as Rect2i).has_area():
+			_hip_slabs(stone, grid, rng, roof)
+		_finial(wood, grid, roof)
+		_eave_fringe(fringe, grid, roof)
 	_crowns(stone, grid, rng)
-	_eave_fringe(fringe, grid)
+	_pew_meshes(wood, grid)
 	_window_frames(wood, grid)
 	_door_frame(wood, grid)
+	_bell_beam(wood, grid)
 	var mesh := ArrayMesh.new()
 	_commit(wood, mesh, BlockDatabase.get_material_by_id(HouseDesign.TIMBER))
 	_commit(stone, mesh, BlockDatabase.get_material_by_id(HouseDesign.WALL))
@@ -345,30 +435,118 @@ func _rebuild_decor(grid: GridBase) -> void:
 	_decor.mesh = mesh if mesh.get_surface_count() > 0 else null
 
 
-## El tronco, por tramos: uno por cada pieza de cumbrera que queda.
-func _ridge_log(st: SurfaceTool, grid: GridBase) -> void:
+## El tronco de las cumbreras del tejado [roof] (casas larga y en L, nave de la iglesia), por tramos: en
+## cada pieza de cresta que queda (la cumbrera, su remate y el cruce de las dos cumbreras de la L), del
+## centro hacia cada vecina de su mismo anillo; en el remate asoma un poco hacia la punta.
+func _ridge_log(st: SurfaceTool, grid: GridBase, roof: Dictionary) -> void:
 	var cell := HouseDesign.CELL
-	var r := HouseDesign.ridge(design)
-	var ridge_y := HouseDesign.height(design) + r
-	var line := HouseDesign.ridge_line(design)
-	var log_y := line[0].y + LOG_RADIUS * 0.55 + LOG_LIFT
-	var first := r
-	var last := int(design.length) + 1 - r
-	for x in range(first, last + 1):
-		if not grid.has_block(Vector3i(x, ridge_y, r)):
+	var levels: Dictionary = roof.levels
+	var top: int = roof.top
+	var crest := [BlockDatabase.BLOCK_THATCH_RIDGE_ID, BlockDatabase.BLOCK_THATCH_RIDGE_END_ID,
+		BlockDatabase.BLOCK_THATCH_HIP_VALLEY_ID]
+	for c: Vector2i in roof.cells:
+		var k: int = levels[c]
+		if int(HouseDesign.roof_piece(levels, c)[0]) not in crest or not grid.has_block(Vector3i(c.x, top + k, c.y)):
 			continue
-		var x0 := maxf(float(x), line[0].x - 0.15) if x == first else float(x) * cell
-		var x1 := minf(float(x + 1), line[1].x + 0.15) if x == last else float(x + 1) * cell
-		if x1 - x0 > 0.01:
-			_log(st, Vector3(x0, log_y, line[0].z), Vector3(x1, log_y, line[0].z))
+		var center := Vector3(c.x + 0.5, top + k + 0.5 + ThatchRoofMesh.THICKNESS + LOG_RADIUS * 0.55 + LOG_LIFT,
+			c.y + 0.5) * cell
+		var ends: Array[Vector3] = []
+		for n: Vector2i in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1)]:
+			if int(levels.get(c + n, -1)) >= k:
+				ends.append(Vector3(n.x, 0, n.y))
+		if ends.size() == 2 and ends[0] == -ends[1]:
+			_log(st, center - ends[0] * 0.5 * cell, center + ends[0] * 0.5 * cell)
+		else:
+			for e in ends:
+				_log(st, center - e * 0.15 * cell, center + e * 0.5 * cell)
 
 
-## Las lajas por las limatesas, a trechos desiguales, donde sigue su pieza (la de la esquina del anillo
-## o el remate).
-func _hip_slabs(st: SurfaceTool, grid: GridBase, rng: RandomNumberGenerator) -> void:
+## El pináculo: un palo curtido con su remate en la punta de los tejados que acaban en una sola celda
+## (torres, casa redonda y la casa larga cuadrada); en la torre de la iglesia, una cruz de madera, más
+## alta, con el travesaño de frente a la puerta.
+func _finial(st: SurfaceTool, grid: GridBase, roof: Dictionary) -> void:
+	var levels: Dictionary = roof.levels
+	var r := 0
+	for k: int in levels.values():
+		r = maxi(r, k)
+	var tops: Array[Vector2i] = []
+	for c: Vector2i in roof.cells:
+		if int(levels[c]) == r:
+			tops.append(c)
+	var top := int(roof.top) + r
+	if tops.size() != 1 or not grid.has_block(Vector3i(tops[0].x, top, tops[0].y)):
+		return
 	var cell := HouseDesign.CELL
-	var r := HouseDesign.ridge(design)
-	for hip: Array in HouseDesign.hip_lines(design):
+	var base := Vector3(tops[0].x + 0.5, top + 0.5 + ThatchRoofMesh.THICKNESS - 0.15, tops[0].y + 0.5) * cell
+	if str(design.get("shape", "")) == "bell":
+		var tall := CROSS_SIZE.x * cell
+		_log(st, base, base + Vector3.UP * tall, CROSS_SIZE.z)
+		var arm := base + Vector3.UP * tall * 0.68
+		_log(st, arm + Vector3.LEFT * CROSS_SIZE.y * 0.5 * cell, arm + Vector3.RIGHT * CROSS_SIZE.y * 0.5 * cell,
+			CROSS_SIZE.z * 0.85)
+		return
+	_log(st, base, base + Vector3.UP * FINIAL_HEIGHT * cell, 0.07)
+	_box(st, Transform3D(Basis(Vector3.UP, PI * 0.25), base + Vector3.UP * (FINIAL_HEIGHT + 0.06) * cell),
+		Vector3(0.2, 0.16, 0.2) * cell)
+
+
+## La viga de la campana, de muro a muro de la sala por el centro de la torre, metida en los dos.
+func _bell_beam(st: SurfaceTool, grid: GridBase) -> void:
+	if str(design.get("shape", "")) != "bell":
+		return
+	var cell := HouseDesign.CELL
+	var tower := HouseDesign.tower_rect(design)
+	var w := tower.size.x
+	var c := HouseDesign.tower_center(design).y
+	var row := HouseDesign.height(design)
+	var x0 := tower.position.x
+	if not grid.has_block(Vector3i(x0, row, c)) or not grid.has_block(Vector3i(x0 + w - 1, row, c)):
+		return
+	var pivot := HouseDesign.bell_pivot(design)
+	_box(st, Transform3D(Basis.IDENTITY, Vector3((x0 + w * 0.5) * cell, HouseDesign.beam_height(design), pivot.z)),
+		Vector3((w - 0.6) * cell, BEAM_SIZE.x, BEAM_SIZE.y))
+
+
+## Los bancos de la nave de la iglesia, de madera curtida, donde sigue el suelo: el asiento, el respaldo
+## algo echado atrás, una tabla de canto en cada punta y otra debajo en cada junta de celdas.
+func _pew_meshes(st: SurfaceTool, grid: GridBase) -> void:
+	var cell := HouseDesign.CELL
+	var board := HouseDesign.PEW_BOARD
+	var seat_y := 1.0 + HouseDesign.PEW_SEAT
+	var depth := HouseDesign.PEW_DEPTH
+	for row in HouseDesign.pew_rows(design):
+		var z := int(row.z) + HouseDesign.PEW_Z
+		var xa := int(row.x0) + board
+		var xb := int(row.x1) + 1 - board
+		if not grid.has_block(Vector3i(int(row.x0), 0, int(row.z))):
+			continue
+		var mid := (xa + xb) * 0.5
+		var length := xb - xa
+		_box(st, Transform3D(Basis.IDENTITY, Vector3(mid, seat_y - board * 0.5, z) * cell),
+			Vector3(length, board, depth) * cell)
+		# El respaldo, detrás (+Z: quien se sienta mira a -Z), echado atrás.
+		var low := seat_y + 0.1
+		var high := 1.0 + HouseDesign.PEW_BACK
+		_box(st, Transform3D(Basis(Vector3.RIGHT, 0.12), Vector3(mid, (low + high) * 0.5, z + depth * 0.5 + 0.01) * cell),
+			Vector3(length, high - low, 0.04) * cell)
+		_box(st, Transform3D(Basis.IDENTITY, Vector3(mid, seat_y - 0.12, z + depth * 0.5 - 0.02) * cell),
+			Vector3(length, 0.07, 0.04) * cell)
+		for x: float in [xa + board * 0.5, xb - board * 0.5]:
+			_box(st, Transform3D(Basis.IDENTITY, Vector3(x, 1.0 + HouseDesign.PEW_BACK * 0.5, z + 0.03) * cell),
+				Vector3(board, HouseDesign.PEW_BACK, depth + 0.1) * cell)
+		for x in range(int(row.x0) + 1, int(row.x1) + 1):
+			_box(st, Transform3D(Basis.IDENTITY, Vector3(x, 1.0 + (HouseDesign.PEW_SEAT - board) * 0.5, z) * cell),
+				Vector3(0.04, HouseDesign.PEW_SEAT - board, depth - 0.08) * cell)
+
+
+## Las lajas por las limatesas del tejado [roof], a trechos desiguales, donde sigue su pieza (la de la
+## esquina del anillo o el remate).
+func _hip_slabs(st: SurfaceTool, grid: GridBase, rng: RandomNumberGenerator, roof: Dictionary) -> void:
+	var cell := HouseDesign.CELL
+	var rect: Rect2i = roof.rect
+	var levels: Dictionary = roof.levels
+	var top: int = roof.top
+	for hip: Array in HouseDesign.hip_lines(rect, top):
 		var from: Vector3 = hip[0]
 		var to: Vector3 = hip[1]
 		var along := (to - from).normalized()
@@ -378,8 +556,11 @@ func _hip_slabs(st: SurfaceTool, grid: GridBase, rng: RandomNumberGenerator) -> 
 			var at := from + along * t
 			t += rng.randf_range(SLAB_STEP.x, SLAB_STEP.y)
 			var c := at / cell
-			var ring := floori(minf(minf(c.x, int(design.length) + 2 - c.x), minf(c.z, int(design.width) + 2 - c.z)))
-			var under := Vector3i(floori(c.x), HouseDesign.height(design) + mini(ring, r), floori(c.z))
+			var key := Vector2i(floori(c.x), floori(c.z))
+			# Las que caen dentro de la torre (la nave de la iglesia), no.
+			if not roof.cells.has(key):
+				continue
+			var under := Vector3i(key.x, top + int(levels[key]), key.y)
 			if not grid.has_block(under):
 				continue
 			_slab(st, at, along, rng)
@@ -403,38 +584,29 @@ func _crowns(st: SurfaceTool, grid: GridBase, rng: RandomNumberGenerator) -> voi
 			_box(st, Transform3D(rot * Basis(Vector3.UP, rng.randf_range(-0.06, 0.06)), center), size)
 
 
-## Los flecos del alero: una tira de puntas de paja colgando del canto de cada pieza del anillo de abajo
-## que sigue en pie, por los cuatro lados.
-func _eave_fringe(st: SurfaceTool, grid: GridBase) -> void:
+## Los flecos del alero del tejado [roof]: una tira de puntas de paja colgando del canto de cada pieza del
+## anillo de abajo que sigue en pie, por cada lado que da afuera (en lo redondo, siguiendo los escalones).
+func _eave_fringe(st: SurfaceTool, grid: GridBase, roof: Dictionary) -> void:
 	var cell := HouseDesign.CELL
-	var top := HouseDesign.height(design)
-	var x1 := int(design.length) + 1
-	var z1 := int(design.width) + 1
+	var top: int = roof.top
+	var levels: Dictionary = roof.levels
 	var y0 := top * cell - FRINGE_DROP
 	var y1 := top * cell + FRINGE_RISE
-	# Cada lado: [las celdas del anillo 0, el canto (punto de partida y dirección), hacia fuera].
-	var sides := [
-		[func(i: int) -> Vector3i: return Vector3i(i, top, 0), Vector3(0, 0, 0), Vector3.RIGHT, Vector3.FORWARD, x1 + 1],
-		[func(i: int) -> Vector3i: return Vector3i(x1 - i, top, z1), Vector3(x1 + 1, 0, z1 + 1), Vector3.LEFT, Vector3.BACK, x1 + 1],
-		[func(i: int) -> Vector3i: return Vector3i(0, top, z1 - i), Vector3(0, 0, z1 + 1), Vector3.FORWARD, Vector3.LEFT, z1 + 1],
-		[func(i: int) -> Vector3i: return Vector3i(x1, top, i), Vector3(x1 + 1, 0, 0), Vector3.BACK, Vector3.RIGHT, z1 + 1],
-	]
-	for side: Array in sides:
-		var cell_of: Callable = side[0]
-		var start: Vector3 = side[1] * cell
-		var dir: Vector3 = side[2]
-		var out: Vector3 = side[3]
-		var count: int = side[4]
-		var u0 := 0.0
-		for i in count:
-			if not grid.has_block(cell_of.call(i)):
+	for c: Vector2i in roof.cells:
+		if int(levels[c]) != 0 or not grid.has_block(Vector3i(c.x, top, c.y)):
+			continue
+		for n: Vector2i in [Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 0)]:
+			if levels.has(c + n):
 				continue
-			var a := start + dir * (i * cell) + out * 0.03
+			var out := Vector3(n.x, 0, n.y)
+			# A lo largo del canto, con lo de fuera a la izquierda (como el frente horario de Godot).
+			var dir := Vector3(-out.z, 0, out.x)
+			var a := (Vector3(c.x + 0.5, 0, c.y + 0.5) + out * 0.5 - dir * 0.5) * cell + out * 0.03
 			var b := a + dir * cell
 			# Por arriba, contra el canto de la paja; por abajo, algo hacia fuera.
 			var a_low := a + out * 0.06
 			var b_low := b + out * 0.06
-			var u := (u0 + i) * cell
+			var u := a.dot(dir)
 			var quad := [
 				[Vector3(a.x, y1, a.z), Vector2(u, 0.0)], [Vector3(b.x, y1, b.z), Vector2(u + cell, 0.0)],
 				[Vector3(b_low.x, y0, b_low.z), Vector2(u + cell, 1.0)], [Vector3(a_low.x, y0, a_low.z), Vector2(u, 1.0)],
@@ -475,9 +647,10 @@ func _door_frame(st: SurfaceTool, grid: GridBase) -> void:
 	var info := HouseDesign.door(design)
 	var dx: int = info.x
 	var dw: int = info.width
-	var z := float(int(design.width) + 1)
-	var open := not grid.has_block(Vector3i(dx, 1, int(design.width)))
-	if not open or not grid.has_block(Vector3i(dx, 1 + HouseDesign.DOOR_HEIGHT, int(design.width))):
+	var wall: int = info.z
+	var z := float(wall + 1)
+	var open := not grid.has_block(Vector3i(dx, 1, wall))
+	if not open or not grid.has_block(Vector3i(dx, 1 + HouseDesign.DOOR_HEIGHT, wall)):
 		return
 	var w := DOOR_FRAME.x
 	var depth := DOOR_FRAME.y
@@ -512,24 +685,27 @@ static func _fringe() -> ShaderMaterial:
 	return _fringe_material
 
 
-## Un tronco de [a] a [b] (marco de la casa): un prisma de ocho caras con las puntas tapadas.
-func _log(st: SurfaceTool, a: Vector3, b: Vector3) -> void:
+## Un tronco de [a] a [b] (marco de la casa) de [radius] m: un prisma de ocho caras con las puntas tapadas.
+func _log(st: SurfaceTool, a: Vector3, b: Vector3, radius := LOG_RADIUS) -> void:
 	var axis := (b - a).normalized()
-	var side := axis.cross(Vector3.UP).normalized()
+	var side := axis.cross(Vector3.UP)
+	if side.length_squared() < 1e-6:
+		side = axis.cross(Vector3.RIGHT)
+	side = side.normalized()
 	var up := side.cross(axis).normalized()
 	var sides := 8
 	var ring: Array[Vector3] = []
 	for i in sides:
 		var angle := TAU * i / sides
-		ring.append((side * cos(angle) + up * sin(angle)) * LOG_RADIUS)
+		ring.append((side * cos(angle) + up * sin(angle)) * radius)
 	var length := a.distance_to(b)
 	for i in sides:
 		var n0 := ring[i].normalized()
 		var n1 := ring[(i + 1) % sides].normalized()
 		var p0 := a + ring[i]
 		var p1 := a + ring[(i + 1) % sides]
-		var u0 := float(i) / sides * TAU * LOG_RADIUS
-		var u1 := float(i + 1) / sides * TAU * LOG_RADIUS
+		var u0 := float(i) / sides * TAU * radius
+		var u1 := float(i + 1) / sides * TAU * radius
 		_vertex(st, p0, n0, Vector2(u0, 0.0))
 		_vertex(st, p1 + axis * length, n1, Vector2(u1, length))
 		_vertex(st, p0 + axis * length, n0, Vector2(u0, length))

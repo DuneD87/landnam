@@ -19,3 +19,6 @@ const PICKUP := 1 << 12
 const CLIMBABLE := 1 << 13
 ## Capa 17: el suelo bajo la banquisa, que solo pisa quien está sobre el hielo.
 const SEA_ICE_FLOOR := 1 << 16
+## Capa 18: los muebles de las casas (los bancos de la iglesia). Solo el jugador choca con ellos: los
+## compañeros y sus caminos (GroundPath) pasan entre ellos para sentarse.
+const FURNITURE := 1 << 17

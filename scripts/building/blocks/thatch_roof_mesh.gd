@@ -115,10 +115,31 @@ static func _triangle(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3,
 ## - RIDGE_END_ID, el remate de la cumbrera: la cumbrera con la punta de -X cortada por el plano del
 ##   faldón del testero (que sube hacia +X), donde llegan las dos limatesas.
 ## - APEX_ID, la cúspide: la cumbrera cortada por los dos lados, la de un tejado de base cuadrada.
+## Y las de los tejados de planta en L o redonda (HouseDesign), donde dos faldones se juntan en un rincón:
+## - VALLEY_ID, la limahoya: solo la celda de la diagonal -X -Z queda más baja; el faldón de -Z y el de -X
+##   se juntan en la diagonal formando un canal;
+## - VALLEYS_ID, dos limahoyas: las diagonales -X -Z y -X +Z (una cresta corta entre dos rincones);
+## - CROSS_ID, las cuatro diagonales: la punta de un tejado redondo, con un canal hacia cada esquina;
+## - HIP_VALLEY_ID, limatesa y limahoya: bajan -X y -Z (como la limatesa) y también la diagonal +X +Z (el
+##   cruce de dos cumbreras en el rincón de una L).
 const HIP_ID := 16
 const RIDGE_END_ID := 17
 const APEX_ID := 18
-const HIP_IDS: Array[int] = [HIP_ID, RIDGE_END_ID, APEX_ID]
+const VALLEY_ID := 19
+const VALLEYS_ID := 20
+const CROSS_ID := 21
+const HIP_VALLEY_ID := 22
+const HIP_IDS: Array[int] = [HIP_ID, RIDGE_END_ID, APEX_ID, VALLEY_ID, VALLEYS_ID, CROSS_ID, HIP_VALLEY_ID]
+## Los ocho vecinos de una celda del tejado (dx, dz), por el bit de cada uno en las máscaras.
+const NEIGHBORS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(1, -1), Vector2i(1, 0), Vector2i(1, 1),
+	Vector2i(0, 1), Vector2i(-1, 1), Vector2i(-1, 0), Vector2i(-1, -1)]
+## Qué vecinos quedan más bajos (bits de NEIGHBORS) en cada pieza sin girar. La cara de arriba de la
+## pieza está a la distancia (la mayor de las de los dos ejes) a lo más bajo: con eso, los faldones,
+## limatesas, limahoyas y cumbreras de celdas vecinas casan siempre (HouseDesign las elige así).
+const PIECE_MASKS := {
+	6: 0b00000001, 7: 0b00010001, HIP_ID: 0b01000001, RIDGE_END_ID: 0b01010001, APEX_ID: 0b01010101,
+	VALLEY_ID: 0b10000000, VALLEYS_ID: 0b10100000, CROSS_ID: 0b10101010, HIP_VALLEY_ID: 0b01001001,
+}
 const _EPS := 1e-5
 
 ## Los triángulos de cada pieza ya hechos (id → Array[PackedVector3Array]).
@@ -182,8 +203,151 @@ static func piece_triangles(id: int) -> Array[PackedVector3Array]:
 			out = _clip_capped(_solid(true), Plane(Vector3(1, -1, 0).normalized(), -THICKNESS / sqrt(2.0)))
 			if id == APEX_ID:
 				out = _clip_capped(out, Plane(Vector3(-1, -1, 0).normalized(), -(1.0 + THICKNESS) / sqrt(2.0)))
+		VALLEY_ID, VALLEYS_ID, CROSS_ID, HIP_VALLEY_ID:
+			out = mask_triangles(PIECE_MASKS[id])
 	_pieces[id] = out
 	return out
+
+
+## El alto de la cara de abajo de una pieza con los vecinos más bajos de [mask] en el punto ([x], [z]) de
+## la celda (0-1): la distancia, por el mayor de los dos ejes, a la celda más baja más cercana.
+static func mask_height(mask: int, x: float, z: float) -> float:
+	var h := 1.0
+	for i in 8:
+		if mask & (1 << i) == 0:
+			continue
+		var n := NEIGHBORS[i]
+		var fx := x if n.x < 0 else 1.0 - x
+		var fz := z if n.y < 0 else 1.0 - z
+		var f := fz if n.x == 0 else (fx if n.y == 0 else maxf(fx, fz))
+		h = minf(h, f)
+	return h
+
+
+## La pieza de los vecinos más bajos [mask], cerrada: una capa de THICKNESS sobre mask_height, con las
+## mismas hiladas que el faldón (cada una levanta su borde de abajo COURSE_LIFT), que siguen las curvas
+## de nivel. La celda se parte en ocho triángulos (por sus diagonales y medianas): en cada uno el alto es
+## lineal, y cada hilada es un polígono convexo con la cara de arriba plana.
+static func mask_triangles(mask: int) -> Array[PackedVector3Array]:
+	var out: Array[PackedVector3Array] = []
+	var center := Vector2(0.5, 0.5)
+	var corners: Array[Vector2] = [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]
+	for side in 4:
+		var a := corners[side]
+		var b := corners[(side + 1) % 4]
+		var mid := (a + b) * 0.5
+		for tri: Array in [[a, mid, center], [mid, b, center]]:
+			for course in COURSES:
+				var poly: Array[Vector2] = []
+				poly.assign(tri)
+				poly = _band_clip(poly, mask, float(course) / COURSES, 1.0)
+				poly = _band_clip(poly, mask, float(course + 1) / COURSES, -1.0)
+				# Una cresta de alto justo en el límite de una hilada deja un polígono sin área: nada.
+				if poly.size() >= 3 and absf(_area(poly)) > 1e-6:
+					_emit_band(out, poly, mask, course)
+	return out
+
+
+static func _area(poly: Array[Vector2]) -> float:
+	var area := 0.0
+	for i in poly.size():
+		area += poly[i].cross(poly[(i + 1) % poly.size()])
+	return area * 0.5
+
+
+## Lo de [poly] (donde el alto es lineal) con el alto a un lado de [level]: [side] 1, por encima; -1, por
+## debajo.
+static func _band_clip(poly: Array[Vector2], mask: int, level: float, side: float) -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	for i in poly.size():
+		var a := poly[i]
+		var b := poly[(i + 1) % poly.size()]
+		var da := (mask_height(mask, a.x, a.y) - level) * side
+		var db := (mask_height(mask, b.x, b.y) - level) * side
+		if da >= -_EPS:
+			out.append(a)
+		if (da > _EPS and db < -_EPS) or (da < -_EPS and db > _EPS):
+			out.append(a.lerp(b, da / (da - db)))
+	return out
+
+
+## El alto de la cara de arriba en la hilada [course] donde la de abajo está a [h].
+static func _top(h: float, course: int) -> float:
+	var lift := float(course + 1) - h * COURSES if course > 0 else 0.0
+	return h + THICKNESS + COURSE_LIFT * lift
+
+
+## La hilada [course] sobre el polígono [poly]: arriba, abajo, los lados en el borde de la celda y el
+## escalón de su borde de abajo.
+static func _emit_band(out: Array[PackedVector3Array], poly: Array[Vector2], mask: int, course: int) -> void:
+	var low: Array[Vector3] = []
+	var high: Array[Vector3] = []
+	var mid := Vector2.ZERO
+	for p in poly:
+		var h := mask_height(mask, p.x, p.y)
+		low.append(Vector3(p.x, h, p.y))
+		high.append(Vector3(p.x, _top(h, course), p.y))
+		mid += p
+	mid /= poly.size()
+	for i in range(1, poly.size() - 1):
+		_face(out, [high[0], high[i], high[i + 1]], Vector3.UP)
+		_face(out, [low[0], low[i], low[i + 1]], Vector3.DOWN)
+	var floor_level := float(course) / COURSES
+	for i in poly.size():
+		var j := (i + 1) % poly.size()
+		var a := poly[i]
+		var b := poly[j]
+		var outward := Vector3.ZERO
+		for axis in 2:
+			if absf(a[axis]) < _EPS and absf(b[axis]) < _EPS:
+				outward = Vector3(-1, 0, 0) if axis == 0 else Vector3(0, 0, -1)
+			elif absf(a[axis] - 1.0) < _EPS and absf(b[axis] - 1.0) < _EPS:
+				outward = Vector3(1, 0, 0) if axis == 0 else Vector3(0, 0, 1)
+		var step_i := course > 0 and absf(low[i].y - floor_level) <= _EPS
+		var step_j := course > 0 and absf(low[j].y - floor_level) <= _EPS
+		if outward != Vector3.ZERO:
+			# El lado, en abanico desde su centro: donde llega el escalón, la arista vertical se parte en la
+			# cara de arriba de la hilada de debajo (que no quede una T con su lado y el escalón).
+			var side: Array[Vector3] = [low[i], low[j]]
+			if step_j:
+				side.append(Vector3(b.x, low[j].y + THICKNESS, b.y))
+			side.append(high[j])
+			side.append(high[i])
+			if step_i:
+				side.append(Vector3(a.x, low[i].y + THICKNESS, a.y))
+			var hub := Vector3.ZERO
+			for p in side:
+				hub += p
+			hub /= side.size()
+			for k in side.size():
+				_face(out, [hub, side[k], side[(k + 1) % side.size()]], outward)
+			continue
+		# El escalón: el borde de abajo de la hilada, de la cara de arriba de la de debajo a la suya.
+		if not step_i or not step_j:
+			continue
+		var edge := b - a
+		var away := Vector2(edge.y, -edge.x)
+		if away.dot((a + b) * 0.5 - mid) < 0.0:
+			away = -away
+		var under_i := Vector3(a.x, low[i].y + THICKNESS, a.y)
+		var under_j := Vector3(b.x, low[j].y + THICKNESS, b.y)
+		var hint := Vector3(away.x, 0.0, away.y)
+		_face(out, [under_i, under_j, high[j]], hint)
+		_face(out, [under_i, high[j], high[i]], hint)
+
+
+## Añade el triángulo [tri] a [out] con la normal de fuera ((b - a) × (c - a)) hacia [outward].
+static func _face(out: Array[PackedVector3Array], tri: Array, outward: Vector3) -> void:
+	var a: Vector3 = tri[0]
+	var b: Vector3 = tri[1]
+	var c: Vector3 = tri[2]
+	var normal := (b - a).cross(c - a)
+	if normal.length_squared() <= 1e-12:
+		return
+	if normal.dot(outward) < 0.0:
+		out.append(PackedVector3Array([a, c, b]))
+	else:
+		out.append(PackedVector3Array([a, b, c]))
 
 
 ## El faldón o la cumbrera enteros como triángulos (los mismos que emit).

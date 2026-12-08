@@ -642,8 +642,8 @@ func _aim_point() -> Vector3:
 
 
 ## Pose de la esquina de la grid para que el blueprint quede centrado sobre el punto apuntado y
-## apoyado en él, con +Y contra la gravedad y +Z mirando a donde mira el jugador (más el yaw),
-## desplazado por los offsets manuales de rueda.
+## apoyado en él, con +Y contra la gravedad y +Z (la fachada: la puerta de las casas) mirando hacia
+## quien lo coloca, de vuelta hacia la cámara (más el yaw), desplazado por los offsets manuales de rueda.
 func _compute_placement(point: Vector3) -> Transform3D:
 	var up : Vector3 = -_planet.get_gravity_direction(point).normalized()
 
@@ -651,12 +651,9 @@ func _compute_placement(point: Vector3) -> Transform3D:
 	# "hacia delante" tiene que seguir siendo alejarlo de ti.
 	var anchor := point + _view_forward(up) * _depth_offset + up * _height_offset
 
-	var forward := _player.global_transform.basis.z
-	forward = (forward - up * forward.dot(up))
-	if forward.length_squared() < 0.001:
-		forward = _player.global_transform.basis.y
-		forward = forward - up * forward.dot(up)
-	forward = forward.normalized().rotated(up, _yaw)
+	# Con el frente hacia la cámara: la puerta sale mirándote, no de espaldas.
+	var forward := -_view_forward(up)
+	forward = forward.rotated(up, _yaw)
 
 	var right := up.cross(forward).normalized()
 	var basis := Basis(right, up, forward)

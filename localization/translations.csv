@@ -2624,7 +2624,6 @@ HOUSE_LENGTH,"Length (X, along the ridge)","Largo (X, a lo largo de la cumbrera)
 HOUSE_WIDTH,Width (Z),Ancho (Z),casas
 HOUSE_FLOORS,Floors,Pisos,casas
 HOUSE_CHIMNEYS,Chimneys,Chimeneas,casas
-HOUSE_SUMMARY,%d × %d m · %d floors · %d chimneys · %s m tall · 1 m blocks,%d × %d m · %d pisos · %d chimeneas · %s m de alto · bloques de 1 m,casas
 HOUSE_BUILD_HINT,"The width goes in odd metres so the ridge sits on a row of blocks. Every floor has its staircase against an end wall, alternating ends, and the chimneys stand against the back wall. Light the hearths with firewood: inside the house their heat fills the whole room, and the chimney smokes. When placing it, shift + wheel raises or lowers it: the ground under it is levelled when you confirm.","El ancho va en metros impares para que la cumbrera caiga en una fila de bloques. Cada piso tiene su escalera contra un testero, alternando de lado, y las chimeneas van contra el muro de atrás. Enciende los hogares con leña: dentro de la casa su calor llena toda la sala, y la chimenea echa humo. Al colocarla, mayúsculas + rueda la sube o la baja: al confirmar se allana el terreno bajo ella.",casas
 HOUSE_BUILD_USE,Place the house,Colocar la casa,casas
 HOUSE_MISSING,You don't carry enough %s: you can place it anyway and bring it later.,No llevas bastante %s: puedes colocarla igual y aportarlo después.,casas
@@ -2675,6 +2674,59 @@ ITEM_BLOCK_BRACE_WEATHERED,Weathered plank brace,Riostra de madera curtida,casas
 ITEM_BLOCK_THATCH_HIP_STRAW,Long-straw hip corner,Limatesa de bálago,casas
 ITEM_BLOCK_THATCH_RIDGE_END_STRAW,Long-straw ridge end,Remate de cumbrera de bálago,casas
 ITEM_BLOCK_THATCH_APEX_STRAW,Long-straw apex,Cúspide de bálago,casas
+BLOCK_THATCH_VALLEY_DESC,Valley where two roof slopes meet in an inner corner,Limahoya donde se juntan dos faldones en un rincón,casas
+ITEM_BLOCK_THATCH_VALLEY,Thatch valley,Limahoya de paja,casas
+ITEM_BLOCK_THATCH_VALLEY_THATCH,Thatch valley,Limahoya de paja,casas
+ITEM_BLOCK_THATCH_VALLEY_SHINGLES,Shingle valley,Limahoya de tejuelas,casas
+ITEM_BLOCK_THATCH_VALLEY_TURF,Turf valley,Limahoya de tepe,casas
+ITEM_BLOCK_THATCH_VALLEY_STRAW,Long-straw valley,Limahoya de bálago,casas
+BLOCK_THATCH_VALLEYS_DESC,Short crest between two roof valleys,Cresta corta entre dos limahoyas,casas
+ITEM_BLOCK_THATCH_VALLEYS,Thatch double valley,Doble limahoya de paja,casas
+ITEM_BLOCK_THATCH_VALLEYS_THATCH,Thatch double valley,Doble limahoya de paja,casas
+ITEM_BLOCK_THATCH_VALLEYS_SHINGLES,Shingle double valley,Doble limahoya de tejuelas,casas
+ITEM_BLOCK_THATCH_VALLEYS_TURF,Turf double valley,Doble limahoya de tepe,casas
+ITEM_BLOCK_THATCH_VALLEYS_STRAW,Long-straw double valley,Doble limahoya de bálago,casas
+BLOCK_THATCH_CROSS_DESC,"Top of a round roof, with a valley towards each corner","Punta de un tejado redondo, con una limahoya hacia cada esquina",casas
+ITEM_BLOCK_THATCH_CROSS,Thatch valley cross,Cruce de limahoyas de paja,casas
+ITEM_BLOCK_THATCH_CROSS_THATCH,Thatch valley cross,Cruce de limahoyas de paja,casas
+ITEM_BLOCK_THATCH_CROSS_SHINGLES,Shingle valley cross,Cruce de limahoyas de tejuelas,casas
+ITEM_BLOCK_THATCH_CROSS_TURF,Turf valley cross,Cruce de limahoyas de tepe,casas
+ITEM_BLOCK_THATCH_CROSS_STRAW,Long-straw valley cross,Cruce de limahoyas de bálago,casas
+BLOCK_THATCH_HIP_VALLEY_DESC,Where two ridges cross in the corner of an L-shaped roof,Donde se cruzan dos cumbreras en el rincón de un tejado en L,casas
+ITEM_BLOCK_THATCH_HIP_VALLEY,Thatch hip and valley,Limatesa y limahoya de paja,casas
+ITEM_BLOCK_THATCH_HIP_VALLEY_THATCH,Thatch hip and valley,Limatesa y limahoya de paja,casas
+ITEM_BLOCK_THATCH_HIP_VALLEY_SHINGLES,Shingle hip and valley,Limatesa y limahoya de tejuelas,casas
+ITEM_BLOCK_THATCH_HIP_VALLEY_TURF,Turf hip and valley,Limatesa y limahoya de tepe,casas
+ITEM_BLOCK_THATCH_HIP_VALLEY_STRAW,Long-straw hip and valley,Limatesa y limahoya de bálago,casas
+HOUSE_SHAPE_LONG,Longhouse,Casa larga,casas
+HOUSE_SHAPE_ELL,L-shaped house,Casa en L,casas
+HOUSE_SHAPE_ROUND,Roundhouse or round tower,Casa redonda o torre redonda,casas
+HOUSE_SHAPE_TOWER,Square tower,Torre cuadrada,casas
+HOUSE_SHAPE_BELL,Church,Iglesia,casas
+HOUSE_DESC_ELL,"A longhouse with a wing of the same width coming forward from its right end, around a small yard. The roof turns the corner with a valley.","Una casa larga con un ala del mismo ancho que sale hacia delante desde su testero derecho, alrededor de un patio. El tejado dobla la esquina con una limahoya.",casas
+HOUSE_HINT_ELL,"The wing is how far it comes forward past the front wall. The door stays in the front that the wing leaves free, so the house is at least 4 m longer than wide. Chimneys and stairs go as in the longhouse.","El ala es lo que sale hacia delante de la fachada. La puerta queda en la fachada que deja libre el ala, así que la casa es al menos 4 m más larga que ancha. Chimeneas y escaleras van como en la casa larga.",casas
+HOUSE_DESC_ROUND,"A round house of dry stone: stepped blocks with upright ramps filling every step of the circle, under a cone of thatch. With one floor it is a roundhouse with its hearth in the middle; with more, a round tower.","Una casa redonda de piedra seca: bloques escalonados con rampas de pie que rellenan cada escalón del círculo, bajo un cono de paja. De un piso es una casa redonda con el hogar en el centro; de más, una torre redonda.",casas
+HOUSE_HINT_ROUND,The diameter goes in odd metres so the door sits in the middle. The single-floor house burns its hearth in the centre and the smoke comes out of the tip of the roof. With stairs (two floors or battlements) it needs 9 m. Battlements leave a walkable top with a parapet instead of the roof.,El diámetro va en metros impares para que la puerta quede en el centro. La de un piso tiene el hogar en el centro y el humo sale por la punta del tejado. Con escalera (dos pisos o almenas) necesita 9 m. Las almenas dejan arriba una azotea con parapeto en vez del tejado.,casas
+HOUSE_DESC_TOWER,"A square dry-stone tower of several floors, under a pyramid of thatch or with battlements on top.","Una torre cuadrada de piedra seca de varios pisos, bajo una pirámide de paja o con almenas arriba.",casas
+HOUSE_HINT_TOWER,"Every floor has its flight of stairs, alternating sides. With battlements one more flight climbs onto the walkable top, behind a parapet with merlons.","Cada piso tiene su tramo de escalera, alternando de lado. Con almenas, un tramo más sube a la azotea, tras un parapeto con almenas.",casas
+HOUSE_DESC_BELL,"A one-storey nave under a hipped thatch roof, with the door in its front and rows of pews on both sides of the aisle, and at the far end the bell tower: an arch opens the nave to the tower's ground floor, where the stone altar stands. Up in the tower, the bell chamber, open on all four sides, with a bronze bell hanging from a beam under a pointed thatch roof crowned by a cross. What you choose is the tower: its side and how many floors it has.","Una nave de una planta bajo un tejado de paja a cuatro aguas, con la puerta en la fachada y filas de bancos a los lados del pasillo, y al fondo el campanario: un arco abre la nave a la planta baja de la torre, donde está el altar de piedra. Arriba en la torre, la sala de la campana, abierta por los cuatro lados, con una campana de bronce colgada de una viga bajo un tejado de paja en punta rematado por una cruz. Lo que se elige es la torre: su lado y cuántos pisos tiene.",casas
+HOUSE_HINT_BELL,"Ring the bell with E, up in the chamber or from the ground floor of the tower by its rope: it is heard from afar and the settlers who live nearby drop what they are doing, come into the church and sit on the pews for a while; those who do not fit wait in front of the door. The tower always rises above the nave roof.","Tañe la campana con E, arriba en la sala o desde la planta baja de la torre por su soga: se oye desde lejos y los colonos que viven cerca dejan lo que hacen, entran en la iglesia y se sientan un rato en los bancos; los que no caben esperan delante de la puerta. La torre siempre sube por encima del tejado de la nave.",casas
+HOUSE_WING,"Wing (Z, forward)","Ala (Z, hacia delante)",casas
+HOUSE_DIAMETER,Diameter,Diámetro,casas
+HOUSE_SIDE,Side,Lado,casas
+HOUSE_TOWER_SIDE,Tower side,Lado de la torre,casas
+HOUSE_TOWER_FLOORS,Tower floors,Pisos de la torre,casas
+HOUSE_TOP,Top,Remate,casas
+HOUSE_TOP_THATCH,Thatch roof,Tejado de paja,casas
+HOUSE_TOP_BATTLEMENTS,Battlements,Almenas,casas
+HOUSE_SUMMARY_SIZE,%d × %d m · %d floors · %s m tall,%d × %d m · %d pisos · %s m de alto,casas
+HOUSE_SUMMARY_CHIMNEYS,%d chimneys,%d chimeneas,casas
+HOUSE_SUMMARY_HEARTH,hearth in the middle,hogar en el centro,casas
+HOUSE_SUMMARY_BELL,bell,campana,casas
+HOUSE_SUMMARY_BATTLEMENTS,battlements,almenas,casas
+HOUSE_SUMMARY_BLOCKS,1 m blocks,bloques de 1 m,casas
+BELL_CALLED,The bell tolls: %d settlers are coming,Tañe la campana: acuden %d colonos,casas
+BELL_NOBODY,"The bell tolls, but no settler lives nearby","Tañe la campana, pero no vive ningún colono cerca",casas
 THRONE_TAB_SETTLERS,Settlers (%d),Colonos (%d),colonos
 THRONE_TAB_ZONES,Areas (%d),Zonas (%d),colonos
 THRONE_PICK_ALL,Pick all,Elegir a todos,colonos

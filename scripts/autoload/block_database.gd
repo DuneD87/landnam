@@ -21,10 +21,17 @@ const BLOCK_BEAM_L_ID := 15
 const BLOCK_THATCH_HIP_ID := 16
 const BLOCK_THATCH_RIDGE_END_ID := 17
 const BLOCK_THATCH_APEX_ID := 18
+## Tejados de planta en L o redonda (HouseDesign): limahoya, dos limahoyas, cruce de cuatro y limatesa con
+## limahoya (ThatchRoofMesh.PIECE_MASKS).
+const BLOCK_THATCH_VALLEY_ID := 19
+const BLOCK_THATCH_VALLEYS_ID := 20
+const BLOCK_THATCH_CROSS_ID := 21
+const BLOCK_THATCH_HIP_VALLEY_ID := 22
 const BASIC_BLOCK_IDS: Array[int] = [0, 1, 2, 3, 4, 5]
 const CARPENTRY_IDS: Array[int] = [BLOCK_POST_ID, BLOCK_BEAM_ID, BLOCK_BEAM_L_ID, BLOCK_BRACE_ID]
 const ROOF_IDS: Array[int] = [BLOCK_THATCH_SLOPE_ID, BLOCK_THATCH_RIDGE_ID, BLOCK_THATCH_HIP_ID,
-	BLOCK_THATCH_RIDGE_END_ID, BLOCK_THATCH_APEX_ID]
+	BLOCK_THATCH_RIDGE_END_ID, BLOCK_THATCH_APEX_ID, BLOCK_THATCH_VALLEY_ID, BLOCK_THATCH_VALLEYS_ID,
+	BLOCK_THATCH_CROSS_ID, BLOCK_THATCH_HIP_VALLEY_ID]
 
 signal materials_ready
 ## Salta cada vez que un item estrena icono, para que la UI ya pintada se refresque sobre la
@@ -408,7 +415,9 @@ func _register_default_blocks() -> void:
 	register_block(thatch_ridge)
 
 	for spec: Array in [[BLOCK_THATCH_HIP_ID, "thatch_hip", 45.0], [BLOCK_THATCH_RIDGE_END_ID, "thatch_ridge_end", 135.0],
-			[BLOCK_THATCH_APEX_ID, "thatch_apex", 135.0]]:
+			[BLOCK_THATCH_APEX_ID, "thatch_apex", 135.0], [BLOCK_THATCH_VALLEY_ID, "thatch_valley", 225.0],
+			[BLOCK_THATCH_VALLEYS_ID, "thatch_valleys", 135.0], [BLOCK_THATCH_CROSS_ID, "thatch_cross", 135.0],
+			[BLOCK_THATCH_HIP_VALLEY_ID, "thatch_hip_valley", 45.0]]:
 		var hip := BlockData.new()
 		hip.block_id = spec[0]
 		hip.block_name = spec[1]

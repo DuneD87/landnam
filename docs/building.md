@@ -316,8 +316,23 @@ con la punta de -X cortada por el plano del faldón del testero, donde llegan la
 180°, el de la otra punta. La **cúspide** (`BLOCK_THATCH_APEX_ID`) está cortada por los dos lados: la de
 un tejado de base cuadrada. Un tejado a cuatro aguas sobre muros de L × W (W impar) es un anillo de
 piezas por fila: en la fila k, limatesas en las cuatro esquinas del rectángulo [k, L + 1 - k] ×
-[k, W + 1 - k] y faldones en sus lados, y encima la cumbrera con sus remates. Es el de las
-[casas](houses.md) (`HouseDesign._roof`). Las tres piezas van también en tejuelas y tepe.
+[k, W + 1 - k] y faldones en sus lados, y encima la cumbrera con sus remates. Las tres piezas van
+también en tejuelas y tepe.
+
+**Rincones y tejados redondos.** Para las plantas en L y redondas de las [casas](houses.md) hay cuatro
+piezas más, que se juntan en rincones: la **limahoya** (`BLOCK_THATCH_VALLEY_ID`, 19: solo baja la
+diagonal -X -Z, los dos faldones se juntan en un canal), la **doble limahoya** (20: bajan las dos
+diagonales de -X), el **cruce de limahoyas** (21: bajan las cuatro diagonales, la punta de un tejado
+redondo) y la **limatesa con limahoya** (22: bajan -X, -Z y la diagonal +X +Z, donde se cruzan las dos
+cumbreras de una L). No se recortan de otra pieza: `ThatchRoofMesh.mask_triangles` hace cada una de
+qué vecinos quedan más bajos (`PIECE_MASKS`), como una capa de paja sobre la distancia (la mayor de las
+de los dos ejes) al vecino más bajo, con las mismas hiladas que el faldón siguiendo las curvas de nivel.
+
+Todas las piezas del tejado (faldón, cumbrera y las de cuatro aguas incluidas) salen así de una regla:
+el tejado de una planta cualquiera (`HouseDesign._thatch_roof`) es esa capa sobre la distancia a lo de
+fuera de la planta crecida un bloque (los aleros). Cada celda va en la fila de su anillo (cuántos
+bloques hay hasta fuera) y lleva la pieza, girada y si hace falta reflejada, que tiene los mismos vecinos
+más bajos (`HouseDesign.roof_piece`). En un rectángulo sale el tejado a cuatro aguas de siempre.
 
 `ThatchRoofMesh` comparte la geometría entre chunks, iconos y fantasma. Su perfil también define
 la colisión convexa y el volumen para masa e impactos. Las fibras conservan la orientación de

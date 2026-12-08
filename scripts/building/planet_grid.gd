@@ -73,7 +73,9 @@ func compute_anchor_cells() -> Dictionary:
 	# El brocal de un pozo (Well) se apoya en el borde de su propio hueco: el sondeo de un vóxel de 1 m
 	# junto a la boca puede caer en lo cavado y derrumbarlo. Cuenta como apoyado entero. Una casa
 	# (House) se asienta sobre lo más alto del suelo y por el lado bajo puede quedar en el aire.
-	if Well.anchors(grid_id) or House.anchors(grid_id):
+	if House.anchors(grid_id):
+		return {"ok": true, "cells": standing_columns(_blocks, down_cell)}
+	if Well.anchors(grid_id):
 		for cell: Vector3i in lowest.values():
 			anchors[cell] = true
 		return {"ok": true, "cells": anchors}
@@ -85,6 +87,25 @@ func compute_anchor_cells() -> Dictionary:
 			anchors[cell] = true
 
 	return {"ok": true, "cells": anchors}
+
+
+## Lo que se apoya de una casa (House.anchors), de sus bloques [blocks] (celda → algo) con el abajo
+## [down_cell]: el bloque más bajo de cada columna y lo que tiene encima una columna entera de bloques
+## hasta él (los muros), que lleva su peso derecho al suelo. Si no, el alcance desde el suelo (que cuenta
+## también los pasos hacia arriba) dejaba sin apoyo el tejado de una torre alta.
+static func standing_columns(blocks: Dictionary, down_cell: Vector3i) -> Dictionary:
+	var lowest: Dictionary = {}
+	for cell: Vector3i in blocks:
+		var key := _column_key(cell, down_cell)
+		if not lowest.has(key) or _depth_along(cell, down_cell) > _depth_along(lowest[key], down_cell):
+			lowest[key] = cell
+	var anchors: Dictionary = {}
+	for cell: Vector3i in lowest.values():
+		var above := cell
+		while blocks.has(above):
+			anchors[above] = true
+			above -= down_cell
+	return anchors
 
 
 ## True si hay materia de terreno en ese punto (en espacio del terreno). En godot_voxel el SDF es

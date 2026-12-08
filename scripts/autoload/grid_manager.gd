@@ -438,7 +438,7 @@ func _start_collapse_check(grid_id: String) -> void:
 	for i in group.size():
 		var grid: PlanetGrid = group[i]
 		_collapse_versions[i] = grid.edit_version
-		grids_data.append({"cells": grid.get_all_blocks().keys(), "cell_size": grid.cell_size})
+		grids_data.append(GridSplitAnalyzer.support_data(grid))
 		var probe: Dictionary = grid.compute_anchor_cells()
 		# Sin poder consultar el terreno no se decide nada: cero apoyos significaría "no lo sé" y
 		# con eso se derrumban edificios enteros. Se abandona la revisión; la próxima baja de

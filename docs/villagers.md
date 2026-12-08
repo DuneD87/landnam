@@ -813,6 +813,27 @@ que se guardan con él) para volver con **A la base**.
   amanecer se levanta y aparece de pie a los pies del petate.
 - Si un sitio no se alcanza en 4 s de atasco, hace allí lo que iba a hacer (el petate, encima).
 
+**La campana.** Al tañer la campana de una iglesia ([Casas](houses.md#la-iglesia)), los colonos
+con la base a menos de 400 m de ella (`TowerBell.CALL_REACH`) dejan lo que hacen, también comer o
+dormir, y van a la iglesia (`Companion.muster`), al trote, o corriendo si están a más de 12 m. Los más
+cercanos tienen sitio en los bancos (`House.church_seats`: de delante atrás y del pasillo a la pared):
+rodean la iglesia por las esquinas, a 1,3 m de los muros, hasta delante de la puerta
+(`HouseDesign.door_route`: buscando camino desde detrás, GroundPath se quedaba sin casillas antes de
+dar la vuelta y empujaban la pared); los últimos pasos, al paso, a 35 cm de delante de la puerta y de
+justo dentro (`HouseDesign.door_inside`, `DOOR_TAKE`), para cruzar derechos el hueco de una celda (de lado
+daban en la jamba y el buscador de caminos no los metía por él). Abren la puerta al llegar a ella
+(`_open_doors` la mide en planta: medida en 3D desde media altura de la hoja, la de una celda nunca
+quedaba «en el camino» y se quedaban empujándola). Ya dentro van por el pasillo hasta su fila y de lado
+a su sitio. Si se quedan 10 s atascados por el camino (`PEW_STUCK`: una casa en alto, el corte de la
+explanada), aparecen delante de la puerta y entran desde ahí (sale en el log). Se sientan como en una bancada y se quedan sentados 120 s (`PEW_STAY`), mirando al altar;
+luego se levanta cada uno y vuelve a lo suyo. Para llegar tienen lo que tardarían al trote × 1,5 más
+60 s (`PEW_SPARE`); si no llegan, lo dejan (sale en el log, como a quién llama cada toque).
+Los que no caben esperan en corro, a 4 m delante de la puerta (`SettlementCompanions.goto_spots`),
+cada hueco para el que lo tenga más cerca, 90 s mirando a la campana (`MUSTER_STAY`). Lejos del
+jugador llegan (o aparecen sentados) cuando habrían llegado al trote. Si no llegan a la puerta en lo
+que tardarían más 30 s, lo dejan. Seguir al jugador o quedarse a vivir en otro sitio lo cancela (y se levantan del
+banco). Pelear va antes. Sentado en la iglesia se guarda de pie en su sitio.
+
 **Come y bebe** (`SettlerMeals`), del **comedero** y del **bebedero** de la base (a menos de 60 m de ella):
 
 - **Comer**: le dura saciado 36 h de juego (la mitad que al jugador) y, por debajo de 6 h, come hasta

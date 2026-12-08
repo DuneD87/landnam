@@ -2049,7 +2049,7 @@ func _cmd_anchors(args: PackedStringArray) -> String:
 	var probe_usec := 0
 	var probe_ok := true
 	for grid: PlanetGrid in group:
-		grids_data.append({"cells": grid.get_all_blocks().keys(), "cell_size": grid.cell_size})
+		grids_data.append(GridSplitAnalyzer.support_data(grid))
 		var t0 := Time.get_ticks_usec()
 		var probe: Dictionary = grid.compute_anchor_cells()
 		probe_usec += Time.get_ticks_usec() - t0

@@ -177,6 +177,20 @@ const RETREAT_TIME := 12.0
 ## Mandado a su base desde lejos (homing): va derecho a ella, trotando, hasta quedar a HOME_NEAR m; fuera
 ## de la vista del jugador (FREEZE) llega cuando habría llegado andando.
 const HOME_NEAR := 12.0
+## Llamado por la campana (muster): lo que espera allí (s) y lo que se le da de más para llegar (s).
+const MUSTER_STAY := 90.0
+## Lo que se queda sentado en el banco de la iglesia (s), y a cuánto (m) del asiento deja de andar y se
+## sienta (como en una bancada).
+const PEW_STAY := 120.0
+const PEW_TAKE := 1.2
+## A cuánto (m) de delante de la puerta y de justo dentro (los dos últimos puntos de ChurchSeat.route_from)
+## los da por pasados: por un hueco de una celda, desviado más de esto da en la jamba.
+const DOOR_TAKE := 0.35
+## Atascado (s) de camino a la iglesia (sin avanzar, ni por un camino de GroundPath): aparece delante de la puerta.
+const PEW_STUCK := 10.0
+## Lo que tiene de más para llegar a su sitio en la iglesia (s): la vuelta hasta la puerta.
+const PEW_SPARE := 60.0
+const MUSTER_SPARE := 30.0
 const ANIM_HIT := &"combat/hit_react"
 const ANIM_DOWN := &"combat/death"
 ## Un árbol que cae (FallingTree.HAZARD, mientras cae; _watch_falls): se da cuenta seguro (HEAR_SURE_CHANCE) a menos de HEAR_SURE m
@@ -384,6 +398,16 @@ var _slot_held := Vector3.INF
 ## De vuelta a su base (return_to_base) y lo que lleva andado (s) fuera de la vista del jugador.
 var homing := false
 var _travel := 0.0
+## Llamado por la campana (TowerBell, muster): adónde acude (marco del terreno, o INF), hacia dónde mira
+## al llegar (la campana, marco del terreno), lo que le queda (s) y si ya ha llegado.
+var _muster := Vector3.INF
+var _muster_look := Vector3.INF
+var _muster_left := 0.0
+var _mustered := false
+## El sitio en el banco de la iglesia que le ha tocado al acudir a la campana (null: espera fuera), y
+## por dónde rodea la iglesia hasta su puerta (en el marco del terreno).
+var _pew: ChurchSeat
+var _pew_route: Array[Vector3] = []
 
 # --- En una bancada ---
 ## La bancada en la que se sienta o a la que va (RowingBench); _on_bench mientras la tenga.
@@ -738,6 +762,215 @@ func return_to_base() -> bool:
 	return true
 
 
+## Su base en el mundo, o INF si no vive en ninguna.
+func base_position() -> Vector3:
+	if mode != Mode.SETTLE or not base.is_finite() or _terrain == null:
+		return Vector3.INF
+	return _terrain.global_transform * base
+
+
+## Le llama la campana [bell] (mundo): deja lo que hace (despierta si duerme) y va a [spot] (mundo), al
+## trote o corriendo si está lejos; allí espera MUSTER_STAY s mirando a la campana y vuelve a lo suyo.
+## Con [pew] (un sitio en un banco de la iglesia), entra y se sienta en él PEW_STAY s; si el sitio se
+## va, a [spot]. Fuera de la vista del jugador llega cuando habría llegado. Solo los colonos (viviendo
+## en la base).
+func muster(spot: Vector3, bell: Vector3, pew: ChurchSeat = null) -> bool:
+	if dead or mode != Mode.SETTLE or _down_left > 0.0 or not spot.is_finite():
+		return false
+	if pew != null and not pew.is_free_for(self):
+		pew = null
+	stand_up()
+	_drop_pew()
+	_pew = pew
+	_pew_route.clear()
+	if pew != null:
+		pew.occupant = self
+		pew.seated = false
+		var to_terrain := _terrain.global_transform.affine_inverse()
+		for p in pew.route_from(global_position):
+			_pew_route.append(to_terrain * p)
+	_wake()
+	homing = false
+	_meal_left = 0.0
+	_chore = Chore.STAND
+	_chore_left = 0.0
+	_look = Vector3.INF
+	var to_local := _terrain.global_transform.affine_inverse()
+	_muster = to_local * spot
+	_muster_look = to_local * bell
+	_muster_left = global_position.distance_to(spot) / JOG_SPEED + MUSTER_SPARE
+	if pew != null:
+		_muster_left = global_position.distance_to(pew.global_position) / JOG_SPEED * 1.5 + PEW_SPARE
+	_mustered = false
+	_travel = 0.0
+	# El atasco de lo que hacía no cuenta para el camino a la iglesia (PEW_STUCK).
+	_stuck = 0.0
+	return true
+
+
+## Si acude o espera a la llamada de la campana (también sentado en la iglesia).
+func is_mustered() -> bool:
+	return _muster.is_finite()
+
+
+## El sitio del banco de la iglesia en el que va a sentarse o está sentado, o null.
+func church_seat() -> ChurchSeat:
+	return _pew if _pew != null and is_instance_valid(_pew) and _pew.is_inside_tree() else null
+
+
+## Se levanta del banco de la iglesia (o deja de ir a él) y lo suelta.
+func release_church_seat() -> void:
+	if _on_bench and bench is ChurchSeat:
+		stand_up()
+	_drop_pew()
+
+
+## Suelta el sitio del banco que tenía apartado (si se sentó en él, ya se ha levantado: stand_up).
+func _drop_pew() -> void:
+	if _pew != null and is_instance_valid(_pew) and _pew.occupant == self and not (_on_bench and bench == _pew):
+		_pew.occupant = null
+		_pew.seated = false
+	_pew = null
+	_pew_route.clear()
+
+
+## Se acabó el rato en la iglesia: se levanta del banco y vuelve a lo suyo.
+func _leave_pew() -> void:
+	_muster = Vector3.INF
+	stand_up()
+	_drop_pew()
+	_rest(Chore.STAND, 1.0)
+
+
+## Se sienta en su sitio del banco: lo toma como una bancada (la anda los últimos pasos, _board) o, con
+## [now], de golpe (fuera de la vista).
+func _take_pew(now: bool) -> void:
+	bench = _pew
+	_on_bench = true
+	_pew.occupant = self
+	_pew.seated = false
+	_board_left = BOARD_TIME
+	_stuck = 0.0
+	_path_dest = Vector3.INF
+	_mustered = true
+	_muster_left = PEW_STAY
+	if now:
+		global_position = _pew.global_transform * RowingBench.STAND
+		reset_physics_interpolation()
+		_sit(false)
+
+
+## Un paso acudiendo a la campana: [hacia dónde, a qué velocidad], o [] si ya no (se acabó la espera).
+func _go_muster(delta: float) -> Array:
+	_muster_left -= delta
+	if _muster_left <= 0.0:
+		if church_seat() != null:
+			print("[Companion] %s no llega a su banco de la iglesia (a %.1f m, %s, le quedan %d esquinas): vuelve a lo suyo" % [
+				String(resident.get("name", "")), global_position.distance_to(_pew.global_position),
+				"dentro" if _pew.in_church(global_position) else "fuera", _pew_route.size()])
+		_muster = Vector3.INF
+		_drop_pew()
+		_rest(Chore.STAND, 1.0)
+		return []
+	# Con sitio en la iglesia: entra por la puerta hasta el pasillo de su fila (el camino la abre) y, ya
+	# dentro, va de lado a su sitio y se sienta.
+	if _pew != null and church_seat() == null:
+		_pew = null
+	if _pew != null:
+		var speed := RUN_SPEED if _pew.global_position.distance_to(global_position) > HOME_NEAR else JOG_SPEED
+		# Primero rodea la iglesia hasta delante de la puerta y entra por el centro del hueco, al paso,
+		# abriéndola (o, si ya está dentro, nada).
+		while not _pew_route.is_empty():
+			# Dentro (ya en el umbral cuenta): solo le queda el punto de justo dentro de la puerta. Si se le
+			# borraba todo en el umbral, el camino al pasillo lo sacaba otra vez y lo llevaba por fuera.
+			if _pew.in_church(global_position) and _pew_route.size() > 1:
+				_pew_route = _pew_route.slice(_pew_route.size() - 1)
+			# Lleva rato atascado y ni por un camino sale (una casa en alto, un corte de la explanada):
+			# aparece delante de la puerta y entra desde ahí.
+			if _stuck > PEW_STUCK and _pew_route.size() >= 2:
+				var front := _terrain.global_transform * _pew_route[_pew_route.size() - 2]
+				print("[Companion] %s, atascado de camino a la iglesia, aparece delante de la puerta" %
+					String(resident.get("name", "")))
+				_pew_route = _pew_route.slice(_pew_route.size() - 2)
+				global_position = front + up_direction * 0.1
+				velocity = Vector3.ZERO
+				_stuck = 0.0
+				_path = PackedVector3Array()
+				_path_dest = Vector3.INF
+				reset_physics_interpolation()
+			var corner := _terrain.global_transform * _pew_route[0]
+			var at_door := _pew_route.size() <= 2
+			var take := DOOR_TAKE if at_door else PEW_TAKE
+			var left := (corner - global_position).slide(up_direction).length()
+			if left > take:
+				_chore = Chore.STAND
+				_open_doors(corner)
+				var pace := speed
+				if at_door:
+					pace = WALK_SPEED if left < 3.0 else JOG_SPEED
+				return [steer(corner, take * 0.8, delta), pace]
+			_pew_route.remove_at(0)
+		# Fuera sin ruta (lo han sacado, se salió): otra vez por la puerta, desde donde esté.
+		if not _pew.in_church(global_position):
+			var to_local := _terrain.global_transform.affine_inverse()
+			for p in _pew.route_from(global_position):
+				_pew_route.append(to_local * p)
+			if not _pew_route.is_empty():
+				_chore = Chore.STAND
+				return [steer(_terrain.global_transform * _pew_route[0], PEW_TAKE * 0.8, delta), speed]
+		var aisle := _pew.aisle_point()
+		var near := (aisle - global_position).slide(up_direction).length()
+		if near > PEW_TAKE or not _pew.in_church(global_position):
+			_chore = Chore.STAND
+			return [steer(aisle, PEW_TAKE * 0.6, delta), RUN_SPEED if near > HOME_NEAR else JOG_SPEED]
+		_take_pew(false)
+		return [Vector3.ZERO, 0.0]
+	var spot := _terrain.global_transform * _muster
+	var far := (spot - global_position).slide(up_direction).length()
+	if not _mustered and far > GOTO_REACH:
+		_chore = Chore.STAND
+		return [steer(spot, GOTO_REACH * 0.8, delta), RUN_SPEED if far > HOME_NEAR else JOG_SPEED]
+	if not _mustered:
+		_mustered = true
+		_muster_left = MUSTER_STAY
+	_face(_terrain.global_transform * _muster_look - global_position, delta)
+	return [Vector3.ZERO, 0.0]
+
+
+## Fuera de la vista: «anda» hacia la campana y aparece allí (o sentado en su sitio de la iglesia)
+## cuando habría llegado; luego espera.
+func _muster_away(delta: float) -> void:
+	# Iba los últimos pasos hasta su sitio en el banco: se sienta ya.
+	if _on_bench and bench is ChurchSeat and bench == _pew and not _seated:
+		_sit(false)
+		return
+	_muster_left -= delta
+	if _muster_left <= 0.0:
+		if church_seat() != null:
+			print("[Companion] %s (lejos) no llega a su banco de la iglesia" % String(resident.get("name", "")))
+		_muster = Vector3.INF
+		_drop_pew()
+		return
+	if _mustered:
+		return
+	if _pew != null and church_seat() == null:
+		_pew = null
+	var spot := _pew.global_position if _pew != null else _terrain.global_transform * _muster
+	var far := global_position.distance_to(spot)
+	_travel += delta
+	if _travel * JOG_SPEED < far:
+		return
+	_travel = 0.0
+	if _pew != null:
+		_take_pew(true)
+		return
+	_mustered = true
+	_muster_left = MUSTER_STAY
+	global_position = spot + (spot - _terrain.global_position).normalized() * 0.1
+	velocity = Vector3.ZERO
+	reset_physics_interpolation()
+
+
 ## A la orden del jugador: a por [creature]. Falso si no puede (malherido, se va) o no vale.
 func order_attack(creature: NPCController) -> bool:
 	if dead or _down_left > 0.0 or mode == Mode.LEAVE or not _alive(creature):
@@ -777,6 +1010,8 @@ func settle_here(at := Vector3.INF) -> void:
 	if work.field:
 		work.clear()
 	mode = Mode.SETTLE
+	_muster = Vector3.INF
+	_drop_pew()
 	base = at if at.is_finite() else _terrain.global_transform.affine_inverse() * global_position
 	return_base = Vector3.INF
 	return_work = {}
@@ -897,6 +1132,9 @@ func is_chatting() -> bool:
 
 ## Dónde guardarlo (mundo): trepando, donde acabará de pie; si no, donde está.
 func save_position() -> Vector3:
+	# Sentado en la iglesia se guarda de pie en su sitio: el asiento no se guarda.
+	if church_seat() != null and _seated:
+		return _pew.global_transform * Vector3(0.0, 0.05, 0.0)
 	var spot := work.task.ground_spot() if work != null and work.task != null else Vector3.INF
 	if spot.is_finite():
 		return spot
@@ -1177,6 +1415,11 @@ func _step(delta: float) -> void:
 		_recover(delta)
 		if _say_left > 0.0:
 			_say_left -= delta
+		# En el banco de la iglesia, un rato; luego vuelve a lo suyo.
+		if bench is ChurchSeat:
+			_muster_left -= delta
+			if _pew != bench or _muster_left <= 0.0 or mode != Mode.SETTLE:
+				_leave_pew()
 		return
 	# La fiera puede haberse ido del árbol (un cadáver suelto se libera).
 	if _target != null and not is_instance_valid(_target):
@@ -1212,7 +1455,9 @@ func _step(delta: float) -> void:
 		velocity = Vector3.ZERO
 		if _goto.is_finite():
 			_arrive_spot(true)
-		if mode == Mode.SETTLE and not _travel_home(delta):
+		if mode == Mode.SETTLE and _muster.is_finite():
+			_muster_away(delta)
+		elif mode == Mode.SETTLE and not _travel_home(delta):
 			work.away(delta, _hour())
 		return
 	if _target == null:
@@ -2090,6 +2335,11 @@ func _recover(delta: float) -> void:
 
 ## Un paso de su vida en la base: [hacia dónde, a qué velocidad].
 func _live(delta: float) -> Array:
+	# Le ha llamado la campana: antes que nada, allí.
+	if _muster.is_finite():
+		var called := _go_muster(delta)
+		if not called.is_empty():
+			return called
 	# Lo han mandado volver a su base: va derecho a ella, trotando.
 	if homing:
 		var home := _terrain.global_transform * base
@@ -2268,6 +2518,11 @@ func _to_arms() -> void:
 
 func _leave_base() -> void:
 	homing = false
+	_muster = Vector3.INF
+	# Sentado en la iglesia se levanta (el banco no es suyo fuera de la base).
+	if _on_bench and bench is ChurchSeat:
+		stand_up()
+	_drop_pew()
 	if mode == Mode.SETTLE and base.is_finite():
 		return_base = base
 		return_work = work.save_data()
@@ -2303,8 +2558,14 @@ func _open_doors(next: Vector3) -> void:
 		if door == null or door.open_side != 0 or door.global_position.distance_to(global_position) > DOOR_OPEN + 1.5:
 			continue
 		var size := GroundPath.door_size(door)
-		var middle := door.global_transform * Vector3(0.0, minf(size.y * 0.5, 1.0), 0.0)
-		var on_way := Geometry3D.get_closest_point_to_segment(middle, global_position, next).distance_to(middle)
+		# En planta: el pie de la puerta (su centro) a la altura de sus pies. Medido en 3D desde media
+		# altura de la hoja, una puerta de una celda de ancho nunca quedaba «en el camino» (1 m por encima
+		# del camino ya pasa de size.x * 0.5 + 0.4) y no la abría: se quedaba empujándola.
+		var up := up_direction
+		var foot := door.global_position
+		var middle := foot + up * (global_position - foot).dot(up)
+		var flat_next := next - up * (next - global_position).dot(up)
+		var on_way := Geometry3D.get_closest_point_to_segment(middle, global_position, flat_next).distance_to(middle)
 		if on_way < size.x * 0.5 + 0.4 and middle.distance_to(global_position) < DOOR_OPEN + size.x * 0.5:
 			door.toggle(global_position)
 			if not _opened_doors.has(door):
@@ -2713,9 +2974,10 @@ func is_rowing() -> bool:
 	return _seated and is_instance_valid(bench) and bench.has_oar()
 
 
-## La bancada que tiene (sentado o yendo a ella), o null.
+## La bancada que tiene (sentado o yendo a ella), o null. Los bancos de la iglesia no cuentan (no se
+## guardan ni son de «A los bancos»: church_seat).
 func seat() -> RowingBench:
-	return bench if _on_bench and is_instance_valid(bench) else null
+	return bench if _on_bench and is_instance_valid(bench) and not bench is ChurchSeat else null
 
 
 ## Al cargar: se sentará en la bancada [id] (entity_id) en cuanto aparezca, si aparece pronto.
@@ -2841,7 +3103,8 @@ func _sit(walked: bool) -> void:
 	_anim_player.play(ANIM_SEATED, 0.0)
 	_anim_player.advance(0.0)
 	var facing := Basis(Vector3.UP, PI)
-	_seat_pose = Transform3D(facing, RowingBench.SEAT - facing * _hips_in_body())
+	# En la iglesia, con las articulaciones de su cuerpo (las bancadas de remo se ajustaron a ojo sin ellas).
+	_seat_pose = Transform3D(facing, bench.seat_point() - facing * _hips_in_body(bench is ChurchSeat))
 	if _rowing_pose == null:
 		_rowing_pose = RowingPoseScript.new()
 		_rowing_pose.frame_node = self
@@ -2862,14 +3125,32 @@ func _sit(walked: bool) -> void:
 	_process(0.0)
 
 
-## Dónde quedan las caderas en su marco, con la pose que tiene ahora.
-func _hips_in_body() -> Vector3:
+## Dónde quedan las caderas en su marco, con la pose que tiene ahora y (con [with_body]) su cuerpo: las articulaciones las
+## mueve BodyProportions cada fotograma sobre la animación (a quien tiene las piernas más cortas, la cadera
+## más abajo), y lo que deja un modificador no queda en la pose que se lee aquí; sin sumarlo, las de piernas
+## cortas se sentaban hundidas en el banco (y con los pies metidos en el suelo).
+func _hips_in_body(with_body := true) -> Vector3:
 	var skeleton := _model.get_node_or_null("Armature/Skeleton3D") as Skeleton3D
 	var bone := skeleton.find_bone(HIPS) if skeleton != null else -1
 	if bone < 0:
 		return Vector3(0.0, 0.55, 0.0)
-	var world := skeleton.global_transform * skeleton.get_bone_global_pose(bone).origin
-	return global_transform.affine_inverse() * world
+	if not with_body:
+		return global_transform.affine_inverse() * (skeleton.global_transform * skeleton.get_bone_global_pose(bone).origin)
+	var offsets := {}
+	for child in skeleton.get_children():
+		if child is BodyProportions and (child as BodyProportions).active:
+			offsets = (child as BodyProportions).bone_offsets
+	var chain: Array[int] = []
+	var b := bone
+	while b >= 0:
+		chain.push_front(b)
+		b = skeleton.get_bone_parent(b)
+	var pose := Transform3D.IDENTITY
+	for k in chain:
+		var local := skeleton.get_bone_pose(k)
+		local.origin += offsets.get(k, Vector3.ZERO)
+		pose = pose * local
+	return global_transform.affine_inverse() * (skeleton.global_transform * pose.origin)
 
 
 ## Sentado va pegado a la bancada en cada fotograma (con la pose interpolada del barco: en el paso
