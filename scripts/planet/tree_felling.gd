@@ -15,6 +15,8 @@ extends Node3D
 ## (queue_free_and_notify_instancer); el tocón y el tronco caído solo duran la sesión.
 
 const META := &"tree_felling"
+## Los tocones: al allanar una calzada o una muralla, el pico los arranca (Road._uproot).
+const STUMP_GROUP := &"tree_stump"
 ## Trabajo (daño de hacha) por metro de diámetro del tronco.
 const WORK_PER_METER := 270.0
 const MIN_WORK := 20.0
@@ -371,6 +373,7 @@ static func _bark_material(mesh: Mesh, branching: bool) -> Material:
 func _build_stump(info: Dictionary, xf: Transform3D, cut: float, radius: float) -> Node3D:
 	var stump := Node3D.new()
 	stump.name = "Stump"
+	stump.add_to_group(STUMP_GROUP)
 	add_child(stump)
 	stump.global_transform = Transform3D(xf.basis.orthonormalized(), xf.origin)
 	var side := _stump_side(radius, cut)

@@ -51,6 +51,8 @@ const AIM_MARGIN := 0.5
 const AIM_HEIGHT := MAX_CUT + 1.0
 ## Lo que se mira si estorba algo encima: una esfera de este radio cada tanto (m).
 const CLEAR_STEP := 1.0
+## Hasta dónde fuera del tramo (m, a lo largo y a los lados) arranca el pico los tocones (Road._uproot).
+const STUMP_MARGIN := 0.6
 ## La pintura (SettlementStreets): hasta dónde de la cámara (m), cada cuánto se rehace (s) y lo que
 ## se puede apartar de la recta un tramo terminado sin partirlo (m).
 const PAINT_REACH := 450.0
@@ -400,6 +402,7 @@ func work_hit(k: int, strength: float, body: Node3D = null) -> Dictionary:
 			out.status = &"done"
 			_lift(terrain, k, body)
 		return out
+	_uproot(terrain, k)
 	if _cluttered(terrain, k, body):
 		out.status = &"blocked"
 		return out
@@ -458,6 +461,34 @@ func complete_all() -> void:
 			progress[k] = 1.0
 	_segments_dirty = true
 	_paint_dirty = true
+
+
+## Arranca los tocones de los árboles talados (TreeFelling) que pisan el tramo [k]: el pico los saca
+## al allanar, en vez de dejar el tramo estorbado para siempre.
+func _uproot(terrain: VoxelLodTerrain, k: int) -> void:
+	var a := nodes[k]
+	var b := nodes[k + 1]
+	var along := b - a
+	var length := along.length()
+	if length < 0.001:
+		return
+	along /= length
+	var reach := width * 0.5 + STUMP_MARGIN
+	for node in get_tree().get_nodes_in_group(TreeFelling.STUMP_GROUP):
+		var stump := node as Node3D
+		if stump == null or stump.is_queued_for_deletion() or not stump.is_inside_tree():
+			continue
+		var p := terrain.to_local(stump.global_position)
+		var d := (p - a).dot(along)
+		if d < -STUMP_MARGIN or d > length + STUMP_MARGIN:
+			continue
+		var off := p - a - along * d
+		# Lo de lado (sin la altura): el tocón está en el suelo de antes, no en el perfil.
+		off -= off.project(((a + b) * 0.5).normalized())
+		if off.length() <= reach:
+			# Fuera del árbol ya, para que su colisión no estorbe en este mismo golpe (_cluttered).
+			stump.get_parent().remove_child(stump)
+			stump.queue_free()
 
 
 ## Si en el tramo [k] hay algo que no deja trabajarlo: un árbol, una roca, un mueble o lo construido
