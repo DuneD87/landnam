@@ -94,11 +94,12 @@ const SHADOW_ATLAS_SIZE := [0, 2048, 4096, 4096, 8192]
 const SHADOW_FILTER := [RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW,
 	RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_HIGH,
 	RenderingServer.SHADOW_QUALITY_SOFT_ULTRA]
-## Luces locales (antorchas, hogueras), un escalón del motor por debajo del sol: cada píxel paga
-## una lectura filtrada por luz que le alcanza, y en una base con varias antorchas se solapan.
+## Luces locales (antorchas, hogueras), dos escalones del motor por debajo del sol en Alto y Ultra:
+## cada píxel paga una lectura filtrada por luz con sombra que le alcanza, y en una base todas las
+## antorchas cercanas llevan la suya y se solapan. Medio queda como Alto.
 const POSITIONAL_SHADOW_FILTER := [RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW,
-	RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM,
-	RenderingServer.SHADOW_QUALITY_SOFT_HIGH]
+	RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW,
+	RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM]
 ## Fracción de la distancia de sombra de cada luz tal como viene en la escena.
 const SHADOW_DISTANCE_SCALE := [0.35, 0.6, 1.0]
 ## Primer corte de cascada con dos cascadas (calidad baja): con las cuatro de la escena el

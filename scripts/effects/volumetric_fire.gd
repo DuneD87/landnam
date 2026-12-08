@@ -14,10 +14,14 @@ var _wants_shadow := false
 ## Lo que brilla de más la luz (veces): la antorcha alzada (PlayerController.torch_ward).
 var boost := 1.0
 
-## Cuántos fuegos proyectan sombra a la vez: los más cercanos a la cámara. Cada sombra de fuego
-## repinta terreno, hierba y personajes de su radio, y una base con 9 fuegos gastaba en ellas
-## la mitad del CPU de render (2,3 de 4,8 ms).
-const MAX_SHADOWED := 3
+## Tope de seguridad de fuegos con sombra a la vez. Lo normal es que no se alcance: cada fuego
+## funde su sombra con la distancia (distance_fade_shadow + distance_fade_length) y, pasado ese
+## fundido, el motor ya no la dibuja, así que solo cuentan los que están cerca de la cámara. Cada
+## sombra repinta terreno, hierba y personajes de su radio; una base con 9 fuegos de cubo gastaba
+## en ellas 2,3 de 4,8 ms de CPU de render, y en paraboloide doble cuestan un tercio. Repartirlas
+## solo entre los más cercanos hacía que unos fuegos tuvieran sombra y otros al lado no, y que
+## cambiaran al moverse. La antorcha que lleva el jugador no cuenta: siempre lleva la suya.
+const MAX_SHADOWED := 10
 ## Cada cuántos frames se vuelve a elegir quién lleva sombra.
 const SHADOW_PICK_EVERY := 15
 ## Ventaja en metros del fuego que ya lleva sombra, para que dos a la misma distancia no se la
@@ -32,6 +36,7 @@ static var _shadow_pick_frame := -1
 func _enter_tree() -> void:
 	_holder = _find_holder()
 	extra_cull_margin = 1.0
+	_set_shadow_mode()
 	# Al volver al árbol (cambio de padre) _ready no se repite.
 	if _wants_shadow and not _shadow_lights.has(_light):
 		_shadow_lights.append(_light)
@@ -41,13 +46,24 @@ func _ready() -> void:
 	if _light != null:
 		_base_energy = _light.light_energy
 		if not Engine.is_editor_hint() and _light.shadow_enabled:
-			# Dos pasadas por luz en vez de las seis del cubo.
-			_light.omni_shadow_mode = OmniLight3D.SHADOW_DUAL_PARABOLOID
 			_wants_shadow = true
 			_shadow_lights.append(_light)
+			_set_shadow_mode()
 
 func _exit_tree() -> void:
 	_shadow_lights.erase(_light)
+
+## La antorcha del jugador está pegada a su cuerpo y a las paredes que tiene al lado, donde el
+## paraboloide doble deforma la sombra y marca la costura: va con cubo, es una sola luz. Los demás
+## fuegos, con dos pasadas por luz en vez de las seis del cubo.
+func _set_shadow_mode() -> void:
+	if not _wants_shadow or _light == null:
+		return
+	_light.omni_shadow_mode = OmniLight3D.SHADOW_CUBE if _held_by_player() \
+			else OmniLight3D.SHADOW_DUAL_PARABOLOID
+
+func _held_by_player() -> bool:
+	return _holder != null and is_instance_valid(_holder) and _holder.is_in_group(&"player")
 
 ## Sube por la cadena de padres hasta el primer PlanetaryBody (el portador de esta antorcha).
 func _find_holder() -> PlanetaryBody:
@@ -82,8 +98,10 @@ func _flicker_light() -> void:
 	_light.light_energy = _base_energy * boost * f
 
 
-## Reparte las sombras entre los fuegos encendidos: solo los MAX_SHADOWED más cercanos a la
-## cámara. Lo llaman todos los fuegos, pero solo trabaja una vez cada SHADOW_PICK_EVERY frames.
+## Reparte las sombras entre los fuegos encendidos: la antorcha del jugador siempre, y los demás
+## también salvo que haya más de MAX_SHADOWED dentro de su distancia de sombra; entonces la
+## pierden los más lejanos. Lo llaman todos los fuegos, pero solo trabaja una vez cada
+## SHADOW_PICK_EVERY frames.
 func _pick_shadowed() -> void:
 	var frame := Engine.get_process_frames()
 	if frame - _shadow_pick_frame < SHADOW_PICK_EVERY and frame >= _shadow_pick_frame:
@@ -97,7 +115,16 @@ func _pick_shadowed() -> void:
 	for light in _shadow_lights:
 		if not is_instance_valid(light) or not light.is_visible_in_tree():
 			continue
+		if light.omni_shadow_mode == OmniLight3D.SHADOW_CUBE:
+			# Solo la antorcha del jugador va en cubo (_set_shadow_mode).
+			light.shadow_enabled = true
+			continue
 		var distance := light.global_position.distance_to(eye)
+		if light.distance_fade_enabled \
+				and distance > light.distance_fade_shadow + light.distance_fade_length:
+			# Fuera de su fundido el motor no dibuja la sombra: no ocupa sitio en el tope.
+			light.shadow_enabled = true
+			continue
 		if light.shadow_enabled:
 			distance -= SHADOW_KEEP_BIAS
 		ranked.append([distance, light])

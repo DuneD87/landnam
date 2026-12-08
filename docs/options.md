@@ -72,15 +72,31 @@ baja desactiva detalle cercano, parallax y antitiling; media conserva antitiling
 y parallax; alta conserva los valores del planeta. Los presets Bajo/Medio/Alto/Ultra usan,
 respectivamente, material Bajo/Medio/Alto/Alto. Se aplica antes del primer mallado y requiere reiniciar.
 
-La **Calidad de las sombras** fija el filtro del sol y, un escalón del motor por debajo, el de las
-luces locales (`POSITIONAL_SHADOW_FILTER`): en Alto, el sol va en *Soft High* y las antorchas en
-*Soft Medium*. Lo que cuesta de una luz local no es dibujar su mapa de sombra sino leerlo en cada
+La **Calidad de las sombras** fija el filtro del sol y, más abajo, el de las luces locales
+(`POSITIONAL_SHADOW_FILTER`): en Alto, el sol va en *Soft High* y las antorchas en *Soft Low*
+(dos escalones del motor por debajo); en Ultra, *Soft Ultra* y *Soft Medium*; en Medio, las dos
+en *Soft Low*. Lo que cuesta de una luz local no es dibujar su mapa de sombra sino leerlo en cada
 píxel que alcanza, y en una base con varias antorchas cada píxel lo paga por cada una. Con cuatro
 antorchas de pared en PCSS (`light_size` 1) y 12 m de alcance, el pase opaco subía a 7,7 ms de los
 16 ms de GPU de la partida (4K al 65 %, MSAA 2x). Por eso la antorcha de pared
 (`torch_placed.tscn`) no usa PCSS (`light_size` 0, `shadow_blur` 1,5), alcanza 8 m y su sombra se
-apaga entre 8 y 12 m de la cámara (`distance_fade_shadow` + `distance_fade_length`). La de mano
-conserva la suya: es una sola luz.
+apaga entre 14 y 20 m de la cámara (`distance_fade_shadow` + `distance_fade_length`). La de mano
+conserva su PCSS: es una sola luz.
+
+Las sombras de los fuegos del mundo (antorchas de pared, hogueras, hornos) se limitan por
+distancia y no por cupo: cada uno funde la suya según la distancia a la cámara y, pasado el
+fundido, el motor ya no dibuja su mapa de sombra. Van en paraboloide doble (`volumetric_fire.gd`).
+`MAX_SHADOWED` (10) es solo un tope de seguridad para cuando hay muchos fuegos juntos dentro de su
+distancia de sombra: entonces la pierden los más lejanos. Un cupo de 3 o 4 dejaba unos fuegos con
+sombra y otros al lado sin ella, y los cambiaba al moverse. La antorcha que lleva el jugador queda
+fuera del tope: siempre tiene sombra, y de cubo, porque pegada al cuerpo y a las paredes el
+paraboloide deforma la sombra y marca la costura.
+
+Medido el 2026-12-08 dentro de una base con 11 antorchas de pared a menos de 15 m (4K al 65 %,
+sombras en Alto, 12 luces con sombra): con alcance de 10 m y filtro *Soft Medium*, 88 fps y 11,1 ms
+de GPU; con 8 m y *Soft Low*, 98 fps y 9,9 ms, casi lo mismo que el cupo viejo de 3 sombras
+(100 fps, 9,7 ms). Acortar la sombra de las antorchas de pared a 8-12 m o pasar la de mano a
+paraboloide no ganaba nada: lo caro es cuántas luces con sombra alcanzan cada píxel.
 
 ## Añadir un ajuste
 

@@ -10,8 +10,8 @@ transform = Transform3D(0.3, 0, 0, 0, 0.3, 0, 0, 0, 0.3, 0, 0, 0.1)
 [node name="OmniLight3D" parent="Torch"]
 light_size = 0.0
 shadow_blur = 1.5
-distance_fade_shadow = 8.0
-distance_fade_length = 4.0
+distance_fade_shadow = 14.0
+distance_fade_length = 6.0
 omni_range = 8.0
 
 [editable path="Torch"]
