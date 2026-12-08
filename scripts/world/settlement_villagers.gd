@@ -98,6 +98,7 @@ func _process(delta: float) -> void:
 		WorkerThreadPool.wait_for_task_completion(_task)
 		_task = -1
 	if _task < 0 and not _jobs.is_empty():
+		CharacterAppearanceRig.warm_materials()
 		_task = WorkerThreadPool.add_task(_dress_all, false, "Villagers")
 
 

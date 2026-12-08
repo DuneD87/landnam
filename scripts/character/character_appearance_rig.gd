@@ -156,6 +156,29 @@ var _shown_version := -1
 var _veiled := false
 
 static var _reference: BodyMeasurements
+## The shared materials every body copies (SKIN_MATERIAL, MATERIALS), kept loaded and warmed (warm_materials).
+static var _warm: Array[Material] = []
+
+
+## Copying a ShaderMaterial (duplicate) fills its parameter caches the first time, without a lock; and
+## villagers and settlers are dressed on worker threads (SettlementVillagers, SettlementCompanions) while
+## the main thread dresses others: two first copies of the same shared material at once crash the engine.
+## A lock around the copy does not do: the copy asks the RenderingServer, which from a worker waits for
+## the main thread. So the main thread fills those caches once, before any worker dresses anyone; from
+## then on, copying them only reads. Call it on the main thread before starting a dressing task.
+static func warm_materials() -> void:
+	if not _warm.is_empty() or OS.get_thread_caller_id() != OS.get_main_thread_id():
+		return
+	var paths: Array = [SKIN_MATERIAL]
+	for path: String in MATERIALS.values():
+		if path not in paths:
+			paths.append(path)
+	for path: String in paths:
+		var material := load(path) as Material
+		while material != null:
+			material.get_property_list()
+			_warm.append(material)
+			material = material.next_pass
 
 
 func _ready() -> void:

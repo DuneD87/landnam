@@ -179,6 +179,7 @@ func _process(_delta: float) -> void:
 	if _pending.is_empty():
 		return
 	if _dress_task < 0:
+		CharacterAppearanceRig.warm_materials()
 		_dress_task = WorkerThreadPool.add_task(_dress_pending, false, "Settlers")
 	_dress_lock.lock()
 	var ready := {}
