@@ -649,7 +649,7 @@ BUILD_MENU_STATE,State,Estado,
 BUILD_MENU_IN_HAMMER,In your hammer,En el martillo,
 BUILD_MENU_MISSING,You don't carry enough %s: you can still choose it.,No llevas bastante %s: puedes elegirlo igual.,
 BUILD_RADIAL_ADD,Add block,Añadir bloque,
-BUILD_RADIAL_REMOVE,Remove block,Quitar bloque,
+BUILD_RADIAL_REMOVE,Remove,Quitar,
 BUILD_RADIAL_SELECT_BLOCK,Choose block,Elegir bloque,
 BUILD_RADIAL_BLUEPRINTS,Blueprints,Blueprints,
 BUILD_RADIAL_SYMMETRY,Symmetry,Simetría,
@@ -2851,3 +2851,10 @@ SETTLER_DIG_WORKING,%s · opening a section at %d%%,%s · abriendo un tramo al %
 SETTLER_DIG_IDLE,%s · %d strikes,%s · lleva %d golpes,colonos
 SETTLER_DIG_OFF,%s · %d strikes · resting until the next shift,%s · lleva %d golpes · descansa hasta el siguiente turno,colonos
 SETTLER_DIG_AWAY,%s · %d strikes · waits for you to come back to dig,%s · lleva %d golpes · espera a que vuelvas para cavar,colonos
+REMOVE_PLACED_CLICK,Click to remove it,Clic para quitarlo,martillo
+REMOVE_PLACED_CONFIRM,Click again: it will be removed,Clic otra vez: se quita,martillo
+REMOVE_PLACED_DONE,%s goes back to your pack,%s vuelve a la mochila,martillo
+REMOVE_PLACED_EMPTY_FIRST,Take out what's inside first,Saca primero lo que hay dentro,martillo
+REMOVE_PLACED_PUT_OUT,Put out the fire and take out what's inside first,Apaga el fuego y saca primero lo que hay dentro,martillo
+REMOVE_PLACED_HEARTH,It's the hearth of the house: it can't be removed,Es el hogar de la casa: no se quita,martillo
+REMOVE_PLACED_OCCUPIED,Someone is sitting on it,Hay alguien sentado,martillo

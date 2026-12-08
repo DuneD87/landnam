@@ -112,6 +112,7 @@ var farming: PlayerFarming
 var fencing: PlayerFencing
 ## Las obras (blueprints colocados por construir): apuntarlas, aportarles material y martillearlas.
 var site_builder: SiteBuilder
+var placed_remover: PlacedRemover
 ## Trepar por paredes que no se pueden andar y coronarlas (ver ClimbController).
 var climb: ClimbController
 ## Andar y correr en todas direcciones, y agacharse (ver Locomotion).
@@ -240,6 +241,16 @@ func _perform_raycast() -> void:
 		site_builder.update_aim(cam_origin, cam_dir, ray_distance + extra, cam_hit, reference_pos, ray_distance)
 	var on_site := site_builder != null and site_builder.is_aiming() \
 		and (not building_system.is_prop_mode() or building_system.is_sail_mode())
+	# Con el martillo en modo quitar, lo plantado en el suelo (bebedero, trono...) que esté delante
+	# del bloque apuntado es lo que se quita (PlacedRemover): sin resalte de bloque.
+	if placed_remover:
+		placed_remover.update_aim(cam_origin, cam_dir, cam_hit, reference_pos, ray_distance,
+			not on_site and not is_placing() and not (fencing != null and fencing.active()))
+		if placed_remover.is_aiming():
+			building_system.clear_target()
+			if not cam_hit.is_empty() and reference_pos.distance_to(cam_hit["position"]) <= ray_distance:
+				_ray_hit = cam_hit
+			return
 	# Colocando un blueprint (barco, pozo, casa) el martillo no apunta: sin esto su ghost (el cubo, el
 	# resalte de la celda) se veía junto al del blueprint.
 	if is_placing():
@@ -761,6 +772,9 @@ func _ready():
 	site_builder = SiteBuilder.new()
 	site_builder.setup(self)
 	add_child(site_builder)
+	placed_remover = PlacedRemover.new()
+	placed_remover.setup(self)
+	add_child(placed_remover)
 	climb = ClimbController.new()
 	add_child(climb)
 	climb.setup(self)
@@ -2071,7 +2085,9 @@ func _handle_build_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("attack_1"):
 		# La acción también llega desde el gatillo derecho del mando.
-		if (building_system.is_prop_mode() and not building_system.is_sail_mode()) or not site_builder.primary_pressed():
+		if placed_remover.primary_pressed():
+			pass
+		elif (building_system.is_prop_mode() and not building_system.is_sail_mode()) or not site_builder.primary_pressed():
 			building_system.execute_primary_action(_ray_hit)
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("attack_2"):

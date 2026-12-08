@@ -29,7 +29,14 @@ agujas del reloj desde arriba: a la derecha lo de cada golpe, abajo reparar y a 
 menús.
 
 1. **Añadir bloque**: el clic izquierdo pone.
-2. **Quitar bloque**: el clic izquierdo quita bloques y colocables.
+2. **Quitar**: el clic izquierdo quita bloques y colocables. También lo plantado en el suelo
+   (bebedero, trono, lecho, cofre, comedero, pesebre, hoguera, horno, estaciones, bancada:
+   `PlacedRemover`, `scripts/player/placed_remover.gd`): lo apuntado se tiñe de rojo con un
+   letrero encima (su nombre y «Clic para quitarlo»); el primer clic lo arma (rojo vivo, «Clic otra
+   vez: se quita») y el segundo, en 4 s, lo quita y devuelve el objeto a la mochila (lo que no cabe
+   cae al suelo). Gana al bloque si está delante de él. Lo que no se puede quitar no se tiñe y el
+   letrero dice por qué: con algo dentro (cofres, comederos, pesebres), encendido o con algo dentro
+   (hogueras, hornos), el hogar de una casa, o una bancada con alguien sentado.
 3. **Simetría**: sin ella, la pone en el bloque apuntado, en el eje X. Puesta, pasa al eje
    siguiente, y después del Z la quita. Su hueco dice el eje («Simetría Y») y, bajo el ratón, el
    centro dice qué hará. Si no se apunta a un bloque, avisa.
