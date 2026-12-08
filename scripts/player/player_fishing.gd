@@ -83,7 +83,7 @@ func _can_fish() -> bool:
 	return p.visible and p.input_enabled and not p.free_flight_enabled and p.is_mouse_captured() \
 		and not p.inventory_ui.visible and not p.building_system.build_mode \
 		and not p.world_map_ui.visible and not p.build_menu.visible and not p.grid_manipulator_menu.visible \
-		and not p.blueprint_placer.is_active() and not p.resting.is_open() \
+		and not p.is_placing() and not p.resting.is_open() \
 		and not p.climb.is_active() and not p.movement.is_swimming and not p.movement.is_falling \
 		and p.combat.state == PlayerCombat.State.IDLE and not p.combat.upper_busy()
 

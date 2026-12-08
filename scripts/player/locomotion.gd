@@ -345,7 +345,7 @@ func update(delta: float) -> void:
 	var movement := player.movement
 	_brisk = move_toward(_brisk, 1.0 if movement.walking and movement.is_brisk else 0.0, delta * BRISK_BLEND)
 	tree.set(&"parameters/bBrisk/blend_amount", _brisk)
-	tree.set(&"parameters/brisk_scale/scale", movement.brisk_speed / BRISK_CLIP_SPEED)
+	tree.set(&"parameters/brisk_scale/scale", movement.brisk_speed / BRISK_CLIP_SPEED * movement.path_scale)
 	_crouch = move_toward(_crouch, 1.0 if crouching else 0.0, delta * CROUCH_BLEND)
 	var up := -player.gravity_direction.normalized()
 	var flat_v := player.velocity - up * player.velocity.dot(up)

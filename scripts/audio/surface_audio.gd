@@ -2,7 +2,8 @@ class_name SurfaceAudio
 extends RefCounted
 
 ## Resuelve la familia de sonido del suelo que pisa una entidad, a partir del rayo que el IK de
-## pies ya lanza. Decide por capas: rejilla de construcción, agua, pendiente y bioma del terreno.
+## pies ya lanza. Decide por capas: rejilla de construcción, agua, caminos, pendiente y bioma del
+## terreno.
 ## El tramo del terreno replica la selección de planet_biomes.gdshader (peso de bioma por latitud
 ## y escalera de max_heights) quedándose con la banda que más pesa, y traduce el índice de textura
 ## con PlanetDefinition.sound_materials: un bioma nuevo suena bien añadiendo su familia al JSON.
@@ -13,6 +14,8 @@ const DEFAULT_MATERIAL := &"dirtyground"
 ## Cuánto se mete la sonda por debajo del punto de contacto para caer dentro de la celda pisada
 ## y no en la de al lado.
 const CELL_PROBE_BIAS := 0.05
+## Lo que suenan las sendas, las calles y las calzadas (Road.on_path).
+const PATH_MATERIAL := &"dirtyground"
 
 
 ## Familia de sonido del punto de contacto [hit] (un resultado de intersect_ray). [planet_root] es
@@ -39,6 +42,9 @@ static func resolve(hit: Dictionary, planet_root: Node3D, up: Vector3) -> String
 		return snow
 	if _is_wet(planet, planet_root, pos, center):
 		return &"water"
+	# Las sendas, las calles de las villas y las calzadas: tierra pisada.
+	if Road.on_path(planet_root, pos):
+		return PATH_MATERIAL
 
 	if 1.0 - normal.dot(up) > planet.definition.slope_threshold:
 		return _family(planet.definition.slope_sound_material)

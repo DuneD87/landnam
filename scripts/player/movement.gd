@@ -41,6 +41,9 @@ var speed_scale: float = 1.0
 ## Lo que el jugador va más despacio según hacia dónde va respecto a donde mira (de lado, hacia
 ## atrás) o agachado (Locomotion). Esprintar no lo usa.
 var gait_scale: float = 1.0
+## Lo que va más deprisa por una calzada, una calle o una senda (PlayerController._update_path_pace;
+## Road.PATH_PACE). Andar, correr y esprintar; nadar no.
+var path_scale: float = 1.0
 var sprint_blocked: bool = false
 var jump_blocked: bool = false
 
@@ -116,7 +119,7 @@ func handle_run_movement(delta: float, is_attacking: bool, gravity_direction: Ve
 	if wants_sprint:
 		if !is_jumping && !is_falling && !use_swim_animations:
 			is_sprinting = true
-			velocity = direction * sprint_speed * speed_scale
+			velocity = direction * sprint_speed * speed_scale * path_scale
 			current_animation = AnimationController.Anim.SPRINT
 	else:
 		is_sprinting = false
@@ -210,6 +213,6 @@ func update_movement(delta: float, direction_input: Vector3, walk: bool = false,
 	direction = direction.lerp(direction_input, delta * acceleration)
 	if !is_swimming:
 		var base := (brisk_speed if brisk else walk_speed) if walk else speed
-		velocity = direction * base * speed_scale * gait_scale
+		velocity = direction * base * speed_scale * gait_scale * path_scale
 	else:
 		velocity = direction * swim_speed

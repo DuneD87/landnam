@@ -86,7 +86,7 @@ func is_aiming() -> bool:
 func _can_aim() -> bool:
 	var p := _player
 	return p.visible and p.input_enabled and not p.free_flight_enabled and p.is_mouse_captured() \
-		and not p.inventory_ui.visible and not p.blueprint_placer.is_active() and not p.combat.is_dead()
+		and not p.inventory_ui.visible and not p.is_placing() and not p.combat.is_dead()
 
 
 ## El clic del martillo apuntando a una obra (en modo poner, martillear; en quitar, desmontar).

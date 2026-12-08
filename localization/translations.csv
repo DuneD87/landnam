@@ -2764,3 +2764,32 @@ THRONE_ZONE_WHO_TIP,Open their sheet,Ver su ficha,colonos
 THRONE_ZONES_FULL,There can be no more than %d areas.,No puede haber más de %d zonas.,colonos
 THRONE_HINT_ZONES,"Click an area (here or inside it on the map) to rename it, change how many fit or remove it (Delete). Esc goes back.","Pincha una zona (aquí o dentro de ella en el mapa) para cambiarle el nombre o cuántos caben, o quitarla (Supr). Esc vuelve atrás.",colonos
 THRONE_HINT_ONE,You can also drag their card onto an area of the map to add it. Esc goes back.,También puedes arrastrar su tarjeta hasta una zona del mapa para añadírsela. Esc vuelve atrás.,colonos
+ROAD_BUILD_TITLE,Roads,Calzadas,calzadas
+ROAD_DESCRIPTION,"A road of trodden earth like the streets of the villages. You lay it out point by point over the ground and open it with the pickaxe, section by section: every strike cuts what sticks out and fills what sinks until the section is level across and smooth along.","Una calzada de tierra pisada como las calles de las villas. Se traza punto a punto sobre el terreno y se abre con el pico, tramo a tramo: cada golpe corta lo que sobra y rellena lo hundido hasta dejar el tramo llano de lado y suave a lo largo.",calzadas
+ROAD_WIDTH,Width,Ancho,calzadas
+ROAD_SUMMARY,"%s m wide · on flat ground about %d pickaxe strikes every 10 m, more on slopes · up to %d %% grade and %d m per road","%s m de ancho · en llano, unos %d golpes de pico cada 10 m; en ladera, más · hasta un %d %% de pendiente y %d m por calzada",calzadas
+ROAD_BUILD_HINT,"It costs nothing but work. Walking and running along roads, village streets and trails is faster. A tree, a rock or something built on a section has to be cleared before working it.","No cuesta más que el trabajo. Por las calzadas, las calles de las villas y las sendas se anda más deprisa. Un árbol, una roca o algo construido encima de un tramo hay que quitarlo antes de trabajarlo.",calzadas
+ROAD_BUILD_USE,Lay out the road,Trazar la calzada,calzadas
+ROAD_SITE_NAME,Road,Calzada,calzadas
+ROAD_PLACE_HINT,"Left click: a point · on the last one, or E / Enter: finish · right click: remove the last point · wheel: width · Del: remove the road section you look at (in red) · Shift + Del: the whole road · Esc: leave","Clic izquierdo: un punto · en el último, o E / Intro: terminar · clic derecho: quitar el último punto · rueda: ancho · Supr: quitar el tramo de calzada que miras (en rojo) · Mayús + Supr: la calzada entera · Esc: salir",calzadas
+ROAD_PLACE_STATS,%s m · %s m wide · %d sections · about %d pickaxe strikes,%s m · %s m de ancho · %d tramos · unos %d golpes de pico,calzadas
+ROAD_PLACE_START,Put the points along the way,Pon los puntos a lo largo del camino,calzadas
+ROAD_PLACE_READY,Ready: E or Enter to lay it out,Lista: E o Intro para trazarla,calzadas
+ROAD_PLACE_BEGIN,"Laying out a road: click along the way, E to finish","Trazando una calzada: clic a lo largo del camino, E para terminar",calzadas
+ROAD_PLACE_FIRST,First point: keep putting points along the way,Primer punto: sigue poniendo puntos a lo largo del camino,calzadas
+ROAD_PLACE_GROUND,"It has to go over the ground, close enough for it to be loaded","Tiene que ir sobre el terreno, lo bastante cerca para que esté cargado",calzadas
+ROAD_PLACE_FAR,Too far: put the points closer and walk along as you lay it out,Demasiado lejos: pon los puntos más cerca y ve andando según la trazas,calzadas
+ROAD_PLACE_STEEP,Too steep: at most %d %% along the road. Zigzag up the slope,Demasiado empinada: como mucho un %d %% a lo largo. Sube la ladera en zigzag,calzadas
+ROAD_PLACE_DEEP,It would have to cut or fill more than %s m,Habría que cortar o rellenar más de %s m,calzadas
+ROAD_PLACE_WATER,It goes below sea level,Pasa bajo el nivel del mar,calzadas
+ROAD_PLACE_LONG,Too long: at most %d m per road. Start another one where it ends,Demasiado larga: como mucho %d m por calzada. Empieza otra donde acaba,calzadas
+ROAD_PLACE_POINTS,It needs at least two points,Hacen falta al menos dos puntos,calzadas
+ROAD_PLACED,"Road laid out: open it with the pickaxe, section by section","Calzada trazada: ábrela con el pico, tramo a tramo",calzadas
+ROAD_REMOVED,Road removed (the ground stays as it is),Calzada quitada (el terreno se queda como está),calzadas
+ROAD_NONE_AIMED,There is no road where you are looking,No hay ninguna calzada donde miras,calzadas
+ROAD_WORK,Road: section at %d %% · %d of %d sections done · about %d strikes left,Calzada: tramo al %d %% · %d de %d tramos hechos · faltan unos %d golpes,calzadas
+ROAD_PIECE_DONE,Section done (%d %%) · %d of %d · about %d strikes left,Tramo terminado (%d %%) · %d de %d · faltan unos %d golpes,calzadas
+ROAD_PIECE_ALREADY,This section is done (%d %%): you touch it up · %d of %d · about %d strikes left,Este tramo ya está hecho (%d %%): lo repasas · %d de %d · faltan unos %d golpes,calzadas
+ROAD_FINISHED,The road is finished!,¡Calzada terminada!,calzadas
+ROAD_BLOCKED,"Something is in the way on this section: clear the tree, the rock or what is built","Algo estorba en este tramo: quita el árbol, la roca o lo construido",calzadas
+ROAD_PIECE_REMOVED,Road section removed (the ground stays as it is),Tramo de calzada quitado (el terreno se queda como está),calzadas

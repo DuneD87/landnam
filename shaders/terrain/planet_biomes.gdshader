@@ -812,15 +812,17 @@ void fragment() {
                     * smoothstep(trail_half_width + soft, trail_half_width - soft, axis - widen));
             }
         }
-        // Las calles y la plaza de las villas cercanas (settlement_streets.gdshaderinc), por píxel a
-        // cualquier distancia, con el borde de la senda de lejos. Solo en la superficie.
+        // Las calles y la plaza de las villas cercanas y las calzadas del jugador
+        // (settlement_streets.gdshaderinc), por píxel a cualquier distancia, con el borde de la senda
+        // de lejos; un tramo de calzada a medias, con lo hecho. Solo en la superficie.
         if (settlement_street_count > 0) {
             float soft = max(trail_edge_softness, pixel_footprint);
-            float edge = settlement_street_edge(world_pos + u_world_offset);
+            vec2 street = settlement_street_edge_done(world_pos + u_world_offset);
+            float edge = street.x;
             if (edge < trail_half_width * trail_width_variation + soft) {
                 float widen = signed_fbm(planet_pos / trail_edge_noise_period)
                     * trail_half_width * trail_width_variation;
-                trail_w = max(trail_w, smoothstep(soft, -soft, edge - widen)
+                trail_w = max(trail_w, smoothstep(soft, -soft, edge - widen) * street.y
                     * (1.0 - smoothstep(1.0, 3.0, v_underground_depth)));
             }
         }

@@ -6,17 +6,21 @@ class_name SettlementStreets extends RefCounted
 ## (shaders/lib/settlement_streets.gdshaderinc) en una textura global, en coordenadas canónicas (mundo
 ## + desplazamiento del origen flotante), y planet_biomes.gdshader y grass_wind.gdshader miran la
 ## distancia a ellos. SettlementManager pone las de una villa con su cerca (show) y las quita con ella
-## (hide).
+## (hide). Las calzadas del jugador (Road) van en la misma textura, detrás de las de las villas
+## (set_roads), con lo hecho de cada tramo: el terreno pinta un tramo a medias, a medias.
 ##
 ## Cada calle del plano es su eje leído en el suelo cada 2,5 m; aquí se queda con los puntos que la
 ## apartan más de SIMPLIFY de la recta (sube y baja con el suelo), para no gastar MAX tramos.
 
-## Tramos como mucho entre todas las villas cercanas (ancho de la textura).
-const MAX := 128
+## Tramos como mucho entre todas las villas y calzadas cercanas (ancho de la textura).
+const MAX := 192
 const SIMPLIFY := 0.25
 
 ## Los tramos de cada villa: v -> [[a, b, medio ancho]] (canónicos).
 static var _shown := {}
+## Los de las calzadas cercanas (Road._paint): [[a, b, medio ancho, hecho (0-1)]], de la más cercana a la
+## más lejana.
+static var _roads: Array = []
 static var _image: Image
 static var _texture: ImageTexture
 static var _origin: FloatingOrigin
@@ -47,8 +51,34 @@ static func hide(v: int) -> void:
 
 static func clear() -> void:
 	_shown.clear()
+	_roads = []
 	if _texture != null:
 		_upload()
+
+
+## Los tramos de las calzadas del jugador (Road): [[a, b, medio ancho, hecho]] (canónicos).
+static func set_roads(segments: Array) -> void:
+	if segments.is_empty() and _roads.is_empty():
+		return
+	_roads = segments
+	_upload()
+
+
+## Metros de [p] (canónica) al borde de la calle o la calzada terminada más cercana: negativo dentro,
+## INF lejos de todas. Lo mismo que settlement_street_edge del shader, sin el ruido del borde.
+static func edge_at(p: Vector3) -> float:
+	var best := INF
+	for v: int in _shown:
+		for seg: Array in _shown[v]:
+			best = minf(best, _edge(p, seg))
+	for seg: Array in _roads:
+		if float(seg[3]) >= 1.0:
+			best = minf(best, _edge(p, seg))
+	return best
+
+
+static func _edge(p: Vector3, seg: Array) -> float:
+	return Geometry3D.get_closest_point_to_segment(p, seg[0], seg[1]).distance_to(p) - float(seg[2])
 
 
 ## Los tramos de [plan] en [frame]: [[a, b, medio ancho]], la plaza como un tramo de un punto.
@@ -103,19 +133,23 @@ static func _upload() -> void:
 	var count := 0
 	var low := Vector3.INF
 	var high := -Vector3.INF
+	var all: Array = []
 	for v: int in _shown:
-		for seg: Array in _shown[v]:
-			if count >= MAX:
-				push_warning("[settlements] más de %d tramos de calle cerca: sobran." % MAX)
-				break
-			var a: Vector3 = seg[0]
-			var b: Vector3 = seg[1]
-			var half: float = seg[2]
-			_image.set_pixel(count, 0, Color(a.x, a.y, a.z, half))
-			_image.set_pixel(count, 1, Color(b.x, b.y, b.z, 0.0))
-			low = low.min(a.min(b) - Vector3.ONE * half)
-			high = high.max(a.max(b) + Vector3.ONE * half)
-			count += 1
+		all.append_array(_shown[v])
+	all.append_array(_roads)
+	for seg: Array in all:
+		if count >= MAX:
+			push_warning("[settlements] más de %d tramos de calle y calzada cerca: sobran." % MAX)
+			break
+		var a: Vector3 = seg[0]
+		var b: Vector3 = seg[1]
+		var half: float = seg[2]
+		# Fila 1, w: lo hecho del tramo (las calles de las villas, enteras).
+		_image.set_pixel(count, 0, Color(a.x, a.y, a.z, half))
+		_image.set_pixel(count, 1, Color(b.x, b.y, b.z, float(seg[3]) if seg.size() > 3 else 1.0))
+		low = low.min(a.min(b) - Vector3.ONE * half)
+		high = high.max(a.max(b) + Vector3.ONE * half)
+		count += 1
 	_texture.update(_image)
 	RenderingServer.global_shader_parameter_set(&"settlement_street_count", count)
 	var bounds := Vector4.ZERO

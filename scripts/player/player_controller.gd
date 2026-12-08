@@ -64,6 +64,8 @@ var world_map_ui: WorldMapUI
 ## Arriba a la derecha: el mapa alrededor, la estación, la hora y la altura (ver Minimap).
 var minimap: Minimap
 var blueprint_placer: BlueprintPlacer
+## El trazado de una calzada (B → Calzadas), punto a punto.
+var road_placer: RoadPlacer
 ## Rueda del martillo (clic derecho con el martillo en la mano).
 var build_radial: BuildRadialMenu
 var debug_stats: DebugStats
@@ -95,6 +97,8 @@ var fishing: PlayerFishing
 var sailing: PlayerSailing
 ## El círculo de lo que va a allanar la azada (ver TerrainLeveling).
 var hoe_preview: HoePreview
+## El replanteo de las calzadas trazadas con el pico o el martillo en la mano (RoadGuide).
+var road_guide: RoadGuide
 ## El campo a mano: el modo de la azada, arar, sembrar, regar y cosechar.
 var farming: PlayerFarming
 ## La cerca con el martillo (B → Cercas).
@@ -231,7 +235,7 @@ func _perform_raycast() -> void:
 		and (not building_system.is_prop_mode() or building_system.is_sail_mode())
 	# Colocando un blueprint (barco, pozo, casa) el martillo no apunta: sin esto su ghost (el cubo, el
 	# resalte de la celda) se veía junto al del blueprint.
-	if blueprint_placer != null and blueprint_placer.is_active():
+	if is_placing():
 		building_system.clear_target()
 		return
 	if fencing != null and fencing.active():
@@ -498,6 +502,8 @@ func _sync_build_mode() -> void:
 	# fantasma ya no se va al confirmar, se iría con el martillo.
 	if not hammer and blueprint_placer != null and blueprint_placer.is_active():
 		blueprint_placer.cancel()
+	if not hammer and road_placer != null and road_placer.is_active():
+		road_placer.cancel()
 	if building_system.is_sail_mode() and not hammer:
 		building_system.select_placeable(null)
 	elif hammer and building_system.is_prop_mode() and not building_system.is_sail_mode():
@@ -666,6 +672,7 @@ func _ready():
 	build_menu.closed.connect(capture_mouse.bind(true))
 	build_menu.well_requested.connect(_on_well_requested)
 	build_menu.house_requested.connect(_on_house_requested)
+	build_menu.road_requested.connect(_on_road_requested)
 	ship_spawn_menu = ShipSpawnMenu.new()
 	ship_spawn_menu.spawn_requested.connect(_on_ship_spawn_requested)
 	add_child(ship_spawn_menu)
@@ -679,6 +686,9 @@ func _ready():
 	blueprint_placer.aim_collision_mask = ray_collision_mask & ~PhysicsLayers.CLIMBABLE
 	blueprint_placer.finished.connect(_set_scroll_consumers_enabled.bind(true))
 	add_child(blueprint_placer)
+	road_placer = RoadPlacer.new()
+	road_placer.finished.connect(_set_scroll_consumers_enabled.bind(true))
+	add_child(road_placer)
 	# Después de la cámara en el árbol: recibe la entrada antes que ella y se queda el ratón.
 	build_radial = BuildRadialMenu.new()
 	build_radial.option_chosen.connect(_on_build_radial_chosen)
@@ -727,6 +737,9 @@ func _ready():
 	hoe_preview = HoePreview.new()
 	hoe_preview.setup(self)
 	add_child(hoe_preview)
+	road_guide = RoadGuide.new()
+	road_guide.setup(self)
+	add_child(road_guide)
 	farming = PlayerFarming.new()
 	farming.setup(self)
 	add_child(farming)
@@ -1348,6 +1361,9 @@ func _process(_delta: float) -> void:
 	_perform_raycast()
 	if blueprint_placer and blueprint_placer.is_active():
 		blueprint_placer.update_aim()
+	if road_placer and road_placer.is_active():
+		road_placer.update_aim()
+	_update_path_pace(_delta)
 
 
 func _activate_player() -> void:
@@ -1390,6 +1406,11 @@ const RUN_CLIP_SPEED := 4.3
 const SPRINT_CLIP_SPEED := 4.4
 const RUN_SPEED := 4.0
 const SPRINT_SPEED := 6.0
+## Ir por un camino (_update_path_pace): cada cuánto se mira (s) y lo que tarda en cambiar el ritmo (s).
+const PATH_CHECK := 0.25
+const PATH_BLEND := 0.6
+var _path_check_left := 0.0
+var _on_path := false
 
 
 func _setup_gaits() -> void:
@@ -1397,12 +1418,34 @@ func _setup_gaits() -> void:
 	movement.brisk_speed = Locomotion.BRISK_CLIP_SPEED
 	movement.speed = RUN_SPEED
 	movement.sprint_speed = SPRINT_SPEED
+	_set_gait_rates()
+
+
+## Las animaciones de andar, correr y esprintar al ritmo de su velocidad, con lo que se va más deprisa
+## por un camino (Movement.path_scale): los pies no patinan.
+func _set_gait_rates() -> void:
 	var tree := animation_controller.animation_tree
 	if tree:
-		tree.set("parameters/walk_scale/scale", walk_anim_rate)
-		tree.set("parameters/run_scale/scale", movement.speed / RUN_CLIP_SPEED)
-		tree.set("parameters/run_torch_scale/scale", movement.speed / RUN_CLIP_SPEED)
-		tree.set("parameters/sprint_scale/scale", SPRINT_SPEED / SPRINT_CLIP_SPEED)
+		var pace := movement.path_scale
+		tree.set("parameters/walk_scale/scale", walk_anim_rate * pace)
+		tree.set("parameters/run_scale/scale", movement.speed / RUN_CLIP_SPEED * pace)
+		tree.set("parameters/run_torch_scale/scale", movement.speed / RUN_CLIP_SPEED * pace)
+		tree.set("parameters/sprint_scale/scale", SPRINT_SPEED / SPRINT_CLIP_SPEED * pace)
+
+
+## Por una calzada, una calle o una senda (Road.on_path) se va Road.PATH_PACE veces más deprisa. Se
+## mira cada PATH_CHECK s con los pies en el suelo, y se pasa de un ritmo al otro en PATH_BLEND s.
+func _update_path_pace(delta: float) -> void:
+	_path_check_left -= delta
+	if _path_check_left <= 0.0:
+		_path_check_left = PATH_CHECK
+		_on_path = is_on_floor() and not movement.is_swimming and not free_flight_enabled \
+			and Road.on_path(planet, global_position)
+	var target := Road.PATH_PACE if _on_path else 1.0
+	if is_equal_approx(movement.path_scale, target):
+		return
+	movement.path_scale = move_toward(movement.path_scale, target, delta * (Road.PATH_PACE - 1.0) / PATH_BLEND)
+	_set_gait_rates()
 
 
 func is_mouse_captured() -> bool:
@@ -1411,7 +1454,7 @@ func is_mouse_captured() -> bool:
 
 func _can_toggle_weapon() -> bool:
 	return input_enabled and mouse_captured and not inventory_ui.visible \
-		and not _is_text_field_focused() and not blueprint_placer.is_active() \
+		and not _is_text_field_focused() and not is_placing() \
 		and not climb.is_active() and not build_radial.is_open() \
 		and not ship_spawn_menu.visible and not grid_manipulator_menu.visible \
 		and not build_menu.visible and not world_map_ui.visible \
@@ -1443,6 +1486,9 @@ func _input(event):
 	if event.is_action_pressed("ui_cancel"):
 		if blueprint_placer and blueprint_placer.is_active():
 			blueprint_placer.cancel()
+			return
+		if road_placer and road_placer.is_active():
+			road_placer.cancel()
 			return
 		if build_radial and build_radial.is_open():
 			build_radial.close()
@@ -1484,7 +1530,7 @@ func _input(event):
 	if combat.is_dead() or is_transfixed():
 		return
  
-	if event.is_pressed() and not event.is_echo() and not blueprint_placer.is_active():
+	if event.is_pressed() and not event.is_echo() and not is_placing():
 		if event.is_action_pressed("open_build_menu") and not _is_text_field_focused():
 			if build_menu.visible:
 				build_menu.close()
@@ -1529,6 +1575,8 @@ func _input(event):
 
 	if blueprint_placer.is_active() and _handle_blueprint_placement(event):
 		return
+	if road_placer.is_active() and _handle_road_placement(event):
+		return
 
 	if free_flight_enabled:
 		player_model.visible = false
@@ -1553,7 +1601,7 @@ func _input(event):
 		else:
 			print("Free flight desactivado")
  
-	if building_system.build_mode and not blueprint_placer.is_active():
+	if building_system.build_mode and not is_placing():
 		_handle_build_input(event)
 
 	# El cañón sí se dispara volando: es la forma cómoda de probar impactos contra barcos sin
@@ -1566,8 +1614,9 @@ func _input(event):
 
 	# Colocando un blueprint no se ataca, ni se recoge, ni se abre el inventario: el clic es
 	# para confirmar. Input.is_action_just_pressed sigue viendo el clic ya consumido en los
-	# eventos siguientes del mismo frame, así que el corte tiene que ser por modo.
-	if blueprint_placer.is_active():
+	# eventos siguientes del mismo frame, así que el corte tiene que ser por modo. Trazando una
+	# calzada, igual.
+	if is_placing():
 		return
 
 	# I: el inventario solo, sin tapar el mundo. C: la pantalla de personaje entera. Tab: fabricar.
@@ -1726,6 +1775,65 @@ func _on_house_requested(design: Dictionary) -> void:
 		inventory, {}, {"design": HouseDesign.normalize(design)})
 	if blueprint_placer.is_active():
 		_set_scroll_consumers_enabled(false)
+
+
+## «Trazar la calzada» del menú de bloques: se traza punto a punto (RoadPlacer) y queda una calzada
+## (Road) que se abre a picazos.
+func _on_road_requested(width: float) -> void:
+	if not planet:
+		return
+	capture_mouse(true)
+	road_placer.aim_collision_mask = ray_collision_mask & ~PhysicsLayers.CLIMBABLE
+	road_placer.begin(planet, self, camera, width)
+	if road_placer.is_active():
+		_set_scroll_consumers_enabled(false)
+		hotbar.notify(tr("ROAD_PLACE_BEGIN"))
+
+
+## Si se está colocando un blueprint o trazando una calzada: el clic y la rueda son suyos.
+func is_placing() -> bool:
+	return (blueprint_placer != null and blueprint_placer.is_active()) \
+		or (road_placer != null and road_placer.is_active())
+
+
+## Trazando una calzada: clic izquierdo pone un punto (en el último, la termina), derecho quita el
+## último, E o Intro la terminan, Supr quita el tramo de calzada que se mira (con mayúsculas, la calzada
+## entera) y la rueda cambia el ancho. Devuelve true si el evento se ha consumido.
+func _handle_road_placement(event: InputEvent) -> bool:
+	var message := ""
+	var consumed := true
+	if event.is_action_pressed("attack_1"):
+		var points := road_placer.point_count()
+		message = road_placer.click()
+		if message == "" and not road_placer.is_active():
+			message = tr("ROAD_PLACED")
+		elif message == "" and points == 0:
+			message = tr("ROAD_PLACE_FIRST")
+	elif event.is_action_pressed("attack_2"):
+		road_placer.undo()
+	elif event.is_action_pressed("action") or (event is InputEventKey and event.pressed and not event.echo
+			and (event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER)):
+		message = road_placer.confirm()
+		if message == "":
+			message = tr("ROAD_PLACED")
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_DELETE:
+		match road_placer.remove_aimed(event.shift_pressed):
+			&"piece":
+				message = tr("ROAD_PIECE_REMOVED")
+			&"road":
+				message = tr("ROAD_REMOVED")
+			_:
+				message = tr("ROAD_NONE_AIMED")
+	elif event is InputEventMouseButton and event.pressed \
+			and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		road_placer.change_width(1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -1)
+	else:
+		consumed = false
+	if message != "":
+		hotbar.notify(message)
+	if consumed:
+		get_viewport().set_input_as_handled()
+	return consumed
 
 
 ## Clics y rueda del modo colocación. Devuelve true si el evento se ha consumido; la rotación
@@ -2114,7 +2222,7 @@ func _physics_step(delta: float):
 		collision_model.disabled = false
 		# Colocando un blueprint la rueda es suya: ni zoom, aunque el evento se consuma en _input
 		# (esto es polling, no llega por evento).
-		if not blueprint_placer.is_active():
+		if not is_placing():
 			if Input.is_action_just_released("camera_zoom_in"):
 				camera_controller.camera_distance -= 1
 				camera_controller.update_camera_transform()

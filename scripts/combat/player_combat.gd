@@ -1555,7 +1555,8 @@ func _harvest(data: ItemData) -> void:
 		done = TreeFelling.chop_any(tree.body, tree.point, TreeFelling.chop_power(data) * mult, player)
 	elif RockMining.mines(data):
 		var origin: Vector3 = player.get_node("PlayerModel").global_position - player.gravity_direction * 2.5
-		match player.action_controller.dig_ahead(player.camera, origin, RockMining.mine_power(data) * mult, data):
+		var dug := player.action_controller.dig_ahead(player.camera, origin, RockMining.mine_power(data) * mult, data)
+		match dug:
 			&"too_hard":
 				player.survival.notify(tr("PICK_TOO_WEAK"))
 			&"sealed":
@@ -1566,6 +1567,16 @@ func _harvest(data: ItemData) -> void:
 				player.survival.notify(tr("WELL_FOUND") % player.action_controller.last_well.capacity())
 			&"well_water":
 				player.survival.notify(tr("WELL_HAS_WATER"))
+			&"road_work", &"road_piece", &"road_done":
+				var road := player.action_controller.last_road
+				var key := {&"road_work": "ROAD_WORK", &"road_piece": "ROAD_PIECE_DONE", &"road_done": "ROAD_PIECE_ALREADY"}
+				var piece := player.action_controller.last_road_piece
+				player.survival.notify(tr(key[dug]) % [roundi(road.progress[piece] * 100.0),
+					road.finished_pieces(), road.pieces(), road.hits_left()])
+			&"road_finished":
+				player.survival.notify(tr("ROAD_FINISHED"))
+			&"road_blocked":
+				player.survival.notify(tr("ROAD_BLOCKED"))
 	if not done:
 		return
 	var weight := (1.6 if _heavy else 1.0) * (1.3 if data.two_handed else 1.0)

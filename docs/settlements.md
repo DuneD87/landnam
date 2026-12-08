@@ -208,8 +208,8 @@ sendas: el mismo borde con ruido, la misma mezcla por altura con el suelo de al 
 y bajo la nieve. No hay malla. Cuando una villa está cerca (con su cerca), sus calles van a los
 sombreadores como tramos (`shaders/lib/settlement_streets.gdshaderinc`): el eje de cada calle leído en el
 suelo, sin los puntos que no la apartan más de 0,25 m de la recta, con su medio ancho; la plaza, un tramo
-de un punto con su radio. Van en una textura global (`settlement_streets`, 128 tramos entre todas las
-villas cercanas, con `settlement_street_count` y una esfera que los abarca, `settlement_street_bounds`) en
+de un punto con su radio. Van en una textura global (`settlement_streets`, 192 tramos entre todas las
+villas y las [calzadas](roads.md) cercanas, con `settlement_street_count` y una esfera que los abarca, `settlement_street_bounds`) en
 coordenadas canónicas (mundo + desplazamiento del origen flotante), como la sangre de la vegetación, así
 que no hay que moverlos al recentrar.
 - `planet_biomes.gdshader` suma la calle al peso de la senda por píxel, a cualquier distancia, con el borde
@@ -217,7 +217,9 @@ que no hay que moverlos al recentrar.
   superficie.
 - `grass_wind.gdshader` encoge a su pie la hierba y el sotobosque cuya mata cae a más de 0,4 m dentro de una
   calle, como las sendas, que no tienen hierba; en el borde se deja algo.
-Fuera de la esfera no se mira nada: sin una villa cerca no cuesta nada.
+Fuera de la esfera no se mira nada: sin una villa cerca no cuesta nada. En la fila 1, `w` es lo hecho del
+tramo: las calles, 1; una calzada a medias se pinta a medias (`settlement_street_edge_done`), y la hierba
+solo se esconde de la mitad para arriba.
 
 Con las calles de 68 m, la villa del banco de pruebas sale con 35 construcciones y unos 70 lechos.
 

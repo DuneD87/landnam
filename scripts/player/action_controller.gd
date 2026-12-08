@@ -34,6 +34,9 @@ var current_origin: Vector3
 var current_direction: Vector3
 ## El último pozo cavado (dig_well), para decir cuánto lleva.
 var last_well: Well
+## La última calzada trabajada (dig_road) y su tramo, para decir cómo va.
+var last_road: Road
+var last_road_piece := -1
 
 func _ready() -> void:
 	timer = Timer.new()
@@ -108,6 +111,50 @@ func dig_well(well: Well, power: float, tool: ItemData = null) -> StringName:
 	return &"too_hard" if needs_better_pick(type_id, tier) else &"well_dug"
 
 
+## Un golpe de pico de fuerza [power] con [tool] en el tramo [k] de [road] (en current_voxel), dado en
+## [point] de normal [normal]: acerca el tramo a su perfil (Road.work_hit). Lo que corta da lo que un
+## golpe en el terreno (piedra o la mena de debajo; una veta que pide mejor pico, piedra), con la
+## probabilidad de la parte de corte del tramo. Devuelve &"road_work", &"road_piece" (tramo
+## terminado), &"road_finished" (calzada terminada), &"road_done" (ya estaba: lo repasa),
+## &"road_blocked" (algo estorba encima) o &"" (el terreno no está cargado).
+func dig_road(road: Road, k: int, power: float, tool: ItemData, point: Vector3, normal: Vector3) -> StringName:
+	last_road = road
+	last_road_piece = k
+	var body := get_parent() as Node3D
+	var outcome := road.work_hit(k, power / DIG_POWER, body)
+	match outcome.status:
+		&"far":
+			return &""
+		&"blocked":
+			return &"road_blocked"
+		&"done":
+			_dig_effects(point, normal, 0, DIG_RADIUS_RANGE.x)
+			return &"road_done"
+	var type_id := 0
+	if rand_num_gen.randf() < float(outcome.cut):
+		var up: Vector3 = outcome.up
+		var voxel_tool: VoxelTool = current_voxel.get_voxel_tool()
+		var below := current_voxel.to_local(point - up * 0.6)
+		var down := (current_voxel.global_basis.inverse() * -up).normalized()
+		var tier := tool.mining_power if tool != null else 99
+		type_id = _read_best_ore_along_ray(voxel_tool, Vector3i(below.round()), down, 2)
+		var drop := _get_ore_drop(type_id)
+		if needs_better_pick(type_id, tier):
+			drop = _get_ore_drop(0)
+		var amount := float(rand_num_gen.randi_range(drop.min_count, drop.max_count)) \
+			* (tool.harvest_multiplier if tool != null else 1.0)
+		voxel_mined.emit(drop.item_id, floori(amount) + (1 if rand_num_gen.randf() < amount - floorf(amount) else 0), point)
+	elif body is PlanetaryBody:
+		Progression.reward(body, &"dig")
+	_dig_effects(point, normal, type_id, DIG_RADIUS)
+	match outcome.status:
+		&"road":
+			return &"road_finished"
+		&"piece":
+			return &"road_piece"
+	return &"road_work"
+
+
 ## Si la mena [type_id] pide un pico de más nivel que [tier].
 func needs_better_pick(type_id: int, tier: int) -> bool:
 	return int(_get_ore_drop(type_id).get("tier", 1)) > tier
@@ -119,7 +166,8 @@ func needs_better_pick(type_id: int, tier: int) -> bool:
 ## (CaveGuardian.dig_locked: lo hondo y lo de alrededor de sus sellos) o &"" si no había terreno al
 ## alcance. Mirando a la boca de un pozo (Well.aimed: aunque el rayo dé en el brocal o el fondo quede
 ## lejos) o desde dentro de su hueco, cava el pozo (dig_well, last_well): &"well_dug", &"well_found"
-## (ha dado con el agua) y &"well_water" (ya la tenía), o &"too_hard".
+## (ha dado con el agua) y &"well_water" (ya la tenía), o &"too_hard". En un tramo de una calzada
+## (Road.aimed), lo trabaja (dig_road, last_road): los &"road_*" de dig_road.
 func dig_ahead(camera: Camera3D, origin: Vector3, power: float, tool: ItemData = null) -> StringName:
 	if power > 0.0:
 		var body := get_parent() as Node3D
@@ -141,6 +189,10 @@ func dig_ahead(camera: Camera3D, origin: Vector3, power: float, tool: ItemData =
 	current_voxel = terrain
 	current_origin = origin
 	current_direction = -camera.global_transform.basis.z
+	if (result.hit_pos as Vector3).distance_to(origin) <= DIG_REACH:
+		var spot := Road.aimed(get_tree(), result.hit_pos)
+		if not spot.is_empty():
+			return dig_road(spot[0], spot[1], power, tool, result.hit_pos, result.hit_normal)
 	var radius := clampf(DIG_RADIUS * pow(power / DIG_POWER, 1.0 / 3.0), DIG_RADIUS_RANGE.x, DIG_RADIUS_RANGE.y)
 	var tier := tool.mining_power if tool != null else 99
 	var type_id := dig_hole(radius, DIG_REACH, tier, tool.harvest_multiplier if tool != null else 1.0)

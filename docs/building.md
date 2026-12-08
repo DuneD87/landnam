@@ -62,9 +62,10 @@ Las medidas están en la escala base de 1440 px (`GameTheme.scale_for`). Si cues
   últimos bloques elegidos de cualquier material (`BuildingSystem.recent_blocks`, 8 como mucho, solo en
   la sesión). Al final de los materiales, **Naval** (ver «Piezas navales»), **Puertas** (ver «Puertas
   y trampillas»), **Cercas** (postes, varas y portillos sobre el terreno, ver docs/livestock.md),
-  **Pozos** (el brocal a medida, que se coloca como un blueprint; ver [Pozos](wells.md)) y **Casas**
-  (la casa entera a medida, con sus hogares; ver [Casas](houses.md)), que enseñan su panel en lugar de
-  los bloques y la ficha.
+  **Pozos** (el brocal a medida, que se coloca como un blueprint; ver [Pozos](wells.md)), **Casas**
+  (la casa entera a medida, con sus hogares; ver [Casas](houses.md)) y **Calzadas** (el ancho; se trazan
+  punto a punto y se abren con el pico; ver [Calzadas](roads.md)), que enseñan su panel en lugar de los
+  bloques y la ficha.
 - **Centro:** los bloques del material. Los que no alcanza para poner ni uno salen apagados, pero se
   pueden elegir igual.
 - **Derecha:** la ficha del bloque bajo el ratón, o del elegido: el tamaño de celda, el coste por

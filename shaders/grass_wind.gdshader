@@ -289,8 +289,8 @@ void vertex() {
 
     vertex_position_global = world_vertex + world_offset;
     planet_normal = normalize(vertex_position_global - planet_position);
-    // En las calles de las villas no brota (como en las sendas): la mata se encoge a su pie. En el
-    // borde, que el terreno pinta con ruido, se deja algo.
+    // En las calles de las villas y las calzadas hechas al menos a medias no brota (como en las
+    // sendas): la mata se encoge a su pie. En el borde, que el terreno pinta con ruido, se deja algo.
     if (settlement_street_edge(MODEL_MATRIX[3].xyz + u_world_offset) < -0.4) {
         VERTEX = vec3(0.0);
     }

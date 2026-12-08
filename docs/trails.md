@@ -229,6 +229,9 @@ Sendas sintéticas (una que pasa de largo, otra que llega en cruce, una curva y 
 el grafo de verdad a 0, 150 y 400 m de altura, la lectura en CPU, la caché, la limpieza de los
 árboles y una red trazada sobre un relieve con medio planeta de mar.
 
-## Pendiente
+## Al pisarla
 
-- Velocidad y sonido al pisar la senda (`TrailField.distance_at` ya lee lo mismo que el grafo).
+Por la senda se va `Road.PATH_PACE` veces más deprisa (un 15 %) y las pisadas suenan a tierra pisada
+(`SurfaceAudio.PATH_MATERIAL`): `Road.on_path` lee la senda con `TrailField.distance_at`, como el
+grafo, y la compara con `half_width`. Lo mismo en las calles de las villas y las calzadas del jugador;
+ver [Calzadas](roads.md#al-pisarla).
