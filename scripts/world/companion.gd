@@ -1135,9 +1135,6 @@ func save_position() -> Vector3:
 	# Sentado en la iglesia se guarda de pie en su sitio: el asiento no se guarda.
 	if church_seat() != null and _seated:
 		return _pew.global_transform * Vector3(0.0, 0.05, 0.0)
-	var spot := work.task.ground_spot() if work != null and work.task != null else Vector3.INF
-	if spot.is_finite():
-		return spot
 	if _climbing and _route.has("stand") and (_route.stand as Vector3).is_finite():
 		return _terrain.global_transform * (_route.stand as Vector3)
 	return global_position
@@ -1188,21 +1185,6 @@ func _to_route(party: SettlementCompanions, delta: float) -> Array:
 	return [Vector3.ZERO, 0.0]
 
 
-## Sube (o baja) por una escalera: por [points] (mundo, sus pies), de cara a ella ([normal]: de ella hacia
-## él), y acaba de pie en [stand]. Con [top], corona arriba como en una pared (climb_top); sin él, baja y
-## acaba al pie. Lo usa el constructor con su andamio (SettlerScaffold).
-func climb_ladder(points: PackedVector3Array, normal: Vector3, stand: Vector3, top: bool) -> void:
-	var to_local := _terrain.global_transform.affine_inverse()
-	var local := PackedVector3Array()
-	var normals := PackedVector3Array()
-	for point in points:
-		local.append(to_local * point)
-		normals.append((to_local.basis * normal).normalized())
-	_route = {"points": local, "normals": normals, "stand": to_local * stand,
-		"facing": (to_local.basis * -normal).normalized(), "top": top, "ladder": true}
-	_start_climb()
-
-
 ## Se agarra: sin colisión ni nada en las manos, sube por la ruta.
 func _start_climb() -> void:
 	_climbing = true
@@ -1236,11 +1218,6 @@ func _climb_step(up: Vector3, delta: float) -> void:
 	var points: PackedVector3Array = _route.points
 	var normals: PackedVector3Array = _route.normals
 	if _climb_i >= points.size():
-		if not bool(_route.get("top", true)):
-			# Bajando por una escalera (climb_ladder): de pie donde acaban los peldaños.
-			_top_stand = _terrain.global_transform * (_route.stand as Vector3)
-			_end_climb(true)
-			return
 		_begin_top(up)
 		return
 	var target := _terrain.global_transform * points[_climb_i]

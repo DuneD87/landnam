@@ -2,10 +2,11 @@ class_name SettlerBuild extends SettlerTask
 
 ## El colono constructor: levanta las obras (BlueprintSite: los blueprints que el jugador deja
 ## colocados, y las reparaciones, RepairSite) de su zona. Hace lo que el jugador con la E y el
-## martillo: coge de los cofres de la base (los que aceptan su oficio) lo que le falta a la obra, lo
-## lleva, se lo aporta (BlueprintSite.deposit) y la martillea desde fuera (BlueprintSite.work) hasta
-## acabarla; lo que sobra vuelve al cofre. Necesita un martillo en el morral. Si en los cofres no
-## hay nada de lo que falta, se queda parado diciendo qué. Varios pueden compartir obra: cada uno
+## martillo: coge de los cofres de la base (de todos, primero de los suyos: _sources) lo que le falta a
+## la obra, lo lleva, se lo aporta (BlueprintSite.deposit) y la martillea desde fuera
+## (BlueprintSite.work) hasta acabarla; lo que sobra vuelve a uno de los cofres que aceptan su oficio.
+## Necesita un martillo en el morral. Si en los cofres no hay nada de lo que falta, se queda parado
+## diciendo qué. Varios pueden compartir obra: cada uno
 ## descuenta lo que ya traen los otros (_hauls). Lo que lleva hecho (gathered) son los bloques
 ## puestos.
 ##
@@ -30,12 +31,6 @@ const STAND_REACH := 0.7
 const FAR_REACH := 8.0
 const HIT_PAUSE := Vector2(0.25, 0.6)
 const HIT_SPEED := 1.1
-## Hasta dónde llega el martillo desde el suelo (m sobre los pies); por encima, al andamio
-## (SettlerScaffold), con la plataforma DECK_REACH m por debajo de lo que pone (a la altura del pecho).
-## Al pie de la escalera, a menos de LADDER_REACH m.
-const GROUND_REACH := 2.4
-const DECK_REACH := 1.3
-const LADDER_REACH := 0.45
 ## Lejos: cada cuánto hace un viaje y da un martillazo (s).
 const TRIP_TIME := 30.0
 const AWAY_HIT := 2.5
@@ -46,9 +41,6 @@ const AWAY_HIT := 2.5
 static var _hauls := {}
 
 var _site: BlueprintSite
-## Su andamio (o null) y la obra para la que lo plantó.
-var _scaffold: SettlerScaffold
-var _scaffold_for: BlueprintSite
 var _phase := Phase.SEEK
 var _chest: Storage
 var _swing_left := 0.0
@@ -69,7 +61,6 @@ func stop() -> void:
 	if _digger != null:
 		_digger.stop()
 	wants_pick = false
-	_remove_scaffold()
 	_hauls.erase(c.get_instance_id())
 	_site = null
 	_swing_left = 0.0
@@ -103,13 +94,6 @@ func step(delta: float) -> Array:
 	if hammer == null:
 		w.block("SETTLER_NEED_HAMMER")
 		return still()
-	# Fuera de martillear (a por material, al cofre, sin obra) baja del andamio; si ya no es de su obra,
-	# lo quita.
-	if _scaffold != null and (_phase != Phase.HAMMER or not _site_ok()):
-		if _on_scaffold():
-			return _descend()
-		if not _site_ok() or _scaffold_for != _site:
-			_remove_scaffold()
 	if not _site_ok():
 		_hauls.erase(c.get_instance_id())
 		_site = _find_site()
@@ -160,7 +144,7 @@ func _decide(delta: float) -> Array:
 		# Lo que falta ya lo traen otros.
 		_wait_left = SettlerWork.SEEK_EVERY
 		return still()
-	var from := chests(SettlerWork.JOB_IDS[SettlerWork.Job.BUILD], true)
+	var from := _sources()
 	_chest = null
 	_short = {}
 	for chest in from:
@@ -188,6 +172,10 @@ func _fetching(delta: float) -> Array:
 		return [heading, SettlerWork.WALK_SPEED]
 	_load(_chest.inventory)
 	_phase = Phase.HAUL if _carrying_for(_site) > 0 else Phase.SEEK
+	if _phase == Phase.SEEK:
+		# No ha podido coger nada (el morral lleno, otro se lo llevó antes): que no vuelva a por ello en
+		# cada paso.
+		_wait_left = SettlerWork.SEEK_EVERY
 	return still()
 
 
@@ -208,81 +196,6 @@ func _load(from: Inventory) -> void:
 		_hauls[c.get_instance_id()] = {"site": _site.get_instance_id(), "items": mine}
 
 
-# --- El andamio ----------------------------------------------------------------------------------
-
-## Lo que le hace falta del andamio para lo siguiente de la obra: [] si martillea ya (desde el suelo o
-## desde arriba); si no, el paso hacia él, para subir, bajar o cambiarlo de altura.
-func _scaffold_step(delta: float) -> Array:
-	if _scaffold != null and not is_instance_valid(_scaffold):
-		_scaffold = null
-	var need := _deck_needed()
-	var aloft := _on_scaffold()
-	if need <= 0.0:
-		return _descend() if aloft else []
-	if aloft:
-		if absf(_scaffold.height - need) < 0.01:
-			return []
-		# La obra ha subido (o bajado) de capa: abajo, a cambiarlo de altura.
-		return _descend()
-	if _scaffold == null:
-		var spot := _stand_point()
-		var up := c.up_direction
-		var ground := spot - up * (spot - c.global_position).dot(up)
-		_scaffold = SettlerScaffold.plant(c._terrain, ground, _site.get_center() - ground, up, need)
-		_scaffold_for = _site
-	elif absf(_scaffold.height - need) > 0.01:
-		_scaffold.set_height(need)
-	var foot := _scaffold.foot()
-	var state := walk(foot, LADDER_REACH, delta, _scaffold)
-	if state == Walk.GOING:
-		return [heading, SettlerWork.WALK_SPEED]
-	if state == Walk.GAVE_UP and flat_to(foot) > LADDER_REACH * 3.0:
-		# No llega a la escalera: martillea desde el suelo, como antes.
-		_remove_scaffold()
-		return []
-	c.climb_ladder(_scaffold.climb_points(), _scaffold.ladder_normal(), _scaffold.stand_point(), true)
-	return still()
-
-
-## La altura de plataforma que pide lo siguiente de la obra (m), o 0 si se alcanza desde el suelo.
-func _deck_needed() -> float:
-	var up := c.up_direction
-	var feet := _scaffold.global_position if _scaffold != null and _on_scaffold() else c.global_position
-	var rise := (_site.next_point() - feet).dot(up)
-	if rise <= GROUND_REACH:
-		return 0.0
-	return SettlerScaffold.deck_for(rise, DECK_REACH)
-
-
-## Si está de pie en su andamio.
-func _on_scaffold() -> bool:
-	return _scaffold != null and is_instance_valid(_scaffold) and not c.is_climbing() \
-		and _scaffold.is_on(c.global_position)
-
-
-## Baja por la escalera hasta el pie.
-func _descend() -> Array:
-	var points := PackedVector3Array([_scaffold.global_transform * Vector3(0.0, _scaffold.height,
-		-SettlerScaffold.HALF + 0.1)])
-	points.append_array(_scaffold.descend_points())
-	c.climb_ladder(points, _scaffold.ladder_normal(), _scaffold.foot(), false)
-	return still()
-
-
-func _remove_scaffold() -> void:
-	if _scaffold != null and is_instance_valid(_scaffold):
-		_scaffold.queue_free()
-	_scaffold = null
-	_scaffold_for = null
-
-
-## Al guardar: si está en el andamio (que no se guarda), al pie de la escalera.
-func ground_spot() -> Vector3:
-	if _scaffold != null and is_instance_valid(_scaffold) and (_on_scaffold() or c.is_climbing()):
-		return _scaffold.foot()
-	return Vector3.INF
-
-
 func _hauling(delta: float) -> Array:
 	var state := walk(_stand_point(), STAND_REACH, delta, _site)
 	if state == Walk.GOING:
@@ -294,22 +207,18 @@ func _hauling(delta: float) -> Array:
 	return still()
 
 
+## Como el jugador: desde el suelo junto a la obra, martillazo tras martillazo, sin importar a qué
+## altura vaya lo que pone.
 func _hammering(delta: float, hammer: ItemData) -> Array:
-	var aloft := _on_scaffold()
-	if not aloft:
-		var spot := _stand_point()
-		var state := walk(spot, STAND_REACH, delta, _site)
-		if state == Walk.GOING:
-			return [heading, SettlerWork.WALK_SPEED]
-		if state == Walk.GAVE_UP and flat_to(spot) > FAR_REACH:
-			_skip[_site.get_instance_id()] = SettlerWork._now() + SettlerWork.SKIP_TIME
-			_site = null
-			return still()
-	# Lo siguiente queda alto: al andamio (o del andamio abajo, si ya no hace falta).
-	var lift := _scaffold_step(delta)
-	if not lift.is_empty():
-		return lift
-	var to := (_site.next_point() if aloft else _site.get_center()) - c.global_position
+	var spot := _stand_point()
+	var state := walk(spot, STAND_REACH, delta, _site)
+	if state == Walk.GOING:
+		return [heading, SettlerWork.WALK_SPEED]
+	if state == Walk.GAVE_UP and flat_to(spot) > FAR_REACH:
+		_skip[_site.get_instance_id()] = SettlerWork._now() + SettlerWork.SKIP_TIME
+		_site = null
+		return still()
+	var to := _site.get_center() - c.global_position
 	c._face(to, delta)
 	_pause_left -= delta
 	var toward := c._tangent(to)
@@ -398,7 +307,7 @@ func away(delta: float, _hour: float) -> void:
 	_hit_left -= delta * pace
 	if _trip_left <= 0.0:
 		_trip_left = TRIP_TIME
-		for chest in chests(SettlerWork.JOB_IDS[SettlerWork.Job.BUILD], true):
+		for chest in _sources():
 			_load(chest.inventory)
 		_site.deposit(c.pack)
 		_hauls.erase(c.get_instance_id())
@@ -425,6 +334,22 @@ func away(delta: float, _hour: float) -> void:
 
 
 # --- Qué, con qué y dónde -------------------------------------------------------------------------
+
+## De dónde coge el material: de todos los cofres de la base (o, en campo, de los de cerca de la zona),
+## no solo de los que aceptan su oficio (eso es dónde deja cada uno lo que saca: la piedra del cantero
+## está en el suyo); primero los marcados para el constructor, y de cada grupo, el más cercano.
+func _sources() -> Array[Storage]:
+	var id: StringName = SettlerWork.JOB_IDS[SettlerWork.Job.BUILD]
+	var all := chests()
+	var out: Array[Storage] = []
+	for chest in all:
+		if chest.jobs.has(id):
+			out.append(chest)
+	for chest in all:
+		if not chest.jobs.has(id):
+			out.append(chest)
+	return out
+
 
 func _hammer() -> ItemData:
 	return best_in_pack(func(data: ItemData) -> float:

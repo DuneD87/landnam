@@ -29,7 +29,6 @@ guardan; la confianza, los encargos, el compañero y los colonos sí.
 | `QuestDirector` (`scripts/world/quest_director.gd`) | Lo que los encargos ponen en el mundo: el perdido, el escoltado, las emboscadas, la fiera con nombre |
 | `QuestJournal` (`scripts/player/quest_journal.gd`) | El diario de encargos (L) y sus marcas en el mapa |
 | `SettlerZones` (`scripts/world/settler_zones.gd`) | Las zonas de trabajo del trono, con su cupo |
-| `SettlerScaffold` (`scripts/world/settler_scaffold.gd`) | El andamio del constructor |
 | `AnimSplice` (`scripts/character/anim_splice.gd`) | Clips empalmados (piernas de uno, tronco de otro): despiezar agachado |
 | `HumanMerge` (`scripts/character/human_merge.gd`) | Las versiones ligeras de un humano vestido: la malla fundida y el cuerpo de multitud |
 | `CrowdBody`, `CrowdClips`, `CrowdShader` (`scripts/character/crowd_*.gd`) | La multitud de lejos: un cuerpo sin esqueleto, los clips muestreados y el sombreador que lo posa desde una textura |
@@ -947,15 +946,11 @@ en el morral*). Lejos del jugador cada uno sigue a su manera, sin moverse.
 
 - **Constructor** (`SettlerBuild`, **Construye las obras**): levanta las obras (`BlueprintSite`: los
   blueprints colocados sin pagar, y las reparaciones) de su zona (60 m de la base o la marcada). Necesita
-  un **martillo**. Coge de los cofres que aceptan su oficio (Constructor) lo que le falta a la obra (hasta
-  60 unidades por viaje), lo aporta como el jugador con la E y la martillea desde fuera de su caja con el
-  golpe vertical, que pone lo mismo que un martillazo del jugador. Lo que queda a más de 2,4 m sobre sus
-  pies (`BlueprintSite.next_point`: la obra sube por capas) lo pone desde un **andamio**
-  (`SettlerScaffold`): lo planta en su sitio junto a la obra, con la plataforma 1,3 m por debajo de lo
-  que pone (de 1 a 9 m, de medio en medio metro), sube por la escalera de atrás con las animaciones de
-  trepar (`Companion.climb_ladder`) y martillea desde arriba. Si la obra sube de capa, baja, lo sube y
-  vuelve a subir; para ir a por material, baja; al acabar, baja y lo quita. Solo la plataforma choca. No
-  se guarda: al cargar está al pie de la escalera y lo vuelve a plantar. Si en los cofres no hay nada de lo que
+  un **martillo**. Coge de los cofres de la base (de todos, primero de los marcados para Constructor: la
+  piedra del cantero está en el suyo) lo que le falta a la obra (hasta 60 unidades por viaje), lo aporta
+  como el jugador con la E y la martillea desde fuera de su caja con el golpe vertical, que pone lo mismo
+  que un martillazo del jugador. Como el jugador, martillea siempre desde el suelo, al pie de la obra, a
+  la altura que vaya lo que pone: sin andamios ni escaleras. Si en los cofres no hay nada de lo que
   falta, se queda parado diciendo qué (*faltan 12 de Madera en los cofres*). Varios comparten obra: cada
   uno descuenta lo que ya traen los demás. Acabada, avisa y lo sobrante vuelve al cofre. Lleva la cuenta
   de los bloques puestos. Lejos: un viaje cada 30 s y un martillazo cada 2,5 s. Sin obra que levantar,
@@ -1223,8 +1218,7 @@ puerta, 25 lo pone hostil), y `spawn <animal>` saca fieras para pelear o cazar.
 
 - Los colonos no se intoxican con lo crudo. Comen y beben de pie, sin animación. El bebedero lejos del
   jugador no recoge lluvia. El pescador lejos del jugador (o sin peces a la vista) saca a su ritmo, y al
-  despiezar no se desmiembra ni se despelleja el animal como cuando lo hace el jugador. El andamio no
-  sirve a nadie más que a su constructor, y si se le quita el oficio estando arriba, cae. Sin ventana no
+  despiezar no se desmiembra ni se despelleja el animal como cuando lo hace el jugador. Sin ventana no
   se puede probar el trabajo de cerca: los cuerpos de los árboles no se regeneran alrededor del jugador.
 - Esquivar es solo torcer el paso: dos que se encuentran en una puerta o contra una pared se rozan, y
   al jugador lo empuja su cápsula si se le pone delante.

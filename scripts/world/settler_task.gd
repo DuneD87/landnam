@@ -34,11 +34,6 @@ func can_switch() -> bool:
 	return true
 
 
-## Dónde guardarlo si está en algo que no se guarda (el andamio del constructor), o Vector3.INF.
-func ground_spot() -> Vector3:
-	return Vector3.INF
-
-
 ## Ha dejado de darle pasos (duerme, pelea, charla, se ha alejado el jugador): suelta lo que tenga a la
 ## vista (la caña lanzada).
 func paused() -> void:
