@@ -12,17 +12,31 @@ class_name SettlementStreets extends RefCounted
 ## Cada calle del plano es su eje leído en el suelo cada 2,5 m; aquí se queda con los puntos que la
 ## apartan más de SIMPLIFY de la recta (sube y baja con el suelo), para no gastar MAX tramos.
 
-## Tramos como mucho entre todas las villas y calzadas cercanas (ancho de la textura).
+## Tramos como mucho entre todas las villas y calzadas cercanas.
 const MAX := 192
 const SIMPLIFY := 0.25
+## La rejilla que reparte los tramos: los sombreadores miran, por píxel, solo los de su celda en vez de
+## todos (con una muralla son decenas, y recorrerlos enteros en cada píxel del terreno y cada vértice de
+## la hierba costaba unos 2 ms de GPU). Es plana: se quita el eje en que menos se extienden los tramos y
+## cada celda es una columna a lo largo de él. GRID celdas por lado como mucho, de CELL_MIN m o más; un
+## tramo entra en las celdas que tiene a menos de su medio ancho + REACH, que es hasta donde el terreno
+## funde su borde (de lejos, con la huella del píxel). Las mismas constantes en
+## settlement_streets.gdshaderinc.
+const GRID := 64
+const CELL_MIN := 6.0
+const REACH := 8.0
+## La lista de tramos por celda: LIST_WIDTH × LIST_ROWS entradas como mucho (un tramo sale una vez por
+## cada celda que toca).
+const LIST_WIDTH := 256
+const LIST_ROWS := 32
 
 ## Los tramos de cada villa: v -> [[a, b, medio ancho]] (canónicos).
 static var _shown := {}
 ## Los de las calzadas cercanas (Road._paint): [[a, b, medio ancho, hecho (0-1)]], de la más cercana a la
 ## más lejana.
 static var _roads: Array = []
-static var _image: Image
 static var _texture: ImageTexture
+static var _cells_texture: ImageTexture
 static var _origin: FloatingOrigin
 
 
@@ -30,6 +44,8 @@ static var _origin: FloatingOrigin
 ## reescrito): sin ellas no compilan el terreno ni la hierba. Antes de cargar el planeta.
 static func register_globals() -> void:
 	for entry in [[&"settlement_streets", RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, null],
+			[&"settlement_street_cells", RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, null],
+			[&"settlement_street_grid", RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4.ZERO],
 			[&"settlement_street_count", RenderingServer.GLOBAL_VAR_TYPE_INT, 0],
 			[&"settlement_street_bounds", RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4.ZERO]]:
 		if not ProjectSettings.has_setting("shader_globals/" + String(entry[0])):
@@ -58,7 +74,8 @@ static func clear() -> void:
 
 ## Los tramos de las calzadas del jugador (Road): [[a, b, medio ancho, hecho]] (canónicos).
 static func set_roads(segments: Array) -> void:
-	if segments.is_empty() and _roads.is_empty():
+	# Road._paint las pasa cada medio segundo: sin cambios no hay nada que subir.
+	if segments == _roads:
 		return
 	_roads = segments
 	_upload()
@@ -125,32 +142,94 @@ static func _offset() -> Vector3:
 
 
 static func _upload() -> void:
-	if _image == null:
-		_image = Image.create(MAX, 2, false, Image.FORMAT_RGBAF)
-		_texture = ImageTexture.create_from_image(_image)
-		RenderingServer.global_shader_parameter_set(&"settlement_streets", _texture)
-	_image.fill(Color(0, 0, 0, 0))
-	var count := 0
-	var low := Vector3.INF
-	var high := -Vector3.INF
 	var all: Array = []
 	for v: int in _shown:
 		all.append_array(_shown[v])
 	all.append_array(_roads)
+	if all.size() > MAX:
+		push_warning("[settlements] más de %d tramos de calle y calzada cerca: sobran." % MAX)
+		all.resize(MAX)
+	var count := all.size()
+	var low := Vector3.INF
+	var high := -Vector3.INF
 	for seg: Array in all:
-		if count >= MAX:
-			push_warning("[settlements] más de %d tramos de calle y calzada cerca: sobran." % MAX)
-			break
 		var a: Vector3 = seg[0]
 		var b: Vector3 = seg[1]
 		var half: float = seg[2]
-		# Fila 1, w: lo hecho del tramo (las calles de las villas, enteras).
-		_image.set_pixel(count, 0, Color(a.x, a.y, a.z, half))
-		_image.set_pixel(count, 1, Color(b.x, b.y, b.z, float(seg[3]) if seg.size() > 3 else 1.0))
 		low = low.min(a.min(b) - Vector3.ONE * half)
 		high = high.max(a.max(b) + Vector3.ONE * half)
-		count += 1
-	_texture.update(_image)
+
+	# La rejilla: sus dos ejes, su esquina y su celda.
+	var size := high - low if count > 0 else Vector3.ZERO
+	var drop := size.min_axis_index()
+	var ax := (drop + 1) % 3
+	var ay := (drop + 2) % 3
+	var origin := (Vector2(low[ax], low[ay]) if count > 0 else Vector2.ZERO) - Vector2.ONE * REACH
+	var cell := maxf(CELL_MIN, (maxf(size[ax], size[ay]) + REACH * 2.0) / GRID)
+	# Celda (y * GRID + x) -> los tramos que le tocan, en su orden (el más cercano de dos iguales es el
+	# primero, como al recorrerlos todos).
+	var lists := {}
+	for i in count:
+		var seg: Array = all[i]
+		var a := Vector2((seg[0] as Vector3)[ax], (seg[0] as Vector3)[ay]) - origin
+		var b := Vector2((seg[1] as Vector3)[ax], (seg[1] as Vector3)[ay]) - origin
+		var reach := float(seg[2]) + REACH
+		var from := ((a.min(b) - Vector2.ONE * reach) / cell).floor()
+		var to := ((a.max(b) + Vector2.ONE * reach) / cell).floor()
+		# Del centro de la celda a su esquina: lo que le falta al centro para hablar por toda ella.
+		var far := reach + cell * 0.7072
+		for cy in range(maxi(int(from.y), 0), mini(int(to.y), GRID - 1) + 1):
+			for cx in range(maxi(int(from.x), 0), mini(int(to.x), GRID - 1) + 1):
+				var center := (Vector2(cx, cy) + Vector2(0.5, 0.5)) * cell
+				if Geometry2D.get_closest_point_to_segment(center, a, b).distance_to(center) > far:
+					continue
+				var key := cy * GRID + cx
+				if not lists.has(key):
+					lists[key] = []
+				(lists[key] as Array).append(i)
+
+	# Fila par, el principio de cada tramo (xyz) y su medio ancho (w); la impar de debajo, su final (xyz)
+	# y lo hecho de él (w; las calles de las villas, enteras).
+	var cells := PackedFloat32Array()
+	cells.resize(GRID * GRID * 2)
+	var list := PackedFloat32Array()
+	list.resize(LIST_WIDTH * LIST_ROWS * 2 * 4)
+	var used := 0
+	for key: int in lists:
+		var ids: Array = lists[key]
+		if used + ids.size() > LIST_WIDTH * LIST_ROWS:
+			push_warning("[settlements] la lista de tramos por celda no da más: sobran calles y calzadas.")
+			break
+		cells[key * 2] = used
+		cells[key * 2 + 1] = ids.size()
+		for i: int in ids:
+			var seg: Array = all[i]
+			var a: Vector3 = seg[0]
+			var b: Vector3 = seg[1]
+			@warning_ignore("integer_division")
+			var at := ((used / LIST_WIDTH) * 2 * LIST_WIDTH + used % LIST_WIDTH) * 4
+			list[at] = a.x
+			list[at + 1] = a.y
+			list[at + 2] = a.z
+			list[at + 3] = float(seg[2])
+			at += LIST_WIDTH * 4
+			list[at] = b.x
+			list[at + 1] = b.y
+			list[at + 2] = b.z
+			list[at + 3] = float(seg[3]) if seg.size() > 3 else 1.0
+			used += 1
+
+	var list_image := Image.create_from_data(LIST_WIDTH, LIST_ROWS * 2, false, Image.FORMAT_RGBAF, list.to_byte_array())
+	var cells_image := Image.create_from_data(GRID, GRID, false, Image.FORMAT_RGF, cells.to_byte_array())
+	if _texture == null:
+		_texture = ImageTexture.create_from_image(list_image)
+		_cells_texture = ImageTexture.create_from_image(cells_image)
+		RenderingServer.global_shader_parameter_set(&"settlement_streets", _texture)
+		RenderingServer.global_shader_parameter_set(&"settlement_street_cells", _cells_texture)
+	else:
+		_texture.update(list_image)
+		_cells_texture.update(cells_image)
+	RenderingServer.global_shader_parameter_set(&"settlement_street_grid", Vector4(origin.x, origin.y, 1.0 / cell, drop))
 	RenderingServer.global_shader_parameter_set(&"settlement_street_count", count)
 	var bounds := Vector4.ZERO
 	if count > 0:

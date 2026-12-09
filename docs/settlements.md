@@ -211,7 +211,10 @@ suelo, sin los puntos que no la apartan más de 0,25 m de la recta, con su medio
 de un punto con su radio. Van en una textura global (`settlement_streets`, 192 tramos entre todas las
 villas y las [calzadas](roads.md) cercanas, con `settlement_street_count` y una esfera que los abarca, `settlement_street_bounds`) en
 coordenadas canónicas (mundo + desplazamiento del origen flotante), como la sangre de la vegetación, así
-que no hay que moverlos al recentrar.
+que no hay que moverlos al recentrar. Los sombreadores no recorren los tramos enteros: una rejilla plana
+de 64 × 64 celdas (`settlement_street_cells`, con su marco en `settlement_street_grid`) dice, en cada
+celda, qué tramos le pasan a menos de su medio ancho + 8 m, y por píxel solo se miran esos (recorrerlos
+todos, con las decenas de tramos de una muralla, costaba unos 2 ms de GPU).
 - `planet_biomes.gdshader` suma la calle al peso de la senda por píxel, a cualquier distancia, con el borde
   de la senda de lejos (`trail_edge_softness`, ensanchado con `trail_width_variation`), y solo en la
   superficie.
