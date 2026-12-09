@@ -169,8 +169,13 @@ func refresh(eye: Vector3, immediate: bool = true) -> void:
 	_dirty = false
 	_last_camera = eye
 	for body in _pending:
-		if is_instance_valid(body) and body.is_inside_tree():
-			_index.add(body.get_instance_id(), body.get_library_item_id(), body.global_transform)
+		if not is_instance_valid(body) or not body.is_inside_tree():
+			continue
+		# Un cuerpo que el instancer ya ha soltado (detach_and_destroy: _parent a null y
+		# queue_free) sigue en el árbol hasta el final del fotograma y su id sale -1.
+		var library_id := body.get_library_item_id()
+		if _items.has(library_id):
+			_index.add(body.get_instance_id(), library_id, body.global_transform)
 	_pending.clear()
 
 	# Solo llegan las celdas que cambian (y las que se vacían, con el buffer vacío).
