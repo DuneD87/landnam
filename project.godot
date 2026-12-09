@@ -329,6 +329,14 @@ u_world_offset={
 "type": "vec3",
 "value": Vector3(0, 0, 0)
 }
+u_ground_frame_t={
+"type": "vec3",
+"value": Vector3(1, 0, 0)
+}
+u_ground_frame_b={
+"type": "vec3",
+"value": Vector3(0, 0, 1)
+}
 sky_sun_radiance={
 "type": "vec3",
 "value": Vector3(1, 0.95, 0.88)

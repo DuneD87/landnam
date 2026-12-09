@@ -104,14 +104,16 @@ struct NotileFrame {
     NotilePlane z;
 };
 
-NotilePlane notile_plane(vec2 uv) {
+// El reparto con el 'detile' ya calculado: así quien trae sus propias derivadas (el marco del suelo,
+// que separa las UV precisas de las que usa el ruido) no las repite.
+NotilePlane notile_plane_regions(vec2 uv, float detile) {
     NotilePlane p;
     p.rot_even = mat2(1.0);
     p.off_even = vec2(0.0);
     p.rot_odd = mat2(1.0);
     p.off_odd = vec2(0.0);
     p.w_odd = 0.0;
-    p.detile = antitiling_enabled ? antitiling_detile_factor(uv) : 0.0;
+    p.detile = detile;
     if (p.detile <= 0.001) {
         return p;
     }
@@ -130,6 +132,10 @@ NotilePlane notile_plane(vec2 uv) {
     p.rot_odd = antitiling_region_rot(odd_idx);
     p.off_odd = antitiling_region_offset(odd_idx);
     return p;
+}
+
+NotilePlane notile_plane(vec2 uv) {
+    return notile_plane_regions(uv, antitiling_enabled ? antitiling_detile_factor(uv) : 0.0);
 }
 
 // Tiene que llamarse fuera de ramas: lleva derivadas de pantalla.
@@ -187,6 +193,76 @@ vec4 tex_notile(sampler2D tex, vec2 uv) {
 
 vec3 antitiling_normal_notile(sampler2D tex, vec2 uv) {
     return notile_normal(tex, uv, notile_plane(uv));
+}
+
+// --- Proyección cenital del suelo ---------------------------------------------------------------
+// Los materiales del suelo (biomas, sendas, nieve) no siguen la normal: se proyectan desde arriba.
+// Con los tres planos de los ejes del mundo eso solo es cenital en los seis puntos del planeta donde
+// la vertical coincide con un eje; en el resto se mezclaban tres copias de la textura, cada una
+// estirada 1/cos del ángulo de su eje con la vertical (a 30° N, 45° E: 1,6x, 1,6x y 2x), y cada
+// material pagaba el triple de lecturas para verse peor. Aquí se proyecta sobre UN plano
+// perpendicular a la vertical de la zona: el marco (tangente y bitangente) lo fija GroundFrame
+// (scripts/planet/ground_frame.gd) con la vertical de la celda del planeta en la que está la cámara,
+// y vale para todo lo que se ve. Al pasar a otra celda (cada varios km) el marco cambia de golpe.
+// Los valores por defecto (sin GroundFrame: escenas sueltas) proyectan a lo largo del eje Y.
+global uniform vec3 u_ground_frame_t;
+global uniform vec3 u_ground_frame_b;
+
+struct GroundFrame {
+    vec3 t;
+    vec3 b;
+    vec3 n;
+    vec2 uv;        // escala base
+    vec2 uv_detail; // detalle de cerca
+    vec2 uv_far;    // capa lejana
+    NotilePlane np;        // reparto del anti-tiling para uv
+    NotilePlane np_detail; // el mismo reparto, con el desfase que corresponde a uv_detail
+};
+
+// world_pos: posición en el marco del origen flotante (pequeña, así que precisa). origin: del centro
+// del planeta a ese origen (u_world_offset - center), decenas de km. Sumarlos antes de proyectar
+// dejaba las UV con escalones de 2 mm (float32 a 30 km); aquí la parte grande se proyecta aparte, es
+// la misma para todos los píxeles y solo aporta su parte fraccionaria (la textura repite), así que
+// las UV conservan la precisión de world_pos. La parte entera (k) se devuelve al ruido del reparto
+// y al desfase de cada región girada, para que el dibujo no dependa de dónde esté el origen.
+GroundFrame ground_frame(vec3 t, vec3 b, vec3 world_pos, vec3 origin, float scale, float detail_mult, float far_ratio) {
+    GroundFrame f;
+    f.t = t;
+    f.b = b;
+    f.n = cross(b, t);
+    vec2 g = vec2(dot(world_pos, t), dot(world_pos, b));
+    vec2 a = vec2(dot(origin, t), dot(origin, b)) * scale;
+    vec2 k = floor(a);
+    f.uv = g * scale + (a - k);
+    vec2 a_detail = a * detail_mult;
+    vec2 k_detail = floor(a_detail);
+    f.uv_detail = g * (scale * detail_mult) + (a_detail - k_detail);
+    f.uv_far = g * (scale * far_ratio) + fract(a * far_ratio);
+
+    float detile = antitiling_enabled ? antitiling_detile_factor(f.uv) : 0.0;
+    f.np = notile_plane_regions(f.uv + k, detile);
+    f.np_detail = f.np;
+    if (detile > 0.001) {
+        // rot * (uv + k) + off == rot * uv + fract(rot * k + off), salvo vueltas enteras.
+        f.np_detail.off_even = fract(f.np.rot_even * k_detail + f.np.off_even);
+        f.np_detail.off_odd = fract(f.np.rot_odd * k_detail + f.np.off_odd);
+        f.np.off_even = fract(f.np.rot_even * k + f.np.off_even);
+        f.np.off_odd = fract(f.np.rot_odd * k + f.np.off_odd);
+    }
+    return f;
+}
+
+// Normal del suelo en mundo (whiteout sobre la normal de la superficie), con la muestra de-tilada.
+// w = tightness, como en triplanar_normal_combine.
+vec4 ground_normal_world(sampler2D tex, vec2 uv, GroundFrame f, vec3 surface_normal) {
+    vec3 raw = notile_normal(tex, uv, f.np);
+    vec3 tn = safe_normalize(raw, vec3(0.0, 0.0, 1.0));
+    vec3 n = safe_normalize(
+        f.t * (tn.x + dot(surface_normal, f.t))
+        + f.b * (tn.y + dot(surface_normal, f.b))
+        + f.n * (abs(tn.z) * dot(surface_normal, f.n)),
+        surface_normal);
+    return vec4(n, length(raw));
 }
 
 TriplanarUVs compute_triplanar_uvs(vec3 pos, float scale) {
@@ -282,6 +358,26 @@ TriplanarUVs compute_parallax_uvs_limited(
     r.uv_z -= limited_parallax_offset(v.xy * sz, v.z * sz, hz, uv_height_scale, min_view_dot) * mask_z;
 
     return r;
+}
+
+// Parallax del suelo: desplazamiento de las UV base en el plano del marco (se resta).
+vec2 ground_parallax_offset(
+    sampler2D height_tex, vec3 height_channel, GroundFrame f,
+    vec3 surface_normal, vec3 view_world,
+    float scale, float height_scale,
+    float height_center, float height_contrast, float min_view_dot
+) {
+    float uv_height_scale = height_scale * scale;
+    if (uv_height_scale <= 0.00001) {
+        return vec2(0.0);
+    }
+    vec3 n = safe_normalize(surface_normal, f.n);
+    vec3 v = safe_normalize(view_world, n);
+    float nn = dot(n, f.n);
+    float s = signed_axis(nn);
+    float h = (dot(texture(height_tex, f.uv).rgb, height_channel) - height_center) * height_contrast;
+    return limited_parallax_offset(vec2(dot(v, f.t), dot(v, f.b)) * s, dot(v, f.n) * s, h, uv_height_scale, min_view_dot)
+        * smoothstep(0.20, 0.85, abs(nn));
 }
 
 // Versiones de sample que aceptan UVs precomputados. Las _nt usan el reparto de anti-tiling

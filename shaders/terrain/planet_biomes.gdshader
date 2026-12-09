@@ -148,6 +148,13 @@ uniform int debug_slope_view : hint_range(0, 3) = 0;
 // mas oscuro = oscurece la textura, mas claro = la aclara. Para tunear detail_blend_weight.
 uniform bool debug_detail_blend_view = false;
 uniform float transition_smoothness = 0.5;
+// Recorte de los materiales que casi no pesan (ver 4b en fragment): parte del reparto por debajo de
+// la cual un material no se muestrea (start) y a partir de la que pesa entero (end). end = 0: sin
+// recorte. Solo de cerca: se apaga cuando el píxel cubre de material_cut_footprint_start a _end (m).
+uniform float material_cut_start : hint_range(0.0, 0.1) = 0.07;
+uniform float material_cut_end : hint_range(0.0, 0.12) = 0.12;
+uniform float material_cut_footprint_start = 0.05;
+uniform float material_cut_footprint_end = 0.15;
 
 uniform float biome_transition_smoothness = 1.0;
 uniform float noise_strength = 1.0;
@@ -348,8 +355,8 @@ vec3 adjust_albedo(vec3 c, vec4 adjust) {
     return mix(vec3(luma), c, adjust.w) * adjust.xyz;
 }
 
-// Albedo de un material: muestra de-tilada, detalle de cerca, capa lejana y calibración.
-// detail_factor devuelve el factor del detalle solo (lo reutilizan los escollos y el debug).
+// Albedo de un material en triplanar (la roca de pendiente): muestra de-tilada, detalle de cerca,
+// capa lejana y calibración. detail_factor devuelve el factor del detalle solo.
 vec3 material_albedo(sampler2D tex, float mean_luma, vec4 adjust, TriplanarUVs uvs, vec3 axis, NotileFrame nt,
         TriplanarUVs detail_uvs, float detail_w, TriplanarUVs far_uvs, float far_w,
         out float detail_factor) {
@@ -369,19 +376,53 @@ vec3 material_albedo(sampler2D tex, float mean_luma, vec4 adjust, TriplanarUVs u
     return adjust_albedo(c, adjust) * (detail_factor * far_factor);
 }
 
-// Tres lecturas triplanares recuperan todos los mapas escalares. Los JSON antiguos
-// conservan sus mapas independientes y la misma proyección y derivadas.
-vec3 material_maps(sampler2D height_tex, sampler2D rough_tex, sampler2D ao_tex,
-        TriplanarUVs uvs, vec3 axis, bool need_height) {
+// Un material del suelo entero, en la proyección cenital (ground_frame en terrain_utils): parallax,
+// mapas (R = roughness, G = AO, B = altura), albedo con su detalle y su capa lejana, y normal en
+// mundo. Una lectura por textura y capa donde el triplanar hacía tres. Los JSON antiguos conservan
+// sus mapas independientes.
+struct GroundSample {
+    vec3 albedo;
+    vec3 normal;
+    float tightness;
+    vec3 maps;
+    float detail_factor; // el factor del detalle solo (lo reutilizan los escollos y el debug)
+};
+
+GroundSample ground_material_sample(
+        sampler2D tex, sampler2D normal_tex, sampler2D height_tex, sampler2D rough_tex, sampler2D ao_tex,
+        float mean_luma, vec4 adjust, GroundFrame f, vec3 surface_normal, vec3 view_world,
+        float parallax_height, bool need_height, float detail_w, float far_w) {
+    GroundSample s;
+    vec2 uv = f.uv;
+    if (parallax_height > 0.00001) {
+        uv -= ground_parallax_offset(
+            height_tex, packed_materials ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0), f,
+            surface_normal, view_world, texture_scale, parallax_height,
+            parallax_height_center, parallax_height_contrast, parallax_min_view_dot);
+    }
     if (packed_materials) {
-        return triplanar_sample_plain(height_tex, uvs, axis);
+        s.maps = texture(height_tex, uv).rgb;
+    } else {
+        s.maps = vec3(texture(rough_tex, uv).r, texture(ao_tex, uv).r, need_height ? texture(height_tex, uv).r : 0.0);
     }
-    float h = 0.0;
-    if (need_height) {
-        h = triplanar_scalar_sample_uvs(height_tex, uvs, axis);
+    vec3 c = notile_sample(tex, uv, f.np).rgb;
+    // Compatibilidad con ShaderMaterials creados fuera de Planet.setup_shader_parameters.
+    if (!albedo_means_ready) {
+        mean_luma = dot(textureLod(tex, vec2(0.5), 20.0).rgb, vec3(0.2126, 0.7152, 0.0722));
     }
-    return vec3(triplanar_scalar_sample_uvs(rough_tex, uvs, axis),
-        triplanar_scalar_sample_uvs(ao_tex, uvs, axis), h);
+    s.detail_factor = 1.0;
+    if (detail_w > 0.001) {
+        s.detail_factor = layer_blend_factor(mean_luma, notile_sample(tex, f.uv_detail, f.np_detail).rgb, detail_w);
+    }
+    float far_factor = 1.0;
+    if (far_w > 0.001) {
+        far_factor = layer_blend_factor(mean_luma, texture(tex, f.uv_far).rgb, far_w);
+    }
+    s.albedo = adjust_albedo(c, adjust) * (s.detail_factor * far_factor);
+    vec4 n = ground_normal_world(normal_tex, uv, f, surface_normal);
+    s.normal = n.xyz;
+    s.tightness = n.w;
+    return s;
 }
 
 void vertex() {
@@ -453,7 +494,13 @@ void fragment() {
 
     // 2b) Lo que comparten todos los materiales: el reparto del anti-tiling (una vez por plano,
     // y aquí, fuera de ramas, porque lleva derivadas), las UV del detalle y de la capa lejana, y
-    // cuánto pesa cada capa a esta distancia.
+    // cuánto pesa cada capa a esta distancia. El suelo (biomas, sendas, nieve) va en su proyección
+    // cenital; la roca de pendiente, los escollos, las menas y el hielo, que viven en paredes,
+    // siguen en triplanar con los ejes del mundo.
+    vec3 ground_origin = u_world_offset - center;
+    GroundFrame gf = ground_frame(u_ground_frame_t, u_ground_frame_b, world_pos, ground_origin,
+        texture_scale, detail_scale_multiplier, far_scale_ratio);
+    float ground_parallax = use_parallax ? effective_height : 0.0;
     TriplanarUVs base_uvs = compute_triplanar_uvs(planet_pos, texture_scale);
     NotileFrame nt = notile_frame(planet_pos, texture_scale);
     TriplanarUVs detail_uvs = compute_triplanar_uvs(planet_pos, texture_scale * detail_scale_multiplier);
@@ -597,6 +644,36 @@ void fragment() {
         }
     }
 
+    // 4b) Recorte de los materiales que casi no pesan. Cada material activo cuesta todas sus lecturas
+    // (albedo, normal, mapas, detalle, capa lejana) pese lo que pese, y las colas de las transiciones
+    // (el bioma vecino al 5 %, el final de una banda de altura) dejaban 3-4 materiales por píxel donde
+    // se ven uno o dos. La parte del reparto de cada material se funde a cero entre material_cut_end y
+    // material_cut_start, sin salto; la división por total_factor reparte lo que deja.
+    // Solo de cerca: saltarse un material deja mal las derivadas implícitas de sus lecturas en el quad
+    // de la frontera, y eso solo no se ve si ahí pesa ~0. De cerca el reparto cambia poco de un píxel
+    // al siguiente y lo cumple; de lejos un píxel cubre metros y salta de golpe (puntos con el mip
+    // equivocado), así que el recorte se apaga con lo que cubre el píxel.
+    float cut_near = 1.0 - smoothstep(material_cut_footprint_start, material_cut_footprint_end, pixel_footprint);
+    if (material_cut_end > 0.0001 && cut_near > 0.0) {
+        float sum_f = 0.0;
+        for (int i = 0; i < MAX_TEXTURES; i++) {
+            sum_f += texture_factors[i];
+        }
+        if (sum_f > 0.0001) {
+            for (int i = 0; i < MAX_TEXTURES; i++) {
+                uint bit = uint(1) << uint(i);
+                if ((active_textures & bit) == uint(0)) continue;
+                float keep = mix(1.0,
+                    smoothstep(material_cut_start, material_cut_end, texture_factors[i] / sum_f), cut_near);
+                texture_factors[i] *= keep;
+                texture_height_factors[i] *= keep;
+                if (keep <= 0.0) {
+                    active_textures &= ~bit;
+                }
+            }
+        }
+    }
+
     // 5) Acumulación con parallax y height bias por textura única.
     vec3 final_color = vec3(0.0);
     vec3 final_normal = vec3(0.0);
@@ -614,23 +691,17 @@ void fragment() {
         // Una fuente reemplazada al 100 % conserva sus muestras de peso cero. Cortar
         // aquí por base_factor cambia las derivadas implícitas de sus vecinos en los
         // quads del borde del override, y dibuja puntos con el mip equivocado a distancia.
+        // (De cerca sí se quita, con el resto de materiales sin peso: es el recorte de 4b.)
         if ((active_textures & (uint(1) << uint(tex_index))) == uint(0)) continue;
 
-        // UVs (y parallax opcional) compartidas por todas las apariciones del material.
-        TriplanarUVs uvs = base_uvs;
-        if (use_parallax) {
-            uvs = compute_parallax_uvs_limited(
-                height_textures[tex_index], packed_materials ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0),
-                planet_pos, normal_world, view_world,
-                texture_scale, effective_height,
-                parallax_height_center, parallax_height_contrast, parallax_min_view_dot
-            );
-        }
-
+        // Una sola evaluación (con su parallax) para todas las apariciones del material.
         float height_factor = texture_height_factors[tex_index];
         bool need_height = (height_blend_strength > 0.0001 || slope_height_blend_strength > 0.0001) && height_factor > 0.0;
-        vec3 maps = material_maps(height_textures[tex_index], roughness_textures[tex_index],
-            ao_textures[tex_index], uvs, planet_up, need_height);
+        GroundSample gs = ground_material_sample(textures[tex_index], normal_textures[tex_index],
+            height_textures[tex_index], roughness_textures[tex_index], ao_textures[tex_index],
+            texture_mean_luma[tex_index], texture_albedo_adjust[tex_index], gf, normal_world, view_world,
+            ground_parallax, need_height, detail_w, far_w);
+        vec3 maps = gs.maps;
         if (need_height) {
             float material_height = maps.b;
             if (height_blend_strength > 0.0001) {
@@ -642,22 +713,18 @@ void fragment() {
             final_material_height += clamp(material_height, 0.0, 1.0) * height_factor;
         }
 
-        // planet_up como eje de mezcla triplanar: invariante al LOD y a la normal del mesh.
-        float c_detail_factor;
-        vec3 c = material_albedo(textures[tex_index], texture_mean_luma[tex_index], texture_albedo_adjust[tex_index], uvs,
-            planet_up, nt, detail_uvs, detail_w, far_uvs, far_w, c_detail_factor);
+        vec3 c = gs.albedo;
         if (meadow_season && texture_meadow[tex_index] > 0.0) {
             c = mix(c, season_meadow_color(c, meadow_state), texture_meadow[tex_index]);
         }
-        vec4 n_v = triplanar_normal_sample_nt_v(normal_textures[tex_index], uvs, normal_world, nt);
 
         final_color     += c * base_factor;
-        final_normal    += n_v.xyz * base_factor;
-        final_tightness += n_v.w   * base_factor;
+        final_normal    += gs.normal * base_factor;
+        final_tightness += gs.tightness * base_factor;
         final_roughness += maps.r * base_factor;
         final_ao        += maps.g * base_factor;
         total_factor    += base_factor;
-        final_detail_factor += c_detail_factor * base_factor;
+        final_detail_factor += gs.detail_factor * base_factor;
     }
 
     // 6) Height blend del contacto pendiente<->bioma. El peso angular actua como offset de
@@ -828,8 +895,10 @@ void fragment() {
         }
         if (trail_w > 0.002) {
             int ti = trail_texture_index;
-            vec3 trail_maps = material_maps(height_textures[ti], roughness_textures[ti], ao_textures[ti],
-                base_uvs, planet_up, true);
+            GroundSample trail_s = ground_material_sample(textures[ti], normal_textures[ti], height_textures[ti],
+                roughness_textures[ti], ao_textures[ti], texture_mean_luma[ti], trail_albedo_adjust,
+                gf, normal_world, view_world, 0.0, true, detail_w, far_w);
+            vec3 trail_maps = trail_s.maps;
             // Con el peso por (1 + nitidez) la senda gana entera en el eje y pierde entera fuera,
             // sean cuales sean las alturas; en medio decide la altura de cada material.
             float ground_h = (total_factor > 0.0001) ? final_material_height / total_factor : 0.5;
@@ -842,13 +911,9 @@ void fragment() {
             trail_t = mix(trail_w, wa / max(wa + wb, 0.0001), trail_edge_blend);
             trail_h = trail_maps.b;
             if (trail_t > 0.001) {
-                float trail_detail;
-                vec3 trail_c = material_albedo(textures[ti], texture_mean_luma[ti], trail_albedo_adjust,
-                    base_uvs, planet_up, nt, detail_uvs, detail_w, far_uvs, far_w, trail_detail);
-                vec4 trail_n = triplanar_normal_sample_nt_v(normal_textures[ti], base_uvs, normal_world, nt);
                 vec3 trail_normal = apply_normal_strength(normal_world,
-                    safe_normalize(trail_n.xyz, normal_world), normal_strength);
-                final_color     = mix(final_color, trail_c, trail_t);
+                    safe_normalize(trail_s.normal, normal_world), normal_strength);
+                final_color     = mix(final_color, trail_s.albedo, trail_t);
                 final_normal    = safe_normalize(mix(final_normal, trail_normal, trail_t), normal_world);
                 final_roughness = mix(final_roughness, trail_maps.r, trail_t);
                 final_ao        = mix(final_ao, trail_maps.g, trail_t);
@@ -953,9 +1018,12 @@ void fragment() {
 			final_color = vec3(cover, hold, snow);
 		}
 		if (debug_snow_view == 0 && (snow > 0.002 || ice > 0.002)) {
-			TriplanarUVs snow_uvs = base_uvs;
-            vec3 snow_maps = material_maps(height_textures[snow_texture_index], roughness_textures[snow_texture_index],
-                ao_textures[snow_texture_index], snow_uvs, planet_up, true);
+			// Sin calibración, detalle ni capa lejana: de la textura solo se usa el relieve.
+			int si = snow_texture_index;
+			GroundSample snow_s = ground_material_sample(textures[si], normal_textures[si], height_textures[si],
+				roughness_textures[si], ao_textures[si], 1.0, vec4(1.0),
+				gf, normal_world, view_world, 0.0, true, 0.0, 0.0);
+            vec3 snow_maps = snow_s.maps;
             float snow_h = snow_maps.b;
 			if (snow_height_blend > 0.0001 && snow < 0.999) {
 				// Height-lerp: la nieve (altura + cobertura) contra el suelo (altura + resto).
@@ -971,12 +1039,11 @@ void fragment() {
 			}
 			// La textura de nieve es oscura y azul (albedo ~0,5): se usa solo su relieve de luminancia
 			// sobre el blanco de la nieve real, que a la sombra el cielo ya tiñe de azul.
-			vec3 snow_tex = triplanar_sample_nt(textures[snow_texture_index], snow_uvs, planet_up, nt);
+			vec3 snow_tex = snow_s.albedo;
 			float snow_detail = dot(snow_tex, vec3(0.2126, 0.7152, 0.0722)) / max(snow_texture_mean_luma, 0.01);
 			vec3 snow_c = snow_tint * mix(1.0, snow_detail, snow_detail_strength)
 				* mix(vec3(1.0), trail_snow_tint, trail_t);
-			vec4 snow_n = triplanar_normal_sample_nt_v(normal_textures[snow_texture_index], snow_uvs, normal_world, nt);
-			vec3 snow_normal = apply_normal_strength(normal_world, safe_normalize(snow_n.xyz, normal_world), normal_strength);
+			vec3 snow_normal = apply_normal_strength(normal_world, safe_normalize(snow_s.normal, normal_world), normal_strength);
 			if (ice > 0.002) {
 				TriplanarUVs ice_uvs = compute_triplanar_uvs(planet_pos, texture_scale * 0.6);
 				vec3 ice_c = adjust_albedo(

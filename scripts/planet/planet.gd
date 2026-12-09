@@ -2110,6 +2110,7 @@ func _update_planet() -> void:
 		for mat in _sun_materials:
 			mat.set_shader_parameter("light_direction", sun_dir)
 	_advance_wind_clock()
+	_offer_ground_frame()
 	_last_material_count = item_transparent_materials.size()
 	var external_changed := external_planet_materials.size() != _last_external_material_count
 	if sun_changed or position_changed or external_changed:
@@ -2123,6 +2124,22 @@ func _update_planet() -> void:
 	_last_material_wind = wind_direction
 	_last_external_material_count = external_planet_materials.size()
 	_material_uniforms_initialized = true
+
+
+## Ofrece la vertical de la cámara al marco de la proyección cenital del suelo (GroundFrame), que es
+## global: de varios planetas manda el que tiene la cámara más cerca de su superficie.
+func _offer_ground_frame() -> void:
+	if voxel_terrain == null or not voxel_terrain.is_inside_tree():
+		return
+	var camera := voxel_terrain.get_viewport().get_camera_3d()
+	if camera == null and Engine.is_editor_hint() and Engine.has_singleton(&"EditorInterface"):
+		camera = Engine.get_singleton(&"EditorInterface").get_editor_viewport_3d(0).get_camera_3d()
+	if camera == null:
+		return
+	var rel: Vector3 = camera.global_position - voxel_terrain.get_parent().global_position
+	var dist := rel.length()
+	if dist > 1.0:
+		GroundFrame.offer(rel / dist, dist - radius)
 
 
 ## Las rachas cambian el viento cada frame: van como globales y no por material, que obligaría a

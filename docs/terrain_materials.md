@@ -39,6 +39,73 @@ puede mantener el comportamiento anterior dejando `albedo_means_ready=false`.
 independientemente de la geometría. Ver [options.md](options.md). La calidad Alta conserva los
 efectos del planeta; el empaquetado y las medias precalculadas se usan en las tres calidades.
 
+## Recorte de los materiales que casi no pesan
+
+El coste del shader es casi proporcional al número de materiales activos por píxel: cada uno hace todas
+sus lecturas (albedo, normal, mapas, detalle, capa lejana, parallax) pese lo que pese. Las colas de las
+transiciones (el bioma vecino al 5 %, el final de una banda de altura) dejaban 3-4 materiales activos
+donde solo se ven uno o dos. Tras el reparto por bioma y altura, el paso 4b de `fragment()` funde a cero
+el material cuya parte del reparto baja de `material_cut_end` (0,12) a `material_cut_start` (0,07) y por
+debajo no lo muestrea; el resto se reparte lo que deja. `material_cut_end = 0` lo desactiva.
+
+Solo actúa de cerca (se apaga cuando el píxel cubre de `material_cut_footprint_start` a `_end`, 0,05 a
+0,15 m): saltarse un material estropea las derivadas implícitas de sus lecturas en el quad de la
+frontera, y eso solo no se ve si ahí el material pesa casi nada. De lejos un píxel cubre metros, el
+reparto salta de un píxel al siguiente y salían puntos con el mip equivocado.
+
+Medido con `build/perf_save` (4K a escala 0,65, RTX 4080 S, suelo con hierba + arena + dos colas):
+pasada opaca 4,4 → 4,1 ms, GPU 9,4 → 8,9 ms.
+
+Se probó también leer con `textureGrad`/`textureLod` (derivadas explícitas, para saltarse dentro de
+ramas los planos triplanares y las regiones de anti-tiling sin peso) y salió más lento, pero esas
+medidas se hicieron cambiando de shader cada pocos segundos, antes de saber lo del pipeline de reserva
+(más abajo): no son concluyentes.
+
+## Proyección cenital del suelo
+
+Los materiales del suelo (los de bioma, la tierra de sendas y calzadas, la nieve) no siguen la normal de
+la malla: se proyectan desde arriba, para que no cambien con el LOD. Hasta diciembre de 2026 eso se hacía
+con un triplanar de ejes del mundo pesado por la vertical del planeta, que solo es cenital donde la
+vertical coincide con un eje. En el resto del planeta el suelo era la mezcla de tres copias de la textura,
+cada una estirada 1/cos del ángulo entre su eje y la vertical (a 30° N y 45° E: 1,6×, 1,6× y 2×): rayas a
+lo largo de la pendiente, detalle lavado, y el triple de lecturas por material.
+
+Ahora se proyectan sobre un solo plano perpendicular a la vertical de la zona (`ground_frame` en
+`terrain_utils.gdshaderinc`, `ground_material_sample` en el shader): una lectura por textura y capa. El
+plano es el mismo para todo lo que se ve, y lo fija `GroundFrame` (`scripts/planet/ground_frame.gd`) en
+los globales `u_ground_frame_t` y `u_ground_frame_b`:
+
+- El planeta se reparte en celdas (rejilla de 8 × 8 por cara del cubo que lo envuelve, ~7 km en la
+  Tierra); el marco es el de la celda donde está la cámara, así que un sitio tiene casi siempre el mismo
+  dibujo de una sesión a otra. Dentro de una celda el estirado no pasa del 5 % (lo normal, menos del 2 %).
+- Al pasar a otra celda (con histéresis de un cuarto de celda) el dibujo del suelo cambia de golpe: mismos
+  materiales, textura girada y desplazada. No se funde: muestrear el suelo con dos marcos cuesta 1,2 ms
+  mientras se dibuja con el pipeline de reserva aunque no haya fundido en curso.
+- Las UV se calculan con la posición relativa al origen flotante y la parte grande (del centro del planeta
+  al origen) solo aporta su fracción, así que conservan la precisión de float32 cerca del origen; antes se
+  proyectaba la posición respecto al centro del planeta, con escalones de 2 mm.
+- La roca de pendiente, los escollos, las menas y el hielo glaciar viven en paredes y siguen en triplanar
+  con los ejes del mundo y la normal geométrica.
+- Sin `GroundFrame` (una escena suelta con el shader) los globales valen el eje Y del mundo.
+
+Medido (misma partida, estancias de 14 s alternadas): GPU 9,4 → 8,8 ms. La ganancia es modesta porque las
+lecturas de textura no eran lo caro; lo que cambia es el aspecto.
+
+## El pipeline de reserva (ubershader)
+
+Godot dibuja cada material con un pipeline especializado que compila en segundo plano (tareas de baja
+prioridad) y, mientras no está, con uno de reserva en el que las opciones de iluminación son ramas
+dinámicas y el recorte de caras se hace con `discard`. Con este shader el de reserva es bastante más lento,
+y lo es más cuanto más código lleve el shader aunque sus ramas no se tomen (0,3-0,7 ms; con el fundido de
+marcos compilado, 2 ms). Se nota:
+
+- Los primeros ~40 s tras cargar una partida (la compilación espera a que acabe la carga del mundo).
+- Unos segundos cada vez que un bloque necesita una combinación nueva (luces con sombra suave o con
+  proyector) o que se le cambia el material al terreno.
+
+Al medir: no comparar variantes del shader cambiándolas cada pocos segundos. Hay que dejar cada una
+10-15 s y quedarse con lo que se estabiliza (`build/perf_save`, modo `--dwell`).
+
 ## Menas
 
 Los diez materiales del mundo, de la Edad de piedra a la del Hierro:
