@@ -1892,8 +1892,9 @@ func is_placing() -> bool:
 
 ## Trazando una muralla: clic izquierdo pone un punto (en el primero, cierra el recinto; en el último, la
 ## termina), derecho quita el último, E o Intro la trazan, T quita o pone la torre del punto que se mira,
-## P el portón en el lado que se mira, F da la vuelta al parapeto, la rueda cambia el alto y Supr quita la
-## muralla trazada que se mira. Devuelve true si el evento se ha consumido.
+## P el portón en el lado que se mira, O un postigo donde se mira, F da la vuelta al parapeto, la rueda
+## cambia el alto, Supr quita la muralla trazada que se mira y R (sin puntos puestos) reforma la que se
+## mira. Devuelve true si el evento se ha consumido.
 func _handle_wall_placement(event: InputEvent) -> bool:
 	var message := ""
 	var consumed := true
@@ -1916,11 +1917,17 @@ func _handle_wall_placement(event: InputEvent) -> bool:
 		message = wall_placer.toggle_tower()
 	elif pressed and key.keycode == KEY_P:
 		message = wall_placer.toggle_gate()
+	elif pressed and key.keycode == KEY_O:
+		message = wall_placer.toggle_postern()
+	elif pressed and key.keycode == KEY_R:
+		message = wall_placer.edit_aimed()
 	elif pressed and key.keycode == KEY_F:
 		message = wall_placer.flip()
 	elif pressed and key.keycode == KEY_DELETE:
 		var back: Variant = wall_placer.remove_aimed()
-		if back == null:
+		if wall_placer.is_editing():
+			message = tr("WALL_EDIT_FIXED")
+		elif back == null:
 			message = tr("WALL_NONE_AIMED")
 		else:
 			BuildCost.give(back, inventory, self, gravity_direction)

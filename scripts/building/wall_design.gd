@@ -64,9 +64,17 @@ const TOWER_BITE := 0.4
 const FLOOR_LIFT := 0.15
 ## Lo que cuesta por metro de lienzo (piedras), para el panel y el trazado: el muro y el parapeto.
 const PARAPET_PER_M := 1.5
+## El postigo: una puerta de una hoja de una columna de ancho y POSTERN_HEIGHT filas de alto que atraviesa
+## el lienzo. Va a POSTERN_MARGIN m como poco de las puntas de su lienzo (que quede la jamba) y a
+## POSTERN_GAP m de otro.
+const POSTERN_HEIGHT := 2
+const POSTERN_MARGIN := 1.5
+const POSTERN_GAP := 3.0
+## Lo que tiene que caer una columna dentro de lo que se le pide a un lienzo para que vaya en él (m).
+const COLUMN_OVERLAP := 0.05
 
 ## Por qué no se puede (plan).
-enum Problem { NONE, NOT_GROUND, TOO_STEEP, TOO_DEEP, IN_WATER, SIDE_LONG, SIDE_SHORT, GATE_ROOM }
+enum Problem { NONE, NOT_GROUND, TOO_STEEP, TOO_DEEP, IN_WATER, SIDE_LONG, SIDE_SHORT, GATE_ROOM, POSTERN_ROOM }
 
 const _CUBE := BlockDatabase.BLOCK_CUBE_ID
 const _SLAB := BlockDatabase.BLOCK_SLAB_ID
@@ -161,6 +169,34 @@ static func pad_radius(d: Dictionary) -> float:
 	return tower_reach(d) + PAD_APRON
 
 
+## Las medidas de un portón [gate] (como en los gates de plan) en una muralla de medidas [d]: las de [d]
+## con el ancho y el alto del portón, si los lleva (dentro de lo que admite el muro).
+static func gate_design(d: Dictionary, gate: Variant) -> Dictionary:
+	if not gate is Dictionary:
+		return d
+	var out := d.duplicate()
+	out.gate_width = int((gate as Dictionary).get("width", d.gate_width))
+	out.gate_height = int((gate as Dictionary).get("height", d.gate_height))
+	return normalize(out)
+
+
+## Dónde va el centro del portón [gate] (como en los gates de plan), m desde el principio de su lado.
+static func gate_at(gate: Variant) -> float:
+	return float((gate as Dictionary).get("at", 0.0)) if gate is Dictionary else float(gate)
+
+
+## Si dos portones (como en los gates de plan, o null sin portón) son el mismo: en el mismo sitio y con
+## las mismas medidas.
+static func same_gate(a: Variant, b: Variant) -> bool:
+	if a == null or b == null:
+		return a == null and b == null
+	if not is_equal_approx(gate_at(a), gate_at(b)):
+		return false
+	var size_a := Vector2i(int(a.get("width", -1)), int(a.get("height", -1))) if a is Dictionary else Vector2i(-1, -1)
+	var size_b := Vector2i(int(b.get("width", -1)), int(b.get("height", -1))) if b is Dictionary else Vector2i(-1, -1)
+	return size_a == size_b
+
+
 ## Lo que mide a lo largo del lado el portón con sus torres (m).
 static func gate_length(d: Dictionary) -> int:
 	return GATE_TOWER * 2 + int(d.gate_width)
@@ -171,23 +207,26 @@ static func gate_length(d: Dictionary) -> int:
 ## Lo que sale de trazar una muralla de medidas [design] por los puntos [vertices] (marco del terreno de
 ## [terrain], sobre el suelo), con lo medido bajo cada lado en [edges] (Road.sample con strip_width; en un
 ## recinto [closed], también el que vuelve al primer punto). [towers]: 1 en los puntos con torre. [gates]:
-## lado → dónde va el centro del portón (m desde el principio del lado). [flip]: en una muralla abierta,
+## lado → el portón: dónde va su centro (m desde el principio del lado) o {"at": eso, "width", "height"},
+## con sus propias medidas (gate_design). [flip]: en una muralla abierta,
 ## el parapeto al otro lado (en un recinto va siempre hacia fuera). [sea_radius]: el del mar en el marco
-## del terreno (0, sin mar). Con [full], también las obras ("parts", con su blueprint).
+## del terreno (0, sin mar). Con [full], también las obras ("parts", con su blueprint). [posterns]: lado →
+## dónde va cada postigo (m desde el principio del lado).
 ##
 ## {"r0": el radio del nivel 0, "levels": el nivel de cada punto, "sides": [por lado: {"a", "b", "length"
 ## (m, en horizontal), "s": la distancia de cada punto del perfil, "line": los puntos del perfil (marco del
 ## terreno), "radius": la altura del perfil en cada uno (radio), "road": la franja (Road.layout), "gate":
-## {"a", "b", "level"} o {}, "inward": hacia dentro, "problem"}], "towers": [por punto: {} o {"center",
-## "placement" (marco del terreno), "design" (HouseDesign, con sus huecos), "pad" (como Road.layout, un
-## tramo), "pad_width", "problem"}], "parts": [{"kind": "run", "gate" o "tower", "placement", "data",
-## "deps": [["side", lado, tramo] o ["pad", punto]], "design" (las torres)}], "problem", "length", "hits",
-## "stones"}.
+## {"a", "b", "level"} o {}, "posterns": los postigos (m), "inward": hacia dentro, "problem"}], "towers":
+## [por punto: {} o {"center", "placement" (marco del terreno), "design" (HouseDesign, con sus huecos),
+## "pad" (como Road.layout, un tramo), "pad_width", "problem"}], "runs": [por lado, sus lienzos (_runs)],
+## "parts": [{"kind": "run", "gate" o "tower", "placement", "data", "deps": [["side", lado, tramo] o
+## ["pad", punto]], "side" (lienzos y portón), "span" (lienzos: Vector2 de lo que abarcan sus columnas, m
+## a lo largo del lado), "vertex" y "design" (las torres)}], "problem", "length", "hits", "stones"}.
 static func plan(terrain: VoxelLodTerrain, vertices: PackedVector3Array, edges: Array[Dictionary], closed: bool,
 		towers: PackedByteArray, gates: Dictionary, flip: bool, design: Dictionary, sea_radius := 0.0,
-		full := false) -> Dictionary:
+		full := false, posterns := {}) -> Dictionary:
 	var d := normalize(design)
-	var out := {"r0": 0.0, "levels": PackedInt32Array(), "sides": [], "towers": [], "parts": [],
+	var out := {"r0": 0.0, "levels": PackedInt32Array(), "sides": [], "towers": [], "runs": [], "parts": [],
 		"problem": Problem.NONE, "length": 0.0, "hits": 0, "stones": 0, "closed": closed, "design": d}
 	var n := vertices.size()
 	var side_count := edges.size()
@@ -235,13 +274,17 @@ static func plan(terrain: VoxelLodTerrain, vertices: PackedVector3Array, edges: 
 		side.inward = inward[s]
 		side.r0 = r0
 		side.problem = Problem.NONE
+		var marks: Array = (posterns.get(s, []) as Array).duplicate()
+		marks.sort()
+		side.posterns = PackedFloat32Array(marks)
 		var lh: float = side.length
 		length += lh
 		var lo := reach if has_tower.call(s) else 0.0
 		var hi := lh - (reach if has_tower.call((s + 1) % n) else 0.0)
 		side.gate = {}
 		if gates.has(s):
-			var half := gate_length(d) * 0.5
+			var gd := gate_design(d, gates[s])
+			var half := gate_length(gd) * 0.5
 			var first := lo + half + MIN_RUN
 			var last := hi - half - MIN_RUN
 			if first > last:
@@ -250,8 +293,9 @@ static func plan(terrain: VoxelLodTerrain, vertices: PackedVector3Array, edges: 
 					# Lo que pediría el lado y lo que mide (m), para el aviso.
 					out.gate_room = Vector2(lh + first - last, lh)
 			else:
-				var c := clampf(float(gates[s]), first, last)
+				var c := clampf(gate_at(gates[s]), first, last)
 				_pin_gate(side, c - half, c + half, r0)
+				side.gate.design = gd
 		if lh > MAX_SIDE:
 			side.problem = Problem.SIDE_LONG
 		elif hi - lo < MIN_RUN and side.problem == Problem.NONE:
@@ -291,6 +335,26 @@ static func plan(terrain: VoxelLodTerrain, vertices: PackedVector3Array, edges: 
 			problem = tower.problem
 		tower_list.append(tower)
 	out.towers = tower_list
+
+	# Los lienzos de cada lado, y los postigos en ellos: lejos de sus puntas y unos de otros.
+	var runs_by_side: Array = []
+	for s in sides.size():
+		var side: Dictionary = sides[s]
+		var runs := _runs(d, vertices, sides, tower_list, s, closed)
+		runs_by_side.append(runs)
+		var marks: PackedFloat32Array = side.posterns
+		for m in marks.size():
+			var fits := m == 0 or marks[m] - marks[m - 1] >= POSTERN_GAP
+			var inside := false
+			for run: Dictionary in runs:
+				if marks[m] >= float(run.s0) + POSTERN_MARGIN and marks[m] <= float(run.s1) - POSTERN_MARGIN:
+					inside = true
+			if not (fits and inside):
+				if side.problem == Problem.NONE:
+					side.problem = Problem.POSTERN_ROOM
+				if problem == Problem.NONE:
+					problem = Problem.POSTERN_ROOM
+	out.runs = runs_by_side
 	out.problem = problem
 	out.length = length
 	out.hits = hits
@@ -303,22 +367,25 @@ static func plan(terrain: VoxelLodTerrain, vertices: PackedVector3Array, edges: 
 			stones += tower_cost
 			if full:
 				out.parts.append({"kind": "tower", "placement": tower.placement, "design": tower.design,
-					"data": HouseDesign.blueprint(tower.design), "deps": _tower_deps(sides, tower, n, closed)})
+					"data": HouseDesign.blueprint(tower.design), "deps": _tower_deps(sides, tower, n, closed),
+					"vertex": tower.vertex})
 	for s in sides.size():
 		var side: Dictionary = sides[s]
-		for run: Dictionary in _runs(d, vertices, sides, tower_list, s, closed):
+		for run: Dictionary in runs_by_side[s]:
 			stones += ceili((float(run.s1) - float(run.s0)) * (int(d.thickness) * (height(d) + 1) + PARAPET_PER_M))
 			if full:
 				var part := _run_part(d, side, run)
 				if not part.is_empty():
+					part.side = s
 					part.deps = _span_deps(side, s, float(run.s0) - 1.5, float(run.s1) + 1.5)
 					for i: int in run.pads:
 						part.deps.append(["pad", i])
 					out.parts.append(part)
 		if not (side.gate as Dictionary).is_empty():
-			stones += _gate_stones(d)
+			stones += _gate_stones(side.gate.design)
 			if full:
-				var gate := _gate_part(d, side, r0)
+				var gate := _gate_part(side.gate.design, side, r0)
+				gate.side = s
 				gate.deps = _span_deps(side, s, float(side.gate.a) - 1.0, float(side.gate.b) + 1.0)
 				out.parts.append(gate)
 	if full:
@@ -395,7 +462,7 @@ static func _side_profile(edge: Dictionary, a: Vector3, b: Vector3, from_level: 
 	pinned[0] = 1
 	pinned[count - 1] = 1
 	return {"a": a, "b": b, "length": lh, "s": s, "line": line, "radius": radius, "pinned": pinned,
-		"center": (edge.center as PackedFloat32Array).duplicate(), "sides": (edge.sides as PackedVector2Array).duplicate(),
+		"smooth": not bool(edge.get("profile", false)), "center": (edge.center as PackedFloat32Array).duplicate(), "sides": (edge.sides as PackedVector2Array).duplicate(),
 		"missing": (edge.missing as PackedByteArray).duplicate()}
 
 
@@ -454,13 +521,14 @@ static func _insert(side: Dictionary, at: float) -> void:
 
 ## Suaviza el perfil de [side] (sin mover lo fijo) y lo deja sin pasar de Road.MAX_GRADE: donde se pasa,
 ## lo que no está fijo se acerca a lo de al lado (los dos a medias si ninguno lo está). Si dos fijos
-## seguidos se pasan, se queda así (la franja sale roja: TOO_STEEP).
+## seguidos se pasan, se queda así (la franja sale roja: TOO_STEEP). Lo medido que ya es un perfil (el de
+## la franja de una muralla de antes, Wall._recover_trace: "profile" en el lado medido) no se suaviza.
 static func _shape_profile(side: Dictionary) -> void:
 	var s: PackedFloat32Array = side.s
 	var radius: PackedFloat64Array = side.radius
 	var pinned: PackedByteArray = side.pinned
 	var count := radius.size()
-	for _pass in Road.SMOOTH_PASSES:
+	for _pass in (Road.SMOOTH_PASSES if side.get("smooth", true) else 0):
 		var before := radius.duplicate()
 		for i in range(1, count - 1):
 			if pinned[i] == 0:
@@ -746,32 +814,25 @@ static func _end_kind(vertices: PackedVector3Array, sides: Array, towers: Array,
 ## La obra de un lienzo [run] de [side]: su marco (a lo largo del lado, +Z hacia dentro, con las filas a
 ## los niveles) y su blueprint, o {} si no le queda ninguna celda. Contra una torre llega hasta su centro y
 ## se recorta en su muro; a inglete pasa del punto el grueso del muro y se recorta en el inglete; contra
-## el portón o en punta, las columnas van a ras de él.
+## el portón o en punta, las columnas van a ras de él. "span": lo que abarcan sus columnas (m a lo largo
+## del lado).
 static func _run_part(d: Dictionary, side: Dictionary, run: Dictionary) -> Dictionary:
-	var t := int(d.thickness)
 	var start: Dictionary = run.start
 	var end: Dictionary = run.end
-	var lh: float = side.length
 	var flush_start := str(start.kind) in ["gate", "square"]
 	var flush_end := str(end.kind) in ["gate", "square"]
-	var lo: float = run.s0 if flush_start else 0.0
-	var hi: float = run.s1 if flush_end else lh
-	var extra_start := t + 1.0 if str(start.kind) == "miter" else 0.0
-	var extra_end := t + 1.0 if str(end.kind) == "miter" else 0.0
+	var extent := run_extent(d, side, run)
 	var count: int
 	var first: float
 	if flush_start and flush_end:
-		first = lo
-		count = maxi(1, roundi(hi - lo))
-	elif flush_start:
-		first = lo
-		count = ceili(hi + extra_end - first)
+		first = extent.x
+		count = maxi(1, roundi(extent.y - extent.x))
 	elif flush_end:
-		count = ceili(hi - lo + extra_start)
-		first = hi - count
+		count = ceili(extent.y - extent.x)
+		first = extent.y - count
 	else:
-		first = lo - extra_start
-		count = ceili(hi + extra_end - first)
+		first = extent.x
+		count = ceili(extent.y - first)
 	if count <= 0:
 		return {}
 	var mid_s := first + count * 0.5
@@ -785,36 +846,86 @@ static func _run_part(d: Dictionary, side: Dictionary, run: Dictionary) -> Dicti
 	# El plano de abajo de la fila 0: el del nivel 0 de la muralla bajo el medio del lienzo.
 	var mid := up * (float(side.r0) - CELL + FLOOR_LIFT)
 	var origin_s := first if sigma > 0.0 else first + count
-	var origin := mid + along * (origin_s - mid_s) - z_axis * (t * 0.5)
+	var origin := mid + along * (origin_s - mid_s) - z_axis * (int(d.thickness) * 0.5)
 	var frame := Transform3D(Basis(x_axis, up, z_axis), origin)
-	var inverse := frame.affine_inverse()
-	var columns: Array = []
+	var columns := _columns_in(d, side, run, frame, origin_s, sigma, 0, count, Vector2(-INF, INF))
+	if columns.is_empty():
+		return {}
+	# Todo desde la fila 0: el marco sube lo que baje la columna más baja.
 	var low := 1 << 30
-	for x in count:
-		var s_c := origin_s + sigma * (x + 0.5)
+	for x: int in columns:
+		low = mini(low, int(columns[x].b))
+	frame.origin += up * (low * CELL)
+	for x: int in columns:
+		columns[x].b = int(columns[x].b) - low
+	var cells := _column_cells(d, columns)
+	var span := Vector2(INF, -INF)
+	for x: int in columns:
+		var e0 := origin_s + sigma * x
+		var e1 := origin_s + sigma * (x + 1)
+		span = Vector2(minf(span.x, minf(e0, e1)), maxf(span.y, maxf(e0, e1)))
+	return {"kind": "run", "placement": frame, "data": _wrap(cells.blocks, cells.props), "span": span}
+
+
+## Lo que puede abarcar el lienzo [run] de [side] (m a lo largo del lado): contra el portón o en punta, a
+## ras; contra una torre, hasta su centro (luego se recorta en su muro); a inglete, el grueso del muro y
+## un metro más allá del punto (luego se recorta en el inglete).
+static func run_extent(d: Dictionary, side: Dictionary, run: Dictionary) -> Vector2:
+	var past := int(d.thickness) + 1.0
+	var lo := 0.0
+	var hi: float = side.length
+	match str(run.start.kind):
+		"gate", "square":
+			lo = float(run.s0)
+		"miter":
+			lo = -past
+	match str(run.end.kind):
+		"gate", "square":
+			hi = float(run.s1)
+		"miter":
+			hi += past
+	return Vector2(lo, hi)
+
+
+## Las columnas de 1 m del lienzo [run] de [side] en el marco [frame] (marco del terreno, +Y arriba, +Z
+## hacia dentro; la columna x va de [origin_s] + [sigma]·x a [origin_s] + [sigma]·(x + 1) m a lo largo del
+## lado), de la x [from] a la [to] (sin ella), las que caen en [limits] (m a lo largo del lado) más de
+## COLUMN_OVERLAP: {x: {"b": la fila de abajo, medio enterrada, en el marco; "rows": 1 en las filas de Z
+## que lleva, desde la de fuera; "merlon": si su parapeto lleva almena; "door": si lleva un postigo}}.
+static func _columns_in(d: Dictionary, side: Dictionary, run: Dictionary, frame: Transform3D, origin_s: float,
+		sigma: float, from: int, to: int, limits: Vector2) -> Dictionary:
+	var t := int(d.thickness)
+	var lh: float = side.length
+	var forward := frame.basis.x.normalized() * sigma
+	var inverse := frame.affine_inverse()
+	var marks: PackedFloat32Array = side.get("posterns", PackedFloat32Array())
+	var out := {}
+	for x in range(from, to):
+		var e0 := origin_s + sigma * x
+		var e1 := origin_s + sigma * (x + 1)
+		var lo := minf(e0, e1)
+		var hi := maxf(e0, e1)
+		if minf(hi, limits.y) - maxf(lo, limits.x) <= COLUMN_OVERLAP:
+			continue
+		var s_c := (lo + hi) * 0.5
 		var rows := PackedByteArray()
 		rows.resize(t)
 		var any := false
 		for z in t:
 			var p := frame * Vector3(x + 0.5, 0.0, z + 0.5)
-			if _keeps(p, s_c, side, start, true, along) and _keeps(p, s_c, side, end, false, along):
+			if _keeps(p, s_c, side, run.start, true, forward) and _keeps(p, s_c, side, run.end, false, forward):
 				rows[z] = 1
 				any = true
 		if not any:
-			columns.append({})
 			continue
 		var ground := axis_at(side, s_c).normalized() * profile_at(side, clampf(s_c, 0.0, lh))
-		var base := roundi((inverse * ground).y - CELL + FLOOR_LIFT)
-		low = mini(low, base)
-		columns.append({"b": base, "rows": rows, "merlon": posmod(floori(s_c), 2) == 0})
-	if low == 1 << 30:
-		return {}
-	# Todo desde la fila 0: el marco sube lo que baje la columna más baja.
-	frame.origin += up * (low * CELL)
-	for col: Dictionary in columns:
-		if not col.is_empty():
-			col.b = int(col.b) - low
-	return {"kind": "run", "placement": frame, "data": run_blueprint(d, columns)}
+		var door := false
+		for m in marks:
+			if m >= lo and m < hi:
+				door = true
+		out[x] = {"b": roundi((inverse * ground).y - CELL + FLOOR_LIFT), "rows": rows,
+			"merlon": posmod(floori(s_c), 2) == 0, "door": door}
+	return out
 
 
 ## Si la celda de centro [p] (marco del terreno), en la columna a [s_c] m del principio del lado, se
@@ -837,27 +948,41 @@ static func _keeps(p: Vector3, s_c: float, side: Dictionary, cap: Dictionary, at
 	return true
 
 
-## El blueprint de un lienzo de [columns] columnas de 1 m ({} vacía, o {"b": la fila de abajo, medio
-## enterrada; "rows": 1 en las filas de Z que lleva, desde la de fuera; "merlon": si su parapeto lleva
-## almena}): de la fila b a la del adarve (b + height()), el parapeto en la fila de fuera (una fila
-## entera y la almena encima) y, en el adarve, una rampa donde la columna de al lado sube una fila.
+## El blueprint de un lienzo de [columns] columnas de 1 m ({} vacía, o como en _columns_in), en línea
+## desde la x 0.
 static func run_blueprint(d: Dictionary, columns: Array) -> Dictionary:
+	var by_x := {}
+	for x in columns.size():
+		if not (columns[x] as Dictionary).is_empty():
+			by_x[x] = columns[x]
+	var cells := _column_cells(d, by_x)
+	return _wrap(cells.blocks, cells.props)
+
+
+## Los bloques y los colocables de las columnas [columns] (x → como en _columns_in): de la fila b a la del
+## adarve (b + height()), el parapeto en la fila de fuera (una fila entera y la almena encima), en el
+## adarve una rampa donde la columna de al lado sube una fila, y en la del postigo, el paso (filas b + 1 a
+## b + POSTERN_HEIGHT de todo el grueso) con su hoja en la fila de fuera. {"blocks": como en un blueprint,
+## "props": [...]}.
+static func _column_cells(d: Dictionary, columns: Dictionary) -> Dictionary:
 	var b := {}
+	var props := []
 	var t := int(d.thickness)
 	var h := height(d)
 	var to_next := Basis(Vector3.UP, PI * 0.5)
 	var to_prev := Basis(Vector3.UP, -PI * 0.5)
-	for x in columns.size():
+	for x: int in columns:
 		var col: Dictionary = columns[x]
-		if col.is_empty():
-			continue
 		var base: int = col.b
 		var top := base + h
 		var rows: PackedByteArray = col.rows
+		var door := bool(col.get("door", false))
 		for z in t:
 			if rows[z] == 0:
 				continue
 			for y in range(base, top + 1):
+				if door and y > base and y <= base + POSTERN_HEIGHT:
+					continue
 				HouseDesign._put(b, Vector3i(x, y, z), _CUBE, WALL)
 			if z == 0:
 				HouseDesign._put(b, Vector3i(x, top + 1, z), _CUBE, WALL)
@@ -872,15 +997,30 @@ static func run_blueprint(d: Dictionary, columns: Array) -> Dictionary:
 				HouseDesign._put(b, Vector3i(x, top + 1, z), _SLOPE, WALL, to_next)
 			elif up_prev:
 				HouseDesign._put(b, Vector3i(x, top + 1, z), _SLOPE, WALL, to_prev)
-	return _wrap(b, [])
+		if door and rows[0] == 1:
+			props.append(_postern_leaf(x, base))
+	return {"blocks": b, "props": props}
 
 
 ## Si la columna [other] lleva la fila [z] y está una fila más alta que [base].
-static func _rises(columns: Array, other: int, z: int, base: int) -> bool:
-	if other < 0 or other >= columns.size():
-		return false
-	var col: Dictionary = columns[other]
+static func _rises(columns: Dictionary, other: int, z: int, base: int) -> bool:
+	var col: Dictionary = columns.get(other, {})
 	return not col.is_empty() and (col.rows as PackedByteArray)[z] == 1 and int(col.b) == base + 1
+
+
+## La hoja del postigo de la columna [x] con la fila de abajo [base]: de madera curtida, de una columna por
+## POSTERN_HEIGHT filas, a ras de la cara de dentro de la fila de fuera (z 0), colgada de la columna de -X.
+static func _postern_leaf(x: int, base: int) -> Dictionary:
+	var flush := (1.0 - DoorMesh.THICKNESS) * 0.5
+	var origin := Vector3(x + 0.5, base + 1.0, 0.5 + flush) * CELL
+	return {
+		"cell": [x - 1, base + POSTERN_HEIGHT, 0],
+		"face": [1, 0, 0],
+		"item_id": String(DoorDesign.DOOR),
+		"local_transform": GridBase._transform_to_array(Transform3D(Basis.IDENTITY, origin)),
+		"state": {"cell": CELL, "width": 1, "height": POSTERN_HEIGHT, "hinge": -1,
+			"finish": String(DoorMesh.WEATHERED)},
+	}
 
 
 static func _wrap(b: Dictionary, props: Array) -> Dictionary:
@@ -893,6 +1033,65 @@ static func _wrap(b: Dictionary, props: Array) -> Dictionary:
 		"prop_count": props.size(),
 		"grids": [{"cell_size": CELL, "blocks": b, "props": props, "materials": {}}],
 	}
+
+
+# --- Reformar una muralla en pie ---------------------------------------------------------------------
+
+## Dónde cae, a lo largo de [side], el marco [frame] de un lienzo (marco del terreno, como el que da
+## _run_part): Vector2(lo que mide desde el principio del lado su esquina de la x 0, 1 si su +X va hacia
+## el final del lado y -1 si no).
+static func frame_s(side: Dictionary, frame: Transform3D) -> Vector2:
+	var up := frame.basis.y.normalized()
+	var forward := _flat((side.b as Vector3) - (side.a as Vector3), up).normalized()
+	var sigma := 1.0 if frame.basis.x.dot(forward) > 0.0 else -1.0
+	return Vector2(forward.dot(frame.origin - (side.a as Vector3)), sigma)
+
+
+## Lo que piden los lienzos [runs] de [side] (los de plan) en el marco [frame] de la grid de un lienzo ya
+## puesto, en las columnas que caen en [own] (m a lo largo del lado): {"blocks": {Vector3i: info del
+## bloque, como en un blueprint}, "props": {GridBase.prop_key: colocable, como en un blueprint}, "spans":
+## {x: Vector2 de lo que abarca la columna, m a lo largo del lado}}.
+static func frame_cells(d: Dictionary, side: Dictionary, runs: Array, frame: Transform3D, own: Vector2) -> Dictionary:
+	var at := frame_s(side, frame)
+	var columns := {}
+	for run: Dictionary in runs:
+		var extent := run_extent(d, side, run)
+		var lo := maxf(extent.x, own.x)
+		var hi := minf(extent.y, own.y)
+		if hi - lo <= COLUMN_OVERLAP:
+			continue
+		var xa := (lo - at.x) * at.y
+		var xb := (hi - at.x) * at.y
+		columns.merge(_columns_in(d, side, run, frame, at.x, at.y, floori(minf(xa, xb)) - 1,
+			ceili(maxf(xa, xb)) + 1, Vector2(lo, hi)))
+	var cells := _column_cells(d, columns)
+	var blocks := {}
+	for key: String in cells.blocks:
+		blocks[GridBlueprint.parse_cell(key)] = cells.blocks[key]
+	var props := {}
+	for prop: Dictionary in cells.props:
+		props[GridBase.prop_key(GridBase._array_to_vec3i(prop.cell), GridBase._array_to_vec3i(prop.face))] = prop
+	var spans := {}
+	for x: int in columns:
+		var e0 := at.x + at.y * x
+		var e1 := at.x + at.y * (x + 1)
+		spans[x] = Vector2(minf(e0, e1), maxf(e0, e1))
+	return {"blocks": blocks, "props": props, "spans": spans}
+
+
+## Lo que espera del terreno lo de [side] (lado [s]) entre [from] y [to] (m a lo largo del lado): sus
+## tramos de franja y la explanada de cada torre de sus puntas que lo pise ([towers] de plan; [n] puntos).
+static func ground_deps(d: Dictionary, side: Dictionary, s: int, from: float, to: float, towers: Array,
+		n: int) -> Array:
+	var out := _span_deps(side, s, from - 1.5, to + 1.5)
+	var reach := pad_radius(d) + 1.0
+	var i0 := s
+	var i1 := (s + 1) % n
+	if i0 < towers.size() and not (towers[i0] as Dictionary).is_empty() and from < reach:
+		out.append(["pad", i0])
+	if i1 < towers.size() and not (towers[i1] as Dictionary).is_empty() and to > float(side.length) - reach:
+		out.append(["pad", i1])
+	return out
 
 
 # --- El portón -------------------------------------------------------------------------------------

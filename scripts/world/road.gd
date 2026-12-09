@@ -450,6 +450,19 @@ func remove_piece(k: int) -> Road:
 	return tail
 
 
+## Cambia los tramos por [new_nodes] (marco del terreno, a la altura del perfil), con el trabajo [new_work],
+## la parte de corte [new_cut] y lo hecho [new_progress] de cada uno (al reformar una muralla:
+## Wall._reshape_strip). Lo cavado se queda en el terreno.
+func reshape(new_nodes: PackedVector3Array, new_work: PackedFloat32Array, new_cut: PackedFloat32Array,
+		new_progress: PackedFloat32Array) -> void:
+	nodes = new_nodes
+	work = new_work
+	cut = new_cut
+	progress = new_progress
+	_segments_dirty = true
+	_paint_dirty = true
+
+
 ## Construyendo gratis (BuildingSystem.free_build): todos los tramos de golpe, los que tengan el terreno
 ## cargado.
 func complete_all() -> void:

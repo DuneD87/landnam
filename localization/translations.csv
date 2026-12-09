@@ -2807,15 +2807,15 @@ WALL_TOWER_ABOVE,Floors above the wall,Pisos sobre el muro,murallas
 WALL_GATE_WIDTH,Gate width,Ancho del portón,murallas
 WALL_GATE_HEIGHT,Gate height,Alto del portón,murallas
 WALL_SUMMARY,"Wall %d m high and %d m thick: about %d stones every 10 m · each tower, about %d stones (%d floors) · the gate, about %d stones","Muro de %d m de alto y %d m de grueso: unas %d piedras cada 10 m · cada torre, unas %d piedras (%d pisos) · el portón, unas %d piedras",murallas
-WALL_BUILD_HINT,Each point gets a tower (T removes it). On a slope the wall steps down and the wall-walk gets ramps. You climb to the wall-walk through the towers' stairs. The towers and the gate need some wood for floors and doors.,Cada punto lleva torre (T la quita). En una ladera el muro baja escalonado y el adarve lleva rampas. Al adarve se sube por la escalera de las torres. Las torres y el portón piden algo de madera para los suelos y las puertas.,murallas
+WALL_BUILD_HINT,"Each point gets a tower (T removes it). On a slope the wall steps down and the wall-walk gets ramps. You climb to the wall-walk through the towers' stairs. The towers and the gate need some wood for floors and doors. To rework a wall already laid out (towers, gates, posterns), start laying out and press R looking at it.","Cada punto lleva torre (T la quita). En una ladera el muro baja escalonado y el adarve lleva rampas. Al adarve se sube por la escalera de las torres. Las torres y el portón piden algo de madera para los suelos y las puertas. Para reformar una muralla ya trazada (torres, portones, postigos), empieza a trazar y pulsa R mirándola.",murallas
 WALL_BUILD_USE,Lay out the wall,Trazar la muralla,murallas
 WALL_SITE_NAME,Wall,Muralla,murallas
 WALL_SITE_RUN,Curtain wall,Lienzo de muralla,murallas
 WALL_SITE_TOWER,Wall tower,Torre de muralla,murallas
 WALL_SITE_GATE,Gatehouse,Portón de muralla,murallas
 WALL_SITE_GROUND,First open the ground it stands on with the pickaxe (the amber stakes),Primero hay que abrir con el pico el terreno que pisa (las estacas ámbar),murallas
-WALL_PLACE_HINT,"Left click: a point · on the first one, close the enclosure · on the last one, or E / Enter: lay it out · right click: remove the last point · another tool keeps the layout for later · T: tower on/off at the point you look at · P: gate on the side you look at · F: parapet to the other side · wheel: height · Del: remove the wall you look at · Esc twice: discard","Clic izquierdo: un punto · en el primero, cerrar el recinto · en el último, o E / Intro: trazarla · clic derecho: quitar el último punto · con otra herramienta, el trazado espera · T: torre sí o no en el punto que miras · P: portón en el lado que miras · F: parapeto al otro lado · rueda: alto · Supr: quitar la muralla que miras · Esc dos veces: descartar",murallas
-WALL_PLACE_STATS,%s m · %d sides · %d towers · %d gates · %d m high,%s m · %d lienzos · %d torres · %d portones · %d m de alto,murallas
+WALL_PLACE_HINT,"Left click: a point · on the first one, close the enclosure · on the last one, or E / Enter: lay it out · right click: remove the last point · another tool keeps the layout for later · T: tower on/off at the point you look at · P: gate on the side you look at · O: postern where you look · F: parapet to the other side · wheel: height · Del: remove the wall you look at · R (before the first point): rework the wall you look at · Esc twice: discard","Clic izquierdo: un punto · en el primero, cerrar el recinto · en el último, o E / Intro: trazarla · clic derecho: quitar el último punto · con otra herramienta, el trazado espera · T: torre sí o no en el punto que miras · P: portón en el lado que miras · O: postigo donde miras · F: parapeto al otro lado · rueda: alto · Supr: quitar la muralla que miras · R (antes del primer punto): reformar la muralla que miras · Esc dos veces: descartar",murallas
+WALL_PLACE_STATS,%s m · %d sides · %d towers · %d gates · %d posterns · %d m high,%s m · %d lienzos · %d torres · %d portones · %d postigos · %d m de alto,murallas
 WALL_PLACE_COST,About %d pickaxe strikes and %d stones,Unos %d golpes de pico y unas %d piedras,murallas
 WALL_PLACE_START,Put the points around the settlement,Pon los puntos alrededor del poblado,murallas
 WALL_PLACE_READY,"Ready: E or Enter to lay it out, or click the first point to close the enclosure","Lista: E o Intro para trazarla, o clic en el primer punto para cerrar el recinto",murallas
@@ -2827,7 +2827,7 @@ WALL_PLACE_NO_POINT,Look at one of the points,Mira a uno de los puntos,murallas
 WALL_PLACE_NO_SIDE,Look at one of the sides of the wall,Mira a uno de los lados de la muralla,murallas
 WALL_TOWER_ON,Tower at this point,Torre en este punto,murallas
 WALL_TOWER_OFF,No tower at this point: the walls meet at a mitre,Sin torre en este punto: los lienzos se juntan a inglete,murallas
-WALL_GATE_ON,Gate on this side,Portón en este lado,murallas
+WALL_GATE_ON,Gate on this side (%d × %d m: the size in the menu),Portón en este lado (%d × %d m: las medidas del menú),murallas
 WALL_GATE_OFF,Gate removed,Portón quitado,murallas
 WALL_FLIP_CLOSED,An enclosure always has its parapet facing outwards,Un recinto lleva siempre el parapeto hacia fuera,murallas
 WALL_FLIPPED,Parapet on the other side,Parapeto al otro lado,murallas
@@ -2840,6 +2840,22 @@ WALL_PLACE_SHORT,A side is too short for its towers,Un lado es demasiado corto p
 WALL_PLACE_GATE_ROOM,The gate and its towers need %d m on that side and it is %d m long,El portón y sus torres piden %d m en ese lado y mide %d m,murallas
 WALL_GROUND_WORK,Wall: section at %d %% · %d of %d ground sections done · about %d strikes left · %d of %d works ready for the hammer,Muralla: tramo al %d %% · %d de %d tramos de terreno hechos · faltan unos %d golpes · %d de %d obras listas para el martillo,murallas
 WALL_GROUND_FINISHED,The wall's ground is open: raise it with the hammer!,¡El terreno de la muralla está abierto: levántala con el martillo!,murallas
+WALL_POSTERN_ON,"Postern here: a small one-leaf door through the wall","Postigo aquí: una puerta pequeña de una hoja que atraviesa el muro",murallas
+WALL_POSTERN_OFF,Postern removed,Postigo quitado,murallas
+WALL_PLACE_POSTERN_ROOM,"A postern goes in a stretch of wall, at least %s m from its ends and %s m from another one","Un postigo va en un lienzo, a %s m como poco de sus puntas y a %s m de otro",murallas
+WALL_EDIT_TITLE,Reworking the wall,Reformar la muralla,murallas
+WALL_EDIT_HINT,"T: tower on/off at the point you look at · P: gate on the side you look at (again, removes it) · O: postern where you look (again, removes it) · E / Enter: rework it · Esc twice: leave it as it was. What is removed comes down at once and its stone goes to your backpack; what is new is built with the hammer","T: torre sí o no en el punto que miras · P: portón en el lado que miras (otra vez, lo quita) · O: postigo donde miras (otra vez, lo quita) · E / Intro: reformarla · Esc dos veces: dejarla como estaba. Lo que se quita se derriba al momento y su piedra va a tu mochila; lo nuevo se levanta con el martillo",murallas
+WALL_EDIT_BEGIN,"Reworking the wall: T towers, P gates, O posterns; E to do it","Reformando la muralla: T torres, P portones, O postigos; E para hacerlo",murallas
+WALL_EDIT_NONE,Look at a wall to rework it,Mira a una muralla para reformarla,murallas
+WALL_EDIT_BUSY,"You are laying out a wall: finish it or discard it first (Esc twice)","Estás trazando una muralla: termínala o descártala antes (Esc dos veces)",murallas
+WALL_EDIT_ALREADY,"You are already reworking a wall: E to do it, Esc twice to leave it","Ya estás reformando una muralla: E para hacerlo, Esc dos veces para dejarlo",murallas
+WALL_EDIT_FIXED,"Reworking, only towers (T), gates (P) and posterns (O) change","Reformando solo cambian las torres (T), los portones (P) y los postigos (O)",murallas
+WALL_EDIT_SUMMARY,Towers +%d −%d · gates +%d −%d · posterns +%d −%d,Torres +%d −%d · portones +%d −%d · postigos +%d −%d,murallas
+WALL_EDIT_READY,"E or Enter: rework it (what goes comes down at once)","E o Intro: reformarla (lo que se quita se derriba al momento)",murallas
+WALL_EDIT_NOTHING,Nothing changes: the wall stays as it was,No cambia nada: la muralla se queda como estaba,murallas
+WALL_EDIT_GONE,That wall is no longer there,Esa muralla ya no está,murallas
+WALL_EDITED,"Wall reworked: %d new works for the hammer · back to your backpack: %s","Muralla reformada: %d obras nuevas para el martillo · vuelve a tu mochila: %s",murallas
+WALL_EDITED_NOTHING_BACK,nothing,nada,murallas
 TRACE_DISCARD_CONFIRM,Esc again to discard the layout,Esc otra vez para descartar el trazado,calzadas y murallas
 TRACE_DISCARDED,Layout discarded,Trazado descartado,calzadas y murallas
 SETTLER_JOB_DIG,Digger,Cavador,colonos

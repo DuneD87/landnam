@@ -1,8 +1,9 @@
 # Murallas
 
 Una muralla es un muro de piedra seca alrededor de un poblado o a lo largo de un paso. Lleva adarve y
-parapeto almenado, torres en las esquinas que se marquen y, si se quiere, un portón grande entre dos
-torres. Mezcla las [calzadas](roads.md) y las [casas](houses.md):
+parapeto almenado, torres en las esquinas que se marquen, si se quiere un portón grande entre dos
+torres, y postigos (puertas pequeñas de una hoja) donde se pongan. Una muralla ya trazada se puede
+reformar: ponerle o quitarle torres, portones y postigos. Mezcla las [calzadas](roads.md) y las [casas](houses.md):
 
 - Se traza punto a punto sobre el terreno, como una calzada.
 - Su terreno (una franja bajo cada lado y una explanada bajo cada torre) se abre a pico, tramo a tramo.
@@ -13,11 +14,12 @@ torres. Mezcla las [calzadas](roads.md) y las [casas](houses.md):
 | `WallBuildPanel` (`scripts/ui/menu/wall_build_panel.gd`) | B → **Murallas**: las medidas, la vista de una muestra, lo que cuesta y «Trazar la muralla» |
 | `WallPlacer` (`scripts/building/wall_placer.gd`) | El trazado punto a punto, con la franja, el muro, las torres, el portón y el panel |
 | `WallDesign` (`scripts/building/wall_design.gd`) | Las medidas y el plan: el perfil de cada lado, los niveles, las torres, el portón y los blueprints de cada obra |
-| `Wall` (`scripts/world/wall.gd`, `scenes/world/wall.tscn`) | La muralla trazada: ata sus calzadas y sus obras, dice qué obra espera al terreno y se guarda |
+| `Wall` (`scripts/world/wall.gd`, `scenes/world/wall.tscn`) | La muralla trazada: ata sus calzadas y sus obras, dice qué obra espera al terreno, guarda su trazado y se reforma (`apply_edit`) |
 | `Road` (con `wall_id`) | La franja de cada lado y la explanada de cada torre: se abren y se pintan como una calzada |
 | `RoadGuide` | El replanteo: las franjas con sus estacas y las explanadas, redondas |
 | `House` / `HouseDesign` | Las torres: casas de forma torre (redondas o cuadradas), con huecos al adarve (`openings`) |
-| `WoodenDoor` | Las dos hojas del portón: llevan el mismo `"gate"` en su estado y se abren juntas |
+| `WoodenDoor` | Las dos hojas del portón (llevan el mismo `"gate"` en su estado y se abren juntas) y la hoja de cada postigo |
+| `RepairSite` | Lo que les falta a los lienzos al reformarla, en su misma grid |
 
 ## Las medidas
 
@@ -48,9 +50,11 @@ piedras cada 10 m de lienzo y unas 520 cada torre.
 | Clic derecho | Quita el último punto (si estaba cerrada, la vuelve a abrir); sin puntos, nada |
 | T | Quita o pone la torre del punto que se mira (todos salen con torre) |
 | P | Pone el portón en el lado que se mira, centrado donde se mira (uno por lado); otra vez, lo quita |
+| O | Pone un postigo donde se mira; otra vez, lo quita |
 | F | En una muralla abierta, pasa el parapeto al otro lado (un recinto lo lleva siempre hacia fuera) |
 | Rueda | El alto del muro, de piso en piso |
 | Supr | Quita la muralla trazada que se mira, con su terreno y sus obras sin acabar. Devuelve lo que se les había aportado y lo levantado se queda en pie |
+| R | Antes de poner ningún punto: reforma la muralla que se mira (ver [Reformarla](#reformarla)) |
 | Esc dos veces | Descarta el trazado |
 
 **El trazado a medias no se pierde.** Al soltar el martillo, al colocar otra cosa (una casa, un pozo,
@@ -81,7 +85,9 @@ No se puede trazar si:
 - entre dos torres o en el portón hay más pendiente de la que admite una calzada (`Road.MAX_GRADE`);
 - un lado mide más de 120 m (`MAX_SIDE`): se pone un punto en medio;
 - un lado es tan corto que sus torres no dejan muro entre ellas;
-- el portón y sus torres no caben en su lado (el aviso dice cuánto piden y cuánto mide el lado).
+- el portón y sus torres no caben en su lado (el aviso dice cuánto piden y cuánto mide el lado);
+- un postigo no cae en un lienzo a `POSTERN_MARGIN` (1,5 m) de sus puntas o está a menos de
+  `POSTERN_GAP` (3 m) de otro.
 
 ## El plan (`WallDesign.plan`)
 
@@ -119,6 +125,15 @@ grid a lo largo del lado, con +Z hacia dentro del recinto: la fila 0 es la del p
 - en medio, el paso de `gate_width` × `gate_height` con dintel y, encima, el adarve;
 - dos hojas de madera curtida, que se abren juntas con E.
 
+**El postigo** va en la columna del lienzo en que cae: le quita las filas `b + 1` y `b + 2` de todo el
+grueso (`POSTERN_HEIGHT`) y lleva una hoja de madera curtida de 1 × 2 m en la fila de fuera, colgada de
+la columna de al lado. Es parte del blueprint del lienzo (`_column_cells`).
+
+**Las columnas de un lienzo** salen de `_columns_in`, que trabaja en cualquier marco: el de la grid nueva
+(`_run_part`) o el de la grid de un lienzo ya puesto (`frame_cells`, al reformarla). Una columna va en
+el lienzo si cae en lo que puede abarcar (`run_extent`) más de `COLUMN_OVERLAP`; contra una torre o a
+inglete, además, se recorta como siempre.
+
 ## Abrir el terreno y levantar las obras
 
 Las franjas y las explanadas son calzadas con `wall_id`. Se abren a pico como cualquier calzada y se
@@ -146,6 +161,44 @@ los mineros (la del constructor, al de los constructores).
 Construyendo gratis (`BuildingSystem.free_build`), la muralla sale entera al trazarla: el terreno abierto
 y las obras levantadas.
 
+## Reformarla
+
+Con el trazado empezado y sin ningún punto puesto, **R** mirando una muralla (sus obras o su terreno)
+la abre en el trazado (`WallPlacer.begin_edit`): sus puntos, sus torres, sus portones y sus postigos.
+Solo cambian esos, con **T**, **P** y **O**; los puntos, las medidas y el parapeto se quedan. Un portón
+nuevo lleva el ancho y el alto que haya en el menú (B → Murallas: al volver a «Trazar la muralla» se sigue
+con la reforma, y los portones nuevos toman las medidas nuevas); los que ya estaban conservan las suyas.
+Cada portón guarda sus medidas (`{"at", "width", "height"}` en `gates`, `WallDesign.gate_design`). Lo que se
+quita sale en rojo y el panel cuenta lo que se pone y lo que se quita. **E** la reforma
+(`Wall.apply_edit`); **Esc dos veces** la deja como estaba.
+
+Al reformarla:
+
+- **Lo que sobra se derriba al momento** y lo que vale va a la mochila (lo que no quepa, al suelo): de
+  cada bloque, lo que le queda de vida, como con el martillo, y lo aportado a las obras que se van. Una
+  torre quitada se va entera, con su casa y su explanada (lo cavado se queda). Un portón quitado, igual.
+- **Las torres y los portones nuevos** son obras como al trazarla. Una torre nueva trae su explanada,
+  que se abre a pico.
+- **Los lienzos no se parten.** Se vuelve a planear la muralla (`WallDesign.plan`) con el trazado de
+  antes y con el nuevo, y en el marco de la grid de cada lienzo puesto se compara lo que pedía uno y lo
+  que pide el otro (`WallDesign.frame_cells`). Se quita lo que ya no va y lo que falta sale como una
+  reparación (`RepairSite`) en esa misma grid, que se levanta con el martillo como cualquier obra. Si el
+  lienzo aún tenía su obra sin acabar, se quita (lo aportado vuelve) y la reparación pide todo lo que le
+  falta. El hueco de un portón nuevo se abre en la grid de siempre; al quitar uno, la grid de cada lado
+  rellena su mitad del hueco.
+- **La franja de un lado cuyo portón cambia se rehace** (`Wall._reshape_strip`, `Road.reshape`): el
+  portón va llano, así que el perfil cambia a su alrededor. Los tramos que quedan igual guardan lo
+  hecho; los que cambian se vuelven a abrir a pico, con su trabajo contado contra el suelo que hay ahora.
+  Las columnas del lienzo que pisan esos tramos se derriban enteras y se levantan con la reparación, para
+  que no estorben al cavar. Bajo una torre que se queda no se reabre nada.
+
+**El trazado se guarda con la muralla** (`trace`): lo medido bajo cada lado, las torres, los portones,
+los postigos y el parapeto. Con él, volver a planear da justo lo que se levantó. Las murallas de antes no
+lo guardaban: la primera vez que se reforman se saca de lo que hay (`Wall._recover_trace`). Lo medido
+de cada lado es el perfil de su franja (marcado `"profile"`, que no se vuelve a suavizar), las torres
+son los puntos con explanada, el portón sale de dónde está su obra y el parapeto, de hacia dónde mira un
+lienzo.
+
 ## Guardado
 
 `Wall` es un objeto del planeta (`SAVEABLE_GROUP`) y guarda:
@@ -153,7 +206,9 @@ y las obras levantadas.
 - las medidas y los puntos;
 - si está cerrada;
 - los `entity_id` de sus calzadas;
-- cada obra con su grid, los tramos de los que depende y si ya está lista.
+- cada obra con su grid, los tramos de los que depende, si ya está lista, de qué lado o de qué punto es
+  y, los lienzos, lo que abarcan a lo largo de su lado;
+- su trazado (`trace`), para reformarla.
 
 Las calzadas guardan su `wall_id`. Si una calzada de muralla se parte (`Road.remove_piece`), los dos
 trozos lo conservan.
