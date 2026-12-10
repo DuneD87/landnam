@@ -61,6 +61,42 @@ ramas los planos triplanares y las regiones de anti-tiling sin peso) y salió m�
 medidas se hicieron cambiando de shader cada pocos segundos, antes de saber lo del pipeline de reserva
 (más abajo): no son concluyentes.
 
+## Registros: lo que más pesa en el coste
+
+Lo que limita el fragmento no es el número de lecturas ni el de operaciones, sino los **registros** que
+usa por hilo: cuantos más, menos oleadas caben a la vez en cada SIMD de la GPU y peor se esconde la espera
+de cada lectura de textura. En la RX 9070 (RDNA4, RADV) el shader usaba 192 registros vectoriales: 8
+oleadas por SIMD. Con 144 caben 10. El pico de uso lo marca el peor punto del shader, así que un solo
+bloque pesado con muchas cosas vivas alrededor lo encarece todo, aunque casi nunca se ejecute.
+
+Diciembre de 2026 (sin cambio visible):
+
+- **Marco del suelo rehecho en su rama** (`ground_frame_with`): las sendas y la nieve reconstruyen el
+  marco con el `detile` guardado (lo único con derivadas) en vez de reutilizar `gf`, que así deja de
+  estar vivo (~24 valores) hasta el final. La muestra de la senda, con todo eso vivo, era el pico:
+  192 → 144 registros.
+- **Anti-tiling de lo triplanar** (`nt`): el reparto en regiones de los tres planos se calcula al
+  primer uso, dentro de la roca de pendiente, los escollos o la mena (`notile_frame_regions`). Fuera de
+  ramas solo va lo que lleva derivadas (`notile_detile3`).
+- **`noise_strength` = 0**: era una vibración de ±1 m con ruido de ~2 m sobre transiciones de 20 m
+  (`transition_smoothness` = 10). No se veía y costaba un fbm por píxel. El JSON no lo fijaba.
+- **Contacto suelo-roca en llano**: si la altura media del suelo es al menos
+  `2 × slope_factor + slope_height_blend_sharpness`, la roca no puede ganar sea cual sea su altura, y
+  `slope_mix` sale sin leerla (antes, todo el suelo cercano leía su altura y su parallax).
+
+Medido en el banco controlado (planeta solo, cámara fija ante una montaña con hierba, roca y nieve, sin
+vegetación; 4K a escala 0,65): GPU 4,81 → 4,30 ms; el fragmento del terreno, de 6,8 a 5,4 Mciclos.
+Desglose de entonces (lo que ahorraba quitar cada bloque): materiales del suelo 0,61 ms, anti-tiling
+0,57, nieve 0,39, sendas 0,37 (por los registros), `light()` 0,37, ruidos 0,18, roca 0,18; normalmap del
+vóxel, parallax, detalle y capa lejana, ~0.
+
+Al tocar el shader, mirar los registros, no solo los ms: un cambio que vuelva a pasar de 144 devuelve
+el shader a 8 oleadas. La demanda está en ~140, con poco margen. Herramientas (en `build/ab/`, fuera
+del repositorio): `ps_stats.sh [variante.gdshader]` compila el shader sobre un plano y da instrucciones,
+registros (y la demanda antes de planificar, "presched") y oleadas con `RADV_DEBUG=shaderstats`, en
+unos segundos; `terrain_bench.tscn` (`-- --parts` para el desglose, `--shots` para capturas) mide los
+ms en el banco controlado.
+
 ## Proyección cenital del suelo
 
 Los materiales del suelo (los de bioma, la tierra de sendas y calzadas, la nieve) no siguen la normal de

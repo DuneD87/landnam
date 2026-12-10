@@ -147,6 +147,28 @@ NotileFrame notile_frame(vec3 pos, float scale) {
     return f;
 }
 
+// notile_frame en dos partes, para quien solo lo usa a veces (la roca de pendiente, los escollos y
+// las menas del terreno). Solo el 'detile' de cada plano lleva derivadas y va fuera de ramas; el
+// reparto en regiones (ruido, hashes, senos: ~140 operaciones por plano) no las lleva y puede
+// calcularse dentro de la rama que lo usa, así que el suelo sin roca no lo paga.
+vec3 notile_detile3(vec3 pos, float scale) {
+    if (!antitiling_enabled) {
+        return vec3(0.0);
+    }
+    return vec3(
+        antitiling_detile_factor(pos.yz * scale),
+        antitiling_detile_factor(pos.xz * scale),
+        antitiling_detile_factor(pos.xy * scale));
+}
+
+NotileFrame notile_frame_regions(vec3 pos, float scale, vec3 detile) {
+    NotileFrame f;
+    f.x = notile_plane_regions(pos.yz * scale, detile.x);
+    f.y = notile_plane_regions(pos.xz * scale, detile.y);
+    f.z = notile_plane_regions(pos.xy * scale, detile.z);
+    return f;
+}
+
 // Siempre las dos regiones, sin ramas. Saltarse la que pesa 0 (o un plano triplanar sin peso)
 // salía MÁS caro: con las lecturas dentro de ramas la GPU ya no las lanza juntas y espera a cada
 // una. Y donde los cuatro píxeles de un quad no tomaban la misma rama las derivadas implícitas
@@ -225,7 +247,23 @@ struct GroundFrame {
 // la misma para todos los píxeles y solo aporta su parte fraccionaria (la textura repite), así que
 // las UV conservan la precisión de world_pos. La parte entera (k) se devuelve al ruido del reparto
 // y al desfase de cada región girada, para que el dibujo no dependa de dónde esté el origen.
-GroundFrame ground_frame(vec3 t, vec3 b, vec3 world_pos, vec3 origin, float scale, float detail_mult, float far_ratio) {
+// Las UV del marco, sin el reparto del anti-tiling: lo que necesita la derivada del 'detile'.
+vec2 ground_frame_uv(vec3 t, vec3 b, vec3 world_pos, vec3 origin, float scale) {
+    vec2 g = vec2(dot(world_pos, t), dot(world_pos, b));
+    vec2 a = vec2(dot(origin, t), dot(origin, b)) * scale;
+    return g * scale + (a - floor(a));
+}
+
+// El 'detile' del marco: lo único que lleva derivadas, así que va fuera de ramas.
+float ground_frame_detile(vec3 t, vec3 b, vec3 world_pos, vec3 origin, float scale) {
+    return antitiling_enabled ? antitiling_detile_factor(ground_frame_uv(t, b, world_pos, origin, scale)) : 0.0;
+}
+
+// El marco con el 'detile' ya calculado. Sin derivadas: puede rehacerse dentro de una rama (las sendas,
+// la nieve) en vez de mantener vivo el marco entero desde el principio del fragmento. Son ~24 valores, y
+// tenerlos vivos hasta la nieve era lo que subía el pico de registros del shader.
+GroundFrame ground_frame_with(vec3 t, vec3 b, vec3 world_pos, vec3 origin, float scale, float detail_mult,
+        float far_ratio, float detile) {
     GroundFrame f;
     f.t = t;
     f.b = b;
@@ -239,7 +277,6 @@ GroundFrame ground_frame(vec3 t, vec3 b, vec3 world_pos, vec3 origin, float scal
     f.uv_detail = g * (scale * detail_mult) + (a_detail - k_detail);
     f.uv_far = g * (scale * far_ratio) + fract(a * far_ratio);
 
-    float detile = antitiling_enabled ? antitiling_detile_factor(f.uv) : 0.0;
     f.np = notile_plane_regions(f.uv + k, detile);
     f.np_detail = f.np;
     if (detile > 0.001) {
@@ -250,6 +287,11 @@ GroundFrame ground_frame(vec3 t, vec3 b, vec3 world_pos, vec3 origin, float scal
         f.np.off_odd = fract(f.np.rot_odd * k + f.np.off_odd);
     }
     return f;
+}
+
+GroundFrame ground_frame(vec3 t, vec3 b, vec3 world_pos, vec3 origin, float scale, float detail_mult, float far_ratio) {
+    return ground_frame_with(t, b, world_pos, origin, scale, detail_mult, far_ratio,
+        ground_frame_detile(t, b, world_pos, origin, scale));
 }
 
 // Normal del suelo en mundo (whiteout sobre la normal de la superficie), con la muestra de-tilada.

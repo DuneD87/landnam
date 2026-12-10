@@ -157,7 +157,10 @@ uniform float material_cut_footprint_start = 0.05;
 uniform float material_cut_footprint_end = 0.15;
 
 uniform float biome_transition_smoothness = 1.0;
-uniform float noise_strength = 1.0;
+// Vibración de las bandas de altura con ruido de ~2 m (metros de altura). Apagada: ±1 m sobre
+// transiciones de 2 × transition_smoothness (20 m en la Tierra) no se ve, de lejos solo parpadea y
+// costaba un fbm entero por píxel. La rotura de las bandas la pone height_transition_noise_*.
+uniform float noise_strength = 0.0;
 uniform float noise_scale = 0.5;
 uniform float height_transition_noise_scale : hint_range(0.0, 0.2) = 0.035;
 uniform float height_transition_noise_strength : hint_range(0.0, 200.0) = 35.0;
@@ -500,9 +503,16 @@ void fragment() {
     vec3 ground_origin = u_world_offset - center;
     GroundFrame gf = ground_frame(u_ground_frame_t, u_ground_frame_b, world_pos, ground_origin,
         texture_scale, detail_scale_multiplier, far_scale_ratio);
+    // La senda y la nieve rehacen el marco en su rama con este 'detile' (lo único con derivadas) en vez
+    // de mantener vivo gf hasta el final: eso subía el pico de registros (ground_frame_with).
+    float gf_detile = gf.np.detile;
     float ground_parallax = use_parallax ? effective_height : 0.0;
     TriplanarUVs base_uvs = compute_triplanar_uvs(planet_pos, texture_scale);
-    NotileFrame nt = notile_frame(planet_pos, texture_scale);
+    // Anti-tiling de lo triplanar: aquí solo lo que lleva derivadas. El reparto en regiones se hace
+    // al primer uso (roca de pendiente, escollos o mena, con nt_ready): el suelo sin roca no lo paga.
+    vec3 nt_detile = notile_detile3(planet_pos, texture_scale);
+    NotileFrame nt;
+    bool nt_ready = false;
     TriplanarUVs detail_uvs = compute_triplanar_uvs(planet_pos, texture_scale * detail_scale_multiplier);
     float detail_w = detail_blend_enabled
         ? detail_blend_weight * (1.0 - smoothstep(detail_fade_start, detail_fade_end, view_dist))
@@ -733,6 +743,17 @@ void fragment() {
     // por total_factor reparte lo que sobra, igual que hace el resto del shader.
     float slope_mix = slope_factor;
     bool slope_height_active = slope_height_blend_strength > 0.0001 && slope_far_t < 1.0;
+    float slope_hb_d = max(slope_height_blend_sharpness, 0.0001);
+    float biome_height = (total_factor > 0.0001) ? (final_material_height / total_factor) : 0.5;
+    // Atajo exacto: con biome_height >= 2 * slope_factor + d la roca no gana en el height-lerp de
+    // abajo sea cual sea su altura (que no pasa de 1): ha = h + sf <= 1 + sf <= hb - d, así que
+    // wa = 0 y slope_mix = mix(slope_factor, 0, k). Es lo normal en llano (slope_factor = 0), que
+    // así no lee la altura de la roca ni su parallax; donde la hierba tiene huecos más hondos que d
+    // se sigue leyendo y la roca puede asomar como hasta ahora.
+    if (slope_height_active && biome_height >= 2.0 * slope_factor + slope_hb_d) {
+        slope_mix = slope_factor * (1.0 - slope_height_blend_strength * (1.0 - slope_far_t));
+        slope_height_active = false;
+    }
     TriplanarUVs slope_uvs = base_uvs;
     if (use_parallax && (slope_factor > 0.0 || slope_height_active)) {
         slope_uvs = compute_parallax_uvs_limited(
@@ -751,8 +772,7 @@ void fragment() {
         if (!packed_materials) {
             slope_height = triplanar_scalar_sample_uvs(slope_height_texture, slope_uvs, geometry_normal_world);
         }
-        float biome_height = (total_factor > 0.0001) ? (final_material_height / total_factor) : 0.5;
-        float d  = max(slope_height_blend_sharpness, 0.0001);
+        float d  = slope_hb_d;
         float ha = slope_height + slope_factor;
         float hb = biome_height + (1.0 - slope_factor);
         float m  = max(ha, hb) - d;
@@ -769,6 +789,7 @@ void fragment() {
     // Incluso con slope_factor = 0, el height blend puede introducir roca. El corte se
     // hace sobre slope_mix, después del blend, para conservar esos contactos.
     if (slope_mix > 0.0) {
+        if (!nt_ready) { nt = notile_frame_regions(planet_pos, texture_scale, nt_detile); nt_ready = true; }
         float slope_detail_factor;
         vec3 slope_color = material_albedo(slope_texture, slope_mean_luma, slope_albedo_adjust, slope_uvs,
             geometry_normal_world, nt, detail_uvs, detail_w, far_uvs, far_w, slope_detail_factor);
@@ -822,6 +843,7 @@ void fragment() {
             // Eje de mezcla = normal geometrica, igual que la roca de pendiente: estas caras son
             // paredes y la proyeccion cenital las estira.
             TriplanarUVs reef_uvs = base_uvs;
+            if (!nt_ready) { nt = notile_frame_regions(planet_pos, texture_scale, nt_detile); nt_ready = true; }
             vec3 reef_color = triplanar_sample_nt(reef_texture, reef_uvs, geometry_normal_world, nt);
             vec4 reef_n_v = triplanar_normal_sample_nt_v(reef_normal_texture, reef_uvs, normal_world, nt);
             vec2 reef_maps;
@@ -895,9 +917,11 @@ void fragment() {
         }
         if (trail_w > 0.002) {
             int ti = trail_texture_index;
+            GroundFrame tf = ground_frame_with(u_ground_frame_t, u_ground_frame_b, world_pos, ground_origin,
+                texture_scale, detail_scale_multiplier, far_scale_ratio, gf_detile);
             GroundSample trail_s = ground_material_sample(textures[ti], normal_textures[ti], height_textures[ti],
                 roughness_textures[ti], ao_textures[ti], texture_mean_luma[ti], trail_albedo_adjust,
-                gf, normal_world, view_world, 0.0, true, detail_w, far_w);
+                tf, normal_world, view_world, 0.0, true, detail_w, far_w);
             vec3 trail_maps = trail_s.maps;
             // Con el peso por (1 + nitidez) la senda gana entera en el eje y pierde entera fuera,
             // sean cuales sean las alturas; en medio decide la altura de cada material.
@@ -964,6 +988,7 @@ void fragment() {
                 // Eje de mezcla = normal geometrica, igual que la roca: las vetas viven en
                 // paredes y techos de cueva, donde la proyeccion cenital estira sin limite.
                 TriplanarUVs ore_uvs = base_uvs;
+                if (!nt_ready) { nt = notile_frame_regions(planet_pos, texture_scale, nt_detile); nt_ready = true; }
                 vec3 ore_color = triplanar_sample_nt(ore_albedo_textures[oi], ore_uvs, geometry_normal_world, nt);
                 vec4 ore_n_v = triplanar_normal_sample_nt_v(ore_normal_textures[oi], ore_uvs, normal_world, nt);
                 float ore_rough = triplanar_scalar_sample_uvs(ore_roughness_textures[oi], ore_uvs, geometry_normal_world);
@@ -1020,9 +1045,11 @@ void fragment() {
 		if (debug_snow_view == 0 && (snow > 0.002 || ice > 0.002)) {
 			// Sin calibración, detalle ni capa lejana: de la textura solo se usa el relieve.
 			int si = snow_texture_index;
+			GroundFrame sf = ground_frame_with(u_ground_frame_t, u_ground_frame_b, world_pos, ground_origin,
+				texture_scale, detail_scale_multiplier, far_scale_ratio, gf_detile);
 			GroundSample snow_s = ground_material_sample(textures[si], normal_textures[si], height_textures[si],
 				roughness_textures[si], ao_textures[si], 1.0, vec4(1.0),
-				gf, normal_world, view_world, 0.0, true, 0.0, 0.0);
+				sf, normal_world, view_world, 0.0, true, 0.0, 0.0);
             vec3 snow_maps = snow_s.maps;
             float snow_h = snow_maps.b;
 			if (snow_height_blend > 0.0001 && snow < 0.999) {
