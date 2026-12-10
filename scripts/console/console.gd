@@ -423,7 +423,7 @@ func _register_commands() -> void:
 
 const XP_USAGE := "xp [add <n> | level <n> | attr <name> <n> | respec]"
 const SEASON_USAGE := "season [spring|summer|autumn|winter|<day>] | season speed <x> | season perf [leaves|cold|meadow|none]"
-const TERRAIN_USAGE := "terrain [collision <lods>] [normalmap on|off] [blocks 16|32] [shadowlod <lod>|all] [horizon on|off]"
+const TERRAIN_USAGE := "terrain [collision <lods>] [normalmap on|off] [blocks 16|32] [shadowlod <lod>|all] [horizon on|off] [shader on|off]"
 const CUT_USAGE := "cut [arm|forearm|thigh|shin] [left|right]"
 
 
@@ -1378,6 +1378,13 @@ func _cmd_terrain(args: PackedStringArray) -> String:
 	while i + 1 < args.size():
 		var key := args[i].to_lower()
 		var value := args[i + 1].to_lower()
+		if key == "shader":
+			# Todos los bloques comparten el Shader: con cambiarle el código basta. Al volver a uno
+			# ya compilado, unos segundos con el pipeline de reserva (docs/terrain_materials.md).
+			if not value in ["on", "off", "1", "0", "true", "false"] or not _set_terrain_shader(terrains, value in ["on", "1", "true"]):
+				return _paint(COLOR_ERR, tr("CON_USAGE") % TERRAIN_USAGE)
+			i += 2
+			continue
 		for t: VoxelLodTerrain in terrains:
 			if key == "collision" and value.is_valid_int():
 				t.collision_lod_count = maxi(value.to_int(), 0)
@@ -1418,7 +1425,61 @@ func _cmd_terrain(args: PackedStringArray) -> String:
 					out += " [%s]" % skip
 			else:
 				out += " · horizon off"
+		var shader := _terrain_shader(t)
+		if shader != null:
+			out += " · shader %s" % ("off" if shader.has_meta(&"full_code") else "on")
 	return out
+
+
+## El Shader del material del terreno (planet_biomes.gdshader), o null.
+func _terrain_shader(terrain: VoxelLodTerrain) -> Shader:
+	var material := terrain.material as ShaderMaterial
+	if material == null or material.shader == null \
+			or not material.shader.resource_path.ends_with("planet_biomes.gdshader"):
+		return null
+	return material.shader
+
+
+## `terrain shader off`: el fragmento del terreno pasa a gris liso, con la luz de siempre (light() y
+## el vértice no cambian), para ver en el juego lo que cuesta su shader; `on` lo devuelve. El código
+## original se guarda en el propio Shader mientras está apagado.
+func _set_terrain_shader(terrains: Array, on: bool) -> bool:
+	var done := false
+	for t: VoxelLodTerrain in terrains:
+		var shader := _terrain_shader(t)
+		if shader == null:
+			continue
+		done = true
+		if on and shader.has_meta(&"full_code"):
+			shader.code = shader.get_meta(&"full_code")
+			shader.remove_meta(&"full_code")
+		elif not on and not shader.has_meta(&"full_code"):
+			var code := shader.code
+			var a := code.find("void fragment() {")
+			var b := code.find("void light()")
+			if a < 0 or b < a:
+				return false
+			shader.set_meta(&"full_code", code)
+			shader.code = code.substr(0, a) + TERRAIN_FLAT_FRAGMENT + code.substr(b)
+	return done
+
+
+## Fragmento mínimo de `terrain shader off`: gris liso, y los varyings que lee light() (la sombra del
+## horizonte del planeta), para que la luz sea la de siempre.
+const TERRAIN_FLAT_FRAGMENT := """void fragment() {
+	vec3 up = normalize(world_pos - (center - u_world_offset));
+	v_planet_up_view = normalize((VIEW_MATRIX * vec4(up, 0.0)).xyz);
+	v_surface_radius = max(radius + height, radius + 0.001);
+	v_fragment_ao = 1.0;
+	v_snow_sparkle = 0.0;
+	ALBEDO = vec3(0.3);
+	ROUGHNESS = 0.8;
+	AO = 1.0;
+	AO_LIGHT_AFFECT = 0.0;
+	METALLIC = 0.0;
+}
+
+"""
 
 
 ## Techo de FPS. Sin vsync el frame corre tan rapido como la GPU deje, asi que fijar el ritmo separa
