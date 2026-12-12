@@ -898,8 +898,17 @@ static func workbench() -> ArrayMesh:
 ## Lingote de bronce: una barra colada en molde abierto, más ancha abajo, con la cara de arriba algo
 ## hundida y los cantos romos. El origen es el centro de la base.
 static func bronze_ingot() -> ArrayMesh:
+	return _ingot(WeaponMeshes.BRONZE)
+
+
+## Lingote de hierro: la misma barra, de hierro.
+static func iron_ingot() -> ArrayMesh:
+	return _ingot(WeaponMeshes.IRON)
+
+
+static func _ingot(metal: StringName) -> ArrayMesh:
 	var b := ProcMesh.Builder.new()
-	var bronze := b.st(WeaponMeshes.BRONZE)
+	var bronze := b.st(metal)
 	ProcMesh.set_flat(bronze, true)
 	var rings := []
 	for p in [Vector4(0.0, 0.056, 0.024, 0.0), Vector4(0.008, 0.056, 0.024, 0.0), Vector4(0.02, 0.05, 0.019, 0.0),

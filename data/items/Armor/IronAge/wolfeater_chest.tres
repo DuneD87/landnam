@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://textures/icons/items/armor/iron_age/wolfeater_chest.png" id="1_icon"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_item"]
+[ext_resource type="Script" path="res://scripts/items/item_trait.gd" id="3_trait"]
+[ext_resource type="Script" path="res://scripts/items/traits/insulation_trait.gd" id="4_warm"]
+
+[sub_resource type="Resource" id="Resource_warm"]
+script = ExtResource("4_warm")
+warmth = 4.0
+
+[resource]
+script = ExtResource("2_item")
+id = &"wolfeater_chest"
+display_name = "ITEM_WOLFEATER_CHEST"
+description = "ITEM_WOLFEATER_CHEST_DESC"
+icon = ExtResource("1_icon")
+category = 4
+scene_path = "res://scenes/items/armor/iron_age/wolfeater_chest_equipable.tscn"
+stackable = false
+max_stack = 1
+armor_slot = 2
+armor_slash = 28.0
+armor_blunt = 15.0
+armor_pierce = 24.0
+coverage = 6
+traits = Array[ExtResource("3_trait")]([SubResource("Resource_warm")])

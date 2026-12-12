@@ -37,6 +37,9 @@ const SPREAD := 0.03
 ## Size of the cells the points that need a push are gathered in, in metres.
 const GATHER := 0.01
 const CLEARANCE_PASSES := 2
+## fit()'s `rigid`: where along each bone's measured span (0 its start, 1 its
+## end) a rigid piece is anchored; on the head, about the brow.
+const RIGID_ANCHOR := 0.55
 
 var reference: BodyMeasurements
 var reference_globals: Array[Transform3D]
@@ -191,8 +194,12 @@ static func body_surface(meshes: Array, skeleton: Skeleton3D, globals: Array[Tra
 ## `bare`: the skin of the bones it holds (1 per skeleton bone) does not push
 ## it out (a cloak hangs over the arms as they hang, not as they are spread
 ## at rest).
+## `rigid`: a rigid piece (a helm): scaled alike in all three directions, by
+## the widest slice of each bone, anchored at RIGID_ANCHOR along it. Mapped
+## slice by slice, a head shorter than the reference's squashed it and
+## brought its brow down over the eyes.
 func fit(surfaces: Array[Dictionary], skin_binds: Array[Transform3D], bind_bones: PackedInt32Array,
-		bare := PackedByteArray()) -> void:
+		bare := PackedByteArray(), rigid := false) -> void:
 	var reference_binds: Array[Transform3D] = []
 	var body_binds: Array[Transform3D] = []
 	# A bone the skeleton got after this was set up (it has no rest here) counts as none.
@@ -222,14 +229,14 @@ func fit(surfaces: Array[Dictionary], skin_binds: Array[Transform3D], bind_bones
 		carried[bone] = ancestor if ancestor >= 0 and measured[ancestor] else bone
 	for data in surfaces:
 		data.points = _fit_surface(data.arrays, reference_binds, body_binds, bind_bones, to_bones, measured, carried,
-				bare)
+				bare, rigid)
 
 
 ## Fits one surface's arrays in place; returns its points at rest on the
 ## body, in skeleton space.
 func _fit_surface(arrays: Array, reference_binds: Array[Transform3D], body_binds: Array[Transform3D],
 		bind_bones: PackedInt32Array, to_bones: Array[Transform3D], measured: PackedByteArray,
-		carried: PackedInt32Array, bare: PackedByteArray) -> PackedVector3Array:
+		carried: PackedInt32Array, bare: PackedByteArray, rigid := false) -> PackedVector3Array:
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 	var tangents: PackedFloat32Array = arrays[Mesh.ARRAY_TANGENT] if arrays[Mesh.ARRAY_TANGENT] != null else PackedFloat32Array()
@@ -290,7 +297,17 @@ func _fit_surface(arrays: Array, reference_binds: Array[Transform3D], body_binds
 			var to_bone: Transform3D = to_bones[bone]
 			var l := to_bone * p
 			var scale := Vector3.ONE
-			if measured[bone]:
+			if measured[bone] and rigid:
+				scale = Vector3.ONE * _rigid_scale(bone)
+				var from: Vector2 = from_spans[bone]
+				var to: Vector2 = to_spans[bone]
+				var widest := _widest_slice(bone) * 4
+				var from_centre := Vector3((from_sections[widest] + from_sections[widest + 1]) * 0.5,
+						lerpf(from.x, from.y, RIGID_ANCHOR), (from_sections[widest + 2] + from_sections[widest + 3]) * 0.5)
+				var to_centre := Vector3((to_sections[widest] + to_sections[widest + 1]) * 0.5,
+						lerpf(to.x, to.y, RIGID_ANCHOR), (to_sections[widest + 2] + to_sections[widest + 3]) * 0.5)
+				l = to_centre + (l - from_centre) * scale.x
+			elif measured[bone]:
 				var from: Vector2 = from_spans[bone]
 				var to: Vector2 = to_spans[bone]
 				var along := (l.y - from.x) / (from.y - from.x)
@@ -362,6 +379,26 @@ func _fit_surface(arrays: Array, reference_binds: Array[Transform3D], body_binds
 	if has_tangents:
 		arrays[Mesh.ARRAY_TANGENT] = tangents
 	return targets
+
+
+## The reference's widest slice of `bone` (an index into its slices).
+func _widest_slice(bone: int) -> int:
+	var best := bone * BodyMeasurements.SLICES
+	for k in range(best, best + BodyMeasurements.SLICES):
+		if reference.sections[k * 4 + 1] - reference.sections[k * 4] > reference.sections[best * 4 + 1] - reference.sections[best * 4]:
+			best = k
+	return best
+
+
+## How much bigger `bone` is on the body than on the reference, across its
+## widest slice (the mean of width and depth), for a rigid piece.
+func _rigid_scale(bone: int) -> float:
+	var k := _widest_slice(bone) * 4
+	var a := reference.sections
+	var b := body.sections
+	var sx := clampf((b[k + 1] - b[k]) / maxf(a[k + 1] - a[k], 1e-4), SCALE_RANGE.x, SCALE_RANGE.y)
+	var sz := clampf((b[k + 3] - b[k + 2]) / maxf(a[k + 3] - a[k + 2], 1e-4), SCALE_RANGE.x, SCALE_RANGE.y)
+	return (sx + sz) * 0.5
 
 
 ## Pushes the points that are inside the body, or closer to it than

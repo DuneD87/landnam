@@ -105,12 +105,39 @@ Entry keys (all optional but "model" and "slot"):
   decimate   ratio of faces kept.
   clearance  metres off the skin (default CLEARANCE).
   outer_only chest, legs: remove the shell's inner wall (drop_inner()).
+  as_placed  chest, legs, head: only scaled and placed; not pushed off the
+             skin, relaxed nor cut round the neck (a rigid plate made to be
+             worn as it is, weighted with "heat"). "torso": the same, then
+             pushed off the torso's skin only (AS_PLACED_BONES; the arms
+             would shove a pauldron), once, without relaxing: where a body
+             comes through it (the buttocks under a short breastplate).
   relax      chest, legs: false leaves it as pushed, without relax() (a rigid
              plate barely pushed: relaxing the edges a dropped inner wall
              leaves loose raises flaps).
   weights    "heat": Blender's automatic weights from the slot's bones
              (heat_weights()) instead of the skin's under it; with
              --reweight also for a glove fitted with finger_rig.
+  skin_above legs, with "heat": metres over the hip joints from which up the
+             skin's weights replace the heat's (blended over SKIN_ABOVE_BLEND
+             below): a waistband round the buttocks moves as the skin under it
+             does, where heat gave it to the thighs and the buttocks came
+             through it in idle.
+  skin_below chest, with "heat": metres over the hips joint from which down
+             the skin's weights replace the heat's (blended over
+             SKIN_ABOVE_BLEND above): the hem of a short breastplate moves
+             with the belly, which came through it when the torso twisted.
+  skin_back  chest, with "heat": metres under the Spine2 joint from which up,
+             behind the spine, the skin's weights replace the heat's (blended
+             over SKIN_ABOVE_BLEND), without the upper arms': the shoulder
+             blades, which the hanging arms bring out in idle, carry the
+             plate over them.
+  flap       legs, with "heat": [half width, blend] metres of the middle of
+             its front, from the waist down to FLAP_DOWN under the hip joints,
+             that hangs from the hips and both thighs alike (FLAP_SHARES)
+             instead of being split between the thighs by heat, which
+             crumpled a front tasset between them in idle.
+  tilt       head: degrees it is tipped back (its brow up) about the head.
+  bone       one bone (e.g. "Head") takes the whole piece: a rigid helm.
   heat_smoothing  with "heat": rounds its weights are averaged along the
              surface's edges.
              "bones": by distance to the slot's bones (bone_weights()), for
@@ -550,6 +577,14 @@ def place_head(obj, body, entry):
     head_centre = (head.min(axis=0) + head.max(axis=0)) * 0.5
     target = np.array([head_centre[0], head_centre[1] + entry.get("back", 0.0), head[:, 2].max() + entry.get("top", 0.02)])
     p += target - np.array([centre[0], centre[1], top])
+    if "tilt" in entry:
+        # Tipped back about the head's middle: the brow up off the eyes, the
+        # neck guard down.
+        a = np.radians(entry["tilt"])
+        c, s = np.cos(a), np.sin(a)
+        pivot = np.array([0.0, head_centre[1], head_centre[2]])
+        q = p - pivot
+        p = pivot + np.stack([q[:, 0], c * q[:, 1] + s * q[:, 2], -s * q[:, 1] + c * q[:, 2]], axis=1)
     set_coords(obj, p + np.array(entry.get("offset", [0.0, 0.0, 0.0])))
 
 
@@ -958,6 +993,27 @@ def push_out(obj, body, clearance, spread, reach, cover=None, under=None):
                 if depth > 0.0:
                     needed.append(n * depth)
                     at.append(location)
+        if not needed:
+            return
+        set_coords(obj, spread_push(p, np.array(needed), np.array(at), spread))
+
+
+def push_off_torso(obj, body, clearance, spread, reach):
+    """push_out() of the vertices whose nearest skin is the torso's
+    (AS_PLACED_BONES) only: a rigid breastplate placed as it is, where the
+    buttocks or the back come through it; a pauldron over the arm stays."""
+    torso = np.isin(body.top, [body.index[BONE_PREFIX + b] for b in AS_PLACED_BONES])
+    for _ in range(PUSH_PASSES):
+        p = coords(obj)
+        needed, at = [], []
+        for q in p:
+            location, normal, face = body.nearest(q)
+            if not torso[body.triangles[face]].any():
+                continue
+            depth = clearance - (q - location) @ normal
+            if 0.0 < depth < reach + clearance:
+                needed.append(normal * depth)
+                at.append(q)
         if not needed:
             return
         set_coords(obj, spread_push(p, np.array(needed), np.array(at), spread))
@@ -1423,6 +1479,17 @@ def rig_object(body):
 ## power of the distance), and the radius the result is then smoothed over.
 BONES_POWER = 8
 BONES_SMOOTHING = 0.04
+## "as_placed": "torso": the skin it is pushed off.
+AS_PLACED_BONES = ("Hips", "Spine", "Spine1", "Spine2", "Neck", "LeftShoulder", "RightShoulder")
+## "skin_above" (heat_weights()): metres below its height over which the
+## heat's weights give way to the skin's.
+SKIN_ABOVE_BLEND = 0.08
+## "skin_back": how far inside the shoulder joints it ends (fading 4 cm in).
+SKIN_BACK_INSIDE = 0.0
+## "flap" (heat_weights()): how far under the hip joints it reaches (fading
+## out 10 cm lower) and what it hangs from.
+FLAP_DOWN = 0.15
+FLAP_SHARES = {"Hips": 0.5, "LeftUpLeg": 0.25, "RightUpLeg": 0.25}
 ## A rigid piece's bones by slot (sleeves add the forearms, as in ALLOWED).
 RIGID = {"chest": ["Hips", "Spine", "Spine1", "Spine2", "Neck"] + [s + "Shoulder" for s in SIDES],
          "head": ["Spine2", "Neck", "Head"] + [s + "Shoulder" for s in SIDES]}
@@ -1727,6 +1794,50 @@ def heat_weights(obj, body, entry, slot):
         np.put_along_axis(fallback, bones, weights, axis=1)
         dense[~reached] = fallback[~reached]
     print("  heat reached %.1f %% of the vertices" % (100.0 * reached.mean()))
+    if slot == "legs" and "skin_above" in entry:
+        from_z = body.joint("LeftUpLeg")[2] + entry["skin_above"]
+        share = smoothstep(from_z - SKIN_ABOVE_BLEND, from_z, p[:, 2])
+        bones, weights = skin(obj, body, entry, slot)
+        skinned = np.zeros_like(dense)
+        np.put_along_axis(skinned, bones, weights, axis=1)
+        dense = dense * (1.0 - share)[:, None] + skinned * share[:, None]
+    if slot == "chest" and "skin_below" in entry:
+        to_z = body.joint("Hips")[2] + entry["skin_below"]
+        share = 1.0 - smoothstep(to_z, to_z + SKIN_ABOVE_BLEND, p[:, 2])
+        bones, weights = skin(obj, body, entry, slot)
+        skinned = np.zeros_like(dense)
+        np.put_along_axis(skinned, bones, weights, axis=1)
+        dense = dense * (1.0 - share)[:, None] + skinned * share[:, None]
+    if slot == "chest" and "skin_back" in entry:
+        spine = body.joint("Spine2")
+        from_z = spine[2] - entry["skin_back"]
+        share = smoothstep(from_z - SKIN_ABOVE_BLEND, from_z, p[:, 2]) \
+            * smoothstep(spine[1] - 0.02, spine[1] + 0.04, p[:, 1])
+        # Inside the shoulder joints: the pauldrons follow the arms.
+        inside = abs(body.joint("LeftArm")[0] - spine[0]) - SKIN_BACK_INSIDE
+        share *= 1.0 - smoothstep(inside - 0.04, inside, np.abs(p[:, 0] - spine[0]))
+        bones, weights = skin(obj, body, entry, slot)
+        skinned = np.zeros_like(dense)
+        np.put_along_axis(skinned, bones, weights, axis=1)
+        # Without the upper arms (swinging, they stretched it): the shoulder
+        # blades go with the clavicles and the spine.
+        for side in SIDES:
+            skinned[:, body.index[BONE_PREFIX + side + "Arm"]] = 0.0
+        total = skinned.sum(axis=1, keepdims=True)
+        skinned = np.where(total > 1e-6, skinned / np.maximum(total, 1e-6), dense)
+        dense = dense * (1.0 - share)[:, None] + skinned * share[:, None]
+    if slot == "legs" and "flap" in entry:
+        half, blend = entry["flap"]
+        hips = body.joint("Hips")
+        crotch = body.joint("LeftUpLeg")[2]
+        share = (1.0 - smoothstep(half, half + blend, np.abs(p[:, 0] - hips[0]))) \
+            * smoothstep(hips[1] + 0.02, hips[1] - 0.04, p[:, 1]) \
+            * smoothstep(crotch - FLAP_DOWN - 0.1, crotch - FLAP_DOWN, p[:, 2]) \
+            * (1.0 - smoothstep(crotch - 0.02, crotch + 0.06, p[:, 2]))
+        flap = np.zeros_like(dense)
+        for name, weight in FLAP_SHARES.items():
+            flap[:, body.index[BONE_PREFIX + name]] = weight
+        dense = dense * (1.0 - share)[:, None] + flap * share[:, None]
     if slot == "hands":
         dense = own_digit(p, body, dense)
     edges = edges_of(obj)
@@ -1893,13 +2004,16 @@ def surface(obj, bones, weights):
     return data
 
 
-def export(surfaces, body, path, maps, tights=None):
+def export(surfaces, body, path, maps, tights=None, rigid=False):
     """The piece: its surfaces (the garment, textured with `maps`, first;
     then a plain one with its "color"), the bone names they index and the
     colour of its tights, if it has them."""
     data = {"bones": list(body.names), "textures": maps, "surfaces": surfaces}
     if tights:
         data["tights"] = tights
+    if rigid:
+        # bake_meshy_armor.gd marks the mesh so ArmorFit scales it alike every way.
+        data["rigid"] = True
     with open(path, "w") as f:
         json.dump(data, f)
     return sum(len(s["positions"]) // 3 for s in surfaces), sum(len(s["indices"]) // 3 for s in surfaces)
@@ -2006,7 +2120,8 @@ def fit_piece(piece_id, entry, body):
         obj = source
         if slot in ("chest", "cloak"):
             place_chest(obj, body, entry)
-            open_neck(obj, body)
+            if not entry.get("as_placed"):
+                open_neck(obj, body)
         elif slot == "head":
             place_head(obj, body, entry)
         else:
@@ -2018,13 +2133,15 @@ def fit_piece(piece_id, entry, body):
             if "hang_width" in entry:
                 narrow_hang(obj, body, entry["hang_width"])
             arm_slits(obj, body)
+        if entry.get("as_placed") == "torso":
+            push_off_torso(obj, body, clearance, PUSH_SPREAD[slot], PUSH_REACH[slot])
         if entry.get("outer_only"):
             drop_inner(obj, pushed)
         placed = coords(obj)
         under = under_garments(entry["over"]) if entry.get("over") else None
         # Pushed, relaxed back towards its placed shape and pushed again for
         # what the relaxing let near the skin, the legs or the garments under it.
-        for final in (False, True):
+        for final in (() if entry.get("as_placed") else (False, True)):
             if entry.get("hang"):
                 off_legs(obj, body, clearance, PUSH_SPREAD[slot])
             push_out(obj, pushed, clearance, PUSH_SPREAD[slot], PUSH_REACH[slot], under=under)
@@ -2034,6 +2151,10 @@ def fit_piece(piece_id, entry, body):
             draw_in(obj, body, entry["ease"][2])
     if slot == "cloak":
         bones, weights = cloak_weights(obj, body, entry)
+    elif "bone" in entry:
+        dense = np.zeros((len(obj.data.vertices), len(body.names)))
+        dense[:, body.index[BONE_PREFIX + entry["bone"]]] = 1.0
+        bones, weights = strongest_weights(dense)
     elif entry.get("weights") == "heat":
         bones, weights = heat_weights(obj, body, entry, slot)
     elif entry.get("weights") == "bones":
@@ -2055,7 +2176,7 @@ def fit_piece(piece_id, entry, body):
         surfaces.append(lined)
     os.makedirs(OUT_DIR, exist_ok=True)
     vertices, triangles = export(surfaces, body, os.path.join(OUT_DIR, piece_id + ".json"), maps,
-                                 entry.get("tights"))
+                                 entry.get("tights"), "bone" in entry)
     print("%s: %d vertices, %d triangles (%d surfaces), maps %s" % (piece_id, vertices, triangles, len(surfaces),
                                                                     sorted(maps)))
     body_object(body)

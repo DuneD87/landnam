@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="RecipeData" format=3]
+
+[ext_resource type="Script" path="res://scripts/items/recipe_data.gd" id="1_recipe"]
+
+[resource]
+script = ExtResource("1_recipe")
+result = &"iron_ingot"
+inputs = Dictionary[StringName, int]({
+&"iron_01": 3
+})
+station = &"smelting_furnace"
+era = 2
+time = 300.0

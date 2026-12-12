@@ -9,7 +9,11 @@ extends SceneTree
 ## the space of the player scan's skin and uses that Skin, so ArmorFit carries
 ## it from the scan onto each body as it does every armour.
 ##
-##   godot --headless --path . --script res://tools/character/bake_meshy_armor.gd -- [--bronze] <fit output dir> [piece ...]
+##   godot --headless --path . --script res://tools/character/bake_meshy_armor.gd -- [--bronze | --iron] <fit output dir> [piece ...]
+##
+## --bronze and --iron bake metal armour (Meshy's metallic map kept, its albedo
+## brightened where it is metal: tone_albedo()) into the bronze or iron age's
+## folders; iron keeps Meshy's grey instead of saturating it.
 ##
 ## A piece whose textures are not there yet only gets them (and their import
 ## settings): import them (godot --headless --import) and run it again.
@@ -65,12 +69,18 @@ const NORMAL_SCALE := 0.7
 ## the rest (leather) a little, as it is a shade dark too (tone_albedo()).
 const METAL_GAIN := 8.0
 const METAL_SATURATION := 1.3
+## Iron is grey and darker: its metal is brightened less, without saturating it.
+const IRON_SATURATION := 1.0
+const IRON_GAIN := 4.5
 const DIELECTRIC_GAIN := 1.5
 
 var _models := "res://models/equipable/stone_age/"
 var _scenes := "res://scenes/items/armor/stone_age/"
 var _items := "res://data/items/Armor/StoneAge/"
+## Metal armour (--bronze or --iron).
 var _bronze := false
+var _saturation := METAL_SATURATION
+var _metal_gain := METAL_GAIN
 var _fur_materials := {}
 
 
@@ -89,6 +99,14 @@ func _initialize() -> void:
 		_models = "res://models/equipable/bronze_age/"
 		_scenes = "res://scenes/items/armor/bronze_age/"
 		_items = "res://data/items/Armor/BronzeAge/"
+	if "--iron" in args:
+		_bronze = true
+		_saturation = IRON_SATURATION
+		_metal_gain = IRON_GAIN
+		args.remove_at(args.find("--iron"))
+		_models = "res://models/equipable/iron_age/"
+		_scenes = "res://scenes/items/armor/iron_age/"
+		_items = "res://data/items/Armor/IronAge/"
 	if args.is_empty() or (args[0].begins_with("--") and args.size() < 2):
 		push_error("Expected <fit directory>, --export-weights <directory>, or --weights <directory>, followed by optional piece ids")
 		quit(1)
@@ -223,7 +241,7 @@ func _textures(id: String, maps: Dictionary) -> bool:
 			image.resize(size, size, Image.INTERPOLATE_LANCZOS)
 		image.convert(Image.FORMAT_RGB8)
 		if kind == "albedo" and _bronze and maps.has("metallic"):
-			tone_albedo(image, Image.load_from_file(maps.metallic))
+			tone_albedo(image, Image.load_from_file(maps.metallic), _saturation, _metal_gain)
 		if kind == "roughness" and not _bronze:
 			for y in image.get_height():
 				for x in image.get_width():
@@ -242,7 +260,8 @@ func _textures(id: String, maps: Dictionary) -> bool:
 
 ## Brightens Meshy's albedo (sRGB) by its metallic map (METAL_GAIN,
 ## DIELECTRIC_GAIN), keeping each texel's hue.
-static func tone_albedo(albedo: Image, metallic: Image) -> void:
+static func tone_albedo(albedo: Image, metallic: Image, saturation_gain := METAL_SATURATION,
+		metal_gain := METAL_GAIN) -> void:
 	var mask := metallic.duplicate() as Image
 	mask.convert(Image.FORMAT_L8)
 	if mask.get_size() != albedo.get_size():
@@ -252,10 +271,10 @@ static func tone_albedo(albedo: Image, metallic: Image) -> void:
 			var metal := mask.get_pixel(x, y).r
 			var c := albedo.get_pixel(x, y).srgb_to_linear()
 			var grey := c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722
-			var saturation := lerpf(1.0, METAL_SATURATION, metal)
+			var saturation := lerpf(1.0, saturation_gain, metal)
 			var v := Vector3(c.r, c.g, c.b)
 			v = (Vector3(grey, grey, grey) + (v - Vector3(grey, grey, grey)) * saturation).maxf(0.0)
-			v *= lerpf(DIELECTRIC_GAIN, METAL_GAIN, metal)
+			v *= lerpf(DIELECTRIC_GAIN, metal_gain, metal)
 			# Past white it would lose its hue: scaled down whole.
 			v /= maxf(1.0, maxf(v.x, maxf(v.y, v.z)))
 			albedo.set_pixel(x, y, Color(v.x, v.y, v.z).linear_to_srgb())
@@ -286,6 +305,9 @@ func _mesh(id: String, data: Dictionary, binds: Dictionary) -> ArrayMesh:
 		else:
 			mesh.surface_set_material(index, _material(id))
 	mesh.resource_name = id
+	if data.get("rigid", false):
+		# All on one bone (a helm): ArmorFit scales it alike every way.
+		mesh.set_meta(&"rigid_fit", true)
 	if data.has("tights"):
 		var tights: Dictionary = _tights(data.get("surfaces", [data])[0].positions)
 		var c: Array = data.tights

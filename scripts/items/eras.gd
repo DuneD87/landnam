@@ -7,11 +7,12 @@ extends RefCounted
 ## su nombre.
 ## Ver docs/items.md.
 
-enum Era {STONE, BRONZE}
+enum Era {STONE, BRONZE, IRON}
 
 const NAMES := {
 	Era.STONE: "ERA_STONE",
 	Era.BRONZE: "ERA_BRONZE",
+	Era.IRON: "ERA_IRON",
 }
 
 

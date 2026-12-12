@@ -717,7 +717,8 @@ func _fit(item: Node) -> void:
 		var context := _context()
 		var bare := _bare_bones(item, instance)
 		var built := {}
-		var task := WorkerThreadPool.add_task(_fit_and_build.bind(context, surfaces, binds, bones, bare,
+		var rigid := source.has_meta(&"rigid_fit") and bool(source.get_meta(&"rigid_fit"))
+		var task := WorkerThreadPool.add_task(_fit_and_build.bind(context, surfaces, binds, bones, bare, rigid,
 				source.resource_name, built), false, "Armour fit")
 		_task_contexts[task] = context
 		if running.has("task"):
@@ -729,8 +730,8 @@ func _fit(item: Node) -> void:
 ## In a worker thread: fits `surfaces` (ArmorFit.fit) and builds the fitted mesh into `built`.mesh,
 ## so the main thread only hands it over.
 static func _fit_and_build(context: ArmorFit, surfaces: Array[Dictionary], binds: Array[Transform3D],
-		bones: PackedInt32Array, bare: PackedByteArray, mesh_name: String, built: Dictionary) -> void:
-	context.fit(surfaces, binds, bones, bare)
+		bones: PackedInt32Array, bare: PackedByteArray, rigid: bool, mesh_name: String, built: Dictionary) -> void:
+	context.fit(surfaces, binds, bones, bare, rigid)
 	if surfaces.all(func(surface: Dictionary) -> bool: return surface.has("points")):
 		built.mesh = ArmorFit.build(surfaces, mesh_name)
 

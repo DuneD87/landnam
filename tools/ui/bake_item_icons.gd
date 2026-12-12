@@ -54,6 +54,11 @@ const BRONZE_ARMOR := {
 	"sunscale_coat": [0.0, -16.0, "", 0.75], "sunscale_breeches": [0.0, -16.0, "", 0.75],
 	"sunscale_gauntlets": [0.0, -16.0, "hand", 0.75], "sunscale_boots": [0.0, -35.0, "foot", 0.75],
 }
+const IRON_ARMOR := {
+	"wolfeater_helm": [0.0, -30.0, "", 0.85], "wolfeater_chest": [-5.0, -15.0, "", 0.88],
+	"wolfeater_gauntlet": [0.0, -20.0, "hand", 0.86], "wolfeater_greaves": [0.0, -15.0, "", 0.86],
+	"wolfeater_boot": [0.0, -32.0, "foot", 0.88],
+}
 ## Constructor, giro, guiñada e inclinación de la miniatura.
 var props := {
 	"throne": [preload("res://scripts/world/throne_visual.gd").make_mesh, 0, -32, 20],
@@ -115,6 +120,7 @@ func _run() -> void:
 			"res://textures/icons/items/tools/%s.png" % tool, false)
 	var garments := ARMOR.duplicate()
 	garments.merge(BRONZE_ARMOR)
+	garments.merge(IRON_ARMOR)
 	for id in LEGACY_ARMOR:
 		var piece: String = LEGACY_ARMOR[id]
 		garments[id] = [0.0, -45.0 if piece == "foot" else -15.0, piece, 0.82]

@@ -1,0 +1,8 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://data/items/meshes/survival/iron_ingot.res" id="1_icfuu"]
+
+[node name="IronIngot" type="Node3D" unique_id=1604976098]
+
+[node name="Mesh" type="MeshInstance3D" parent="." unique_id=1085387903]
+mesh = ExtResource("1_icfuu")

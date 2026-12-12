@@ -89,6 +89,7 @@ Un rasgo nuevo es una clase que hereda de `ItemTrait` en
 | Gachas de cebada, guiso | `barley_porridge`, `stew` | Se cuecen en la hoguera con agua; el guiso (nabo, habas y carne) es la comida más completa |
 | Menas | `flint`, `obsidian`, `copper_ore`, `tin_ore`, `bog_iron`, `iron_01`, `coal`, `silver_ore`, `gold_01`, `sulfur` | Los diez materiales del mundo: ver [terrain_materials.md](terrain_materials.md#menas). El carbón arde 300 s y es el mejor combustible del horno |
 | Lingote de bronce | `bronze_ingot` | Material (Metales): sale del horno con malaquita y casiterita |
+| Lingote de hierro | `iron_ingot` | Material (Metales): sale del horno con hematites o hierro de pantano |
 | Hoguera | `campfire` | Se planta en el suelo |
 | Banco de trabajo | `stone_workbench` | Estación de trabajo de la Edad de piedra: se planta en el suelo |
 | Horno de fundición | `smelting_furnace` | De la Edad del bronce: se planta en el suelo y funde la mena con el tiempo |
@@ -97,6 +98,7 @@ Un rasgo nuevo es una clase que hereda de `ItemTrait` en
 | Espada de bronce | `bronze_sword` | Arma de la forja: 30 de daño, más ligera que las de sílex y obsidiana |
 | Lábris de las dos lunas | `crescent_labrys` | Hacha de dos manos con doble creciente. Cuesta 28 de aguante y causa 48 de daño de aplomo |
 | Espadón Hoja del Alba | `dawn_greatsword` | Hoja lanceolada de dos manos. Alcanza 1,20 m y cuesta 24 de aguante |
+| Armadura Devoralobos (The Wolf Eater) | `wolfeater_helm`, `wolfeater_chest`, `wolfeater_gauntlet`, `wolfeater_greaves`, `wolfeater_boot` | Yelmo, peto, guanteletes, grebas y botas de hierro forrados de piel, de Meshy. La mejor protección del juego en cada hueco, y abrigo. Se forjan con lingotes de hierro en la forja |
 | Armadura del Sol | `sunscale_coat`, `sunscale_breeches`, `sunscale_gauntlets`, `sunscale_boots` | Cuatro prendas de piel con láminas y broches de bronce. Cada pieza se fabrica en la forja y aporta protección y abrigo al equiparla |
 | Panoplia del Grifo | `hoplite_helm`, `hoplite_cuirass`, `hoplite_pteruges`, `hoplite_bracers`, `hoplite_greaves` | Cinco piezas de bronce con cresta y manto carmesí. Se fabrican por separado en la forja. Los brazales cubren los antebrazos y las grebas cubren las espinillas |
 | Aspis de la Palmeta | `hoplite_aspis` | Escudo redondo de la misma forja. Se equipa en la mano secundaria y puede bloquear proyectiles |
@@ -365,7 +367,8 @@ en la ventana: funde con el tiempo en su panel (ver [Horno de fundición](#horno
   su era. Las del horno llevan además lo que tardan (`time`, segundos de fuego a
   pleno calor). `Recipes` las carga todas, da las de cada sitio (`of_station`) y
   hace las cuentas para N veces (`missing`, `max_times`, `craft`).
-- **Eras:** `Eras.Era`: la Edad de piedra (`STONE`) y la del bronce (`BRONZE`).
+- **Eras:** `Eras.Era`: la Edad de piedra (`STONE`), la del bronce (`BRONZE`) y la del
+  hierro (`IRON`), que aún no trae estaciones: sus recetas usan el horno y la forja.
   Cada era trae sus estaciones de trabajo y sus recetas, y la ventana las agrupa
   por era. Una era nueva es un valor más al final de `Eras`, con la clave de su
   nombre (`ERA_<ERA>`).
@@ -424,6 +427,17 @@ De la Edad del bronce:
 | Pico de bronce | 3 lingotes de bronce, 2 ramas y 1 piel | Forja |
 | Azada de bronce | 2 lingotes de bronce, 2 ramas y 1 piel | Forja |
 | Espada de bronce | 4 lingotes de bronce, 1 madera y 1 piel | Forja |
+
+De la Edad del hierro (en el horno y la forja del broncista):
+
+| Sale | Con | Dónde |
+|---|---|---|
+| Lingote de hierro | 3 hematites, o 4 hierros de pantano, en 5 min de fuego a pleno calor | Horno |
+| Yelmo Devoralobos | 5 lingotes de hierro, 2 pieles y 2 tendones | Forja |
+| Peto Devoralobos | 10 lingotes de hierro, 5 pieles y 4 tendones | Forja |
+| Guanteletes Devoralobos | 4 lingotes de hierro, 2 pieles y 2 tendones | Forja |
+| Grebas Devoralobos | 8 lingotes de hierro, 4 pieles y 3 tendones | Forja |
+| Botas Devoralobos | 5 lingotes de hierro, 3 pieles y 2 tendones | Forja |
 
 Las armas, los escudos y la ropa de la Edad de piedra siguen en el banco de
 trabajo. Todo lo que lleva bronce se hace en la forja, menos la forja misma, que

@@ -897,6 +897,44 @@ Meshy en `~/Descargas/bearpaw_*`) trajo más opciones al ajuste:
   `"heat_smoothing"`: rondas de suavizado por las aristas, antes de repartir
   las falanges.
 
+El conjunto Devoralobos (`wolfeater_armor.json`, `--iron`, descargas de Meshy
+en `~/Descargas/wolfeater_*`) es de hierro: `bake_meshy_armor.gd --iron` lo
+hornea como el bronce pero en `iron_age/`, con el metal aclarado menos
+(`IRON_GAIN`) y sin saturarlo (el hierro es gris). Trajo más opciones:
+
+- `"as_placed"`: la pieza solo se escala y se coloca; ni se aparta de la piel,
+  ni se relaja, ni se le abre el cuello. Apartar el peto rompía la hombrera y
+  abría la placa. Con `"torso"`, después se aparta solo de la piel del tronco,
+  el cuello y las clavículas (`AS_PLACED_BONES`, nunca de los brazos, que
+  empujarían la hombrera), una vez y sin relajar: donde asomaban las nalgas
+  bajo un peto corto. El peto
+  tiene una sola hombrera, que lo descentraba al centrarlo por su parte de
+  arriba: `"offset"` lo devuelve 7 cm.
+- `"skin_below"` (peto con `"heat"`): de esa altura sobre la cadera hacia
+  abajo, los pesos de la piel: el bajo sigue a la tripa, que lo atravesaba al
+  girar el torso corriendo. `"skin_above"` (calzas con `"heat"`), lo mismo de
+  las caderas hacia arriba: el calor daba la cintura trasera de las grebas a
+  los muslos y en idle las nalgas la atravesaban (con los pesos de la piel en
+  toda la pieza, la textura se estiraba al doble). `"skin_back"` (peto con
+  `"heat"`), lo mismo por detrás de la columna desde esa distancia bajo
+  `Spine2`, hasta `SKIN_BACK_INSIDE` de los hombros y sin los pesos de los
+  brazos: los omóplatos, que salen al bajar los brazos en idle, llevan la
+  placa (con los brazos estiraba la espalda al correr; hasta la hombrera, la
+  rasgaba).
+- `"flap"` (calzas con `"heat"`): el centro del delantero, `[medio ancho,
+  transición]`, desde la cintura hasta `FLAP_DOWN` bajo las caderas, cuelga de
+  la cadera y de los dos muslos a la vez (`FLAP_SHARES`): el calor lo partía
+  entre los muslos y en idle se arrugaba entre ellos. Con una transición
+  corta (3 cm) alguna arista se estiraba 10 veces corriendo; con 10 cm, no.
+  No conviene `"heat_smoothing"` en estas grebas: estiraba aristas al 5x.
+- `"bone"`: toda la pieza en un hueso (el yelmo, en `Head`). La malla lleva
+  `rigid_fit` y `ArmorFit` la lleva a cada cuerpo igual en las tres
+  direcciones, por la rodaja más ancha del hueso y anclada en `RIGID_ANCHOR`
+  de él (la frente): rodaja a rodaja, una cabeza más corta que la del escaneo
+  lo aplastaba y le bajaba la frente sobre los ojos.
+- `"tilt"` (cabeza): grados que se inclina hacia atrás sobre la cabeza: la
+  frente sube y deja ver los ojos, el cogotero baja.
+
 La prueba mide las aristas de las prendas ajustadas al cuerpo en quieto y
 en dos momentos de carrera, con la física de la falda desactivada para aislar
 el rigging: al menos el 99 % debe estirarse menos del doble y ninguna arista

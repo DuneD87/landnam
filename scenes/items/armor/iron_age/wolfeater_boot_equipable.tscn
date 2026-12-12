@@ -1,0 +1,12 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://models/equipable/iron_age/wolfeater_boot.res" id="1_lvei2"]
+[ext_resource type="Skin" path="res://models/player/xavivar/firstage_human_male_player_skin.tres" id="2_aphsa"]
+[ext_resource type="Script" path="res://scripts/items/mesh_item.gd" id="3_u5d6i"]
+[ext_resource type="Resource" path="res://data/items/Armor/IronAge/wolfeater_boot.tres" id="4_02wdm"]
+
+[node name="wolfeater_boot" type="MeshInstance3D" unique_id=1628245057]
+mesh = ExtResource("1_lvei2")
+skin = ExtResource("2_aphsa")
+script = ExtResource("3_u5d6i")
+item_data = ExtResource("4_02wdm")

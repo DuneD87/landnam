@@ -2874,3 +2874,16 @@ REMOVE_PLACED_EMPTY_FIRST,Take out what's inside first,Saca primero lo que hay d
 REMOVE_PLACED_PUT_OUT,Put out the fire and take out what's inside first,Apaga el fuego y saca primero lo que hay dentro,martillo
 REMOVE_PLACED_HEARTH,It's the hearth of the house: it can't be removed,Es el hogar de la casa: no se quita,martillo
 REMOVE_PLACED_OCCUPIED,Someone is sitting on it,Hay alguien sentado,martillo
+ERA_IRON,Iron Age,Edad del hierro,
+ITEM_IRON_INGOT,Iron ingot,Lingote de hierro,
+ITEM_IRON_INGOT_DESC,"Hematite or bog iron reduced in the furnace with long, hot burning and hammered into a bar. Harder than bronze: the Wolf Eater armour is forged from it.","Hematites o hierro de pantano reducidos en el horno con un fuego largo y muy vivo, y batidos en barra. Más duro que el bronce: de él se forja la armadura Devoralobos.",
+ITEM_WOLFEATER_HELM,Wolf Eater helm,Yelmo Devoralobos,
+ITEM_WOLFEATER_HELM_DESC,"A riveted iron helm with a nasal and cheek guards, rimmed with wolf fur.","Un yelmo de hierro remachado, con nasal y carrilleras, ribeteado de piel de lobo.",
+ITEM_WOLFEATER_CHEST,Wolf Eater breastplate,Peto Devoralobos,
+ITEM_WOLFEATER_CHEST_DESC,"Hammered iron plates over the chest and back, with a fur-covered pauldron on the right shoulder. The best protection there is.","Placas de hierro batido sobre el pecho y la espalda, con una hombrera cubierta de piel en el hombro derecho. La mejor protección que existe.",
+ITEM_WOLFEATER_GAUNTLET,Wolf Eater gauntlets,Guanteletes Devoralobos,
+ITEM_WOLFEATER_GAUNTLET_DESC,Iron gauntlets with jointed fingers and a long cuff lined with fur.,Guanteletes de hierro con los dedos articulados y una caña larga forrada de piel.,
+ITEM_WOLFEATER_GREAVES,Wolf Eater greaves,Grebas Devoralobos,
+ITEM_WOLFEATER_GREAVES_DESC,"Tassets, thigh plates, knee cops and greaves of iron, edged with fur.","Escarcelas, quijotes, rodilleras y grebas de hierro, ribeteados de piel.",
+ITEM_WOLFEATER_BOOT,Wolf Eater boots,Botas Devoralobos,
+ITEM_WOLFEATER_BOOT_DESC,"Tall boots plated with iron over the shin and the toe, with a wolf-fur top.","Botas altas con placas de hierro sobre la espinilla y la puntera, rematadas en piel de lobo.",

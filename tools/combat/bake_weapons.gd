@@ -96,6 +96,7 @@ static var SURVIVAL := {
 	"campfire": [SurvivalMeshes.campfire, 0.0, 0.0, 32.0, false],
 	"stone_workbench": [SurvivalMeshes.workbench, 0.0, -28.0, 22.0, false],
 	"bronze_ingot": [SurvivalMeshes.bronze_ingot, 0.0, 30.0, 30.0, true],
+	"iron_ingot": [SurvivalMeshes.iron_ingot, 0.0, 30.0, 30.0, true],
 	"smelting_furnace": [SurvivalMeshes.smelting_furnace, 0.0, -35.0, 15.0, false],
 	"bronze_forge": [SurvivalMeshes.bronze_forge, 0.0, -28.0, 22.0, false],
 	"barley": [SurvivalMeshes.barley_sheaf, -30.0, 0.0, 10.0, true],
