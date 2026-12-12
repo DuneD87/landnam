@@ -20,6 +20,7 @@ var _field_sampler: RID
 var _detail_sampler: RID
 var _views: Array[Dictionary] = []
 var _slots := {}
+var _samplers: Array[Dictionary] = []
 var _default_shader: Shader
 var _default_values := {}
 
@@ -27,6 +28,8 @@ func _init() -> void:
 	for entry in layout.uniforms:
 		if entry.has("slot"):
 			_slots[entry.name] = int(entry.slot)
+		if entry.type == "sampler2D":
+			_samplers.append(entry)
 
 
 ## [enabled] a false apaga la vista bajo el agua aunque la cámara quede bajo el nivel del mar (en una
@@ -207,6 +210,15 @@ func prepare(device: RenderingDevice, _size: Vector2i, scene_data, projection: P
 		_put_vec4(bytes, column * 16, inv_projection[column])
 		_put_vec4(bytes, (column + 4) * 16, projection[column])
 		_put_vec4(bytes, (column + 8) * 16, inv_view[column])
+	if not active:
+		# La atmósfera aún lee la proyección, el indicador de agua y el modo de depuración.
+		# uw_pixel_wet sale antes de consultar el oleaje. Los samplers solo necesitan RIDs válidos.
+		_rd.buffer_update(images.params, 0, bytes.size(), bytes)
+		var dry := images.duplicate()
+		dry["caustics"] = _fallback
+		dry["detail1"] = _fallback
+		dry["detail2"] = _fallback
+		return dry
 	var center := _vector(bytes, "planet_center")
 	var up := (transform.origin - center).normalized()
 	if up.is_zero_approx():
@@ -245,9 +257,7 @@ func prepare(device: RenderingDevice, _size: Vector2i, scene_data, projection: P
 	var detail1 := _fallback
 	var detail2 := _fallback
 	var texture_index := 0
-	for entry in layout.uniforms:
-		if entry.type != "sampler2D":
-			continue
+	for entry in _samplers:
 		var texture := _fallback
 		if texture_index < textures.size() and textures[texture_index] != null:
 			var candidate := RenderingServer.texture_get_rd_texture(textures[texture_index].get_rid())
@@ -268,21 +278,20 @@ func prepare(device: RenderingDevice, _size: Vector2i, scene_data, projection: P
 		texture_index += 1
 	bytes.encode_float(12 * 16 + 8, 1.0 if caustics != _fallback else 0.0)
 	_rd.buffer_update(images.params, 0, bytes.size(), bytes)
-	if active:
-		# El mismo shader, una vez por nivel: la extensión va por push constant porque el
-		# buffer de parámetros es común a los dos despachos.
-		var list := _rd.compute_list_begin()
-		_rd.compute_list_bind_compute_pipeline(list, _prepare_pipeline)
-		for level: Array in [[uniforms, field_extent, 1.0], [near_uniforms, near_extent, 0.0]]:
-			var push := PackedByteArray()
-			push.resize(16)
-			push.encode_float(0, level[1])
-			push.encode_float(4, level[2])
-			_rd.compute_list_bind_uniform_set(list, UniformSetCacheRD.get_cache(_prepare_shader, 0, level[0]), 0)
-			_rd.compute_list_set_push_constant(list, push, push.size())
-			_rd.compute_list_dispatch(list, 32, 32, 1)
-			_rd.compute_list_add_barrier(list)
-		_rd.compute_list_end()
+	# El mismo shader, una vez por nivel: la extensión va por push constant porque el
+	# buffer de parámetros es común a los dos despachos.
+	var list := _rd.compute_list_begin()
+	_rd.compute_list_bind_compute_pipeline(list, _prepare_pipeline)
+	for level: Array in [[uniforms, field_extent, 1.0], [near_uniforms, near_extent, 0.0]]:
+		var push := PackedByteArray()
+		push.resize(16)
+		push.encode_float(0, level[1])
+		push.encode_float(4, level[2])
+		_rd.compute_list_bind_uniform_set(list, UniformSetCacheRD.get_cache(_prepare_shader, 0, level[0]), 0)
+		_rd.compute_list_set_push_constant(list, push, push.size())
+		_rd.compute_list_dispatch(list, 32, 32, 1)
+		_rd.compute_list_add_barrier(list)
+	_rd.compute_list_end()
 	var result := images.duplicate()
 	result["caustics"] = caustics
 	result["detail1"] = detail1
@@ -345,14 +354,8 @@ static func release_owned_resources(device: RenderingDevice, water: UnderwaterRe
 func _camera_near_water(bytes: PackedByteArray, origin: Vector3) -> bool:
 	if bytes.decode_float(12 * 16) < 0.5:
 		return false
-	var values := {}
-	for entry in layout.uniforms:
-		if entry.type == "float":
-			values[entry.name] = bytes.decode_float(int(entry.slot) * 16)
-		elif entry.name == "planet_center":
-			var offset := int(entry.slot) * 16
-			values[entry.name] = Vector3(bytes.decode_float(offset), bytes.decode_float(offset + 4), bytes.decode_float(offset + 8))
-	var band: float = maxf(values.wave_amplitude, values.wave_calm_amplitude) * 5.2 \
-		+ minf(values.shore_amplitude * values.shore_shoal_max, values.shore_length * 0.08) * 1.5 \
-		+ values.waterline_seal_distance + 1.0
-	return origin.distance_to(values.planet_center) <= values.water_radius + band
+	var wave := maxf(bytes.decode_float(_slots.wave_amplitude * 16), bytes.decode_float(_slots.wave_calm_amplitude * 16))
+	var shore := minf(bytes.decode_float(_slots.shore_amplitude * 16) * bytes.decode_float(_slots.shore_shoal_max * 16),
+		bytes.decode_float(_slots.shore_length * 16) * 0.08)
+	var band := wave * 5.2 + shore * 1.5 + bytes.decode_float(_slots.waterline_seal_distance * 16) + 1.0
+	return origin.distance_to(_vector(bytes, "planet_center")) <= bytes.decode_float(_slots.water_radius * 16) + band

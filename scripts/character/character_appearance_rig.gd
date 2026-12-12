@@ -667,6 +667,23 @@ func is_dressing() -> bool:
 	return not _fitting.is_empty() or _hair_task >= 0 or _hair_dirty
 
 
+## Only for a model about to be freed. Both worker functions are static and operate
+## on their own data. Keep their contexts alive until the caller reaps each task,
+## so deleting the model need not wait for an unfinished fit or hair tuck.
+func detach_fits_for_disposal() -> Dictionary:
+	set_process(false)
+	var tasks := _task_contexts
+	_task_contexts = {}
+	_fitting.clear()
+	_stale_tasks.clear()
+	if _hair_task >= 0:
+		tasks[_hair_task] = _hair_job
+		_hair_task = -1
+		_hair_job = {}
+	_hair_dirty = false
+	return tasks
+
+
 func _refit_dressed() -> void:
 	_fit_context = null
 	_update_skirt_swing()

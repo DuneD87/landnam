@@ -39,7 +39,7 @@ func get_save_data() -> Dictionary:
 		# Desde esta marca los pedazos llevan "from_split" y no hace falta adivinarlos al cargar.
 		"debris_marked": true,
 		# Las obras a medio levantar (BlueprintSite) van con las grids en las que construyen.
-		"sites": BlueprintSite.capture_all(get_tree()),
+		"sites": BlueprintSite.capture_all(get_tree()).duplicate(true),
 	}
 
 

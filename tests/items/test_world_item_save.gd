@@ -19,6 +19,23 @@ class SaveProbe extends CharacterBody3D:
 		inventory.restore_save_data(data)
 
 
+class TerrainProbe extends Node:
+	var entity_id := "test_terrain"
+	var save_category := "planet"
+	var contents := "primero"
+	var fail := false
+
+	func save_voxel_data() -> VoxelSaveCompletionTracker:
+		return null
+
+	func snapshot_voxel_data(path: String) -> bool:
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		return f != null and f.store_string(contents) and not fail
+
+	func get_save_data() -> Dictionary:
+		return {"value": contents}
+
+
 var failures := 0
 var checks := 0
 var _player: SaveProbe
@@ -76,10 +93,30 @@ func _run() -> void:
 	await _test_future_placeables()
 	await _test_dismantle_save()
 	await _test_legacy_slot()
+	await _test_snapshot()
 	GameManager.delete_save(_slot)
 	GameManager.player = null
 	print("WORLD ITEM SAVE: %d checks, %d failures" % [checks, failures])
 	get_tree().quit(1 if failures else 0)
+
+
+func _test_snapshot() -> void:
+	var probe := TerrainProbe.new()
+	add_child(probe)
+	probe.add_to_group(GameManager.SAVEABLE_GROUP)
+	var path := SaveSlots.terrain_file(_slot, probe.entity_id)
+	check(await GameManager.save_game(_slot, "anterior"), "se guarda el terreno junto con los JSON")
+	probe.contents = "segundo"
+	probe.fail = true
+	check(not await GameManager.save_game(_slot, "fallido"), "se comunica el fallo de la copia del terreno")
+	check(FileAccess.get_file_as_string(path) == "primero" and not FileAccess.file_exists(path + ".tmp")
+		and SaveSlots.read_meta(_slot).note == "anterior", "un fallo de captura conserva la partida anterior")
+	probe.fail = false
+	check(await GameManager.save_game(_slot) and FileAccess.get_file_as_string(path) == "segundo",
+		"se puede reintentar el guardado tras un error")
+	check(SaveSlots.read_json(SaveSlots.file(_slot, "planet"))[probe.entity_id].data.value == "segundo"
+		and SaveSlots.read_meta(_slot).note == "anterior", "el terreno y el estado coinciden y se conserva la nota")
+	probe.free()
 
 
 func _test_future_drop() -> void:

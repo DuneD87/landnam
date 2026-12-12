@@ -1,8 +1,8 @@
-extends SceneTree
+extends Node
 
 ## Árboles Branching: mallas por LOD, datos por vértice para viento/sombras/luz, atlas de
 ## impostor y registro en dos bandas del instancer.
-##   godot --headless --path . -s res://tests/vegetation/test_trees.gd
+##   godot --headless --path . res://tests/vegetation/test_trees.tscn
 
 ## Presupuesto de triángulos por LOD (el pino, la especie más cargada, ronda 10,4k en LOD0).
 const MAX_TRIANGLES := [11000, 4000, 1400, 500]
@@ -10,7 +10,7 @@ const MAX_TRIANGLES := [11000, 4000, 1400, 500]
 var _failures := 0
 
 
-func _initialize() -> void:
+func _ready() -> void:
 	_run.call_deferred()
 
 
@@ -51,7 +51,7 @@ func _run() -> void:
 
 	await _check_registration(tree_items, vegetation.generators)
 	print("TREE TESTS: %d failures" % _failures)
-	quit(1 if _failures > 0 else 0)
+	get_tree().quit(1 if _failures > 0 else 0)
 
 
 ## Todos los árboles Branching son caducos: follaje y corteza marcados y atlas sin hoja del
@@ -205,8 +205,33 @@ func _check_registration(tree_items: Array, generators: Array) -> void:
 		if entry.shader == impostor_material or entry.shader == detail[0].surface_get_material(1):
 			registered += 1
 	_check(registered == 2, "Impostor y detalle reciben sol, planeta y viento")
+	_check_cell_reuse(renderer)
 	planet.free()
 	terrain.free()
+
+
+func _check_cell_reuse(renderer: TreeDetailRenderer) -> void:
+	var transforms := PackedFloat32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0])
+	var slot := Vector4i.ZERO
+	renderer._set_cell(0, slot, transforms)
+	var cells: Dictionary = renderer._items[0].cells
+	var first: MultiMeshInstance3D = cells[slot]
+	for i in range(1, 101):
+		renderer._set_cell(0, slot, PackedFloat32Array())
+		slot.x = i
+		transforms[3] = i * TreeDetailRenderer.CELL_SIZE
+		renderer._set_cell(0, slot, transforms)
+	_check(cells.size() == 1 and cells[slot] == first and first.visible and first.multimesh.instance_count == 1,
+		"El detalle reutiliza una celda al recorrer cien posiciones")
+	renderer._uploads = [[0, slot, PackedFloat32Array()], [0, Vector4i(0, 0, 0, 2), transforms]]
+	renderer._flush_uploads(0)
+	_check(cells.is_empty() and not first.visible and first.multimesh.instance_count == 0,
+		"Una celda retirada deja de dibujar incluso a mitad de una subida")
+	renderer._flush_uploads(-1)
+	var far: MultiMeshInstance3D = cells[Vector4i(0, 0, 0, 2)]
+	_check(renderer._uploads.is_empty() and far != first and far.multimesh.mesh == renderer.lod_meshes(0)[2]
+		and far.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
+		"El LOD2 conserva malla y sombras propias al reanudar la subida")
 
 
 func _check(condition: bool, label: String) -> void:

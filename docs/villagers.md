@@ -107,6 +107,11 @@ fondo, de uno en uno y fuera del árbol (`Villager.build_model`), y mete uno por
 - **Las cachés de LODs** de `HumanShape` van con un mutex.
 - **El rig sigue en marcha** al entrar en el árbol si le quedan ajustes por recoger
   (`CharacterAppearanceRig._ready`).
+- **Al alejarse**, se quitan de la cola los vecinos cuyo punto de aparición queda a más de
+  130 m. Se comprueba de nuevo la distancia cuando llega un modelo que ya se estaba vistiendo.
+  Si se descarta o se retira un vecino con ropa o pelo en cálculo, el gestor conserva los datos
+  de esas tareas hasta que terminan. Así se puede borrar el modelo sin bloquear el final del
+  fotograma. Al cerrar la escena se vacía la cola y se espera a las tareas en curso.
 
 Nueve aldeanos tardan unos 10 s en estar todos. Cada uno cuesta en el hilo principal ~1 ms al entrar
 y, al acabar el ajuste, montar su ropa (el peor fotograma medido con 20 a la vez, 9 ms).

@@ -43,6 +43,7 @@ var _player: PlayerController
 var _mesh: ImmediateMesh
 var _instance: MeshInstance3D
 var _left := 0.0
+var _was_tracing := false
 
 
 func setup(player: PlayerController) -> void:
@@ -71,15 +72,19 @@ func setup(player: PlayerController) -> void:
 
 func _process(delta: float) -> void:
 	if not _active():
+		_left = 0.0
 		if visible:
 			visible = false
 			_mesh.clear_surfaces()
 		return
 	_left -= delta
-	if _left > 0.0 and visible:
+	# Aunque no haya marcas se respeta REFRESH. Al equipar o cambiar de modo se dibuja ya.
+	var tracing := _tracing()
+	if _left > 0.0 and tracing == _was_tracing:
 		return
+	_was_tracing = tracing
 	_left = REFRESH
-	visible = _rebuild()
+	visible = _rebuild(tracing)
 
 
 ## Con el pico o el martillo en la mano y en situación de trabajar, o trazando una calzada; no
@@ -102,10 +107,9 @@ func _tracing() -> bool:
 
 
 ## Rehace las marcas de los tramos cercanos. false si no hay ninguno que marcar.
-func _rebuild() -> bool:
+func _rebuild(tracing: bool) -> bool:
 	_mesh.clear_surfaces()
 	var feet := _player.global_position
-	var tracing := _tracing()
 	var aimed := _aimed()
 	var drawn := false
 	for node in get_tree().get_nodes_in_group(Road.GROUP):

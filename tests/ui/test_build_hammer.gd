@@ -8,6 +8,22 @@ extends Node
 var failures := 0
 
 
+class EmptyGuide extends RoadGuide:
+	var enabled := true
+	var tracing := false
+	var scans := 0
+
+	func _active() -> bool:
+		return enabled
+
+	func _tracing() -> bool:
+		return tracing
+
+	func _rebuild(_tracing_now: bool) -> bool:
+		scans += 1
+		return false
+
+
 func _ready() -> void:
 	_run.call_deferred()
 
@@ -21,6 +37,7 @@ func check(ok: bool, message: String) -> void:
 
 
 func _run() -> void:
+	_check_road_guide()
 	_check_item()
 	_check_sectors()
 	_check_radial_input()
@@ -31,6 +48,24 @@ func _run() -> void:
 	_check_build_menu(building)
 	print("RESULT: ", "OK" if failures == 0 else "%d FAILED" % failures)
 	get_tree().quit(1 if failures > 0 else 0)
+
+
+func _check_road_guide() -> void:
+	var guide := EmptyGuide.new()
+	for i in 12:
+		guide._process(0.01)
+	check(guide.scans == 1, "sin tramos visibles se respeta el intervalo de la guía")
+	guide._process(0.06)
+	check(guide.scans == 2, "la guía oculta sigue buscando calzadas periódicamente")
+	guide.tracing = true
+	guide._process(0.01)
+	check(guide.scans == 3, "al empezar a trazar se actualiza al instante")
+	guide.enabled = false
+	guide._process(0.01)
+	guide.enabled = true
+	guide._process(0.01)
+	check(guide.scans == 4, "al volver a equipar la herramienta se actualiza al instante")
+	guide.free()
 
 
 func _check_item() -> void:

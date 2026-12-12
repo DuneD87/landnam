@@ -342,6 +342,10 @@ mapa que caen dentro del aro, y debajo de ellos las sendas del mundo, recortadas
 (`TrailMap`, ver [trails.md](trails.md#en-el-mapa)). Mientras el mapa se hornea sale el disco vacío
 con «Cartografiando…».
 
+El minimapa guarda las sendas y los poblados cercanos con 250 m de margen (`NEAR_MARGIN`).
+Repite la búsqueda al recorrer ese margen o al cambiar los datos del mapa. La proyección,
+el recorte en el aro y el estado de los poblados conocidos se actualizan en cada dibujo.
+
 La talla es una imagen horneada, `textures/ui/minimap_frame.png`, como la consola: la pinta
 `tools/ui/bake_minimap_frame.py` con las piezas de `bake_hotbar_console.py` (campos de distancia,
 runas, hojas y remaches), a dos píxeles por cada uno de la UI a 1440 px y con mipmaps. El

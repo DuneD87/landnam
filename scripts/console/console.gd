@@ -496,7 +496,8 @@ func _cmd_protect(args: PackedStringArray) -> String:
 	if not SaveSlots.exists(slot):
 		return _paint(COLOR_ERR, tr("CON_SAVE_NOT_FOUND") % args[0])
 	var on := args.size() < 2 or args[1].to_lower() != "off"
-	SaveSlots.set_protected(slot, on)
+	if not SaveSlots.set_protected(slot, on):
+		return _paint(COLOR_ERR, tr("SAVES_SAVE_FAILED") % slot)
 	return _paint(COLOR_OK, tr("CON_PROTECT_DONE") % [slot, tr("SAVES_PROTECTED") if on else tr("CON_PROTECT_OFF")])
 
 

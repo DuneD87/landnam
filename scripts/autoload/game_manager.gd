@@ -44,6 +44,7 @@ var _pristine_terrain_slot := ""
 ## La última partida usada según el disco al arrancar: si se borra la que se haya guardado después
 ## (los tests guardan en una partida suya y la borran), Continuar vuelve a ella.
 var _boot_last_slot := ""
+var _save_thread := Thread.new()
 
 
 func _ready() -> void:
@@ -182,8 +183,9 @@ func _save_file_path(slot_name: String, category: String) -> String:
 	return SaveSlots.file(slot_name, category)
 
 
-func _write_json(path: String, data: Variant) -> bool:
-	return SaveSlots.write_json(path, data)
+func _exit_tree() -> void:
+	if _save_thread.is_started():
+		_save_thread.wait_to_finish()
 
 
 func _read_json(path: String) -> Variant:
@@ -204,6 +206,8 @@ func _cmdline_slot() -> String:
 ## Guarda la partida en la carpeta [slot_name] (se crea si no existe). Una partida protegida no se
 ## sobrescribe: devuelve false. [note], si no está vacía, sustituye la nota de la partida.
 func save_game(slot_name: String = "default", note: String = "") -> bool:
+	if SaveSlots.writing_slot != "":
+		return false
 	var slot := SaveSlots.sanitize(slot_name)
 	if slot == "":
 		push_error("SaveSystem: nombre de partida no válido: '%s'" % slot_name)
@@ -211,9 +215,18 @@ func save_game(slot_name: String = "default", note: String = "") -> bool:
 	if SaveSlots.is_protected(slot):
 		push_warning("SaveSystem: la partida '%s' está protegida, no se guarda encima" % slot)
 		return false
-	DirAccess.make_dir_recursive_absolute(SaveSlots.dir(slot) + SaveSlots.TERRAIN)
+	SaveSlots.writing_slot = slot
+	var ok := await _save_slot(slot, note)
+	SaveSlots.writing_slot = ""
+	return ok
+
+
+func _save_slot(slot: String, note: String) -> bool:
+	if DirAccess.make_dir_recursive_absolute(SaveSlots.dir(slot) + SaveSlots.TERRAIN) != OK:
+		return false
 	_move_spawn_point_to_player()
 
+	var terrain: Array[String] = []
 	var voxel_entities := get_tree().get_nodes_in_group(SAVEABLE_GROUP).filter(
 		func(e): return not e.is_queued_for_deletion() and e.has_method("save_voxel_data")
 	)
@@ -225,8 +238,12 @@ func save_game(slot_name: String = "default", note: String = "") -> bool:
 			print("SaveSystem: voxel save complete for %s" % entity.entity_id)
 		# Con los bloques ya escritos, la copia del terreno vivo pasa a ser el de la partida.
 		if is_instance_valid(entity) and entity.has_method("snapshot_voxel_data"):
-			if not entity.snapshot_voxel_data(SaveSlots.terrain_file(slot, entity.entity_id)):
+			var path := SaveSlots.terrain_file(slot, entity.entity_id)
+			terrain.append(path)
+			if not entity.snapshot_voxel_data(path + ".tmp"):
 				push_warning("SaveSystem: no se pudo copiar el terreno de %s" % entity.entity_id)
+				SaveSlots.discard_pending(terrain)
+				return false
 
 	# Después de las esperas del terreno: desde aquí hasta capturar todas las entidades no se
 	# cede otro fotograma en el que el jugador pueda volver a coger un montón con el cursor.
@@ -247,10 +264,12 @@ func save_game(slot_name: String = "default", note: String = "") -> bool:
 		if not by_category.has(cat):
 			push_warning("SaveSystem: unknown save_category '%s' for entity '%s'" % [str(cat), entity.entity_id])
 			continue
+		# GridManager ya entrega una captura independiente, sin copiar otra vez todos los bloques.
+		var data: Dictionary = entity.get_save_data()
 		by_category[cat][entity.entity_id] = {
 			"scene_path": entity.scene_file_path,
 			"parent_path": str(entity.get_parent().get_path()),
-			"data": entity.get_save_data()
+			"data": data if entity == GridManager else data.duplicate(true)
 		}
 	by_category["world_items"] = DroppedItem.capture_all(get_tree())
 
@@ -264,11 +283,19 @@ func save_game(slot_name: String = "default", note: String = "") -> bool:
 	}, true)
 	if note != "":
 		meta["note"] = note
-	SaveSlots.write_meta(slot, meta)
 	var total := 0
 	for cat in SAVE_CATEGORIES:
-		_write_json(_save_file_path(slot, cat), by_category[cat])
 		total += by_category[cat].size()
+	by_category["meta"] = meta
+
+	# Desde aquí el hilo es el único que toca la captura. Si no arranca, guardar igualmente.
+	if _save_thread.start(SaveSlots.write_snapshot.bind(slot, by_category, terrain)) == OK:
+		while _save_thread.is_alive():
+			await get_tree().process_frame
+		if not _save_thread.wait_to_finish():
+			return false
+	elif not SaveSlots.write_snapshot(slot, by_category, terrain):
+		return false
 
 	_set_current_slot(slot)
 	print("SaveSystem: game saved to slot '%s' (%d entities)" % [slot, total])
@@ -276,6 +303,8 @@ func save_game(slot_name: String = "default", note: String = "") -> bool:
 
 
 func load_game(slot_name: String = "default") -> bool:
+	if SaveSlots.writing_slot != "":
+		return false
 	var slot := SaveSlots.sanitize(slot_name)
 	var meta_path := _save_file_path(slot, "meta")
 	if slot == "" or not FileAccess.file_exists(meta_path):

@@ -39,7 +39,7 @@ func _run() -> void:
 	east = Vector3(-sin(lon), 0.0, -cos(lon))
 	north = origin.cross(east).normalized()
 
-	# -- --only=prefabs,sites,layout,clearance,flatten,manager,villagers,crowd corre solo esas secciones.
+	# -- --only=prefabs,sites,layout,clearance,flatten,manager,retirement,villagers,crowd corre solo esas secciones.
 	var only := PackedStringArray()
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -57,6 +57,8 @@ func _run() -> void:
 		_check_flatten()
 	if run.call("manager"):
 		await _check_manager()
+	if run.call("retirement"):
+		await _check_retirement()
 	if run.call("villagers"):
 		await _check_villagers()
 	if run.call("crowd"):
@@ -475,7 +477,25 @@ func _check_manager() -> void:
 		"en el mapa sale el poblado, sin nombre mientras no se conoce")
 
 	player.global_position = center_world + origin * 2.0
+	# Sobrevuelo: salir mientras la primera casa aún está en el hilo y volver antes
+	# de recoger su resultado. Ni la tarea ni la cola anterior deben revivirla.
+	manager._update()
+	manager._process(0.0)
+	if manager._pending.is_empty():
+		manager._process(0.0)
+	check(manager._pending.has("task"), "la primera casa empieza en segundo plano")
+	player.global_position = center_world + east * 2000.0
+	manager._update()
+	check(manager._pending.is_empty() and manager._queue.is_empty() and manager.get_built().is_empty()
+		and GridManager.get_all_grids().size() == before, "un sobrevuelo cancela la casa en curso y la cola")
+	player.global_position = center_world + origin * 2.0
 	await _settle(manager)
+	var wood := SurvivalMeshes.make_material(WeaponMeshes.WOOD)
+	var other := SurvivalMeshes.make_material(WeaponMeshes.WOOD)
+	var image := wood.albedo_texture.get_image()
+	check(wood != other and wood.albedo_texture == other.albedo_texture and image != null
+		and image.get_size() == Vector2i(256, 256) and image.has_mipmaps(),
+		"la madera comparte la textura completa y conserva materiales independientes")
 	site = manager.map_sites()[0]
 	check(manager.is_known(0) and not String(site.name).is_empty(), "visto de cerca, el mapa lo nombra (%s)" % site.name)
 	var built := manager.get_built()
@@ -484,6 +504,15 @@ func _check_manager() -> void:
 		for grid: GridBase in built[key]:
 			meshed = meshed and not grid.get_chunk_mesh_instances().is_empty()
 	check(built.size() == count and meshed, "cerca se levantan las %d casas, malladas" % count)
+	check(GridManager.get_all_grids().size() == before + count and manager._discarded.is_empty(),
+		"al volver no se duplica la casa cancelada")
+	var complete := true
+	for key: String in built:
+		for grid: GridBase in built[key]:
+			var snapshot := _geometry(grid)
+			grid.rebuild_mesh()
+			complete = complete and snapshot == _geometry(grid)
+	check(complete, "las mallas, cajas, volumen y masa coinciden con la reconstrucción normal")
 	var saved: Dictionary = GridManager.get_save_data().grids
 	var leaked := false
 	for key: String in built:
@@ -522,6 +551,14 @@ func _check_manager() -> void:
 		"una casa desmontada no vuelve a salir")
 
 	player.global_position = center_world + east * 2000.0
+	manager._update()
+	manager._process(0.0)
+	check(manager.get_built().size() == count - 3, "al salir se retira una sola casa por fotograma")
+	player.global_position = center_world
+	await _settle(manager)
+	check(manager.get_built().size() == count - 2 and GridManager.get_all_grids().size() == before + count - 1,
+		"dar media vuelta durante la descarga conserva las casas pendientes sin duplicarlas")
+	player.global_position = center_world + east * 2000.0
 	await _settle(manager)
 	check(manager.get_built().is_empty() and GridManager.get_grid(grid0.grid_id) == grid0
 		and GridManager.get_all_grids().size() == before + 1, "lejos se quitan, menos la tocada")
@@ -558,6 +595,47 @@ func _check_manager() -> void:
 	manager.queue_free()
 	planet.queue_free()
 	player.queue_free()
+
+
+## Cruzar el límite mientras se viste el vecino. El cálculo no puede terminar
+## hasta que comprobemos que la retirada le ha cedido la tarea al gestor.
+func _check_retirement() -> void:
+	var people := SettlementVillagers.new()
+	var villager := Villager.new()
+	var rig := CharacterAppearanceRig.new()
+	villager.add_child(rig)
+	villager._rig = rig
+	var gate := Semaphore.new()
+	var task := WorkerThreadPool.add_task(gate.wait)
+	rig._task_contexts[task] = ArmorFit.new()
+	rig._fitting[ArrayMesh.new()] = {"task": task}
+	people._retire(villager)
+	people._reap_fits()
+	check(villager.is_queued_for_deletion() and not rig.is_dressing() and people._retired_fits.has(task),
+		"el vecino se retira aunque el ajuste de ropa siga en curso")
+	gate.post()
+	for i in 120:
+		await get_tree().process_frame
+		people._reap_fits()
+		if people._retired_fits.is_empty():
+			break
+	check(not is_instance_valid(villager) and people._retired_fits.is_empty(),
+		"se recoge el ajuste terminado sin conservar al vecino")
+
+	# Otro modelo termina de vestirse en el hilo cuando ya no queda nadie.
+	var model := Node3D.new()
+	var late := CharacterAppearanceRig.new()
+	late.name = "AppearanceRig"
+	model.add_child(late)
+	var hair := WorkerThreadPool.add_task(func(): pass)
+	late._hair_task = hair
+	var entry := {"state": SettlementVillagers.DRESSING}
+	people._spawn({"village": 0, "generation": 0, "entry": entry}, model)
+	check(not is_instance_valid(model) and entry.state == SettlementVillagers.AWAY and people._retired_fits.has(hair),
+		"un modelo tardío se descarta sin esperar al pelo")
+	people._reap_fits(true)
+	check(people._retired_fits.is_empty(), "al cerrar no quedan tareas de modelos retirados")
+	people.free()
 
 
 ## La gente: se viste en un hilo y aparece en la plaza (de día; sin sol es mediodía), con un lecho por
@@ -768,7 +846,10 @@ func _check_villagers() -> void:
 
 	player.global_position = center_world + east * 2000.0
 	await _settle(manager)
-	check(people.get_villagers().is_empty(), "lejos se van")
+	# El reloj de la gente es independiente de la cola de edificios.
+	await get_tree().create_timer(SettlementVillagers.CHECK_INTERVAL + 0.1).timeout
+	check(people.get_villagers().is_empty() and people._dogs.is_empty() and people._dog_jobs.is_empty(),
+		"lejos se van los vecinos y los perros, incluidos los que estaban en cola")
 	GridManager.clear_all()
 	manager.queue_free()
 	planet.queue_free()
@@ -806,11 +887,28 @@ func _doors_shut(village: SettlementVillage) -> bool:
 	return true
 
 
-## Deja al gestor mirar y levantar todo lo que tenga en cola.
+func _geometry(grid: GridBase) -> Array:
+	var result := [grid.get_total_mass(), grid.get_total_volume()]
+	for instance in grid.get_chunk_mesh_instances():
+		var mesh := instance.mesh
+		for i in mesh.get_surface_count():
+			result.append(mesh.surface_get_material(i))
+			result.append(mesh.surface_get_arrays(i))
+	for shapes: Array in grid._chunk_colliders.values():
+		for shape: CollisionShape3D in shapes:
+			result.append([shape.position, (shape.shape as BoxShape3D).size, shape.get_meta("buoyant")])
+	return result
+
+
+## Espera a las tareas, con límite también si el hilo falla.
 func _settle(manager: SettlementManager) -> void:
 	manager._update()
-	for i in 80:
+	for i in 600:
 		await get_tree().process_frame
+		if manager._queue.is_empty() and manager._pending.is_empty() and manager._retiring.is_empty() \
+				and manager._discarded.is_empty():
+			return
+	check(false, "se vacía la cola de poblados dentro del plazo")
 
 
 func _measures() -> Dictionary:

@@ -38,8 +38,14 @@ luz después de consumir el caché del aire. Su máscara de oclusión se calcula
 resolución completa. La composición de los rayos conserva la atenuación por la
 profundidad completa y la exclusión de los píxeles sumergidos. Sus modos de depuración usan el
 pase original completo. Si el sol queda fuera del rango de visibilidad, se omiten los despachos
-de rayos salvo en depuración. Cada pase usa una compute list separada para sincronizar escritura y
-lectura de sus imágenes.
+de rayos salvo en depuración. La composición usa la misma decisión por vista (`P(29).w`) para
+escribir la máscara solo cuando se va a leer. Cada pase usa una compute list separada para
+sincronizar escritura y lectura de sus imágenes.
+
+Si la cámara está fuera del alcance del oleaje o dentro de un compartimento seco,
+`UnderwaterRenderPass.prepare` actualiza las matrices y los parámetros de la vista, conserva
+el modo de depuración y omite la preparación de los dos campos de olas. Los samplers de
+detalle y cáusticas se enlazan a una textura de reserva mientras el efecto está inactivo.
 
 ## Capa de nubes
 
@@ -60,6 +66,14 @@ El filtro es exacto para la composición porque la luz de detrás es la misma en
 perspectiva aérea y la transmitancia (RGBA16F), y la transmitancia en crudo para la máscara de los
 rayos más la guía (RG16F). Los píxeles bajo el agua siguen marchando sus nubes en el pase
 completo, porque su rayo se refracta.
+
+Cuando la cámara está por debajo de las nubes, `before_clouds` compara la profundidad del
+relieve con la distancia vertical a la base de las nubes. Si ni la muestra más lejana que
+admitiría el filtro puede llegar a esa base, se omiten tanto el recorrido como el filtrado.
+El margen del 4 % más un metro cubre la tolerancia del filtro y el redondeo de la guía R16F.
+La capa guarda un texel transparente con su profundidad para que los vecinos puedan filtrarlo.
+Se excluyen de este atajo el cielo, el agua refractada y las distancias desde 57 km.
+En el lado nocturno se evita también calcular la sombra donde el aporte diurno ya es cero.
 
 Con la escala de render por debajo del 100 %, la capa va además a una resolución intermedia:
 `cloud_resolution_boost` es la fracción del camino entre la resolución interna y la de salida
@@ -120,10 +134,10 @@ los bordes o los píxeles sumergidos.
 - `shaders/atmosphere/planet_atmosphere_pass.glslinc`: integral del aire compartida, reconstrucción
   bilateral, capa de nubes y volúmenes de nube/niebla/aurora del pase completo.
 - `shaders/atmosphere/god_rays_pass.glslinc`: integral y composición de los rayos.
-- Los seis `.glsl` de entrada seleccionan el pase mediante defines; declaran los includes de agua
+- Los `.glsl` de entrada seleccionan el pase mediante defines y declaran los includes de agua
   directamente para que el importador de Godot no tenga que resolver includes anidados.
 
-El UBO tiene **43 vec4**. `P(42).x` es el divisor de resolución (1/2/4) y `P(42).y` vale 1 cuando
+El UBO tiene **46 vec4**. `P(42).x` es el divisor de resolución (1/2/4) y `P(42).y` vale 1 cuando
 el pase completo lee la capa de nubes; los demás parámetros conservan sus índices. La compilación
 desde texto del editor resuelve los includes recursivamente.
 Al modificar un `.glslinc` también se deben reimportar las entradas `.glsl` antes de exportar:
@@ -132,5 +146,7 @@ Si falla la asignación del caché del aire, se intenta el pase completo con im�
 si falla la capa de nubes, se deja con imágenes de 1×1 que no se leen y las nubes se marchan, sin
 filtro, en el pase completo.
 
-Las seis entradas se han compilado a SPIR-V con Godot 4.6. La comparación visual y las medidas
-de FPS/GPU quedan para la comprobación en juego.
+Los cuatro pases de `planet_atmosphere` se compilaron a SPIR-V con Godot 4.6. En siete casos
+sintéticos con Vulkan por software coincidieron los colores de la composición, la capa de nubes,
+su guía y las máscaras de rayos activas antes y después de estos atajos. Queda medir el coste
+en GPU en una partida real.

@@ -43,6 +43,7 @@ func check(ok: bool, message: String) -> void:
 
 func _run() -> void:
 	_check_data()
+	_check_minimap()
 	_check_last_death()
 	await _check_ui()
 	await _check_player_save()
@@ -52,6 +53,39 @@ func _run() -> void:
 	await get_tree().process_frame
 	print("MAP MARKERS: %d checks, %d failures" % [checks, failures])
 	get_tree().quit(1 if failures else 0)
+
+
+func _check_minimap() -> void:
+	var map := Minimap.new()
+	var manager := SettlementManager.new()
+	var radius := 30000.0
+	var east := Vector3.RIGHT
+	var start := Vector3.UP
+	var near := (start + east * (1600.0 / radius)).normalized()
+	var far := (start + east * (2000.0 / radius)).normalized()
+	manager._villages = [{"center": near}, {"center": far}]
+	var trails := [{"center": far, "reach": 700.0 / radius}, {"center": -start, "reach": 0.01}]
+	map._center = start
+	map._select_nearby(trails, manager.map_positions(), radius)
+	check(map._near_sites.size() == 1 and map._near_trails == [trails[0]],
+		"el minimapa incluye el margen de movimiento y los extremos de las sendas largas")
+	map._center = (start + east * (240.0 / radius)).normalized()
+	map._select_nearby(trails, manager.map_positions(), radius)
+	check(map._near_center == start, "un paso dentro del margen reutiliza la selección")
+	manager._known[0] = true
+	manager.refresh_map_names(map._near_sites)
+	check(map._near_sites[0].name != "", "se descubre un poblado sin rehacer la selección")
+	manager._known.clear()
+	manager.refresh_map_names(map._near_sites)
+	check(map._near_sites[0].name == "", "al cargar se puede volver a desconocer el poblado")
+	map._center = far
+	map._select_nearby(trails, manager.map_positions(), radius)
+	check(map._near_sites.size() == 2, "un salto de posición renueva la selección")
+	map._select_nearby([], [], radius)
+	check(map._near_sites.is_empty() and map._near_trails.is_empty(),
+		"cambiar de mundo en la misma dirección y radio descarta las sendas y los poblados")
+	manager.free()
+	map.free()
 
 
 func _check_data() -> void:

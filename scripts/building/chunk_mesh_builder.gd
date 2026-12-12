@@ -46,11 +46,16 @@ static func damage_tint(hp: float) -> Color:
 ## Construye la ArrayMesh de los bloques (todos, o solo las celdas de `subset` si se pasa),
 ## con una surface por material. La oclusión de caras consulta siempre el diccionario completo, y
 ## depende del material: un vecino traslúcido no tapa la cara de al lado.
-static func build_mesh(blocks: Dictionary, cell_size: float, grid_transform: Transform3D, materials: Dictionary = {}, subset: Dictionary = {}) -> ArrayMesh:
-	var source: Dictionary = subset if not subset.is_empty() else blocks
-	if source.is_empty():
+static func build_mesh(blocks: Dictionary, cell_size: float, _grid_transform: Transform3D, materials: Dictionary = {}, subset: Dictionary = {}) -> ArrayMesh:
+	if blocks.is_empty():
 		return null
+	return commit_surfaces(prepare_surfaces(blocks, cell_size, _opaque_materials(materials), subset), materials)
 
+
+## Solo geometría local. Cada tarea tiene sus propios SurfaceTool y recibe la opacidad ya
+## resuelta para no consultar los materiales ni tocar el servidor de render desde el hilo.
+static func prepare_surfaces(blocks: Dictionary, cell_size: float, opaque: Dictionary, subset: Dictionary) -> Dictionary:
+	var source: Dictionary = subset if not subset.is_empty() else blocks
 	var groups: Dictionary = {}
 	for grid_pos: Vector3i in source:
 		var mat_id: String = blocks[grid_pos].get("material_id", "")
@@ -61,9 +66,7 @@ static func build_mesh(blocks: Dictionary, cell_size: float, grid_transform: Tra
 			groups[mat_id] = []
 		groups[mat_id].append(grid_pos)
 
-	var mesh := ArrayMesh.new()
-	var grid_inv := grid_transform.affine_inverse()
-	var opaque := _opaque_materials(materials)
+	var surfaces := {}
 
 	for group_id: String in groups:
 		var mat_id := group_id.trim_suffix("|naval")
@@ -123,10 +126,20 @@ static func build_mesh(blocks: Dictionary, cell_size: float, grid_transform: Tra
 			continue
 
 		st.generate_tangents()
+		surfaces[group_id] = st
+	return surfaces
+
+
+## En el hilo principal, una vez terminada la preparación de todas las caras.
+static func commit_surfaces(surfaces: Dictionary, materials: Dictionary) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	for group_id: String in surfaces:
+		var mat_id := group_id.trim_suffix("|naval")
+		var st: SurfaceTool = surfaces[group_id]
 		var surface_idx := mesh.get_surface_count()
 		st.commit(mesh)
 
-		if naval:
+		if group_id.ends_with("|naval"):
 			mesh.surface_set_material(surface_idx, NavalHullMesh.WOOD)
 		elif materials.has(mat_id) and materials[mat_id] != null:
 			mesh.surface_set_material(surface_idx, materials[mat_id])

@@ -15,6 +15,18 @@ Una carpeta por partida en `user://saves/<nombre>/`:
 `user://saves/last_slot.txt` guarda la última partida usada, que es la que carga
 "Continuar".
 
+## Trabajo durante el guardado
+
+El hilo principal captura el terreno y los datos de las entidades. Tras preparar los inventarios,
+recoge todas las categorías en el mismo fotograma. Las grids generan diccionarios propios para
+los bloques y copian las formas navales, los planos y las obras que aún están en uso.
+
+Un hilo aparte convierte la captura a JSON y la escribe. `grid.json` conserva las mismas claves
+y va sin sangría. Se preparan los archivos `.tmp` antes de sustituir los anteriores, con
+`meta.json` al final. Cada archivo se reemplaza por separado. Mientras dura el guardado se
+rechazan otra carga o guardado y los cambios de protección, nota o borrado de esa partida.
+`await GameManager.save_game(...)` devuelve el resultado cuando ha terminado la escritura.
+
 ## El terreno vivo
 
 El módulo de vóxeles escribe en su SQLite cada vez que suelta bloques, no solo al

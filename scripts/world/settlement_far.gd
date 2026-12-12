@@ -194,7 +194,7 @@ static func village_arrays(plan: Dictionary, data: Dictionary, skip: Dictionary,
 			var grid: Dictionary = grids[i]
 			var blocks := GridBlueprint.blocks_dict(grid)
 			if i == 0:
-				_add_extra(blocks, info.get("extra", PackedInt32Array()), String(entry.foundation))
+				SettlementPrefab.add_foundation(blocks, info.get("extra", PackedInt32Array()), String(entry.foundation))
 			var st := SurfaceTool.new()
 			st.begin(Mesh.PRIMITIVE_TRIANGLES)
 			var size := float(grid.get("cell_size", 1.0))
@@ -215,14 +215,6 @@ static func village_arrays(plan: Dictionary, data: Dictionary, skip: Dictionary,
 	if box != null:
 		box.arrays = out
 	return out
-
-
-## El zócalo y la rampa del plano ("extra": x, y, z, bloque, cuartos de vuelta) en [blocks].
-static func _add_extra(blocks: Dictionary, extra: PackedInt32Array, material: String) -> void:
-	for i in range(0, extra.size(), 5):
-		blocks[Vector3i(extra[i], extra[i + 1], extra[i + 2])] = {"block_id": extra[i + 3],
-			"material_id": material, "rotation_basis": Basis(Vector3.UP, extra[i + 4] * PI * 0.5),
-			"mirrored": false}
 
 
 ## La malla de lejos de los bloques [blocks] (celdas de [size] m) en [st], en el espacio de su grid.

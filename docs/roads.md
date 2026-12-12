@@ -97,7 +97,8 @@ del tramo, de ámbar (sin empezar) a verde (casi hecho), sus bordes y una estaca
 El velo va a la altura a la que quedará el suelo: donde el terreno lo tapa hay que cortar (a través del
 terreno se ve más tenue) y donde flota hay que rellenar. Con el pico, el tramo que trabajaría el golpe
 (mirado como él) se resalta, con el velo más fuerte y el borde claro, aunque esté terminado (el golpe lo
-repasaría). Los terminados ya los pinta el terreno. Se rehace cada 0,15 s. Trazando una calzada se ven
+repasaría). Los terminados ya los pinta el terreno. La guía se actualiza cada 0,15 s incluso si no
+hay marcas visibles, y al instante al activarse o al entrar o salir del trazado. Trazando una calzada se ven
 todas las de alrededor, también lo terminado (tenue), y el tramo que se mira va en rojo: es el que quitaría
 Supr.
 

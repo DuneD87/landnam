@@ -2,8 +2,7 @@ class_name SettlementManager extends Node
 
 ## Levanta las construcciones de los poblados (Planet.get_settlements, de SettlementField) cuando el
 ## jugador se acerca y las quita cuando se aleja: cada una de su prefab, con su zócalo y su rampa, en
-## varios fotogramas: uno pone los bloques y luego se malla un chunk por fotograma, que es lo caro (unos
-## 12 ms la casa larga entera, unos 6 cada uno de sus dos chunks).
+## varios fotogramas. Un hilo prepara los bloques y sus caras. La escena recibe los nodos por tandas.
 ##
 ## Mientras nadie las toque no se guardan (GridBase.settlement): salen siempre iguales del plano, y si
 ## cambia un prefab cambian con él. En cuanto el jugador pone o quita un bloque o un colocable, rompe uno,
@@ -21,6 +20,9 @@ class_name SettlementManager extends Node
 
 ## Cada cuánto se mira a qué distancia está el jugador (s).
 const CHECK_INTERVAL := 0.5
+## Límite blando para colocar bloques. Un nodo o un lote de colisiones se termina entero.
+const BUILD_USEC := 1800
+const PREFETCH_MARGIN := 300.0
 ## Lo que tiene que medir una casa a lo largo de X o de Z (celdas) para centrarla en su grid (_centering).
 const CENTER_ABOVE := 12
 const BED_VISUAL := "res://scenes/world/bedroll_visual.tscn"
@@ -53,9 +55,17 @@ var _built := {}
 ## Casas por levantar (poblado, casa), y las mismas como claves.
 var _queue: Array[Vector2i] = []
 var _queued := {}
-## La casa con los bloques puestos y a medio mallar: {"key", "grids", "data", "chunks": lo que falta
-## por mallar, [grid, chunk]}.
+## Una casa en preparación. Solo se consulta el resultado cuando termina la tarea.
 var _pending := {}
+## Mantiene viva la tarea cancelada hasta poder recogerla sin bloquear.
+var _discarded := {}
+var _retiring: Array[Vector2i] = []
+var _buoyancy := {}
+var _scene_paths := {}
+var _dog_paths: Array[String] = []
+var _animation_paths: Array[String] = []
+var _loading := {}
+var _scenes := {}
 var _timer := 0.0
 ## "<poblado>:<casa>" -> su decorado: los lechos, los sitios de trabajo y los adornos.
 var _decor := {}
@@ -76,12 +86,47 @@ var deaths := SettlementDeaths.new()
 var director: QuestDirector
 
 
+## Sin nodos, recursos de material ni referencias al gestor. Los planos de los prefabs
+## son compartidos y de solo lectura. El zócalo de cada casa va en su propia copia.
+class _House extends RefCounted:
+	var blocks: Array[Dictionary] = []
+	var prepared: Array[Dictionary] = []
+
+	func prepare(data: Dictionary, extra: PackedInt32Array, foundation: String, shift: Vector3,
+			opacity: Array[Dictionary], buoyancy: Dictionary) -> void:
+		for i in data.grids.size():
+			var source: Dictionary = data.grids[i]
+			var size := float(source.get("cell_size", 1.0))
+			var moved := Vector3i((shift / size).round())
+			var cells := GridBlueprint.blocks_dict(source)
+			if i == 0:
+				SettlementPrefab.add_foundation(cells, extra, foundation)
+			var placed := {}
+			var chunks := {}
+			for cell: Vector3i in cells:
+				var pos := cell + moved
+				placed[pos] = cells[cell]
+				var chunk := GridBase._chunk_of(pos)
+				if not chunks.has(chunk):
+					chunks[chunk] = {}
+				chunks[chunk][pos] = true
+			var result := {}
+			for chunk: Vector3i in chunks:
+				result[chunk] = {
+					"surfaces": ChunkMeshBuilder.prepare_surfaces(placed, size, opacity[i], chunks[chunk]),
+					"boxes": GridBase.chunk_boxes(placed, chunks[chunk], buoyancy),
+				}
+			blocks.append(placed)
+			prepared.append(result)
+
+
 ## [planet]: el PlanetLoader; [terrain]: su VoxelLodTerrain; [field]: Planet.get_settlements().
 func setup(planet: Node3D, terrain: Node3D, player: Node3D, field: Dictionary, cfg: Dictionary) -> void:
 	_planet = planet
 	_terrain = terrain
 	_player = player
 	_villages = field.get("villages", [])
+	_sites = []
 	cfg = SettlementField.settings(cfg)
 	trade = SettlementTrade.new(relations, int(cfg.seed))
 	quests = SettlementQuests.new(relations, int(cfg.seed))
@@ -92,11 +137,29 @@ func setup(planet: Node3D, terrain: Node3D, player: Node3D, field: Dictionary, c
 		return SettlementPopulation.residents(_villages[v], v, _prefabs, seed) if v >= 0 and v < _villages.size() else []
 	_load_distance = float(cfg.load_distance)
 	_unload_distance = maxf(float(cfg.unload_distance), _load_distance + 50.0)
+	for material in BlockDatabase.build_materials:
+		_buoyancy[material.material_id] = material.buoyant
+	for kind in SettlementAnimal.DOGS:
+		_dog_paths.append(SettlementAnimal.SPECIES[kind].scene)
+	if float(cfg.villager_distance) > 0.0:
+		_animation_paths.assign([Villager.ANIMS, PlayerCombat.COMBAT_LIBRARY])
+	if not _villages.is_empty():
+		# Preparar una sola vez las mallas comunes y sus texturas de ruido.
+		# La empalizada comparte la madera y la corteza de la fragua.
+		ForgeVisual.warm_up()
+		ProcMesh.warm_textures(SettlementDecor.plant_mesh())
+		ProcMesh.warm_textures(preload("res://scripts/world/bedroll_visual.gd").make_mesh())
+		for kind in [&"barrel", &"crate", &"sack"]:
+			ProcMesh.warm_textures(SettlementDecor.prop_mesh(kind))
 	for t in SettlementField.load_templates():
 		var prefabs: Array = t.all_prefabs()
 		for p: SettlementPrefab in prefabs:
-			if p != null:
+			if p != null and not _prefabs.has(p.id):
 				_prefabs[p.id] = p
+				var paths := SettlementDecor.scene_paths(p)
+				if not p.beds.is_empty():
+					paths.append(BED_VISUAL)
+				_scene_paths[p.id] = paths
 	add_to_group(GameManager.SAVEABLE_GROUP)
 	add_to_group(NPCController.KILLS_GROUP)
 	_far = SettlementFar.new()
@@ -130,6 +193,13 @@ func setup(planet: Node3D, terrain: Node3D, player: Node3D, field: Dictionary, c
 
 
 func _exit_tree() -> void:
+	_discard_task()
+	for task in _discarded:
+		WorkerThreadPool.wait_for_task_completion(task)
+	_discarded.clear()
+	for path: String in _loading:
+		ResourceLoader.load_threaded_get(path)
+	_loading.clear()
 	# La malla de lejos cuelga del planeta, no de aquí.
 	if _far != null and is_instance_valid(_far):
 		_far.queue_free()
@@ -141,16 +211,64 @@ func _process(delta: float) -> void:
 		deaths.advance(delta)
 	if _player == null or not is_instance_valid(_player) or _terrain == null:
 		return
+	var start := Time.get_ticks_usec()
+	if not _discarded.is_empty():
+		for task: int in _discarded.keys():
+			if WorkerThreadPool.is_task_completed(task):
+				WorkerThreadPool.wait_for_task_completion(task)
+				_discarded.erase(task)
 	_timer -= delta
 	if _timer <= 0.0:
 		_timer = CHECK_INTERVAL
 		_update()
+	while not _retiring.is_empty():
+		var old: Vector2i = _retiring.pop_back()
+		if not _walls.has(old.x):
+			_unbuild(_key(old.x, old.y))
+			break
+	if Time.get_ticks_usec() - start >= BUILD_USEC:
+		return
 	if not _pending.is_empty():
-		_advance()
-	elif not _queue.is_empty():
+		_advance(start + BUILD_USEC)
+	if _pending.is_empty() and not _queue.is_empty() and Time.get_ticks_usec() - start < BUILD_USEC:
 		var job: Vector2i = _queue.pop_front()
 		_queued.erase(job)
 		_build(job.x, job.y)
+
+
+## Se piden una vez al aproximarse. Conservar las escenas evita releerlas en la siguiente
+## pasada. Solo se recoge una petición terminada, incluso tras un teletransporte.
+func _prefetch(paths: Array, type_hint := "PackedScene") -> void:
+	for path: String in paths:
+		if _scenes.has(path) or _loading.has(path):
+			continue
+		if ResourceLoader.exists(path) and ResourceLoader.load_threaded_request(path, type_hint) == OK:
+			_loading[path] = true
+
+
+## Las bibliotecas son grandes. Evitar que el primer vecino tenga que leerlas
+## en medio de su tarea de vestuario, incluso si se cierra la escena al llegar.
+func animations_ready() -> bool:
+	for path in _animation_paths:
+		if not scene_ready(path):
+			return false
+	return true
+
+
+func scene_ready(path: String) -> bool:
+	if not _loading.has(path):
+		return true
+	if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		return false
+	_scenes[path] = ResourceLoader.load_threaded_get(path)
+	_loading.erase(path)
+	return true
+
+
+func _discard_task() -> void:
+	if _pending.has("task"):
+		_discarded[_pending.task] = _pending.house
+		_pending.erase("task")
 
 
 ## Encola las casas de los poblados cercanos y quita las de los lejanos.
@@ -160,6 +278,12 @@ func _update() -> void:
 	for v in _villages.size():
 		var plan: Dictionary = _villages[v]
 		var d := local.distance_to((plan.center as Vector3) * float(plan.ground))
+		if d < _load_distance + PREFETCH_MARGIN and not _walls.has(v):
+			_prefetch(_animation_paths, "AnimationLibrary")
+			_prefetch(_dog_paths)
+			for info: Dictionary in plan.buildings:
+				if _scene_paths.has(info.prefab):
+					_prefetch(_scene_paths[info.prefab])
 		var count := (plan.buildings as Array).size()
 		if d < _load_distance:
 			_known[v] = true
@@ -171,11 +295,18 @@ func _update() -> void:
 				if not _claimed.has(key) and not _is_up(key) and not _queued.has(job):
 					_queue.append(job)
 					_queued[job] = true
-		elif d > _unload_distance:
+		elif d > _unload_distance and _walls.has(v):
 			_free_wall(v)
+			if _pending.get("v", -1) == v:
+				_discard_task()
+				_built[_pending.key] = _pending.grids
+				_unbuild(_pending.key)
+				_pending = {}
 			for b in count:
-				_unbuild(_key(v, b))
 				var job := Vector2i(v, b)
+				var key := _key(v, b)
+				if _built.has(key) or _decor.has(key):
+					_retiring.append(job)
 				if _queued.has(job):
 					_queued.erase(job)
 					_queue.erase(job)
@@ -186,6 +317,8 @@ func _update() -> void:
 ## Si todas las casas del poblado [v] están levantadas (o son de la partida): entonces no hace falta su
 ## malla de lejos.
 func _village_up(v: int) -> bool:
+	if not _walls.has(v):
+		return false
 	for b in (_villages[v].buildings as Array).size():
 		var key := _key(v, b)
 		if not _claimed.has(key) and not _built.has(key):
@@ -193,8 +326,8 @@ func _village_up(v: int) -> bool:
 	return true
 
 
-## Empieza la casa [b] del poblado [v], si sigue por levantar: las grids de su prefab con sus bloques y
-## el zócalo y la rampa del plano en la principal, sin mallar todavía (lo hace _advance).
+## Empieza la casa sin clonar el JSON. Las grids fijan los materiales y el anclaje,
+## pero la tarea solo recibe el plano y los valores necesarios para descartar caras.
 func _build(v: int, b: int) -> void:
 	var key := _key(v, b)
 	if _claimed.has(key) or _is_up(key):
@@ -203,48 +336,66 @@ func _build(v: int, b: int) -> void:
 	var prefab: SettlementPrefab = _prefabs.get(info.prefab)
 	if prefab == null or prefab.load_data().is_empty():
 		return
-	var data := prefab.load_data().duplicate(true)
-	var main: Dictionary = (data.grids as Array)[0]
-	var blocks: Dictionary = main.blocks
-	var extra: PackedInt32Array = info.extra
-	for i in range(0, extra.size(), 5):
-		var rot := Basis(Vector3.UP, extra[i + 4] * PI * 0.5)
-		blocks["%d,%d,%d" % [extra[i], extra[i + 1], extra[i + 2]]] = {"block_id": extra[i + 3],
-			"material_id": prefab.foundation_material, "rotation_basis": GridBase._basis_to_array(rot)}
-	data.block_count = int(data.get("block_count", 0)) + extra.size() / 5
+	var data := prefab.load_data()
 	var frame := _terrain.global_transform
 	var basis := frame.basis * (info.basis as Basis)
 	var shift := _centering(data)
 	var grids := GridBlueprint.create_grids(data, _planet, frame * (info.origin as Vector3) - basis * shift,
 		basis, String(info.prefab))
+	var opacity: Array[Dictionary] = []
+	var extra: PackedInt32Array = info.extra
 	for i in grids.size():
 		var grid: GridBase = grids[i]
-		var moved := Vector3i((shift / grid.cell_size).round())
 		grid.settlement = key
 		grid.set_source_blueprint(String(info.prefab), i, shift)
-		grid.begin_bulk_edit()
-		var blocks_i := GridBlueprint.blocks_dict(data.grids[i])
-		for pos: Vector3i in blocks_i:
-			GridBlueprint.place_block(grid, pos + moved, blocks_i[pos])
-	_pending = {"key": key, "grids": grids, "data": data, "shift": shift, "prefab": prefab}
+		if i == 0 and not extra.is_empty():
+			var mat := BlockDatabase.get_material_by_id(prefab.foundation_material)
+			if mat != null and mat.surface_material != null:
+				grid.mesh_materials[prefab.foundation_material] = mat.surface_material
+		opacity.append(ChunkMeshBuilder._opaque_materials(grid.mesh_materials))
+	var house := _House.new()
+	var task := WorkerThreadPool.add_task(house.prepare.bind(data, extra, prefab.foundation_material, shift, opacity, _buoyancy),
+		false, "SettlementHouse")
+	_pending = {"key": key, "v": v, "grids": grids, "data": data, "shift": shift, "prefab": prefab,
+		"task": task, "house": house, "index": 0, "next": 0}
 
 
-## Sigue con la casa empezada: un chunk de malla por fotograma y, en el siguiente, sus colocables (las
-## puertas); desde ahí escucha si la tocan.
-func _advance() -> void:
+## Espera sin bloquear. Coloca los bloques en lotes cortos y deja los colocables y el
+## decorado para el fotograma siguiente a la instalación de la última malla.
+func _advance(deadline: int) -> void:
+	if _pending.has("task"):
+		var task: int = _pending.task
+		if not WorkerThreadPool.is_task_completed(task):
+			return
+		WorkerThreadPool.wait_for_task_completion(task)
+		_pending.erase("task")
 	var key: String = _pending.key
 	var grids: Array = _pending.grids
-	if not _pending.has("chunks"):
-		var todo: Array = []
-		for grid: GridBase in grids:
-			for chunk: Vector3i in grid.end_bulk_edit(false):
-				todo.append([grid, chunk])
-		_pending.chunks = todo
-	var chunks: Array = _pending.chunks
-	if not chunks.is_empty():
-		var job: Array = chunks.pop_back()
-		(job[0] as GridBase).rebuild_chunk(job[1])
+	var index: int = _pending.index
+	if index < grids.size():
+		var grid: GridBase = grids[index]
+		var house: _House = _pending.house
+		var blocks: Dictionary = house.blocks[index]
+		if not _pending.has("positions"):
+			grid.begin_bulk_edit()
+			_pending.positions = blocks.keys()
+		var positions: Array = _pending.positions
+		var next: int = _pending.next
+		while next < positions.size():
+			var pos: Vector3i = positions[next]
+			GridBlueprint.place_block(grid, pos, blocks[pos])
+			next += 1
+			if next % 8 == 0 and Time.get_ticks_usec() >= deadline:
+				_pending.next = next
+				return
+		grid.finish_prepared_build(blocks.size(), house.prepared[index])
+		_pending.erase("positions")
+		_pending.next = 0
+		_pending.index = index + 1
 		return
+	for path: String in _scene_paths[_pending.prefab.id]:
+		if not scene_ready(path):
+			return
 	var data: Dictionary = _pending.data
 	var shift: Vector3 = _pending.shift
 	var prefab: SettlementPrefab = _pending.prefab
@@ -479,24 +630,37 @@ static func of(loader: Object) -> SettlementManager:
 ## TrailMap), "kind": la plantilla (&"granja", &"aldea", &"poblado", &"villa"), "name": "" si el jugador
 ## no lo conoce}]. Lo conoce si lo ha visto de cerca o si un encargo abierto lo nombra.
 func map_sites() -> Array:
+	var sites := map_positions()
+	refresh_map_names(sites)
+	return sites
+
+
+## Posiciones estables para que el minimapa pueda quedarse solo con las cercanas.
+func map_positions() -> Array:
 	if _sites.size() != _villages.size():
-		_sites.clear()
+		_sites = []
 		for v in _villages.size():
 			var plan: Dictionary = _villages[v]
 			_sites.append({"v": v, "dir": (plan.center as Vector3).normalized(),
 				"kind": StringName(plan.get("template", &"")), "name": ""})
+	return _sites
+
+
+## Un encargo o una carga pueden cambiar los nombres sin mover al jugador.
+func refresh_map_names(sites: Array) -> void:
+	if sites.is_empty():
+		return
 	var named := _known.duplicate()
 	for quest: Dictionary in quests.open_list():
 		for field in ["village", "dest"]:
 			if quest.get(field) != null:
 				named[int(quest[field])] = true
-	for site: Dictionary in _sites:
+	for site: Dictionary in sites:
 		var v: int = site.v
 		if named.has(v) and String(site.name).is_empty():
 			site.name = SettlementPopulation.village_name(v, _seed)
 		elif not named.has(v):
 			site.name = ""
-	return _sites
 
 
 ## Si el jugador conoce el poblado [v] (map_sites).
@@ -581,6 +745,8 @@ func get_save_data() -> Dictionary:
 ## Antes de cargar una partida: GridManager va a quitar todas las grids, y al vaciarse avisan; las del
 ## poblado se sueltan antes para que no cuenten como tocadas.
 func prepare_restore() -> void:
+	_discard_task()
+	_retiring.clear()
 	if not _pending.is_empty():
 		_built[_pending.key] = _pending.grids
 		_pending = {}

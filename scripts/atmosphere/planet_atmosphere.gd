@@ -1388,8 +1388,8 @@ func _render_callback(p_effect_callback_type: EffectCallbackType, p_render_data:
 
 		# Pase 2: god rays. En su PROPIA compute list para que la barrera implícita del
 		# compute_list_end() de arriba garantice que la máscara ya está escrita.
-		var rays_visible := params_bytes.decode_float((29 * 4 + 2) * 4) > 0.001
-		if god_rays_enabled and quality_god_rays and _god_rays_pipeline.is_valid() and (rays_visible or god_rays_debug != 0):
+		# La misma decisión que usa la composición para escribir la máscara.
+		if params_bytes.decode_float((29 * 4 + 3) * 4) > 0.5 and _god_rays_pipeline.is_valid():
 			var mask_sampled_uniform := RDUniform.new()
 			mask_sampled_uniform.uniform_type = RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE
 			mask_sampled_uniform.binding = 1
@@ -1450,6 +1450,8 @@ func _render_callback(p_effect_callback_type: EffectCallbackType, p_render_data:
 
 
 func _ensure_params_buffers(count: int) -> void:
+	if params_buffers.size() >= count:
+		return
 	var zero_bytes := _zero_params_bytes()
 
 	# Uniform buffer (no storage): lectura uniforme por todos los hilos → constant cache.
@@ -1684,10 +1686,11 @@ func _build_params_bytes(
 		god_rays_density, god_rays_decay, god_rays_samples, god_rays_blur
 	))
 
-	# P(29): .xy=posición del sol en pantalla, .z=visibilidad [0,1], .w=habilitado.
+	# P(29): .xy=posición del sol en pantalla, .z=visibilidad [0,1], .w=se usan los rayos en esta vista.
 	var sun_screen := _build_god_ray_sun(cam_transform, cam_origin, projection, local_sun_dir, local_center)
+	var use_rays := god_rays_enabled and quality_god_rays and (sun_screen.z > 0.001 or god_rays_debug != 0)
 	_append_vec4(floats, Vector4(
-		sun_screen.x, sun_screen.y, sun_screen.z, 1.0 if god_rays_enabled and quality_god_rays else 0.0
+		sun_screen.x, sun_screen.y, sun_screen.z, 1.0 if use_rays else 0.0
 	))
 
 	# P(30): .x=modo debug, .y=fuerza del shimmer, .z=frecuencia del patrón (ciclos por metro, de

@@ -440,6 +440,18 @@ func rebuild_chunk(chunk: Vector3i) -> void:
 	_rebuild_chunk(chunk)
 
 
+## Alta inicial de una grid vacía mediante place_block. Esa ruta ya mantuvo el índice,
+## volumen y masa. Si hubo otra edición o falló algún bloque, descarta el premallado.
+func finish_prepared_build(count: int, prepared: Dictionary) -> void:
+	if edit_version != count or _blocks.size() != count:
+		end_bulk_edit()
+		return
+	_suppress_rebuild = false
+	for chunk: Vector3i in _chunk_blocks:
+		var mesh := ChunkMeshBuilder.commit_surfaces(prepared[chunk].surfaces, mesh_materials)
+		_install_chunk(chunk, mesh, prepared[chunk].boxes)
+
+
 ## Acumula los rebuilds de las ediciones siguientes en vez de ejecutarlos uno a uno. A diferencia
 ## de begin_bulk_edit, al cerrar solo se reconstruyen los chunks tocados, no la grid entera.
 func begin_batch_edit() -> void:
@@ -566,39 +578,40 @@ func _rebuild_chunk(chunk: Vector3i) -> void:
 		return
 
 	var mesh := ChunkMeshBuilder.build_mesh(_blocks, cell_size, _get_mesh_local_transform(), mesh_materials, positions)
-	var instance := _ensure_chunk_mesh_node(chunk)
-	instance.mesh = mesh
-	instance.material_override = null
-
-	_rebuild_chunk_colliders(chunk, positions)
+	_install_chunk(chunk, mesh, chunk_boxes(_blocks, positions))
 
 
-## Regenera las cajas de colisión fusionadas de los cubos macizos de un chunk. Los CollisionShape3D
-## que ya existían se reaprovechan cambiándoles tamaño y posición: liberarlos y crearlos de nuevo
-## obliga al servidor de física a dar de baja y de alta cada forma del cuerpo, y eso era la mayor
-## parte del coste de colisión de un impacto.
-func _rebuild_chunk_colliders(chunk: Vector3i, positions: Dictionary) -> void:
-	# Separar las cajas flotantes impide que una caja fusionada de madera y piedra dé
-	# empuje a todo su volumen. La colisión sigue usando cajas y conserva la geometría.
+## Al preparar en otro hilo, la flotabilidad se resuelve antes en el hilo principal.
+## Se separan las cajas flotantes para no dar empuje a toda una caja de madera y piedra.
+static func chunk_boxes(blocks: Dictionary, positions: Dictionary, buoyancy: Variant = null) -> Array[Dictionary]:
 	var groups: Array[Dictionary] = [{}, {}]
 	for grid_pos: Vector3i in positions:
-		if ChunkMeshBuilder._is_solid(_blocks[grid_pos]["block_id"]):
-			var group := 0 if material_is_buoyant(str(_blocks[grid_pos].get("material_id", ""))) else 1
-			groups[group][grid_pos] = true
-
-	var parent := _get_collision_parent()
-	if (groups[0].is_empty() and groups[1].is_empty()) or not parent:
-		_free_chunk_colliders(chunk)
-		return
-
-	var existing: Array = _chunk_colliders.get(chunk, [])
-	var shapes: Array = []
-
+		var info: Dictionary = blocks[grid_pos]
+		if ChunkMeshBuilder._is_solid(info.block_id):
+			var id := str(info.get("material_id", ""))
+			var floats: bool = material_is_buoyant(id) if buoyancy == null else buoyancy.get(id, false)
+			groups[0 if floats else 1][grid_pos] = true
 	var boxes: Array[Dictionary] = []
 	for group in groups.size():
 		for box: Dictionary in GridColliderBuilder.merge_boxes(groups[group]):
 			box["buoyant"] = group == 0
 			boxes.append(box)
+	return boxes
+
+
+## Reutiliza las formas de colisión existentes al editar. Crear y quitar cada forma del
+## cuerpo en el servidor de física suponía la mayor parte del coste de un impacto.
+func _install_chunk(chunk: Vector3i, mesh: ArrayMesh, boxes: Array[Dictionary]) -> void:
+	var instance := _ensure_chunk_mesh_node(chunk)
+	instance.mesh = mesh
+	instance.material_override = null
+	var parent := _get_collision_parent()
+	if boxes.is_empty() or not parent:
+		_free_chunk_colliders(chunk)
+		return
+
+	var existing: Array = _chunk_colliders.get(chunk, [])
+	var shapes: Array = []
 	for box: Dictionary in boxes:
 		var collider: CollisionShape3D = null
 		if shapes.size() < existing.size() and is_instance_valid(existing[shapes.size()]):

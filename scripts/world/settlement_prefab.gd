@@ -46,6 +46,14 @@ func load_data() -> Dictionary:
 	return data
 
 
+## El zócalo y la rampa del plano ("extra": x, y, z, bloque, cuartos de vuelta) en [blocks].
+static func add_foundation(blocks: Dictionary, extra: PackedInt32Array, material: String) -> void:
+	for i in range(0, extra.size(), 5):
+		blocks[Vector3i(extra[i], extra[i + 1], extra[i + 2])] = {"block_id": extra[i + 3],
+			"material_id": material, "rotation_basis": Basis(Vector3.UP, extra[i + 4] * PI * 0.5),
+			"mirrored": false, "mirror_axis": -1}
+
+
 ## Lo que el trazado mide del blueprint: {"cell": lado de celda de la grid principal, "floor": sus
 ## celdas más bajas (Vector2i x, z), "floor_y": su altura en celdas, "min"/"max": la caja de todo el
 ## blueprint en metros (aleros y frontones incluidos) y de lo que ocupan sus sitios de trabajo y su

@@ -60,16 +60,20 @@ func query(center: Vector3, radius: float) -> Array[Node3D]:
 	for x in range(lo.x, hi.x + 1):
 		for y in range(lo.y, hi.y + 1):
 			for z in range(lo.z, hi.z + 1):
-				var cell: Array = _cells.get(Vector3i(x, y, z), [])
+				var key := Vector3i(x, y, z)
+				var cell: Variant = _cells.get(key)
+				if cell == null:
+					continue
 				for i in range(cell.size() - 1, -1, -1):
 					var body: Node3D = cell[i]
 					if not is_instance_valid(body):
 						cell.remove_at(i)
 						continue
-					if _key(body.position) != Vector3i(x, y, z):
+					var position := body.position
+					if _key(position) != key:
 						moved.append(body)
 						continue
-					if body.position.distance_to(local) <= radius:
+					if position.distance_to(local) <= radius:
 						out.append(body)
 	for body in moved:
 		_remove(body)
@@ -88,8 +92,10 @@ func _on_entered(node: Node) -> void:
 
 
 func _on_exiting(node: Node) -> void:
+	if not node is Node3D:
+		return
 	if _cell_of.has(node.get_instance_id()):
-		_remove(node as Node3D)
+		_remove(node)
 	else:
 		_pending.erase(node)
 

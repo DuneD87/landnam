@@ -100,11 +100,16 @@ solapes. Antes había una banda cercana aparte y el instancer genera posiciones 
 en cada item (su semilla lleva el id), así que en el relevo unos árboles se desvanecían y
 aparecían otros; además el LOD se elegía por centro de bloque.
 
-`TreeDetailRenderer` indexa los cuerpos en `TreeInstanceIndex` (C++, extensión Tree3D) y,
-cuando la cámara se mueve 3 m, reparte los árboles cercanos en MultiMesh por celda y LOD
-(32 m; 64 m para el LOD2, que tiene la mayoría de los árboles) con 4 m de margen, y sube
-solo las celdas que cambian, repartidas entre fotogramas (0,35 ms por fotograma, nunca en el
-del reparto). Peor fotograma medido paseando y volando por el bosque: ~1 ms de CPU, cada 3 m.
+`TreeDetailRenderer` indexa los cuerpos en `TreeInstanceIndex` (C++, extensión Tree3D).
+Al cambiar los cuerpos o desplazarse la cámara 3 m, reparte los árboles cercanos en MultiMesh
+por celda y LOD, con 4 m de margen. Las celdas miden 64 m en LOD0 y LOD1, y 128 m en LOD2.
+Solo se suben las celdas que cambian. A baja velocidad se reparten entre los fotogramas
+siguientes con un presupuesto de 0,35 ms por fotograma. Si la cámara puede agotar el margen
+antes de terminar la subida, se sube todo en el mismo fotograma.
+
+Al vaciarse una celda se libera su buffer y el nodo queda disponible para otra celda de la
+misma especie y LOD. Así conserva la malla, los materiales y las sombras de ese nivel. El número
+de nodos queda limitado por el máximo de celdas simultáneas de cada grupo a lo largo del viaje.
 
 Ajuste al suelo: las instancias salen sobre la malla del LOD 4, que cerca de la cámara se
 separa del terreno que se dibuja (LOD 0) entre −1,6 y +1,6 m. Los generadores de árboles
@@ -224,7 +229,7 @@ tarjetas, no en los píxeles.
 
 ## Pruebas
 
-`tests/vegetation/test_trees.gd` (headless): forma, presupuesto de triángulos por LOD,
+`tests/vegetation/test_trees.tscn` (headless): forma, presupuesto de triángulos por LOD,
 silueta estable, datos por vértice, normales de copa, atlas presentes, registro en una sola
 banda y fundidos encadenados LOD0 → LOD1 → LOD2 → impostor. Capturas de comparación:
 `tree_quality_preview.tscn` (`--capture`, `--lineup` con figura de 1,8 m, `--relay` con el

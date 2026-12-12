@@ -25,6 +25,9 @@ const LEGACY_PREFIX := "saves_"
 ## La partida de siempre del menú, antes de que hubiera nombres.
 const LEGACY_MAIN := "main_save"
 
+## Reserva del hilo principal durante la captura y la escritura de una partida.
+static var writing_slot := ""
+
 
 ## Un nombre de partida válido como carpeta: espacios a "_", sin separadores ni caracteres que no
 ## admita un nombre de archivo, sin puntos al principio y como mucho MAX_NAME caracteres. Vacío si no
@@ -69,7 +72,7 @@ static func is_protected(slot: String) -> bool:
 
 
 static func set_protected(slot: String, on: bool) -> bool:
-	if not exists(slot):
+	if slot == writing_slot or not exists(slot):
 		return false
 	var meta := read_meta(slot)
 	meta["protected"] = on
@@ -77,7 +80,7 @@ static func set_protected(slot: String, on: bool) -> bool:
 
 
 static func set_note(slot: String, note: String) -> bool:
-	if not exists(slot):
+	if slot == writing_slot or not exists(slot):
 		return false
 	var meta := read_meta(slot)
 	meta["note"] = note
@@ -126,7 +129,7 @@ static func set_last(slot: String) -> void:
 
 
 static func delete(slot: String) -> bool:
-	if not exists(slot):
+	if slot == writing_slot or not exists(slot):
 		return false
 	return remove_tree(dir(slot))
 
@@ -211,14 +214,52 @@ static func _transfer(from: String, to: String, move: bool) -> void:
 
 # --- Archivos -----------------------------------------------------------------------------------
 
-static func write_json(path: String, data: Variant) -> bool:
+## En el hilo de guardado, solo datos propios. Se termina de escribir todo antes de
+## sustituir los archivos anteriores. meta.json, que hace visible la partida, va al final.
+static func write_snapshot(slot: String, categories: Dictionary, terrain: Array[String]) -> bool:
+	var paths := terrain.duplicate()
+	for category: String in categories:
+		var path := file(slot, category)
+		paths.append(path)
+		if not write_json(path + ".tmp", categories[category], "" if category == "grid" else "\t"):
+			discard_pending(paths)
+			return false
+	# Soltar aquí también los diccionarios de los bloques, que pueden ser decenas de miles.
+	categories.clear()
+	for path: String in paths:
+		var pending := path + ".tmp"
+		var err := OK
+		if path in terrain and not FileAccess.file_exists(pending):
+			# Un planeta sin modificaciones ya no lleva SQLite.
+			if FileAccess.file_exists(path):
+				err = DirAccess.remove_absolute(path)
+		else:
+			err = DirAccess.rename_absolute(pending, path)
+		if err != OK:
+			push_error("SaveSystem: no se pudo actualizar %s (%s)" % [path, error_string(err)])
+			discard_pending(paths)
+			return false
+	return true
+
+
+static func discard_pending(paths: Array[String]) -> void:
+	for path in paths:
+		if FileAccess.file_exists(path + ".tmp"):
+			DirAccess.remove_absolute(path + ".tmp")
+
+
+static func write_json(path: String, data: Variant, indent: String = "\t") -> bool:
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if not f:
 		push_error("SaveSystem: cannot write to %s" % path)
 		return false
-	f.store_string(JSON.stringify(data, "\t"))
+	var ok := f.store_string(JSON.stringify(data, indent))
+	f.flush()
+	ok = ok and f.get_error() == OK
 	f.close()
-	return true
+	if not ok:
+		push_error("SaveSystem: error al escribir %s" % path)
+	return ok
 
 
 static func read_json(path: String) -> Variant:

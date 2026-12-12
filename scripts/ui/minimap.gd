@@ -15,6 +15,9 @@ class_name Minimap extends CanvasLayer
 
 ## Metros de terreno de lado a lado. El mapa tiene ~92 m por téxel: más cerca solo se ve borroso.
 const SPAN := 3000.0
+## Margen alrededor de la vista hasta que haga falta volver a recorrer el planeta.
+const NEAR_MARGIN := 250.0
+const EMPTY: Array = []
 ## La talla: píxeles de la imagen por píxel de la UI a 1440 px de alto y, en píxeles base desde el
 ## centro del mapa, el lienzo, lo que ocupa de verdad, el radio del mapa, el medallón del norte, el
 ## sitio del texto de la cartela, el hueco de la cajita y las líneas de base de sus dos filas (entre
@@ -55,6 +58,12 @@ var _map_centre := Vector2.ZERO
 var _center := Vector3.UP
 var _east := Vector3.RIGHT
 var _north := Vector3.BACK
+var _near_center := Vector3.ZERO
+var _near_radius := 0.0
+var _trail_source: Array = []
+var _site_source: Array = []
+var _near_trails: Array = []
+var _near_sites: Array = []
 
 
 func setup(player_node: PlayerController) -> void:
@@ -156,6 +165,11 @@ func _refresh_material() -> void:
 	if map == _material_map:
 		return
 	_material_map = map
+	_near_radius = 0.0
+	_trail_source = []
+	_site_source = []
+	_near_trails.clear()
+	_near_sites.clear()
 	_material = WorldMapUI.make_material(map, loader) if map != null else null
 	if _material != null:
 		_material.set_shader_parameter("local_view", true)
@@ -210,8 +224,15 @@ func _draw_overlay() -> void:
 			_centered_text(centre + Vector2(0.0, 6.0 * s), tr("MINIMAP_GENERATING"),
 				GameTheme.body_font(), maxi(12, roundi(18.0 * s)), GameTheme.MUTED)
 	else:
+		var core := _planet()
+		var lines := TrailMap.lines(core.get_trail_network()) if core != null else {}
+		var manager := SettlementManager.of(player.planet)
+		_select_nearby(lines.get("fine", EMPTY), manager.map_positions() if manager != null else EMPTY,
+			_material_map.radius)
 		_draw_trails(centre, radius)
-		_draw_settlements(centre, radius)
+		if manager != null:
+			manager.refresh_map_names(_near_sites)
+			_draw_settlements(centre, radius)
 		_draw_markers(centre, radius)
 		_draw_player(centre)
 	_draw_ring(centre, radius)
@@ -253,11 +274,30 @@ func _draw_player(centre: Vector2) -> void:
 	_overlay.draw_colored_polygon(shape, GameTheme.BONE)
 
 
+## Distancias de cuerda en la esfera unidad. La mitad de SPAN cubre el aro a cualquier escala.
+## Solo se cachean candidatos: la proyección y el recorte siguen al jugador en cada dibujo.
+func _select_nearby(trails: Array, sites: Array, planet_radius: float) -> void:
+	if _near_radius == planet_radius and _near_center.distance_to(_center) * planet_radius < NEAR_MARGIN \
+			and is_same(trails, _trail_source) and is_same(sites, _site_source):
+		return
+	_near_center = _center
+	_near_radius = planet_radius
+	_trail_source = trails
+	_site_source = sites
+	var reach := (SPAN * 0.5 + NEAR_MARGIN) / planet_radius
+	_near_trails.clear()
+	for piece: Dictionary in trails:
+		if (piece.center as Vector3).distance_to(_center) <= reach + float(piece.reach):
+			_near_trails.append(piece)
+	_near_sites.clear()
+	for site: Dictionary in sites:
+		if (site.dir as Vector3).distance_to(_center) <= reach:
+			_near_sites.append(site)
+
+
 ## Las sendas del mundo (TrailMap) que cruzan el aro, recortadas en su borde.
 func _draw_trails(centre: Vector2, radius: float) -> void:
-	var core := _planet()
-	var lines := TrailMap.lines(core.get_trail_network()) if core != null else {}
-	if lines.is_empty():
+	if _near_trails.is_empty():
 		return
 	var s := _ui_scale
 	var limit := radius - 7.0 * s
@@ -266,7 +306,7 @@ func _draw_trails(centre: Vector2, radius: float) -> void:
 	# Lo que abarca el aro, en la esfera unidad.
 	var view := limit / pixels_per_meter / planet_radius
 	var runs: Array[PackedVector2Array] = []
-	for piece: Dictionary in lines.fine:
+	for piece: Dictionary in _near_trails:
 		if (piece.center as Vector3).distance_to(_center) > float(piece.reach) + view:
 			continue
 		var run := PackedVector2Array()
@@ -314,14 +354,11 @@ static func _inside(a: Vector2, b: Vector2, r: float) -> Vector2:
 
 ## Los poblados que caen dentro del aro (SettlementMap), sin nombre.
 func _draw_settlements(centre: Vector2, radius: float) -> void:
-	var manager := SettlementManager.of(player.planet)
-	if manager == null:
-		return
 	var s := _ui_scale
 	var size := 20.0 * s
 	var limit := radius - 7.0 * s - size * 0.5
 	var pixels_per_meter := radius * 2.0 / SPAN
-	for site: Dictionary in manager.map_sites():
+	for site: Dictionary in _near_sites:
 		var offset: Variant = _project(site.dir, _material_map.radius, pixels_per_meter)
 		if offset == null or (offset as Vector2).length() > limit:
 			continue

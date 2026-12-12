@@ -38,12 +38,15 @@ var _active := {}
 var _generation := {}
 ## Poblado -> sus perros (SettlementAnimal), sueltos mientras tiene vida.
 var _dogs := {}
+var _dog_jobs: Array[Dictionary] = []
 ## Poblado -> sus vecinos: {"who" (SettlementPopulation), "state": AWAY (sin cuerpo), DRESSING o OUT, y "villager"}.
 var _roster := {}
 enum { AWAY, DRESSING, OUT }
 ## Por vestir: {"village", "generation", "resident", "pieces"}; y vestidos: [trabajo, humano].
 var _jobs: Array = []
 var _done: Array = []
+## Tareas de ropa de modelos ya retirados. Solo queda el contexto de cada cálculo.
+var _retired_fits := {}
 var _lock := Mutex.new()
 var _task := -1
 var _timer := 0.0
@@ -74,10 +77,17 @@ func setup(manager: SettlementManager, host: Node3D, terrain: Node3D, player: No
 	_seed = int(cfg.seed)
 	_spawn_distance = float(cfg.villager_distance)
 	_despawn_distance = _spawn_distance + 60.0
+	if _spawn_distance > 0.0 and not _villages.is_empty():
+		# La primera consulta carga materiales y recorre el catálogo en el hilo principal.
+		# Hacerla con el planeta evita pagarla al entrar en el primer poblado.
+		AppearanceCatalog.categories()
+		CharacterAppearanceRig.warm_materials()
 
 
 func _process(delta: float) -> void:
 	CrowdShader.tick(delta)
+	if not _retired_fits.is_empty():
+		_reap_fits()
 	if _player == null or not is_instance_valid(_player) or _terrain == null:
 		return
 	_timer -= delta
@@ -94,11 +104,12 @@ func _process(delta: float) -> void:
 		var t0 := Time.get_ticks_usec()
 		_spawn(ready[0], ready[1])
 		DebugStats.report_cost(&"aldeanos:salir", Time.get_ticks_usec() - t0)
+	elif not _dog_jobs.is_empty():
+		_spawn_dog()
 	if _task >= 0 and WorkerThreadPool.is_task_completed(_task):
 		WorkerThreadPool.wait_for_task_completion(_task)
 		_task = -1
-	if _task < 0 and not _jobs.is_empty():
-		CharacterAppearanceRig.warm_materials()
+	if _task < 0 and not _jobs.is_empty() and _manager.animations_ready():
 		_task = WorkerThreadPool.add_task(_dress_all, false, "Villagers")
 
 
@@ -137,7 +148,7 @@ func _stream(local: Vector3) -> void:
 						# Que suelte la puerta si la estaba cruzando, o se quedaría abierta.
 						villager._abort_leg()
 						village.villagers.erase(villager)
-						villager.queue_free()
+						_retire(villager)
 						entry.state = AWAY
 						entry.villager = null
 					else:
@@ -155,6 +166,18 @@ func _stream(local: Vector3) -> void:
 	for v: int in _roster:
 		_update_crowd(v)
 	_lock.lock()
+	# Al sobrevolar la plaza podemos haber dejado atrás toda la cola antes
+	# de salir del radio del poblado. No empezar a vestir a esos vecinos.
+	for i in range(_jobs.size() - 1, -1, -1):
+		var job: Dictionary = _jobs[i]
+		if job.has("stand_in"):
+			continue
+		var spot := Villager.spawn_point(job.resident, _active[job.village])
+		job.distance = (spot.at as Vector3).distance_to(local)
+		if job.distance > FAR:
+			job.entry.state = AWAY
+			_jobs.remove_at(i)
+			people -= 1
 	for item: Array in wanted:
 		if people >= MAX_PEOPLE:
 			break
@@ -334,8 +357,6 @@ func _arrive(v: int) -> void:
 		* Transform3D(Basis(east, up, east.cross(up)), village.center)
 	_host.add_child(fire)
 	village.fire = fire
-	# Lo que se busca en el catálogo, aquí: en el hilo se cruzaría con el jugador.
-	AppearanceCatalog.categories()
 	var away := _manager.quests.away_ids()
 	var roster: Array = []
 	for who in SettlementPopulation.residents(_villages[v], v, _prefabs, _seed):
@@ -346,12 +367,13 @@ func _arrive(v: int) -> void:
 			continue
 		roster.append({"who": who, "state": AWAY, "villager": null})
 	_roster[v] = roster
-	_dogs[v] = _release_dogs(v, village)
+	_dogs[v] = []
+	_queue_dogs(v, village)
 
 
 ## Los perros del poblado [v]: uno por cada DOG_HOMES casas con gente (hasta MAX_DOGS), que van de la
 ## plaza a la puerta de las casas.
-func _release_dogs(v: int, village: SettlementVillage) -> Array[SettlementAnimal]:
+func _queue_dogs(v: int, village: SettlementVillage) -> void:
 	var spots := PackedVector3Array()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([_seed, v, "dogs"])
@@ -359,16 +381,23 @@ func _release_dogs(v: int, village: SettlementVillage) -> Array[SettlementAnimal
 		spots.append(village.plaza_spot(rng))
 	for b: int in village.homes:
 		spots.append(village.homes[b].outside as Vector3)
-	var dogs: Array[SettlementAnimal] = []
 	for i in clampi(village.homes.size() / DOG_HOMES, 1, MAX_DOGS):
 		var kind: StringName = SettlementAnimal.DOGS[rng.randi() % SettlementAnimal.DOGS.size()]
-		var dog := SettlementAnimal.create(kind, spots[rng.randi() % spots.size()], _terrain, hash([_seed, v, "dog", i]),
-			Transform3D.IDENTITY, Vector2.ZERO, spots)
-		if dog == null:
-			continue
+		_dog_jobs.append({"v": v, "kind": kind, "at": spots[rng.randi() % spots.size()],
+			"seed": hash([_seed, v, "dog", i]), "spots": spots})
+
+
+## Un modelo por fotograma y solo si no acaba de salir un vecino.
+func _spawn_dog() -> void:
+	var job: Dictionary = _dog_jobs.front()
+	if not _manager.scene_ready(SettlementAnimal.SPECIES[job.kind].scene):
+		return
+	_dog_jobs.pop_front()
+	var dog := SettlementAnimal.create(job.kind, job.at, _terrain, job.seed, Transform3D.IDENTITY,
+		Vector2.ZERO, job.spots)
+	if dog != null:
 		_host.add_child(dog)
-		dogs.append(dog)
-	return dogs
+		_dogs[job.v].append(dog)
 
 
 ## Lo que viste [who] (SettlementPopulation.residents), para Villager.build_model: [ruta de la escena, si
@@ -411,6 +440,22 @@ func _neighbour(v: int, center: Vector3) -> Dictionary:
 		"distance": best_distance}
 
 
+## Al salir deprisa puede seguir ajustándose la ropa. La escena se quita ahora y
+## recogemos cada cálculo cuando termine, sin esperar en NOTIFICATION_PREDELETE.
+func _retire(villager: Villager) -> void:
+	var rig := villager._rig
+	if is_instance_valid(rig) and villager.is_ancestor_of(rig):
+		_retired_fits.merge(rig.detach_fits_for_disposal())
+	villager.queue_free()
+
+
+func _reap_fits(shutdown := false) -> void:
+	for task: int in _retired_fits.keys():
+		if shutdown or WorkerThreadPool.is_task_completed(task):
+			WorkerThreadPool.wait_for_task_completion(task)
+			_retired_fits.erase(task)
+
+
 ## El jugador se ha ido: su gente también, y lo que quedaba por vestir.
 func _leave(v: int) -> void:
 	var village: SettlementVillage = _active[v]
@@ -418,9 +463,10 @@ func _leave(v: int) -> void:
 	_generation[v] = int(_generation.get(v, 0)) + 1
 	for villager in village.villagers:
 		if is_instance_valid(villager):
-			villager.queue_free()
+			_retire(villager)
 	village.villagers.clear()
 	_roster.erase(v)
+	_dog_jobs = _dog_jobs.filter(func(job: Dictionary) -> bool: return job.v != v)
 	for dog: SettlementAnimal in _dogs.get(v, []):
 		if is_instance_valid(dog):
 			dog.queue_free()
@@ -452,17 +498,27 @@ func _dress_all() -> void:
 
 
 func _spawn(job: Dictionary, model: Node3D) -> void:
-	if job.has("stand_in"):
+	var village: SettlementVillage = _active.get(job.village)
+	var current := village != null and int(job.generation) == int(_generation.get(job.village, 0))
+	if job.has("stand_in") and current:
 		# Un figurante: no sale; se queda oculto mientras se le ajusta la ropa (_update_stand_ins).
 		model.visible = false
 		add_child(model)
 		_stand_ins.append({"model": model, "rig": model.get_node_or_null("AppearanceRig"), "kind": job.stand_in,
 			"wait": 0, "asked": false})
 		return
-	var village: SettlementVillage = _active.get(job.village)
-	# El que se ha ido con el jugador mientras se vestía (o lo ha sacado la consola) ya no sale.
-	if village == null or int(job.generation) != int(_generation.get(job.village, 0)) \
-			or _manager.absent(String(job.resident.id)):
+	# Puede llegar tarde incluso después de salir y volver a entrar en el mismo poblado.
+	var discard := not current or _manager.absent(String(job.resident.id))
+	if not discard:
+		# El hilo ya lo estaba vistiendo cuando se recortó la cola.
+		var spot := Villager.spawn_point(job.resident, village)
+		discard = (spot.at as Vector3).distance_to(_terrain.to_local(_player.global_position)) > FAR
+	if discard:
+		if job.has("stand_in"):
+			_stand_in_kinds.erase(job.stand_in)
+		var rig := model.get_node_or_null("AppearanceRig") as CharacterAppearanceRig
+		if rig != null:
+			_retired_fits.merge(rig.detach_fits_for_disposal())
 		model.free()
 		if job.has("entry"):
 			job.entry.state = AWAY
@@ -498,7 +554,7 @@ func pending() -> int:
 	_lock.lock()
 	var count := _jobs.size() + _done.size()
 	_lock.unlock()
-	return count + (1 if _task >= 0 else 0)
+	return count + (1 if _task >= 0 else 0) + _dog_jobs.size()
 
 
 ## Se va todo el mundo (al cargar una partida): lo que se esté vistiendo se tira al acabar.
@@ -508,10 +564,20 @@ func clear() -> void:
 
 
 func _exit_tree() -> void:
+	# Cerrar la escena en medio de la villa no debe vestir a toda la cola.
+	_lock.lock()
+	_jobs.clear()
+	_lock.unlock()
 	HumanMerge.shutdown()
 	if _task >= 0:
+		# Al duplicar los materiales el hilo puede pedir datos al servidor de
+		# render. Durante el cierre ya no hay fotogramas que atiendan esa cola.
+		while not WorkerThreadPool.is_task_completed(_task):
+			RenderingServer.force_sync()
+			OS.delay_msec(1)
 		WorkerThreadPool.wait_for_task_completion(_task)
 		_task = -1
 	for ready: Array in _done:
 		(ready[1] as Node).free()
 	_done.clear()
+	_reap_fits(true)

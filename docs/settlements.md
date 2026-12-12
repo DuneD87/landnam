@@ -284,22 +284,46 @@ puede asomar alguna brizna por dentro.
 menos de `load_distance` encola sus construcciones. A más de `unload_distance` quita las que nadie ha
 tocado.
 
-Cada construcción se levanta en varios fotogramas. En el primero se crean sus grids y se ponen los
-bloques del prefab, el zócalo y la rampa. Después se malla, que es lo caro, un chunk de 16 celdas por
-fotograma (`GridBase.end_bulk_edit(false)` y `rebuild_chunk`), y en el último se ponen los colocables
-(la puerta). Las que miden más de 12 celdas a lo largo de X o de Z se centran en el origen de su grid
-(`SettlementManager._centering`), sin moverse en el mundo: así caen en dos chunks parecidos y no casi
-enteras en uno.
+A 300 m del umbral de carga, el gestor pide en segundo plano las escenas de los prefabs cercanos,
+las de los perros y, si hay población, las bibliotecas de animación de los vecinos. El primer
+vecino se empieza a vestir cuando terminan esas peticiones de animación. El gestor conserva
+los recursos para las siguientes visitas.
+Al cargar el planeta se preparan las mallas comunes de las camas, los recipientes, el huerto y
+la fragua y, si hay aldeanos, el catálogo y los materiales de los personajes. `ProcMesh` comparte
+las texturas de ruido idénticas entre materiales. En estas mallas se genera primero una miniatura
+de 16 × 16 y se pide la resolución original en segundo plano. En Godot 4.6 la primera imagen de
+`NoiseTexture2D` se calcula en el hilo principal al final del fotograma, fuera de `_process`.
+`ForgeVisual` conserva también las mallas de los objetos de la fragua para las siguientes visitas.
 
-| Prefab | Fotogramas (ms, sin ventana) |
-|---|---|
-| `choza` | 3,2 + 4,7 + 2,2 (la primera puerta carga su escena) |
-| `granero` | 2,9 + 4,4 + 1,2 |
-| `casa` | 5,2 + 7,4 + 1,0 |
-| `casa_larga` | 8,2 + 6,4 + 6,3 + 0,3 |
-| `iglesia` | 8,1 + 1,1 + 5,1 + 6,0 + 0,3 |
+Cada casa se levanta en varias etapas.
 
-Antes de repartir el mallado, la casa larga y la iglesia costaban unos 13 ms en un fotograma.
+1. El hilo principal crea las grids, fija su anclaje y resuelve las propiedades de los materiales.
+   Las casas de más de 12 celdas en X o Z siguen centradas en sus grids, sin moverse en el mundo.
+2. Una tarea de `WorkerThreadPool` lee los bloques del prefab, añade su zócalo y su rampa a una
+   copia local y prepara la geometría y las cajas de colisión por chunk. El plano original sigue
+   disponible para la malla de lejos. La tarea nunca accede a nodos de la escena.
+3. El hilo principal coloca bloques en tandas, revisando cada ocho bloques un presupuesto de
+   1,8 ms por fotograma. La instalación de mallas y colisiones y el decorado pueden superar
+   ese presupuesto. Si cambia la grid se descarta la geometría preparada y se reconstruye.
+4. Si el jugador se aleja a mitad de una casa, se quitan las grids parciales y el resultado del
+   hilo se descarta al terminar. Las casas completas se retiran de una en una por fotograma.
+   Si el jugador vuelve, se conservan las que todavía están levantadas.
+
+Prueba sin ventana en Godot 4.6 con una villa de 34 edificios (semilla 3, terreno plano).
+Tiempos de CPU de `SettlementManager._process` al entrar directamente en el radio de carga
+y salir después de que se complete la villa. Se excluyen el arranque del planeta, la población
+y el renderizado. El percentil 95 incluye los fotogramas en que se espera al hilo.
+
+| Primera visita | Antes | Después |
+|---|---:|---:|
+| Carga, percentil 95 | 12,58 ms | 2,18 ms |
+| Carga, máximo | 39,51 ms | 3,76 ms |
+| Descarga, máximo | 9,45 ms | 0,72 ms |
+| Fotogramas hasta completar la villa | 103 | 160 |
+
+En una pasada simulada a 120 m/s, a 40 m de altura y con pasos de 1/60 s, la última casa
+estuvo lista 236 m antes de cruzar el centro. Con menos fotogramas disponibles o más velocidad
+la malla de lejos puede seguir visible al llegar.
 
 **El guardado.** Las grids de un poblado llevan `GridBase.settlement` ("<poblado>:<casa>") y
 `GridManager.get_save_data` se las salta: salen siempre iguales del plano. Una casa pasa a ser de la
@@ -419,7 +443,7 @@ de sus blueprints) y `SettlementField.FILE_VERSION`, que hay que subir al cambia
 | Primera carga | 12 s (la Tierra, 16 hilos): trazar, aplanar, recompilar el grafo y volver a trazar; leer el suelo cuesta ~0,15 ms por punto |
 | Cargas siguientes | La caché, las imágenes del claro y del aplanado, poca cosa; ~20 ms por generador de árboles al compilar el claro |
 | Memoria | 8 MB la imagen del claro y 64 MB las dos del aplanado |
-| Levantar una construcción | De 2 a 4 fotogramas de 1-8 ms (ver «En partida») |
+| Levantar una construcción | Preparación en un hilo y colocación por tandas (ver «En partida») |
 
 ## Configuración
 
@@ -461,6 +485,7 @@ La prueba cubre:
   no rellena un barranco de 30 m junto al poblado;
 - el gestor con grids de verdad: levanta, no guarda, quita al alejarse, abrir una puerta no cuenta,
   pasa a la partida al poner un bloque o al desmontar, y una partida cargada no cuenta como tocada;
+- la cancelación en pleno vuelo, la vuelta durante la descarga y la equivalencia de mallas, cajas, volumen y masa con la reconstrucción normal;
 - el mapa: el poblado sale sin nombre hasta verlo de cerca, y se sigue conociendo al cargar;
 - de lejos: la malla barata del poblado sale sin las casas de la partida y se esconde con todas
   levantadas.
@@ -470,6 +495,4 @@ La prueba cubre:
 - **El terreno.** Sin hierba bajo las casas (el aplanado y las calles ya están).
 - **De lejos.** Sin los cercados, el ganado ni la cerca de varas. Sin nieve en los tejados. Más allá de
   `far_distance` no se ve nada.
-- **Mallar en un hilo.** El peor fotograma (poner los bloques de la iglesia, ~8 ms) bajaría con un
-  mallador en un hilo o con los bloques del prefab ya leídos.
 - **Reparar con el prefab.** `RepairSite` busca el blueprint en la biblioteca del jugador.

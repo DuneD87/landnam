@@ -32,6 +32,33 @@ static var _plant: ArrayMesh
 static var _mound: Mesh
 
 
+## Recursos que cargar antes de instanciar el decorado. El catálogo se consulta en el hilo
+## principal durante la preparación del planeta, nunca desde la tarea que malla la casa.
+static func scene_paths(prefab: SettlementPrefab) -> Array[String]:
+	var paths: Array[String] = []
+	for grid: Dictionary in prefab.load_data().get("grids", []):
+		for placed: Dictionary in grid.get("props", []):
+			var data := ItemCatalog.get_item(StringName(placed.item_id))
+			if data != null and not data.scene_path.is_empty():
+				paths.append(data.scene_path)
+	for work in prefab.workplaces:
+		if work.kind == &"bench":
+			paths.append(BENCH_VISUAL)
+	for prop in prefab.props:
+		match prop.kind:
+			&"forge": paths.append(FORGE_VISUAL)
+			&"chest": paths.append(CHEST_VISUAL)
+			&"pen":
+				for animal in prop.animals:
+					if SettlementAnimal.SPECIES.has(animal):
+						paths.append(SettlementAnimal.SPECIES[animal].scene)
+			&"sign", &"goods", &"fish_rack":
+				var item := ItemCatalog.get_item(&"raw_fish" if prop.kind == &"fish_rack" else prop.item)
+				if item != null and not item.scene_path.is_empty():
+					paths.append(item.scene_path)
+	return paths
+
+
 ## El nodo de [work] (SettlementLayout._workplace) en [frame] (de su marco, el del terreno, al del
 ## padre que lo vaya a llevar).
 static func make(work: Dictionary, frame: Transform3D) -> Node3D:

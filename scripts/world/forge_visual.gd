@@ -28,14 +28,27 @@ const STUMP_HEIGHT := 0.48
 
 ## Los moldes, el crisol, el tocón y las tenazas: se hace una vez y la comparten todas.
 static var _props: ArrayMesh
+static var _meshes := {}
+
+
+## Conservar también las mallas horneadas. Si se suelta la última fragua,
+## volver a cargar sus recursos regenera todas sus texturas de ruido.
+static func warm_up() -> void:
+	if _props != null:
+		return
+	_props = _build_props()
+	ProcMesh.warm_textures(_props)
+	for path in [SWORD, HAMMER, INGOT]:
+		if ResourceLoader.exists(path):
+			_meshes[path] = load(path)
+			ProcMesh.warm_textures(_meshes[path])
 
 
 func _ready() -> void:
 	var bench: Node3D = BENCH.instantiate()
 	bench.scale = BENCH_SCALE
 	add_child(bench)
-	if _props == null:
-		_props = _build_props()
+	warm_up()
 	var props := MeshInstance3D.new()
 	props.mesh = _props
 	add_child(props)
@@ -85,10 +98,10 @@ static func _build_props() -> ArrayMesh:
 
 ## Pone la malla horneada de [path] con su origen en [at], si está.
 func _place(path: String, basis: Basis, at: Vector3) -> void:
-	if not ResourceLoader.exists(path):
+	if not _meshes.has(path):
 		return
 	var mi := MeshInstance3D.new()
-	mi.mesh = load(path)
+	mi.mesh = _meshes[path]
 	mi.transform = Transform3D(basis, at)
 	add_child(mi)
 

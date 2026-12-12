@@ -219,7 +219,7 @@ func serialize() -> Dictionary:
 			"mirror_axis": info.get("mirror_axis", -1),
 		}
 		if info.has("naval_shape"):
-			blocks_data[key]["naval_shape"] = info["naval_shape"]
+			blocks_data[key]["naval_shape"] = info["naval_shape"].duplicate(true)
 		# Ver PlanetGrid.serialize: solo se escribe la vida de los bloques tocados.
 		if info.get("hp", 1.0) < 1.0:
 			blocks_data[key]["hp"] = info["hp"]
@@ -248,7 +248,7 @@ func serialize() -> Dictionary:
 		"props": _serialize_props(),
 	}
 	if not source_blueprint.is_empty():
-		data["blueprint"] = source_blueprint
+		data["blueprint"] = source_blueprint.duplicate(true)
 	# Lo escriben todas las grids del cuerpo: al cargar, la que lo cree puede ser cualquiera.
 	if _body and is_instance_valid(_body) and _body.anchored:
 		data["anchor"] = _vec3_to_array(_body.get_anchor_point())

@@ -63,13 +63,18 @@ layout(rgba16f, set = 2, binding = 0) uniform restrict writeonly image2D cloud_l
 layout(rg16f, set = 2, binding = 1) uniform restrict writeonly image2D cloud_layer_mask;
 #endif
 
+#define P(i) params_buffer.data[i]
+
 #ifdef ATMOSPHERE_FULL_PASS
 void store_occlusion(ivec2 pixel, float value) {
-    imageStore(occlusion_mask, pixel, vec4(value));
+    if (P(29).w > 0.5) imageStore(occlusion_mask, pixel, vec4(value));
+}
+#elif defined(ATMOSPHERE_CLOUD_PASS)
+void clear_cloud(ivec2 texel, float guide) {
+    imageStore(cloud_layer, texel, vec4(0.0, 0.0, 0.0, 1.0));
+    imageStore(cloud_layer_mask, texel, vec4(1.0, guide, 0.0, 0.0));
 }
 #endif
-
-#define P(i) params_buffer.data[i]
 
 // El canal R se horneó con frecuencia base 4 por tile → 1 unidad de noise_pos (la longitud
 // de onda del antiguo FBM) equivale a 1/4 de tile, y el patrón se repite cada 4 unidades.
@@ -1549,6 +1554,14 @@ float guide_match(float guide, float sample_guide) {
     return max(1.0 - relative_error / 0.03, 0.0);
 }
 
+// Desde debajo de las nubes, el camino más corto hasta su base es la vertical.
+// Incluso la muestra más lejana que admite guide_match (+3 %, más redondeo de R16F)
+// ha de quedar por debajo. Se excluyen el cielo y las distancias saturadas a 60 km.
+bool before_clouds(float guide, float camera_radius, float base_radius) {
+    return guide >= 0.0 && guide < 57000.0
+        && camera_radius + max(guide, 1.0) * 1.04 + 1.0 < base_radius;
+}
+
 // Píxel interno que contiene una columna (o fila) de la capa de nubes, cuya razón de tamaño con la
 // escena va de 1 a 2. El pase de nubes marcha cada texel con la profundidad de ese píxel.
 int cloud_owner(int texel, float ratio) {
@@ -1679,10 +1692,6 @@ void main() {
     ivec2 cloud_texel = pixel;
     ivec2 layer_size = imageSize(cloud_layer);
     if (any(greaterThanEqual(cloud_texel, layer_size))) return;
-    // Sin march (agua, sin aire) el texel queda transparente y con una guía (-4) que ningún
-    // píxel comparte, así el filtro de la composición no lo mezcla.
-    imageStore(cloud_layer, cloud_texel, vec4(0.0, 0.0, 0.0, 1.0));
-    imageStore(cloud_layer_mask, cloud_texel, vec4(1.0, -4.0, 0.0, 0.0));
     vec2 cloud_ratio = vec2(layer_size) / vec2(size);
     pixel = min(ivec2(cloud_owner(cloud_texel.x, cloud_ratio.x), cloud_owner(cloud_texel.y, cloud_ratio.y)), size - 1);
 #else
@@ -1769,7 +1778,14 @@ void main() {
     }
 #else
     // Bajo el agua el rayo se refracta: esos píxeles marchan sus nubes en el pase completo.
-    if (uw_pixel_wet(uv) || UW_debug_mode != 0) return;
+    if (uw_pixel_wet(uv) || UW_debug_mode != 0 || dst_through_atmo <= 0.0 || scene_t <= dst_to_atmo) {
+        clear_cloud(cloud_texel, -4.0); // guía incompatible con cualquier píxel del filtro
+        return;
+    }
+    if (before_clouds(guide, length(planet_center), planet_radius + P(12).x)) {
+        clear_cloud(cloud_texel, guide); // el vecino sí debe poder filtrar este texel transparente
+        return;
+    }
 #endif
 	// Coeficientes de scattering tipo Rayleigh: (400/λ)^4 * strength.
 	vec3 scattering_coefficients = vec3(
@@ -1806,9 +1822,9 @@ void main() {
 	}
 	scene_color.rgb *= water.caustic_gain;
 	vec3 water_background = scene_color.rgb * water.background_transmission;
-	imageStore(occlusion_mask, pixel, vec4(0.0));
 	if (water.wet) {
 		if (!water.air_visible || max(water.transmission.r, max(water.transmission.g, water.transmission.b)) < 0.005) {
+			store_occlusion(pixel, 0.0);
 			imageStore(color_image, pixel, vec4(scene_color.rgb * water.transmission + water.scatter + water_background, scene_color.a));
 			return;
 		}
@@ -1829,14 +1845,12 @@ void main() {
 #ifdef ATMOSPHERE_FULL_PASS
 	// Máscara de god rays, parte de geometría. Un oclusor cercano se descuenta (P(32).x de
 	// referencia): en pantalla tapa muchísimo, pero solo ensombrece el pedacito de aire que tiene
-	// detrás, no la columna entera. Se escribe antes del early-out de abajo para que ningún píxel
-	// conserve el valor del frame anterior; el bloque de nubes la reescribe.
+	// detrás, no la columna entera. Se escribe una sola vez, al salir o tras componer las nubes.
 	// Lo que queda fuera del aire (la luna, otros astros) no ensombrece ningún haz: solo cuentan los
 	// oclusores dentro de la atmósfera. El impostor de la luna escribe profundidad a decenas de km y
 	// proyectaba una franja oscura desde su disco, alejándose del sol.
 	bool beyond_air = dst_through_atmo <= 0.0 || scene_t >= dst_to_atmo + dst_through_atmo - 1.0;
 	float geo_mask = beyond_air ? 1.0 : exp(-scene_t / max(P(32).x, 0.1));
-	store_occlusion(pixel, geo_mask);
 
 #endif
 
@@ -1851,6 +1865,7 @@ void main() {
         imageStore(atmosphere_scatter, cache_pixel, vec4(0.0, 0.0, 0.0, guide));
         imageStore(atmosphere_transmittance, cache_pixel, vec4(1.0, 1.0, 1.0, 0.0));
 #elif defined(ATMOSPHERE_FULL_PASS)
+		store_occlusion(pixel, geo_mask);
 		vec3 seen = purkinje(scene_color.rgb, camera_position, planet_center, sun_direction, planet_radius, atmo_radius);
 		imageStore(color_image, pixel, vec4(seen * water.transmission + water.scatter + water_background, scene_color.a));
 #endif
@@ -1886,7 +1901,9 @@ void main() {
 		vec3 surface_p = camera_position + ray_dir * scene_t;
 		vec3 surface_rel = surface_p - planet_center;
 		float surface_r = length(surface_rel);
-		if (surface_r < cloud_max_r) {
+		// De noche se anulan tanto la sombra directa como las bandas de cielo cubierto.
+		float day = smoothstep(-0.05, 0.1, dot(surface_rel / surface_r, sun_direction));
+		if (surface_r < cloud_max_r && day > 0.0) {
 			// Del mapa (MAPA DE SOMBRA DE NUBES) bajo la base de las nubes y dentro de su huella; por
 			// píxel fuera de ella (terreno lejano, vista desde el espacio) o dentro de la capa (una
 			// cumbre metida en la nube, cuya columna no es la del mapa). En el último 10 % del mapa
@@ -1928,8 +1945,6 @@ void main() {
 				);
 				trans = mix(pixel_trans, map_trans, map_w);
 			}
-			// Solo lado diurno; fundido suave alrededor del terminador.
-			float day = smoothstep(-0.05, 0.1, dot(surface_rel / surface_r, sun_direction));
 			// La nube tapa el SOL, no el cielo: solo se quita la parte directa de la luz (P(44).w,
 			// fracción que pone SkyLighting con su sol y su ambiente). Multiplicar el color entero
 			// apagaba también el ambiente y la sombra salía casi negra; y bajo tormenta, con el sol
@@ -2058,7 +2073,11 @@ void main() {
     imageStore(atmosphere_transmittance, cache_pixel, vec4(air_transmittance, 0.0));
 #else
 	// 2. Después compón las nubes delante de la atmósfera.
-	if (P(13).w > 0.5) {
+#ifdef ATMOSPHERE_FULL_PASS
+	if (P(13).w > 0.5 && (water.wet || !before_clouds(guide, cam_dist, cloud_min_r))) {
+#else
+	{ // La capa solo se despacha con nubes activas.
+#endif
 		vec3  cloud_col;
 		float cloud_trans;
 		// Transmitancia EN CRUDO, antes de la perspectiva aérea: es la que ocluye los god rays.
@@ -2126,7 +2145,7 @@ void main() {
 		imageStore(cloud_layer, cloud_texel, vec4(cloud_col, cloud_trans));
 		imageStore(cloud_layer_mask, cloud_texel, vec4(cloud_raw_trans, guide, 0.0, 0.0));
 #else
-		store_occlusion(pixel, geo_mask * cloud_raw_trans);
+		geo_mask *= cloud_raw_trans;
 		// Lo que hay DETRÁS de la nube (sol, luna, estrellas, terreno) lo tapa la nube con su
 		// transmitancia EN CRUDO; la apertura de la perspectiva aérea (cloud_trans) solo deja ver la
 		// bruma de delante, que es lo que pretende. Antes se abría todo `light` y el disco del sol,
@@ -2137,6 +2156,7 @@ void main() {
 	}
 
 #ifdef ATMOSPHERE_FULL_PASS
+	store_occlusion(pixel, geo_mask);
 	// 2b. Aurora vista desde fuera: por encima de las nubes, así que va delante de ellas.
 	if (P(38).w > 0.0) {
 		light += aurora_shell(

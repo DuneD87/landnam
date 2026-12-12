@@ -8,7 +8,16 @@ extends RefCounted
 ## las vísceras (GutPile).
 
 
+## Las recetas son fijas. Cada malla lleva su propio material, pero la imagen
+## de una misma veta es de solo lectura y cuesta generarla la primera vez.
+static var _noise_textures := {}
+
+
 static func noise_texture(dark: Color, light: Color, frequency: float, seed_value: int) -> NoiseTexture2D:
+	var share := not Engine.is_editor_hint() and OS.get_thread_caller_id() == OS.get_main_thread_id()
+	var key := [dark, light, frequency, seed_value]
+	if share and _noise_textures.has(key):
+		return _noise_textures[key]
 	var noise := FastNoiseLite.new()
 	noise.seed = seed_value
 	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
@@ -24,7 +33,25 @@ static func noise_texture(dark: Color, light: Color, frequency: float, seed_valu
 	tex.noise = noise
 	tex.color_ramp = ramp
 	tex.generate_mipmaps = true
+	if share:
+		_noise_textures[key] = tex
 	return tex
+
+
+## Solo para mallas que se preparan antes de verse y se conservan en caché.
+## Godot calcula la primera imagen de NoiseTexture2D en el hilo principal y
+## las siguientes en segundo plano. Darle una miniatura para esa primera pasada.
+static func warm_textures(mesh: Mesh) -> void:
+	for i in mesh.get_surface_count():
+		var mat := mesh.surface_get_material(i) as StandardMaterial3D
+		if mat == null:
+			continue
+		for tex in [mat.albedo_texture, mat.roughness_texture]:
+			if tex is NoiseTexture2D and tex.width > 16 and tex.height > 16 and tex.get_image() == null:
+				tex.set_deferred(&"width", tex.width)
+				tex.set_deferred(&"height", tex.height)
+				tex.width = 16
+				tex.height = 16
 
 
 ## Constructor de mallas multimaterial: una superficie por material.

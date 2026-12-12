@@ -53,7 +53,8 @@ var last_frame_usec := 0
 ## Parte del reparto que se va en el índice (C++) y número de celdas subidas.
 var last_collect_usec := 0
 var last_changed_cells := 0
-## library id -> {"meshes": [Mesh x3], "cells": {Vector4i(celda, lod): MultiMeshInstance3D}}
+## Por item: mallas, celdas activas y nodos libres de cada LOD. El número de nodos depende
+## del máximo de celdas simultáneas, aunque el jugador recorra el planeta entero.
 var _items: Dictionary = {}
 var _index := TreeInstanceIndex.new()
 ## Cuerpos recién creados: su transform se lee en el siguiente reparto.
@@ -67,6 +68,7 @@ var _last_upload_frames := 3
 var _lod_ranges := PackedFloat32Array()
 ## Celdas cambiadas pendientes de subir: [library id, Vector4i, PackedFloat32Array].
 var _uploads: Array = []
+var _next_upload := 0
 
 
 func _init(p_instancer: VoxelInstancer) -> void:
@@ -106,11 +108,12 @@ static func impostor_fade() -> Dictionary:
 
 
 func register_item(library_id: int, lod_meshes: Array) -> void:
-	_items[library_id] = {"meshes": lod_meshes, "cells": {}}
+	_items[library_id] = {"meshes": lod_meshes, "cells": {}, "free": [[], [], []]}
 	_index.reset_changes()
 	# Cuerpos que ya existían antes del registro (recarga de la vegetación).
 	for child in instancer.get_children():
-		_on_instancer_child_entered(child)
+		if child is VoxelInstancerRigidBody and child.get_library_item_id() == library_id:
+			_on_instancer_child_entered(child)
 
 
 ## Mallas de detalle (LOD0-LOD2) de un item registrado, con sus materiales de fundido.
@@ -191,40 +194,56 @@ func refresh(eye: Vector3, immediate: bool = true) -> void:
 
 ## Sube celdas pendientes hasta agotar el presupuesto (µs); -1 = todas.
 func _flush_uploads(budget_usec: int) -> void:
+	if _uploads.is_empty():
+		return
 	var start := Time.get_ticks_usec()
-	var done := 0
-	while done < _uploads.size():
-		var result: Array = _uploads[done]
+	while _next_upload < _uploads.size():
+		var result: Array = _uploads[_next_upload]
 		_set_cell(result[0], result[1], result[2])
-		done += 1
+		_uploads[_next_upload] = null
+		_next_upload += 1
 		if budget_usec >= 0 and Time.get_ticks_usec() - start >= budget_usec:
 			break
-	_uploads = _uploads.slice(done)
+	if _next_upload == _uploads.size():
+		_uploads.clear()
+		_next_upload = 0
 
 
 ## Sube `buffer` al MultiMesh de la celda (lo crea si hace falta) o lo oculta si está vacío.
 func _set_cell(library_id: int, slot: Vector4i, buffer: PackedFloat32Array) -> void:
-	var cells: Dictionary = _items[library_id].cells
+	var item: Dictionary = _items[library_id]
+	var cells: Dictionary = item.cells
 	var mmi: MultiMeshInstance3D = cells.get(slot)
 	if buffer.is_empty():
 		if mmi != null:
-			mmi.multimesh.instance_count = 0
 			mmi.visible = false
+			mmi.multimesh.instance_count = 0
+			cells.erase(slot)
+			item.free[slot.w].append(mmi)
 		return
 	if mmi == null:
-		var multimesh := MultiMesh.new()
-		multimesh.transform_format = MultiMesh.TRANSFORM_3D
-		multimesh.mesh = _items[library_id].meshes[slot.w]
-		mmi = MultiMeshInstance3D.new()
-		mmi.multimesh = multimesh
-		# La muesca de la tala (TreeFelling) solo pinta esta capa.
-		mmi.layers |= RenderLayers.NOTCH
-		if slot.w >= _shadow_lods:
-			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(mmi)
+		var available: Array = item.free[slot.w]
+		if not available.is_empty():
+			mmi = available.pop_back()
+		else:
+			mmi = _new_cell(item.meshes[slot.w], slot.w)
 		cells[slot] = mmi
 	var count: int = buffer.size() / 12
 	if mmi.multimesh.instance_count != count:
 		mmi.multimesh.instance_count = count
 	mmi.multimesh.buffer = buffer
 	mmi.visible = true
+
+
+func _new_cell(mesh: Mesh, lod: int) -> MultiMeshInstance3D:
+	var multimesh := MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.mesh = mesh
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = multimesh
+	# La muesca de la tala (TreeFelling) solo pinta esta capa.
+	mmi.layers |= RenderLayers.NOTCH
+	if lod >= _shadow_lods:
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mmi)
+	return mmi

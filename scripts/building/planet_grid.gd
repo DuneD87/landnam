@@ -332,7 +332,7 @@ func serialize() -> Dictionary:
 			"mirror_axis": info.get("mirror_axis", -1),
 		}
 		if info.has("naval_shape"):
-			blocks_data[key]["naval_shape"] = info["naval_shape"]
+			blocks_data[key]["naval_shape"] = info["naval_shape"].duplicate(true)
 		# La vida solo se escribe si el bloque está tocado: así una partida vieja, sin la clave,
 		# se lee como bloques intactos y el formato queda compatible hacia atrás.
 		if info.get("hp", 1.0) < 1.0:
@@ -355,7 +355,7 @@ func serialize() -> Dictionary:
 		"props": _serialize_props(),
 	}
 	if not source_blueprint.is_empty():
-		data["blueprint"] = source_blueprint
+		data["blueprint"] = source_blueprint.duplicate(true)
 	return data
 
 
