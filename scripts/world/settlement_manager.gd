@@ -519,9 +519,9 @@ func get_companions() -> SettlementCompanions:
 
 
 ## Si el vecino [id] no está en su poblado: va con el jugador (o se va, o ha muerto con él:
-## SettlementCompanions.has) o ha muerto y aún no ha vuelto (deaths).
+## SettlementCompanions.has), ha muerto y aún no ha vuelto (deaths) o anda perdido por un encargo de rescate.
 func absent(id: String) -> bool:
-	return deaths.has(id) or (_companions != null and _companions.has(id))
+	return deaths.has(id) or (_companions != null and _companions.has(id)) or quests.away_ids().has(id)
 
 
 ## El poblado [v] con su gente, si está a la vista (SettlementVillagers), o null.

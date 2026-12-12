@@ -127,10 +127,13 @@ func _stream(local: Vector3) -> void:
 		for entry: Dictionary in _roster[v]:
 			match int(entry.state):
 				OUT:
-					var villager: Villager = entry.villager
-					if not is_instance_valid(villager):
+					# Sin tipo hasta comprobarlo: otro (el rescate al aceptarse, la consola) puede haberlo quitado.
+					if not is_instance_valid(entry.villager):
 						entry.state = AWAY
-					elif villager.local_position().distance_to(local) > FAR and villager.act != Villager.Act.CHAT:
+						entry.villager = null
+						continue
+					var villager: Villager = entry.villager
+					if villager.local_position().distance_to(local) > FAR and villager.act != Villager.Act.CHAT:
 						# Que suelte la puerta si la estaba cruzando, o se quedaría abierta.
 						villager._abort_leg()
 						village.villagers.erase(villager)
