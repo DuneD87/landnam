@@ -1,6 +1,10 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/world/stone_workbench_visual.gd" id="1_visual"]
+[ext_resource type="ArrayMesh" path="res://data/items/meshes/survival/stone_workbench.res" id="2_bench"]
 
 [node name="StoneWorkbenchVisual" type="Node3D"]
 script = ExtResource("1_visual")
+
+[node name="Bench" type="MeshInstance3D" parent="."]
+mesh = ExtResource("2_bench")

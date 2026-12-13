@@ -3,11 +3,13 @@ class_name SurvivalMeshes
 extends RefCounted
 
 ## Mallas de los objetos de supervivencia (el seax, la carne, la piel, lo que dan los animales al
-## despiezarlos (también las plumas de las aves), la fibra de los arbustos, el odre, la hoguera y el banco de trabajo; de los dos últimos solo sale el icono: en
-## el mundo se ven con sus modelos),
+## despiezarlos, la fibra de los arbustos, el odre, la hoguera y los bancos de trabajo),
 ## generadas por código con los ayudantes de WeaponMeshes y horneadas a recursos, con sus iconos,
 ## por tools/combat/bake_weapons.gd. Metros; las de mano, con el origen en el agarre y +Y hacia la
 ## punta, como las armas.
+
+const Kitchen := preload("res://scripts/items/kitchen_meshes.gd")
+const WorkshopMeshes := preload("res://scripts/items/workshop_meshes.gd")
 
 const RAW_MEAT := &"raw_meat"
 const COOKED_MEAT := &"cooked_meat"
@@ -266,21 +268,7 @@ static func seax() -> ArrayMesh:
 
 ## Pieza de carne con su hueso (un muslo), cruda o asada.
 static func meat(cooked: bool) -> ArrayMesh:
-	var b := ProcMesh.Builder.new()
-	var flesh := b.st(COOKED_MEAT if cooked else RAW_MEAT)
-	var shrink := 0.92 if cooked else 1.0
-	var profile := []
-	for p in [Vector2(0.0, 0.0), Vector2(0.026, 0.006), Vector2(0.046, 0.03), Vector2(0.058, 0.065),
-			Vector2(0.060, 0.10), Vector2(0.052, 0.135), Vector2(0.034, 0.16), Vector2(0.0, 0.172)]:
-		profile.append(Vector2(p.x * shrink, p.y))
-	ProcMesh.lathe(flesh, profile, 14)
-	var bone := b.st(BONE)
-	ProcMesh.lathe(bone, [Vector2(0.011, -0.07), Vector2(0.010, -0.03), Vector2(0.012, 0.01)], 10)
-	# Cabeza del hueso: dos bultos.
-	for side in [-1.0, 1.0]:
-		ProcMesh.lathe(bone, [Vector2(0.0, -0.104), Vector2(0.012, -0.098), Vector2(0.016, -0.086),
-			Vector2(0.012, -0.074), Vector2(0.0, -0.068)], 10, Vector3(side * 0.011, 0, 0))
-	return b.commit(make_material)
+	return Kitchen.meat(cooked)
 
 
 ## Piel estirada: el contorno de un animal abierto (cuerpo, cuatro patas, cuello y rabo), plana
@@ -821,23 +809,7 @@ static func _outward_quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d
 
 ## Odre: una bolsa de cuero con el cuello atado, un tapón de madera y la correa.
 static func waterskin() -> ArrayMesh:
-	var b := ProcMesh.Builder.new()
-	ProcMesh.lathe(b.st(WeaponMeshes.LEATHER), [Vector2(0.0, 0.0), Vector2(0.05, 0.008),
-		Vector2(0.084, 0.045), Vector2(0.092, 0.095), Vector2(0.08, 0.145), Vector2(0.048, 0.185),
-		Vector2(0.024, 0.205), Vector2(0.022, 0.235)], 16)
-	ProcMesh.lathe(b.st(WeaponMeshes.CORD), [Vector2(0.026, 0.207), Vector2(0.029, 0.213),
-		Vector2(0.026, 0.219)], 12)
-	ProcMesh.lathe(b.st(WeaponMeshes.WOOD), [Vector2(0.017, 0.232), Vector2(0.02, 0.262),
-		Vector2(0.0, 0.268)], 10)
-	var strap := PackedVector3Array()
-	var radii := PackedVector2Array()
-	for i in 17:
-		var t := float(i) / 16.0
-		var a := lerpf(-0.2, PI + 0.2, t)
-		strap.append(Vector3(cos(a) * 0.1, 0.2 + sin(a) * 0.09, 0.0))
-		radii.append(Vector2(0.006, 0.004))
-	ProcMesh.tube(b.st(WeaponMeshes.LEATHER), strap, radii, 6, Vector3.BACK)
-	return b.commit(make_material)
+	return Kitchen.waterskin()
 
 
 ## Hoguera: un corro de piedras alrededor de la ceniza y unos leños en tienda. El origen es el
@@ -871,28 +843,8 @@ static func campfire() -> ArrayMesh:
 	return b.commit(make_material)
 
 
-## Banco de trabajo de la Edad de piedra, para el icono: tablero tosco sobre cuatro patas abiertas y,
-## encima, la losa de tallar con una lasca, el percutor y un cuenco. El origen es el suelo, en el
-## centro; el largo va en X.
 static func workbench() -> ArrayMesh:
-	var b := ProcMesh.Builder.new()
-	var top := 0.76
-	ProcMesh.box(b.st(WeaponMeshes.WOOD), Vector3(0.0, top - 0.05, 0.0), Vector3(1.22, 0.1, 0.46))
-	var legs := b.st(WeaponMeshes.DARK_WOOD)
-	for corner in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
-		var foot := Vector3(corner.x * 0.46, 0.0, corner.y * 0.34)
-		var head := Vector3(corner.x * 0.38, top - 0.08, corner.y * 0.14)
-		ProcMesh.tube(legs, PackedVector3Array([foot, head]), PackedVector2Array([Vector2(0.05, 0.05), Vector2(0.045, 0.045)]), 6)
-	var stone := b.st(WeaponMeshes.STONE)
-	ProcMesh.lathe(stone, [Vector2(0.0, top), Vector2(0.16, top), Vector2(0.17, top + 0.04), Vector2(0.14, top + 0.075),
-		Vector2(0.0, top + 0.08)], 8, Vector3(-0.27, 0.0, 0.0))
-	ProcMesh.lathe(stone, [Vector2(0.0, top), Vector2(0.06, top + 0.01), Vector2(0.065, top + 0.045),
-		Vector2(0.0, top + 0.08)], 7, Vector3(0.03, 0.0, 0.12))
-	ProcMesh.lathe(b.st(WeaponMeshes.FLINT), [Vector2(0.0, top + 0.075), Vector2(0.06, top + 0.08),
-		Vector2(0.0, top + 0.1)], 5, Vector3(-0.3, 0.0, 0.0))
-	ProcMesh.lathe(b.st(WeaponMeshes.DARK_WOOD), [Vector2(0.0, top), Vector2(0.06, top), Vector2(0.1, top + 0.06),
-		Vector2(0.105, top + 0.09), Vector2(0.0, top + 0.09)], 10, Vector3(0.38, 0.0, -0.02))
-	return b.commit(make_material)
+	return WorkshopMeshes.bench(false)
 
 
 ## Lingote de bronce: una barra colada en molde abierto, más ancha abajo, con la cara de arriba algo
@@ -926,30 +878,8 @@ static func smelting_furnace() -> ArrayMesh:
 	return FurnaceVisual.shell_mesh()
 
 
-## Forja del broncista, para el icono: el banco largo con los moldes y una espada encima, los lingotes
-## y el tocón con el yunque. El origen es el suelo, en el centro del banco.
 static func bronze_forge() -> ArrayMesh:
-	var b := ProcMesh.Builder.new()
-	var top := 0.76
-	WeaponMeshes.slab(b.st(WeaponMeshes.WOOD), Vector3(0.0, top - 0.05, 0.0), Vector3(1.44, 0.1, 0.48))
-	var legs := b.st(WeaponMeshes.DARK_WOOD)
-	for corner in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
-		var foot := Vector3(corner.x * 0.56, 0.0, corner.y * 0.34)
-		var head := Vector3(corner.x * 0.48, top - 0.08, corner.y * 0.14)
-		ProcMesh.tube(legs, PackedVector3Array([foot, head]), PackedVector2Array([Vector2(0.055, 0.055), Vector2(0.05, 0.05)]), 6,
-			Vector3.RIGHT, true, true)
-	var stone := b.st(WeaponMeshes.STONE)
-	WeaponMeshes.slab(stone, Vector3(-0.2, top + 0.025, 0.06), Vector3(0.92, 0.05, 0.17))
-	var bronze := b.st(WeaponMeshes.BRONZE)
-	WeaponMeshes.slab(bronze, Vector3(-0.15, top + 0.056, 0.06), Vector3(0.6, 0.012, 0.05))
-	WeaponMeshes.slab(bronze, Vector3(-0.5, top + 0.056, 0.06), Vector3(0.14, 0.014, 0.034))
-	for ingot in [[Vector3(0.38, top + 0.013, -0.13), 0.0], [Vector3(0.38, top + 0.013, -0.08), 0.0],
-			[Vector3(0.38, top + 0.039, -0.105), 1.5]]:
-		WeaponMeshes.slab(bronze, ingot[0], Vector3(0.11, 0.026, 0.045), Basis(Vector3.UP, ingot[1]))
-	ProcMesh.lathe(b.st(WeaponMeshes.BARK), [Vector2(0.24, 0.0), Vector2(0.2, 0.2), Vector2(0.2, 0.48),
-		Vector2(0.0, 0.49)], 12, Vector3(1.0, 0.0, 0.08))
-	WeaponMeshes.lump(stone, Vector3(1.0, 0.56, 0.08), 0.14, 211, 0.55, 0.12)
-	return b.commit(make_material, true)
+	return WorkshopMeshes.bench(true)
 
 
 # --- El campo ---------------------------------------------------------------------------------------
@@ -999,15 +929,7 @@ static func broad_beans() -> ArrayMesh:
 
 ## Habas tostadas: un puñado de habas pardas amontonadas.
 static func roasted_beans() -> ArrayMesh:
-	var b := ProcMesh.Builder.new()
-	var st := b.st(ROAST_BEAN)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 257
-	for k in 7:
-		var a := TAU * k / 6.0
-		var at := Vector3(cos(a), 0.0, sin(a)) * (0.0 if k == 6 else 0.022) + Vector3.UP * (0.008 if k == 6 else 0.0)
-		_lens(st, at + Vector3(rng.randf_range(-0.003, 0.003), 0.0, rng.randf_range(-0.003, 0.003)), 0.0115, 0.0075)
-	return b.commit(make_material)
+	return Kitchen.beans()
 
 
 ## Una lenteja de radio [radius] y grueso [thickness] tumbada, de cara a +Y, centrada en [at].
@@ -1019,32 +941,25 @@ static func _lens(st: SurfaceTool, at: Vector3, radius: float, thickness: float)
 ## Nabo: la raíz redonda, blanca abajo y morada arriba, con su rabillo y los arranques de las hojas.
 ## Con [roasted], asado: sin hojas y tostado.
 static func turnip(roasted: bool = false) -> ArrayMesh:
+	if roasted:
+		return Kitchen.roast_turnip()
 	var b := ProcMesh.Builder.new()
-	var low := b.st(ROAST_TURNIP if roasted else TURNIP_ROOT)
-	var high := b.st(ROAST_TURNIP if roasted else TURNIP_TOP)
-	var shrink := 0.88 if roasted else 1.0
+	var low := b.st(TURNIP_ROOT)
+	var high := b.st(TURNIP_TOP)
 	var bottom := [Vector2(0.0, -0.075), Vector2(0.002, -0.06), Vector2(0.008, -0.045), Vector2(0.024, -0.03),
 		Vector2(0.037, -0.012), Vector2(0.042, 0.004)]
 	var top := [Vector2(0.042, 0.004), Vector2(0.039, 0.018), Vector2(0.028, 0.032), Vector2(0.012, 0.04),
 		Vector2(0.0, 0.042)]
-	ProcMesh.lathe(low, _scaled(bottom, shrink), 14)
-	ProcMesh.lathe(high, _scaled(top, shrink), 14)
-	if not roasted:
-		var leaf := b.st(HERB)
-		for k in 4:
-			var a := TAU * k / 4.0 + 0.4
-			var out := Vector3(cos(a), 0.0, sin(a))
-			ProcMesh.tube(leaf, PackedVector3Array([Vector3.UP * 0.038, Vector3.UP * 0.06 + out * 0.012,
-				Vector3.UP * 0.075 + out * 0.03]), PackedVector2Array([Vector2(0.004, 0.003), Vector2(0.0035, 0.0025),
-				Vector2(0.002, 0.0015)]), 5)
+	ProcMesh.lathe(low, bottom, 14)
+	ProcMesh.lathe(high, top, 14)
+	var leaf := b.st(HERB)
+	for k in 4:
+		var a := TAU * k / 4.0 + 0.4
+		var out := Vector3(cos(a), 0.0, sin(a))
+		ProcMesh.tube(leaf, PackedVector3Array([Vector3.UP * 0.038, Vector3.UP * 0.06 + out * 0.012,
+			Vector3.UP * 0.075 + out * 0.03]), PackedVector2Array([Vector2(0.004, 0.003), Vector2(0.0035, 0.0025),
+			Vector2(0.002, 0.0015)]), 5)
 	return b.commit(make_material)
-
-
-static func _scaled(profile: Array, k: float) -> Array:
-	var out := []
-	for p: Vector2 in profile:
-		out.append(p * k)
-	return out
 
 
 ## Bolsita de cuero con semillas, atada al cuello, con unas pocas desparramadas al pie: [kind] es el
@@ -1068,44 +983,15 @@ static func seed_pouch(kind: StringName) -> ArrayMesh:
 
 ## Torta de cebada: un pan plano y redondo cocido en las piedras del fuego.
 static func flatbread() -> ArrayMesh:
-	var b := ProcMesh.Builder.new()
-	ProcMesh.lathe(b.st(BREAD), [Vector2(0.0, 0.0), Vector2(0.052, 0.0), Vector2(0.06, 0.006), Vector2(0.056, 0.013),
-		Vector2(0.03, 0.017), Vector2(0.0, 0.018)], 16)
-	return b.commit(make_material)
+	return Kitchen.flatbread()
 
 
 ## Cubo de ordeñar (wooden_bucket): duelas de madera algo abiertas hacia arriba, dos aros de cuero y
 ## un asa de cuerda en arco. El origen, en el fondo.
 static func bucket() -> ArrayMesh:
-	var b := ProcMesh.Builder.new()
-	ProcMesh.lathe(b.st(WeaponMeshes.WOOD), [Vector2(0.0, 0.0), Vector2(0.085, 0.0), Vector2(0.09, 0.012),
-		Vector2(0.108, 0.22), Vector2(0.1, 0.222), Vector2(0.083, 0.018), Vector2(0.0, 0.018)], 14)
-	for y in [0.045, 0.185]:
-		var r := lerpf(0.09, 0.108, (y - 0.012) / 0.208) + 0.003
-		ProcMesh.lathe(b.st(WeaponMeshes.LEATHER), [Vector2(r - 0.004, y - 0.012), Vector2(r, y - 0.012),
-			Vector2(r, y + 0.012), Vector2(r - 0.004, y + 0.012)], 14)
-	var handle := PackedVector3Array()
-	for k in 9:
-		var a := PI * k / 8.0
-		handle.append(Vector3(cos(a) * 0.104, 0.2 + sin(a) * 0.09, 0.0))
-	_tapered(b.st(WeaponMeshes.LEATHER), handle, 0.006, 0.006, 6)
-	return b.commit(make_material)
+	return Kitchen.bucket()
 
 
 ## Cuenco de madera con [kind] (PORRIDGE, las gachas; STEW, el guiso, con tropezones).
 static func bowl(kind: StringName) -> ArrayMesh:
-	var b := ProcMesh.Builder.new()
-	ProcMesh.lathe(b.st(WeaponMeshes.WOOD), [Vector2(0.0, 0.0), Vector2(0.03, 0.0), Vector2(0.052, 0.018),
-		Vector2(0.064, 0.042), Vector2(0.066, 0.048), Vector2(0.06, 0.047), Vector2(0.054, 0.03),
-		Vector2(0.03, 0.013), Vector2(0.0, 0.011)], 16)
-	ProcMesh.lathe(b.st(kind), [Vector2(0.057, 0.036), Vector2(0.03, 0.038), Vector2(0.0, 0.039)], 16)
-	if kind == STEW:
-		var rng := RandomNumberGenerator.new()
-		rng.seed = 269
-		for k in 6:
-			var a := TAU * k / 6.0 + rng.randf()
-			var r := rng.randf_range(0.01, 0.04)
-			var piece := b.st([TURNIP_ROOT, ROAST_BEAN, COOKED_MEAT][k % 3])
-			ProcMesh.lathe(piece, [Vector2(0.0, 0.034), Vector2(0.007, 0.038), Vector2(0.0, 0.043)], 6,
-				Vector3(cos(a) * r, 0.0, sin(a) * r))
-	return b.commit(make_material)
+	return Kitchen.bowl(kind == STEW)

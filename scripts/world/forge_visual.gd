@@ -2,22 +2,19 @@ class_name ForgeVisual
 extends Node3D
 
 ## Lo que se ve de la forja del broncista (la estación de armas y armaduras de la Edad del bronce):
-## - un banco de madera largo, el de Wooden Stool 02 agrandado como el banco de trabajo;
+## - un banco de madera largo con flejes de bronce (WorkshopMeshes);
 ## - encima, dos moldes de piedra, uno abierto con una espada recién colada, lingotes de bronce, un
-##   crisol de barro con un poso de metal y el martillo de piedra;
+##   crisol de barro con un poso de metal y, colgado delante, el martillo de piedra;
 ## - al lado, un tocón con una piedra de yunque y unas tenazas de madera verde apoyadas.
 ## Las piezas de Poly Haven (CC0) son las del banco de trabajo; la espada, los lingotes y el martillo,
 ## las mallas horneadas de sus objetos (si no están, no salen); lo demás sale de ProcMesh. El origen
 ## es el suelo, en el centro del banco, y el lado de trabajo mira a +Z. Lo usan Workstation y la vista
 ## previa al plantarla (SurvivalActions). Ver docs/items.md.
 
-const BENCH := preload("res://models/props/workbench/wooden_stool_02/wooden_stool_02_2k.gltf")
 const STONE := preload("res://models/props/workbench/stone_01/stone_01_1k.gltf")
 const SWORD := "res://data/items/meshes/weapons/bronze_sword.res"
 const HAMMER := "res://data/items/meshes/weapons/stone_hammer_01.res"
 const INGOT := "res://data/items/meshes/survival/bronze_ingot.res"
-## El taburete de 26 cm a 1,43 m de largo, 0,76 de alto y 0,49 de fondo.
-const BENCH_SCALE := Vector3(5.4, 4.2, 5.0)
 const TOP := 0.76
 ## Lo que ocupa el banco, para la colisión (Workstation.collision_size).
 const SIZE := Vector3(1.46, 0.76, 0.5)
@@ -45,9 +42,6 @@ static func warm_up() -> void:
 
 
 func _ready() -> void:
-	var bench: Node3D = BENCH.instantiate()
-	bench.scale = BENCH_SCALE
-	add_child(bench)
 	warm_up()
 	var props := MeshInstance3D.new()
 	props.mesh = _props
@@ -56,10 +50,10 @@ func _ready() -> void:
 	var anvil := _mesh(STONE)
 	if anvil != null:
 		_add(anvil, Basis(Vector3.UP, 0.4).scaled(Vector3(1.7, 1.2, 1.7)), STUMP + Vector3.UP * STUMP_HEIGHT)
-	# Tumbados con su +Y (la punta) hacia +X, el filo en horizontal.
+	# La pieza colada descansa en el molde y el martillo cuelga de dos espigas.
 	var flat := Basis(Vector3.BACK, -PI * 0.5)
 	_place(SWORD, flat, Vector3(-0.58, TOP + 0.056, 0.06))
-	_place(HAMMER, Basis(Vector3.BACK, PI * 0.5), Vector3(0.66, TOP + 0.032, 0.18))
+	_place(HAMMER, Basis(Vector3.UP, PI * 0.5), Vector3(0.34, 0.183, 0.298))
 	for ingot in [[Vector3(0.36, TOP, -0.1), 0.1], [Vector3(0.36, TOP, -0.16), -0.05],
 			[Vector3(0.37, TOP + 0.025, -0.13), 1.5], [Vector3(STUMP.x + 0.06, STUMP_HEIGHT + 0.0, STUMP.z - 0.12), 0.6]]:
 		_place(INGOT, Basis(Vector3.UP, ingot[1]), ingot[0])
@@ -82,18 +76,41 @@ static func _build_props() -> ArrayMesh:
 	# El tocón: corteza alrededor y la madera del corte arriba.
 	var bark := b.st(WeaponMeshes.BARK)
 	ProcMesh.lathe(bark, [Vector2(STUMP_RADIUS * 1.2, -0.04), Vector2(STUMP_RADIUS * 1.08, 0.06),
-		Vector2(STUMP_RADIUS, 0.2), Vector2(STUMP_RADIUS * 0.98, STUMP_HEIGHT - 0.01)], 12, STUMP, 2.0, 1.0)
+		Vector2(STUMP_RADIUS, 0.2), Vector2(STUMP_RADIUS * 0.98, STUMP_HEIGHT - 0.01)], 16, STUMP, 1.0, 1.0)
 	ProcMesh.lathe(b.st(WeaponMeshes.WOOD), [Vector2(STUMP_RADIUS * 0.98, STUMP_HEIGHT - 0.01),
-		Vector2(STUMP_RADIUS * 0.9, STUMP_HEIGHT), Vector2(0.0, STUMP_HEIGHT + 0.004)], 12, STUMP)
-	# Las tenazas: dos varas de madera verde atadas por la mitad, apoyadas en el tocón.
+		Vector2(STUMP_RADIUS * 0.9, STUMP_HEIGHT), Vector2(0.0, STUMP_HEIGHT + 0.004)], 16, STUMP)
+	for y in [0.115, 0.411]:
+		var radius := 0.213 if y < 0.2 else 0.202
+		ProcMesh.lathe(b.st(WeaponMeshes.BRONZE), [Vector2(radius - 0.007, y - 0.017),
+			Vector2(radius, y - 0.013), Vector2(radius, y + 0.013), Vector2(radius - 0.007, y + 0.017)], 16, STUMP)
 	var wood := b.st(WeaponMeshes.WOOD)
+	# Dos espigas en el frontal sostienen el martillo por la cabeza.
+	for x in [0.289, 0.391]:
+		ProcMesh.tube(wood, [Vector3(x, 0.666, 0.19), Vector3(x, 0.666, 0.342)],
+			[Vector2.ONE * 0.015, Vector2.ONE * 0.013], 8)
+	# Las tenazas descansan contra el tocón.
 	var foot := STUMP + Vector3(0.05, 0.0, STUMP_RADIUS + 0.28)
 	var lean := STUMP + Vector3(0.02, STUMP_HEIGHT - 0.04, STUMP_RADIUS + 0.02)
 	for side in [-1.0, 1.0]:
 		var spread := Vector3(side * 0.025, 0.0, 0.0)
-		ProcMesh.tube(wood, PackedVector3Array([foot + spread * 1.6, (foot + lean) * 0.5, lean + spread * 2.2 + Vector3.UP * 0.06]),
-			PackedVector2Array([Vector2(0.011, 0.011), Vector2(0.012, 0.012), Vector2(0.009, 0.009)]), 6)
-	return b.commit(FurnaceVisual.make_material)
+		ProcMesh.tube(wood, PackedVector3Array([foot - spread * 1.6, (foot + lean) * 0.5, lean + spread * 1.8, lean + spread * 0.85 + Vector3.UP * 0.06]),
+			PackedVector2Array([Vector2(0.011, 0.011), Vector2(0.012, 0.012), Vector2(0.017, 0.011), Vector2(0.009, 0.009)]), 8)
+	var joint := (foot + lean) * 0.5
+	ProcMesh.tube(b.st(WeaponMeshes.BRONZE), [joint - Vector3.BACK * 0.025, joint + Vector3.BACK * 0.025],
+		[Vector2.ONE * 0.019, Vector2.ONE * 0.019], 10)
+	return b.commit(_material)
+
+
+static func _material(kind: StringName) -> StandardMaterial3D:
+	if kind != WeaponMeshes.BARK:
+		return FurnaceVisual.make_material(kind)
+	var bark := StandardMaterial3D.new()
+	bark.albedo_texture = load("res://textures/planet/vegetation/tree/trunk/bark_pine_albedo.jpg")
+	bark.normal_enabled = true
+	bark.normal_texture = load("res://textures/planet/vegetation/tree/trunk/bark_pine_normal.jpg")
+	bark.roughness = 0.9
+	bark.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return bark
 
 
 ## Pone la malla horneada de [path] con su origen en [at], si está.

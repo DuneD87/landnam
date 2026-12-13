@@ -570,11 +570,11 @@ construcción: una casa de un poblado no pasa por ello a ser de la partida. Suen
 Pixabay, partidas por el silencio del medio en `door_open.wav` y `door_close.wav`, en mono para que
 suenen en su sitio (`tools/audio/build_door_sound.py`, créditos en `docs/door_audio_credits.md`).
 
-**La malla** (`DoorMesh`): tablas verticales con la foto del casco de los barcos, travesaños con
-riostras en Z por detrás, tiras de cuero crudo de bisagra y un asidero en cada cara. Es la de una celda
-de 1 m y se escala a la de la grid: lleva cinco tablas por bloque de ancho, un travesaño cada metro y
-pico de alto y las tiras más largas cuanto más ancha es. La comparten la hoja puesta, el fantasma, la
-vista del menú y los iconos:
+**La malla** (`DoorMesh`) tiene cinco tablas biseladas por celda de ancho. La cara exterior
+lleva dos travesaños, una roseta y bisagras de cuero con clavijas. Por detrás, las riostras en Z
+unen los travesaños. Hay una anilla en cada cara. La misma función genera puertas, portones y
+trampillas según las dimensiones, el lado de las bisagras y el acabado de madera normal o curtida.
+La hoja colocada, el fantasma, la vista del menú y los iconos usan esa geometría.
 
 ```sh
 godot --path . --script res://tools/items/bake_doors.gd -- --background

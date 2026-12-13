@@ -3,6 +3,7 @@ extends MeshInstance3D
 
 ## Bebedero: un dornajo bajo de tablas, calzado en dos traviesas y forrado de piel por dentro. A lo
 ## largo va X. La misma malla en el mundo y en la vista previa; el agua es aparte (WaterTrough).
+const C := preload("res://scripts/items/prop_carpentry.gd")
 static var _mesh: ArrayMesh
 
 ## Largo, ancho y alto por fuera (m), grueso de las tablas y altura del fondo por dentro.
@@ -22,33 +23,29 @@ func _ready() -> void:
 static func make_mesh() -> ArrayMesh:
 	if _mesh != null:
 		return _mesh
-	var builder := ProcMesh.Builder.new()
-	var wood := builder.st(WeaponMeshes.WOOD)
-	var hx := LENGTH * 0.5
-	var hz := WIDTH * 0.5
-	# Las dos traviesas en que se calza.
-	for end in [-1.0, 1.0]:
-		ProcMesh.box(wood, Vector3(end * (hx - 0.16), 0.04, 0.0), Vector3(0.12, 0.08, WIDTH + 0.12))
-	# El fondo y los costados.
-	ProcMesh.box(wood, Vector3(0.0, FLOOR - PLANK * 0.5, 0.0), Vector3(LENGTH, PLANK, WIDTH))
-	for side in [-1.0, 1.0]:
-		ProcMesh.box(wood, Vector3(0.0, (FLOOR - PLANK + HEIGHT) * 0.5, side * (hz - PLANK * 0.5)),
-			Vector3(LENGTH, HEIGHT - FLOOR + PLANK, PLANK))
-		ProcMesh.box(wood, Vector3(side * (hx - PLANK * 0.5), (FLOOR - PLANK + HEIGHT) * 0.5, 0.0),
-			Vector3(PLANK, HEIGHT - FLOOR + PLANK, WIDTH - PLANK * 2.0))
-	# El forro de piel: fondo y paredes por dentro, y doblado por encima del borde.
-	var hide := builder.st(SurvivalMeshes.HIDE)
-	var ix := hx - PLANK - LINING
-	var iz := hz - PLANK - LINING
-	ProcMesh.box(hide, Vector3(0.0, FLOOR + LINING * 0.5, 0.0), Vector3(ix * 2.0, LINING, iz * 2.0))
-	for side in [-1.0, 1.0]:
-		ProcMesh.box(hide, Vector3(0.0, (FLOOR + HEIGHT) * 0.5, side * (iz + LINING * 0.5)),
-			Vector3(ix * 2.0, HEIGHT - FLOOR, LINING))
-		ProcMesh.box(hide, Vector3(side * (ix + LINING * 0.5), (FLOOR + HEIGHT) * 0.5, 0.0),
-			Vector3(LINING, HEIGHT - FLOOR, iz * 2.0))
-		ProcMesh.box(hide, Vector3(0.0, HEIGHT + LINING * 0.5, side * (hz - PLANK * 0.5)),
-			Vector3(LENGTH - 0.04, LINING, PLANK + 0.03))
-	_mesh = builder.commit(SurvivalMeshes.make_material)
+	var b := ProcMesh.Builder.new()
+	var wood := b.st(WeaponMeshes.WOOD)
+	var half := Vector2(LENGTH, WIDTH) * 0.5
+	C.trough(b, half, FLOOR - PLANK, HEIGHT, PLANK)
+	var hide := b.st(WeaponMeshes.LEATHER)
+	var inside := inner()
+	var y := (FLOOR + HEIGHT) * 0.5
+	C.beam(hide, Vector3(-inside.x, FLOOR + LINING * 0.5, 0), Vector3(inside.x, FLOOR + LINING * 0.5, 0),
+		LINING, inside.y * 2, Color.WHITE)
+	for s: float in [-1, 1]:
+		var x := s * (half.x - 0.13)
+		C.beam(wood, Vector3(x, 0.04, -0.34), Vector3(x, 0.04, 0.34), 0.08, 0.137, C.WALNUT)
+		var z := s * (inside.y + LINING * 0.5)
+		C.beam(hide, Vector3(-inside.x, y, z), Vector3(inside.x, y, z), HEIGHT - FLOOR, LINING, Color.WHITE)
+		x = s * (inside.x + LINING * 0.5)
+		C.beam(hide, Vector3(x, y, -inside.y - LINING), Vector3(x, y, inside.y + LINING),
+			HEIGHT - FLOOR, LINING, Color.WHITE)
+		z = s * (half.y - PLANK * 0.5)
+		C.beam(hide, Vector3(-half.x, HEIGHT, z), Vector3(half.x, HEIGHT, z), LINING * 2, PLANK + 0.036, Color.WHITE)
+		for k in 27:
+			var p := Vector3(-0.61 + k * 0.046, HEIGHT + LINING, z)
+			C.rod(b.st(WeaponMeshes.CORD), p, p + Vector3(0.016, 0, 0), 0.0024, 0.0024)
+	_mesh = b.commit(C.material, true)
 	return _mesh
 
 

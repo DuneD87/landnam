@@ -2250,22 +2250,21 @@ func _update_trail(data: ItemData) -> void:
 
 
 ## Arco, cuerda y flecha donde los deja BowAnimRig (con animaciones) o ArcheryPose (procedural).
-## Mientras sube o baja, el arco pasa del agarre de colgar al de tirar sin saltos.
+## El clip ya mueve la mano al subir y bajar. Solo la pose procedural necesita fundir los marcos.
 func _place_bow(p: CombatPose, _data: ItemData) -> void:
-	var a: Object = p.bow_rig if _mixamo(&"bow") else p.archery
+	var animated := _mixamo(&"bow")
+	var a: Object = p.bow_rig if animated else p.archery
 	var visual := _weapon_node as RangedWeaponVisual
+	_weapon_node.top_level = true
 	if p.aim_weight <= 0.001:
-		_weapon_node.top_level = false
-		_weapon_node.transform = Transform3D.IDENTITY
+		_weapon_node.global_transform = BowAnimRig.hand_world(p)
 		_arrow_visual.visible = false
 		if visual != null:
 			visual.flex = 0.0
 			visual.set_draw_point(null)
 		return
-	_weapon_node.top_level = true
-	var hanging := p.bone_world_xform(HumanRig.LEFT_HAND_MIDDLE2) * LEFT_GRIP
 	var k := smoothstep(0.0, 0.7, p.aim_weight)
-	_weapon_node.global_transform = hanging.orthonormalized().interpolate_with(a.bow_xform, k)
+	_weapon_node.global_transform = a.bow_xform if animated else BowAnimRig.hand_world(p).interpolate_with(a.bow_xform, k)
 	if visual != null:
 		visual.flex = a.bow_flex
 		visual.set_draw_point(a.string_point if k > 0.95 else null)

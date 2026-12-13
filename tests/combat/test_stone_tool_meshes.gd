@@ -1,6 +1,7 @@
 extends SceneTree
 
-## Orientación exterior de modelos generados y horneados: índices, normales y materiales.
+## Herramientas de piedra y bronce. Compara los modelos generados con los equipables
+## y comprueba la orientación exterior de sus caras y sus normales.
 ## godot --headless --path . --script res://tests/combat/test_stone_tool_meshes.gd
 
 var failures := 0
@@ -14,9 +15,19 @@ func _run() -> void:
 	for entry in [["stone_axe_01", WeaponMeshes.stone_axe],
 			["stone_pickaxe_01", WeaponMeshes.stone_pickaxe],
 			["stone_hammer_01", WeaponMeshes.stone_hammer],
-			["stone_hoe_01", WeaponMeshes.stone_hoe]]:
-		_check_mesh((entry[1] as Callable).call(), entry[0] + " generado")
-		_check_mesh(load("res://data/items/meshes/weapons/%s.res" % entry[0]), entry[0] + " horneado")
+			["stone_hoe_01", WeaponMeshes.stone_hoe],
+			["bronze_axe", WeaponMeshes.bronze_axe],
+			["bronze_pickaxe", WeaponMeshes.bronze_pickaxe],
+			["bronze_hoe", WeaponMeshes.bronze_hoe]]:
+		var generated: ArrayMesh = (entry[1] as Callable).call()
+		var scene: Node3D = load("res://scenes/items/weapons/combat/%s.tscn" % entry[0]).instantiate()
+		var baked: Mesh = scene.get_node("Mesh").mesh
+		_check(scene.get_meta(&"grip_aligned", false), entry[0] + ": origen en el agarre")
+		_check(generated.get_aabb().is_equal_approx(baked.get_aabb()), entry[0] + ": dimensiones del equipable")
+		_check(generated.get_faces().size() == baked.get_faces().size(), entry[0] + ": triángulos del equipable")
+		_check_mesh(generated, entry[0] + " generado")
+		_check_mesh(baked, entry[0] + " horneado")
+		scene.free()
 	print("STONE TOOL MESH TESTS: %d failures" % failures)
 	quit(1 if failures > 0 else 0)
 

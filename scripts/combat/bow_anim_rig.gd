@@ -59,22 +59,32 @@ func face_clearance_weight() -> float:
 	return 0.0
 
 
+## El arco conserva el mismo marco de la palma tanto bajado como en alto.
+## El anclaje genérico de la falange gira al cerrar el puño en las posturas de arquero.
+static func _hand_skel(p: CombatPose) -> Transform3D:
+	var hand := p.hand_frame("Left")
+	var grip := p.bone_pos(HumanRig.LEFT_HAND) \
+		+ (hand.x * CombatPose.FIST_HANDLE.x + hand.y * CombatPose.FIST_HANDLE.y) * p.unit()
+	return Transform3D((hand * BOW_IN_HAND * Basis(Vector3.BACK, deg_to_rad(-CANT))).orthonormalized(), grip)
+
+
+static func hand_world(p: CombatPose) -> Transform3D:
+	return (p.skeleton().global_transform * _hand_skel(p)).orthonormalized()
+
+
 func apply(p: CombatPose) -> void:
 	var m := p.unit()
 	var to_world := p.skeleton().global_transform
 	var up := p.model_dir(Vector3.UP)
-	# Arco: la empuñadura en el puño cerrado, como un mango (CombatPose.FIST_HANDLE).
-	var hand := p.hand_frame("Left")
-	var grip := p.bone_pos(HumanRig.LEFT_HAND) \
-		+ (hand.x * CombatPose.FIST_HANDLE.x + hand.y * CombatPose.FIST_HANDLE.y) * m
-	var bow_skel := Transform3D((hand * BOW_IN_HAND * Basis(Vector3.BACK, deg_to_rad(-CANT))).orthonormalized(), grip)
+	var bow_skel := _hand_skel(p)
+	var grip := bow_skel.origin
 	# Cuerda entre el índice y el corazón de la derecha.
 	var fingers := (p.bone_pos(HumanRig.RIGHT_HAND_INDEX2) + p.bone_pos(HumanRig.RIGHT_HAND_MIDDLE2)) * 0.5
 	var brace := -WeaponMeshes.bow_tip(true).z
 	var rest := bow_skel * (Vector3(0, ArcheryPose.ARROW_REST, -brace) * m)
 	var arrow_rest := bow_skel * (Vector3(0, ArcheryPose.ARROW_REST, 0) * m)
 
-	bow_xform = Transform3D((to_world.basis * bow_skel.basis).orthonormalized(), to_world * bow_skel.origin)
+	bow_xform = (to_world * bow_skel).orthonormalized()
 	var drawing := clip == &"bow_draw" and time >= NOCK_T
 	string_pulled = drawing
 	string_point = to_world * (fingers if string_pulled else rest)

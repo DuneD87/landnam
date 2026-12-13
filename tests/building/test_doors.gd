@@ -87,6 +87,12 @@ func _check_items() -> void:
 		and box.position.y >= 0.0 and box.size.z < 0.2, "la malla de la puerta cabe en su hueco (%s)" % box)
 	check(DoorMesh.make(Vector2i(1, 3), -1) != mesh and DoorMesh.make(Vector2i(1, 3)) == mesh,
 		"una malla por lado de las bisagras, compartida")
+	for cells: Vector2i in [DoorDesign.MIN_SIZE, DoorDesign.MAX_SIZE]:
+		for side in [-1, 1]:
+			var bounds := DoorMesh.make(cells, side, DoorMesh.WEATHERED).get_aabb()
+			check(bounds.position.x >= -cells.x * 0.5 and bounds.end.x <= cells.x * 0.5
+				and bounds.position.y >= 0.0 and bounds.end.y <= cells.y and bounds.size.z < 0.2,
+				"la hoja curtida y sus herrajes caben en %s con bisagras en %d" % [cells, side])
 
 
 ## Un muro a lo largo de X sobre un suelo, con un hueco de [hole] × 3 desde x = 0.

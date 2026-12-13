@@ -173,6 +173,11 @@ la fragua, la cruz, el letrero colgado de un brazo con la seña de lo que se ven
 piel, el secadero con pescado colgado y la mercancía: cualquier objeto del juego, que se ve con su escena
 (`SettlementDecor.goods`, solo sus mallas). Los grandes llevan colisión.
 
+`SettlementDecor.prop_mesh` reutiliza una malla por adorno. `village_meshes.gd` genera los barriles,
+sacos, letreros, cruces, yunques, bastidores y secaderos. Cada secadero lleva siete ganchos con
+sardinas. El secadero y los puestos llaman a `FishingItem.fish` para montar el pescado antes de que
+la escena entre en el árbol.
+
 La herramienta no pisa las plantillas que ya existen; con `-- --templates` las rehace.
 
 ```sh

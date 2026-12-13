@@ -178,8 +178,8 @@ func _run() -> void:
 		var mesh: ArrayMesh = (entry[0] as Callable).call()
 		var mesh_path: String = SURVIVAL_MESH_DIR + item_name + ".res"
 		_check(ResourceSaver.save(mesh, mesh_path), mesh_path)
-		mesh = load(mesh_path)
 		if entry[4]:
+			mesh = load(mesh_path)
 			_save_scene(item_name, mesh, "", SURVIVAL_SCENE_DIR)
 		if meshes_only:
 			continue
@@ -262,8 +262,15 @@ static func render_weapon(tree: SceneTree, id: String, mesh: Mesh) -> void:
 
 
 static func render_survival(tree: SceneTree, id: String, mesh: Mesh) -> void:
-	var model := MeshInstance3D.new()
-	model.mesh = mesh
+	var model: Node3D
+	if id in ["stone_workbench", "bronze_forge"]:
+		# La escena añade los útiles. Usar el tablero recién horneado incluso si hay
+		# una versión anterior en la caché del catálogo.
+		model = load("res://scenes/world/%s_visual.tscn" % id).instantiate()
+		model.get_node("Bench").mesh = mesh
+	else:
+		model = MeshInstance3D.new()
+		model.mesh = mesh
 	var view: Array = SURVIVAL[id]
 	await ItemIconRenderer.render(tree, model, [view[1], view[2]], SURVIVAL_ICON_DIR + id + ".png", false, view[3])
 

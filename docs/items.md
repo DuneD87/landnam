@@ -506,8 +506,8 @@ godot --headless --path . res://tests/planet/test_terrain_leveling.tscn
 ### Lecho de pieles
 
 Se planta desde la barra rápida como la hoguera, sobre suelo llano (hasta 12°
-de pendiente y 16 cm de desnivel). Su malla es una cama de fibras sobre ramas,
-cubierta por una piel irregular y con una cabecera enrollada. La escena de
+de pendiente y 16 cm de desnivel). Sobre los listones del lecho descansan un jergón,
+una piel con pliegues, una manta de listas y una cabecera enrollada. La escena de
 vista previa y el icono usan la misma malla (`bedroll_visual.gd`);
 `tools/items/bake_bedroll.gd` hornea el icono con el estudio de luz común.
 
@@ -518,25 +518,28 @@ duerme va con el lecho, y pisarlo cuenta como estar en cubierta.
 
 ### Banco de trabajo
 
-- **Cómo se ve** (`StoneWorkbenchVisual`):
-  - un banco de madera tosca de 1,22 m de largo y 0,76 de alto, que es el modelo
-    *Wooden Stool 02* agrandado;
-  - encima, lo de tallar: una piedra de yunque con una lasca, un percutor, más
-    lascas, un cuenco tallado y un palo para un mango;
-  - al pie, unas piedras.
+El banco de piedra mide 1,22 m de largo y el tablero queda a 0,76 m del
+suelo. Sobre la piel cosida descansa la losa de talla. Del travesaño cuelgan
+tres punzones y una madeja de fibra. Junto al mazo de madera hay un cuenco y
+varias lascas. La balda inferior guarda los mangos de repuesto.
 
-  Las piezas son de [Poly Haven](https://polyhaven.com), CC0: *Wooden Stool 02*
-  y *Wooden Bowl 02* (Kuutti Siitonen), *Stone 01* (Dario Barresi y Rico
-  Cilliers) y *Namaqualand Stones 01* (Greg Zaal y Jenelle van Heerden), en
-  `models/props/workbench/`, y una rama de *Dry Branches Medium 01*, la de la
-  hoguera.
+Los dos bancos se generan en `scripts/items/workshop_meshes.gd`.
+`SurvivalMeshes.workbench()` y `SurvivalMeshes.bronze_forge()` producen las
+mallas que lleva el nodo `Bench` de cada escena visual. El mundo, la vista
+previa de colocación y el icono usan la misma escena con sus útiles.
+
+La madera aprovecha las texturas de *Wooden Stool 02*. El cuenco es *Wooden
+Bowl 02* (ambos de Kuutti Siitonen). Las piedras son *Stone 01* (Dario
+Barresi y Rico Cilliers) y *Namaqualand Stones 01* (Greg Zaal y Jenelle van
+Heerden). Todos son de [Poly Haven](https://polyhaven.com), CC0, en
+`models/props/workbench/`.
+
 - **Plantarlo:** como la hoguera, con la vista previa, aunque va casi derecho:
   - se inclina hasta 10° con la pendiente;
   - se apoya en lo más bajo del suelo (hasta 25 cm), y las patas del lado alto
     se clavan;
   - sale rojo con más de 24° de pendiente o más de 0,3 m de desnivel debajo;
   - pide 2 m hasta lo plantado más cerca.
-- El icono sale de una malla sencilla, `SurvivalMeshes.workbench()`.
 
 ### Horno de fundición
 
@@ -566,12 +569,12 @@ E junto a él abre su panel en la columna de la derecha (ver [ui.md](ui.md#horno
 - **Desmontar:** apagado y vacío, vuelve al inventario.
 - **Partida:** se guarda con lo que tiene dentro, el combustible que arde y lo que
   lleva fundido.
-- **Cómo se ve** (`FurnaceVisual`): una cuba de barro de 1,2 m, tiznada arriba,
-  con la boca en arco delante (+Z), por la que se ven las brasas, y la llama
-  asomando por la chimenea; una tobera de barro en el costado y dos fuelles de
-  piel en el suelo, con sus cañas y sus palos; al pie, un corro de piedras (las
-  del banco de trabajo) y unos tizones de carbón. Las piezas propias se ven por las
-  dos caras.
+- **Modelo** (`FurnaceVisual`). La cuba de barro mide 1,2 m y tiene un borde
+  tiznado, una cenefa en relieve y un zócalo de piedra. El arco frontal (+Z)
+  deja ver las brasas y por la chimenea asoma la llama. Dos fuelles de cuero
+  plegado conectan con la tobera del costado. La cuba, las piedras y los fuelles
+  forman una sola malla compartida. Las brasas tienen un material por horno para
+  que cada uno se encienda por separado.
 
 ### Forja del broncista
 
@@ -580,11 +583,12 @@ armaduras. Es cara: pide 6 lingotes de bronce, además de madera, piedra y piele
 y se hace en el banco de trabajo. Se planta y se usa como él (`Workstation`, 3,5 m
 de alcance). De momento hace el hacha, el pico y la azada de bronce y la espada.
 
-- **Cómo se ve** (`ForgeVisual`): el banco de Wooden Stool 02, más largo que el de
-  trabajo (1,43 m); encima, dos moldes de piedra, uno abierto con una espada recién
-  colada, tres lingotes, un crisol con un poso de bronce y el martillo de piedra; al
-  lado, un tocón con una piedra de yunque, otro lingote y unas tenazas de madera
-  verde apoyadas. La espada, los lingotes y el martillo son sus mallas horneadas.
+El banco de la forja mide 1,44 m de largo. Lleva flejes de bronce y una balda
+con carbón y moldes de repuesto. Encima hay dos moldes de piedra, una espada
+recién colada, tres lingotes y un crisol. El martillo cuelga de dos espigas
+en el frente. Al lado queda el tocón con una piedra de yunque, otro lingote
+y las tenazas. `ForgeVisual` usa las mallas de inventario de la espada,
+los lingotes y el martillo.
 
 ### Herramientas de bronce
 
@@ -611,7 +615,9 @@ pico**.
 El cofre de madera (`wooden_chest`) se fabrica a mano con 12 de madera y 2 pieles.
 Seleccionado en la barra, se planta como el banco de trabajo; E junto a él lo abre
 al lado del inventario del jugador. Tiene 24 huecos, configurados en su
-`StorageTrait`, y guarda su contenido con la partida.
+`StorageTrait`, y guarda su contenido con la partida. El cofre, su vista previa
+y los arcones de los poblados comparten la malla de `wooden_chest_visual.gd`,
+con tapa curva de duelas, correas cosidas, asas de cuerda y pasador de hueso.
 
 - Clic izquierdo: coger o colocar un montón; derecho: coger la mitad o colocar una unidad.
 - Mayús + clic: transferir al otro inventario lo que quepa; el sobrante sigue en origen.
@@ -698,8 +704,8 @@ el bono no se acumula al cargar varias veces. Ver [storage.md](storage.md).
 godot --path . --script res://tools/combat/bake_weapons.gd -- --only=seax,survival --background
 # Solo los materiales de caza y la fibra
 godot --path . --script res://tools/combat/bake_weapons.gd -- --only=bone,sinew,antler,boar_tusk,ivory,horn,plant_fiber --background
-# Solo el icono del banco de trabajo
-godot --path . --script res://tools/combat/bake_weapons.gd -- --only=stone_workbench --background
+# Los dos bancos, las siete herramientas y sus iconos
+godot --path . --script res://tools/combat/bake_weapons.gd -- --only=stone_axe_01,stone_pickaxe_01,stone_hammer_01,stone_hoe_01,bronze_axe,bronze_pickaxe,bronze_hoe,stone_workbench,bronze_forge --background
 # Lo de la Edad del bronce: herramientas, espada, lingote e iconos del horno y la forja
 godot --path . --script res://tools/combat/bake_weapons.gd -- --only=bronze_axe,bronze_pickaxe,bronze_hoe,bronze_sword,bronze_ingot,smelting_furnace,bronze_forge --background
 # Nombres, grupos, rasgos y objetos nuevos del catálogo

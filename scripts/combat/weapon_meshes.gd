@@ -588,108 +588,223 @@ static func bone_dagger() -> ArrayMesh:
 ## cabeza queda entre 0,40 y 0,62 m sobre el puño, dentro de su tramo de golpe en ItemData.
 static func stone_axe() -> ArrayMesh:
 	var b := ProcMesh.Builder.new()
-	_stone_tool_haft(b)
+	_tool_haft(b)
 	# Cuña tallada: gruesa en el enmangue y abierta hacia un filo ancho, casi sin espesor.
 	_stone_tool_head(b.st(STONE), [
 		Vector4(-0.080, 0.520, 0.040, 0.012), Vector4(-0.055, 0.525, 0.060, 0.030),
 		Vector4(0.005, 0.530, 0.066, 0.039), Vector4(0.070, 0.520, 0.086, 0.030),
-		Vector4(0.145, 0.505, 0.105, 0.016), Vector4(0.205, 0.500, 0.098, 0.0015),
-	])
-	_stone_tool_binding(b)
-	return b.commit(make_material, true)
+		Vector4(0.147, 0.501, 0.098, 0.022), Vector4(0.191, 0.493, 0.104, 0.012),
+		Vector4(0.209, 0.492, 0.098, 0.002),
+	], 0.026)
+	_stone_tool_binding(b, 0.53, 0.066, 0.04)
+	return b.commit(_tool_material, true)
 
 
 ## Pico lítico: piedra alargada de dos puntas, curvada hacia el golpe y atada al astil.
 static func stone_pickaxe() -> ArrayMesh:
 	var b := ProcMesh.Builder.new()
-	_stone_tool_haft(b)
+	_tool_haft(b)
 	_stone_tool_head(b.st(STONE), [
 		Vector4(-0.200, 0.465, 0.0015, 0.0015), Vector4(-0.150, 0.505, 0.018, 0.012),
 		Vector4(-0.080, 0.535, 0.031, 0.024), Vector4(0.000, 0.545, 0.045, 0.037),
-		Vector4(0.065, 0.540, 0.036, 0.030), Vector4(0.140, 0.510, 0.021, 0.016),
-		Vector4(0.240, 0.455, 0.0015, 0.0015),
+		Vector4(0.065, 0.540, 0.036, 0.030), Vector4(0.140, 0.510, 0.024, 0.017),
+		Vector4(0.205, 0.477, 0.012, 0.01), Vector4(0.240, 0.455, 0.003, 0.003),
 	])
-	_stone_tool_binding(b, 0.586, 0.542)
-	return b.commit(make_material, true)
+	_stone_tool_binding(b, 0.545, 0.046, 0.037)
+	return b.commit(_tool_material, true)
 
 
 ## Martillo de construir: un canto escuadrado y romo, cruzado al astil con la cara de golpe hacia
 ## delante (+Z) y una cola más corta detrás, atado como el hacha y el pico.
 static func stone_hammer() -> ArrayMesh:
 	var b := ProcMesh.Builder.new()
-	_stone_tool_haft(b)
+	_tool_haft(b)
 	_stone_tool_head(b.st(STONE), [
 		Vector4(-0.078, 0.524, 0.030, 0.026), Vector4(-0.070, 0.525, 0.040, 0.034),
 		Vector4(-0.030, 0.528, 0.046, 0.039), Vector4(0.020, 0.530, 0.048, 0.041),
 		Vector4(0.070, 0.528, 0.046, 0.040), Vector4(0.104, 0.526, 0.042, 0.037),
 		Vector4(0.114, 0.525, 0.034, 0.030),
 	])
-	_stone_tool_binding(b)
-	return b.commit(make_material, true)
+	_stone_tool_binding(b, 0.53, 0.048, 0.041)
+	return b.commit(_tool_material, true)
 
 
 ## Azada de piedra: una laja ancha y fina atravesada al astil como una azuela, con el filo hacia
 ## delante (+Z) y caída hacia el puño (unos 60° con el astil), atada como el hacha y el pico.
 static func stone_hoe() -> ArrayMesh:
 	var b := ProcMesh.Builder.new()
-	_stone_tool_haft(b)
+	_tool_haft(b)
 	_stone_tool_head(b.st(STONE), [
 		Vector4(-0.050, 0.530, 0.024, 0.024), Vector4(-0.005, 0.530, 0.032, 0.034),
 		Vector4(0.045, 0.522, 0.026, 0.044), Vector4(0.100, 0.500, 0.018, 0.058),
 		Vector4(0.160, 0.470, 0.011, 0.068), Vector4(0.215, 0.436, 0.005, 0.070),
 		Vector4(0.240, 0.420, 0.0015, 0.062),
-	])
-	_stone_tool_binding(b)
-	return b.commit(make_material, true)
+	], -0.013)
+	_stone_tool_binding(b, 0.53, 0.034, 0.038)
+	return b.commit(_tool_material, true)
 
 
-static func _stone_tool_haft(b: ProcMesh.Builder) -> void:
-	ProcMesh.lathe(b.st(WOOD), [Vector2(0.0, -0.17), Vector2(0.019, -0.165),
-		Vector2(0.022, -0.14), Vector2(0.0175, 0.0), Vector2(0.019, 0.30),
-		Vector2(0.023, 0.48), Vector2(0.021, 0.585), Vector2(0.0, 0.595)],
-		9, Vector3.ZERO, 1.0, 1.5)
-	wrapped_grip(b.st(LEATHER), -0.12, 0.08, 0.019, 9)
+## Atlas de Wooden Stool 02 (Poly Haven). Las UV de cada pieza eligen una zona de veta continua.
+static func hewn_wood() -> StandardMaterial3D:
+	const ATLAS := "res://models/props/workbench/wooden_stool_02/textures/wooden_stool_02_"
+	var mat := StandardMaterial3D.new()
+	mat.resource_name = WOOD
+	mat.albedo_texture = load(ATLAS + "diff_2k.jpg")
+	mat.normal_enabled = true
+	mat.normal_texture = load(ATLAS + "nor_gl_2k.jpg")
+	mat.normal_scale = 0.68
+	mat.roughness_texture = load(ATLAS + "arm_2k.jpg")
+	mat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
+	return mat
 
 
-## Secciones XY a lo largo de Z: (z, altura central, semialtura, semigrosor). Los hombros
-## forman las facetas de talla y el perfil irregular rompe el aspecto de una hoja de metal.
-static func _stone_tool_head(st: SurfaceTool, sections: Array) -> void:
+static func _tool_material(kind: StringName) -> StandardMaterial3D:
+	if kind == WOOD:
+		return hewn_wood()
+	var mat := make_material(kind)
+	match kind:
+		LEATHER:
+			mat = load("res://models/equipable/stone_age/fur/leather.tres").duplicate()
+			mat.albedo_color = Color("6b4034")
+			mat.uv1_scale = Vector3.ONE
+		STONE:
+			mat.albedo_texture = ProcMesh.noise_texture(Color("35404a"), Color("78828a"), 4.0, 27)
+			mat.roughness = 0.61
+		CORD:
+			mat.albedo_texture = ProcMesh.noise_texture(Color("966d47"), Color("ffe6bc"), 6.0, 36)
+			mat.albedo_color = Color("c6a37f")
+		BRONZE:
+			mat.roughness = 0.5
+	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
+	return mat
+
+
+## Astil con el talón ensanchado y una ligera curva por encima del puño. La sección
+## en el origen sigue centrada en la mano. Las caras de las vueltas se solapan en hélice.
+static func _tool_haft(b: ProcMesh.Builder, bronze := false) -> void:
+	var wood := b.st(WOOD)
+	var sections := [
+		Vector3(-0.17, 0.018, 0), Vector3(-0.163, 0.025, 0), Vector3(-0.145, 0.026, 0),
+		Vector3(-0.117, 0.019, 0), Vector3(0.113, 0.018, 0), Vector3(0.20, 0.019, -0.003),
+		Vector3(0.32, 0.021, -0.008), Vector3(0.40, 0.023, -0.003), Vector3(0.45, 0.024, 0),
+		Vector3(0.56, 0.024, 0), Vector3(0.581, 0.022, 0), Vector3(0.588, 0.017, 0)]
+	var tint := Color("bd8c73") if bronze else Color("e6c4a0")
+	for i in sections.size():
+		var p: Vector3 = sections[i]
+		wood.set_color(tint.darkened(0.28) if i in [0, 3, 8, 9] else tint)
+		for j in 13:
+			var a := TAU * j / 12
+			var pos := Vector3(p.y * cos(a), p.x, p.z + p.y * sin(a) * 1.05)
+			ProcMesh.emit(wood, Vector2(0.798 + j * 0.009, 0.57 + (p.x + 0.17) * 0.337), pos)
+			if i > 0 and j > 0:
+				var k := i * 13 + j
+				for idx in [k - 14, k - 1, k - 13, k - 13, k - 1, k]:
+					wood.add_index(idx)
+	for j in range(1, 11):
+		var last := (sections.size() - 1) * 13
+		ProcMesh._tri(wood, 0, j, j + 1, false)
+		ProcMesh._tri(wood, last, last + j, last + j + 1, true)
+	var hide := b.st(LEATHER)
+	_wrap(hide, -0.119, 0.097, 0.021, 10)
+	var trim := b.st(BRONZE if bronze else CORD)
+	trim.set_color(Color.WHITE)
+	for y in [-0.12, 0.097]:
+		ProcMesh.lathe(trim, [Vector2(0.02, y - 0.006), Vector2(0.024, y - 0.004),
+			Vector2(0.024, y + 0.004), Vector2(0.02, y + 0.006)], 12)
+	if bronze:
+		_wrap(hide, 0.385, 0.48, 0.025, 5)
+
+
+static func _wrap(st: SurfaceTool, start: float, end: float, radius: float, turns: int) -> void:
+	var base := ProcMesh.vertex_count(st)
+	var pitch := (end - start) / (turns + 1)
+	for i in turns * 3 + 3:
+		var t := float(i - 1) / 3.0
+		var seam := i == 0 or i == turns * 3 + 2
+		var r: float = radius * (0.968 if seam else [1.065, 1.04, 0.968][(i - 1) % 3])
+		st.set_color(Color("906958") if i % 3 == 0 else Color.WHITE)
+		for j in 13:
+			var u := float(j) / 12.0
+			var y := start + pitch * (t + u)
+			if seam:
+				y = start - 0.001 if i == 0 else end + 0.001
+			ProcMesh.emit(st, Vector2(u, t * 1.8 / turns), Vector3(cos(u * TAU) * r, y, sin(u * TAU) * r))
+			if i > 0 and j > 0:
+				var k := base + i * 13 + j
+				for idx in [k - 14, k - 1, k - 13, k - 13, k - 1, k]:
+					st.add_index(idx)
+
+
+## Secciones XY a lo largo de Z. Las caras laterales forman crestas irregulares y
+## el último tramo se aclara en el canto. Los vértices compartidos evitan grietas.
+static func _stone_tool_head(st: SurfaceTool, sections: Array, curve := 0.0) -> void:
 	ProcMesh.set_flat(st, true)
 	var rings := []
+	var profile := [Vector2(-0.38, -1), Vector2(0.34, -1), Vector2(0.82, -0.78),
+		Vector2(1, -0.33), Vector2(0.94, 0.27), Vector2(0.77, 0.79),
+		Vector2(0.32, 1), Vector2(-0.35, 1), Vector2(-0.74, 0.79),
+		Vector2(-0.99, 0.27), Vector2(-1, -0.33), Vector2(-0.78, -0.78)]
 	for i in sections.size():
 		var p: Vector4 = sections[i]
-		var h := p.z
-		var w := p.w
-		var ridge := 0.08 * h * sin(float(i) * 2.3)
-		rings.append(PackedVector3Array([
-			Vector3(-w * 0.35, p.y - h, p.x), Vector3(w * 0.35, p.y - h, p.x),
-			Vector3(w, p.y - h * 0.45 + ridge, p.x), Vector3(w * 0.92, p.y + h * 0.50 + ridge, p.x),
-			Vector3(w * 0.30, p.y + h, p.x), Vector3(-w * 0.30, p.y + h, p.x),
-			Vector3(-w * 0.95, p.y + h * 0.42 - ridge, p.x), Vector3(-w, p.y - h * 0.52 - ridge, p.x),
-		]))
-	ProcMesh.loft(st, rings)
+		var ring := PackedVector3Array()
+		for j in profile.size():
+			var v: Vector2 = profile[j]
+			var chip := 0.0 if i == 0 or i == sections.size() - 1 else sin(j * 13.7 + i * 5.4)
+			if absf(v.y) == 1.0:
+				chip *= 0.22
+			var z := p.x + 0.003 * chip
+			if i >= sections.size() - 2:
+				z -= absf(curve) * pow(v.y if curve > 0.0 else v.x, 2)
+			ring.append(Vector3(v.x * p.w * (1.0 + 0.088 * chip), p.y + p.z * (v.y + 0.074 * chip), z))
+		rings.append(ring)
+	for i in rings.size() - 1:
+		for j in profile.size():
+			var k := (j + 1) % profile.size()
+			var shade := 0.836 + 0.16 * sin(i * 42.6 + j * 34.7)
+			if i == rings.size() - 2:
+				shade = 1.0
+			st.set_color(Color(shade, shade, shade))
+			ProcMesh.quad(st, rings[i][j], rings[i][k], rings[i + 1][k], rings[i + 1][j])
+	st.set_color(Color("b1a99e"))
+	ProcMesh.fan(st, rings.front(), true)
+	st.set_color(Color.WHITE)
+	if curve > 0.0:
+		# La tapa curva se cierra a lo ancho. Un abanico desde el centro la hundiría.
+		var end: PackedVector3Array = rings.back()
+		for j in 5:
+			ProcMesh.quad(st, end[-j], end[j + 1], end[j + 2], end[-j - 1])
+	else:
+		ProcMesh.fan(st, rings.back(), false)
 
 
-static func _stone_tool_binding(b: ProcMesh.Builder, top: float = 0.600, middle: float = 0.530) -> void:
+## Dos pares de lazadas cruzadas. El contorno de cada cabeza determina el hombro
+## y la altura a la que las lazadas vuelven al astil.
+static func _stone_tool_binding(b: ProcMesh.Builder, middle: float, height: float, width: float) -> void:
 	var cord := b.st(CORD)
-	wrapped_grip(cord, 0.405, 0.475, 0.024, 8)
-	# Dos lazadas diagonales abrazan la piedra y vuelven bajo el enmangue.
-	for side in [-1.0, 1.0]:
-		var points := PackedVector3Array([
-			Vector3(-0.022, 0.465, -side * 0.016),
-			Vector3(-0.039, middle - 0.030, -side * 0.012),
-			Vector3(-0.037, middle + 0.025, side * 0.012),
-			Vector3(-0.012, top, side * 0.025), Vector3(0.012, top, side * 0.025),
-			Vector3(0.037, middle + 0.025, side * 0.012),
-			Vector3(0.039, middle - 0.030, -side * 0.012),
-			Vector3(0.022, 0.465, -side * 0.016),
-		])
-		points.append(points[0])
-		var radii := PackedVector2Array()
-		for k in points.size():
-			radii.append(Vector2(0.0035, 0.0035))
-		# Estas mallas se cierran con commit(..., true): el tubo, al revés, queda bien tras la vuelta.
-		ProcMesh.tube(cord, points, radii, 5, Vector3.BACK, false, true)
+	var collar := middle - height
+	_wrap(b.st(LEATHER), collar - 0.085, collar + 0.008, 0.026, 5)
+	_wrap(cord, collar - 0.065, collar - 0.015, 0.028, 6)
+	cord.set_color(Color.WHITE)
+	var crown := middle + height
+	for side: float in [-1, 1]:
+		for offset: float in [-0.005, 0.005]:
+			var path := PackedVector3Array()
+			var radii := PackedVector2Array()
+			var half := [Vector3(0.015, collar - 0.037, -0.011),
+				Vector3(0.029, collar - 0.006, -0.017), Vector3(width, middle - height * 0.55, -0.012),
+				Vector3(width + 0.004, middle, 0), Vector3(width + 0.001, middle + height * 0.54, 0.012),
+				Vector3(width * 0.69, crown - 0.008, 0.021), Vector3(0.012, crown, 0.024)]
+			for i in 14:
+				var point: Vector3 = half[i if i < 7 else 13 - i]
+				point.x *= (1.0 if i < 7 else -1.0) * (1.06 if side > 0 else 1.0)
+				point.z = side * point.z + offset
+				path.append(point)
+				radii.append(Vector2.ONE * 0.005)
+			ProcMesh.tube(cord, path, radii, 6, Vector3.BACK, true, true)
 
 
 ## Maza de piedra: un canto rodado atado en la punta de un mango de madera, con tendón cruzado sobre
@@ -810,7 +925,7 @@ static func bone_shield() -> ArrayMesh:
 ## de media luna, atravesada por el mismo astil que el hacha de piedra.
 static func bronze_axe() -> ArrayMesh:
 	var b := ProcMesh.Builder.new()
-	_stone_tool_haft(b)
+	_tool_haft(b, true)
 	_bronze_head(b.st(BRONZE), [
 		Vector4(-0.045, 0.528, 0.018, 0.010), Vector4(-0.030, 0.528, 0.030, 0.026),
 		Vector4(0.030, 0.528, 0.030, 0.026), Vector4(0.060, 0.526, 0.026, 0.012),
@@ -818,13 +933,13 @@ static func bronze_axe() -> ArrayMesh:
 		Vector4(0.192, 0.518, 0.074, 0.0012),
 	])
 	_bronze_socket(b)
-	return b.commit(make_material, true)
+	return b.commit(_tool_material, true)
 
 
 ## Pico de bronce: dos puntas largas y delgadas, curvadas hacia el golpe, de un cubo en el astil.
 static func bronze_pickaxe() -> ArrayMesh:
 	var b := ProcMesh.Builder.new()
-	_stone_tool_haft(b)
+	_tool_haft(b, true)
 	_bronze_head(b.st(BRONZE), [
 		Vector4(-0.215, 0.470, 0.0012, 0.0012), Vector4(-0.160, 0.505, 0.012, 0.009),
 		Vector4(-0.070, 0.530, 0.020, 0.016), Vector4(-0.030, 0.536, 0.030, 0.027),
@@ -832,14 +947,14 @@ static func bronze_pickaxe() -> ArrayMesh:
 		Vector4(0.170, 0.500, 0.012, 0.009), Vector4(0.255, 0.452, 0.0012, 0.0012),
 	])
 	_bronze_socket(b)
-	return b.commit(make_material, true)
+	return b.commit(_tool_material, true)
 
 
 ## Azada de bronce: una hoja ancha y delgada, caída hacia el puño como la de piedra, colada con su
 ## cubo.
 static func bronze_hoe() -> ArrayMesh:
 	var b := ProcMesh.Builder.new()
-	_stone_tool_haft(b)
+	_tool_haft(b, true)
 	_bronze_head(b.st(BRONZE), [
 		Vector4(-0.030, 0.530, 0.030, 0.026), Vector4(0.030, 0.530, 0.030, 0.026),
 		Vector4(0.060, 0.520, 0.020, 0.040), Vector4(0.110, 0.496, 0.010, 0.062),
@@ -847,7 +962,7 @@ static func bronze_hoe() -> ArrayMesh:
 		Vector4(0.245, 0.424, 0.0012, 0.068),
 	])
 	_bronze_socket(b)
-	return b.commit(make_material, true)
+	return b.commit(_tool_material, true)
 
 
 ## Secciones a lo largo de Z, como las de piedra (_stone_tool_head: z, altura central, semialtura,
@@ -871,7 +986,13 @@ static func _bronze_head(st: SurfaceTool, sections: Array) -> void:
 static func _bronze_socket(b: ProcMesh.Builder) -> void:
 	ProcMesh.lathe(b.st(BRONZE), [Vector2(0.024, 0.485), Vector2(0.03, 0.49), Vector2(0.03, 0.5),
 		Vector2(0.027, 0.505), Vector2(0.027, 0.555), Vector2(0.03, 0.56), Vector2(0.03, 0.57),
-		Vector2(0.024, 0.575)], 10)
+		Vector2(0.024, 0.575)], 14)
+	var patina := b.st(PATINA)
+	for y in [0.477, 0.508, 0.553]:
+		ProcMesh.lathe(patina, [Vector2(0.024, y - 0.005), Vector2(0.029, y - 0.003),
+			Vector2(0.029, y + 0.003), Vector2(0.024, y + 0.005)], 14)
+	ProcMesh.lathe(b.st(BRONZE), [Vector2(0.026, 0.459), Vector2(0.031, 0.463),
+		Vector2(0.031, 0.47), Vector2(0.026, 0.473)], 14)
 
 
 ## Dos lunas enfrentadas. La garganta es estrecha y cada filo se abre en abanico.

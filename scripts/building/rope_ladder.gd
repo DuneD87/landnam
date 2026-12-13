@@ -29,6 +29,7 @@ const WATER_DEPTH := 1.2
 const LENGTH_STEP := 0.05
 ## Material de los cabos: fibra torcida, más parda que la fibra suelta.
 const ROPE := &"rope"
+const C := preload("res://scripts/items/prop_carpentry.gd")
 
 var length := 3.0
 var _mesh: MeshInstance3D
@@ -141,8 +142,10 @@ static func make_mesh(ladder_length: float, thickness: float = 1.0) -> ArrayMesh
 	for side in [-1.0, 1.0]:
 		var x: float = side * WIDTH * 0.5
 		# La estaca, clavada encima del bloque, y el cabo que sale de ella y dobla el canto.
-		ProcMesh.tube(wood, PackedVector3Array([Vector3(x, 0.02, -STAKE_IN), Vector3(x, -0.13, -STAKE_IN)]),
-			PackedVector2Array([Vector2.ONE * 0.016, Vector2.ONE * 0.024]), 6)
+		C.beam(wood, Vector3(x, 0.02, -STAKE_IN), Vector3(x, -0.13, -STAKE_IN), 0.052, 0.054, C.WALNUT)
+		for j in 3:
+			C.loop(rope, Vector3(x, -0.041 - j * 0.014, -STAKE_IN), Vector3.RIGHT * 0.033,
+				Vector3.BACK * 0.034, 0.008)
 		var r := ROPE_RADIUS * thickness
 		var points := PackedVector3Array([Vector3(x, -0.05, -STAKE_IN), Vector3(x, -r, -STAKE_IN + 0.04),
 			Vector3(x, -r, -0.02), Vector3(x, -r * 0.7, r * 0.7), Vector3(x, 0.03, STANDOFF)])
@@ -155,28 +158,23 @@ static func make_mesh(ladder_length: float, thickness: float = 1.0) -> ArrayMesh
 				radii.append(Vector2.ONE * r * (1.8 if k == 0.0 else 1.0))
 		points.append(Vector3(x, ladder_length, STANDOFF))
 		radii.append(Vector2.ONE * r * 0.8)
-		ProcMesh.tube(rope, points, radii, 6)
+		ProcMesh.tube(rope, points, radii, 8, Vector3.RIGHT, true, true)
 	for rung in rungs:
 		var half := WIDTH * 0.5 + rng.randf_range(0.04, 0.07)
 		var tilt := rng.randf_range(-0.012, 0.012)
-		ProcMesh.tube(wood, PackedVector3Array([Vector3(-half, rung - tilt, STANDOFF),
-			Vector3(0.0, rung + rng.randf_range(-0.004, 0.004), STANDOFF + rng.randf_range(-0.006, 0.006)),
-			Vector3(half, rung + tilt, STANDOFF)]),
-			PackedVector2Array([Vector2.ONE * RUNG_RADIUS * thickness * rng.randf_range(0.75, 0.9),
-				Vector2.ONE * RUNG_RADIUS * thickness * rng.randf_range(0.95, 1.1),
-				Vector2.ONE * RUNG_RADIUS * thickness * rng.randf_range(0.75, 0.9)]),
-			7, Vector3.UP)
-	return builder.commit(_material)
+		var mid := Vector3(0, rung, STANDOFF)
+		var axis := Vector3(half, tilt, 0)
+		C.beam(wood, mid - axis, mid + axis, RUNG_RADIUS * 2 * thickness, RUNG_RADIUS * 2.4 * thickness,
+			C.OAK.darkened(rng.randf_range(0, 0.19)))
+		for s: float in [-1, 1]:
+			var at := mid + axis * (s * WIDTH * 0.5 / half)
+			var r := RUNG_RADIUS * thickness
+			C.loop(rope, at, Vector3(1, s, 0) * r * 1.68, Vector3.BACK * r * 1.42, r * 0.38, 8)
+			C.loop(rope, at, Vector3(1, -s, 0) * r * 1.68, Vector3.BACK * r * 1.56, r * 0.38, 8)
+	return builder.commit(_material, true)
 
 
 static func _material(kind: StringName) -> Material:
 	if not _materials.has(kind):
-		if kind == ROPE:
-			var rope := StandardMaterial3D.new()
-			rope.resource_name = String(ROPE)
-			rope.albedo_texture = ProcMesh.noise_texture(Color(0.40, 0.32, 0.20), Color(0.70, 0.60, 0.42), 9.0, 2207)
-			rope.roughness = 0.95
-			_materials[kind] = rope
-		else:
-			_materials[kind] = SurvivalMeshes.make_material(kind)
+		_materials[kind] = C.rope_material() if kind == ROPE else WeaponMeshes.hewn_wood()
 	return _materials[kind]

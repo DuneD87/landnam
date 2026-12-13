@@ -81,6 +81,11 @@ func _check_coal() -> void:
 	var furnace := _furnace(3, 1, &"coal", 1)
 	check(furnace.current_recipe() == recipe, "con 3 de malaquita y 1 de casiterita, funde bronce")
 	check(furnace.ignite() and furnace.lit, "con carbón enciende")
+	var cold := _furnace(0, 0)
+	check(furnace._visual._glow.emission_energy_multiplier > 0.0
+		and cold._visual._glow.emission_energy_multiplier == 0.0,
+		"las brasas de cada horno se encienden por separado")
+	cold.free()
 	furnace.advance(recipe.time * 0.5)
 	check(is_equal_approx(furnace.smelt_ratio(), 0.5) and _ingots(furnace) == 0, "a medio tiempo, la mitad (%.2f)" % furnace.smelt_ratio())
 	furnace.advance(recipe.time * 0.5 + 0.01)

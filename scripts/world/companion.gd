@@ -3080,8 +3080,8 @@ func _sit(walked: bool) -> void:
 	_anim_player.play(ANIM_SEATED, 0.0)
 	_anim_player.advance(0.0)
 	var facing := Basis(Vector3.UP, PI)
-	# En la iglesia, con las articulaciones de su cuerpo (las bancadas de remo se ajustaron a ojo sin ellas).
-	_seat_pose = Transform3D(facing, bench.seat_point() - facing * _hips_in_body(bench is ChurchSeat))
+	# La cadera debe quedar apoyada también en reposo, antes de que intervenga RowingPose.
+	_seat_pose = Transform3D(facing, bench.seat_point() - facing * _hips_in_body())
 	if _rowing_pose == null:
 		_rowing_pose = RowingPoseScript.new()
 		_rowing_pose.frame_node = self
@@ -3102,17 +3102,15 @@ func _sit(walked: bool) -> void:
 	_process(0.0)
 
 
-## Dónde quedan las caderas en su marco, con la pose que tiene ahora y (con [with_body]) su cuerpo: las articulaciones las
+## Dónde quedan las caderas en su marco con su pose y sus proporciones. Las articulaciones las
 ## mueve BodyProportions cada fotograma sobre la animación (a quien tiene las piernas más cortas, la cadera
 ## más abajo), y lo que deja un modificador no queda en la pose que se lee aquí; sin sumarlo, las de piernas
 ## cortas se sentaban hundidas en el banco (y con los pies metidos en el suelo).
-func _hips_in_body(with_body := true) -> Vector3:
+func _hips_in_body() -> Vector3:
 	var skeleton := _model.get_node_or_null("Armature/Skeleton3D") as Skeleton3D
 	var bone := skeleton.find_bone(HIPS) if skeleton != null else -1
 	if bone < 0:
 		return Vector3(0.0, 0.55, 0.0)
-	if not with_body:
-		return global_transform.affine_inverse() * (skeleton.global_transform * skeleton.get_bone_global_pose(bone).origin)
 	var offsets := {}
 	for child in skeleton.get_children():
 		if child is BodyProportions and (child as BodyProportions).active:

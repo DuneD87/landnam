@@ -68,6 +68,17 @@ func _run() -> void:
 
 
 func _check_prefabs() -> void:
+	var rack := SettlementDecor.prop({"kind": &"fish_rack", "pose": Transform3D.IDENTITY}, Transform3D.IDENTITY)
+	var hanging := 0
+	for part in rack.find_children("*", "MeshInstance3D", false, false):
+		if part.mesh == SimpleFishMesh.mesh(SimpleFishMesh.Kind.SARDINE):
+			hanging += 1
+	check(hanging == 7, "el secadero ya tiene pescado en los siete ganchos antes de entrar al árbol")
+	rack.free()
+	for kind in [&"barrel", &"sack", &"hide_rack", &"sign", &"fish_rack", &"anvil", &"cross"]:
+		var mesh := SettlementDecor.prop_mesh(kind)
+		check(mesh != null and mesh.get_surface_count() > 0 and mesh == SettlementDecor.prop_mesh(kind),
+			"el poblado reutiliza la malla de %s" % kind)
 	var templates := SettlementField.load_templates()
 	check(templates.size() >= 3, "hay plantillas (%d)" % templates.size())
 	var seen := {}

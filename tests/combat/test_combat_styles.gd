@@ -160,6 +160,7 @@ func _check_runtime() -> void:
 			combat._set_state(PlayerCombat.State.IDLE)
 			combat.stamina.stamina = combat.stamina.max_stamina
 			combat.stamina.exhausted = false
+	_check_bow_grip(combat)
 	combat.detach_weapon().free()
 	player.equiped_weapon = null
 	player.right_hand_equipped = false
@@ -168,6 +169,26 @@ func _check_runtime() -> void:
 	player.queue_free()
 	menu.queue_free()
 	spawn.queue_free()
+
+
+## Al subir el arco solo cambia la pose del brazo. Con los mismos huesos el modelo
+## debe conservar el centro y la orientación aunque cambie el peso del apuntado.
+func _check_bow_grip(combat: PlayerCombat) -> void:
+	var pose := combat.pose
+	var animator := combat.player.animation_controller.animator
+	var bow := combat.weapon_node()
+	for clip in [&"styles/archer_idle_01", &"styles/archer_walk_forward", &"styles/archer_run_forward"]:
+		animator.play(clip)
+		animator.seek(0.2, true)
+		animator.pause()
+		pose.skeleton().force_update_all_bone_transforms()
+		pose.bow_rig.apply(pose)
+		for weight in [0.0, 0.35, 1.0]:
+			pose.aim_weight = weight
+			combat._place_bow(pose, combat.weapon())
+			check(bow.global_transform.is_equal_approx(pose.bow_rig.bow_xform),
+				"%s: el arco sigue la palma al levantarlo (%.2f)" % [clip, weight])
+	pose.aim_weight = 0.0
 
 
 func _check_running_posture(combat: PlayerCombat, style: StringName) -> void:

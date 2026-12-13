@@ -72,8 +72,8 @@ var props := {
 	"bearpaw_backpack": [ResourceLoader.load.bind("res://models/equipable/back/bearpaw_backpack.res"), -8, 155, 8],
 	"bedroll": [preload("res://scripts/world/bedroll_visual.gd").make_mesh, -12, -28, 58],
 	"rope_ladder": [RopeLadder.make_mesh.bind(1.3, 2.2), -32, -30, 12],
-	"wooden_door": [DoorMesh.make.bind(Vector2i(1, 3)), -24, 205, 8],
-	"wooden_trapdoor": [DoorMesh.make.bind(Vector2i(1, 1)), 0, 215, 40],
+	"wooden_door": [DoorMesh.make.bind(Vector2i(1, 3)), -24, 25, 8],
+	"wooden_trapdoor": [DoorMesh.make.bind(Vector2i(1, 1)), 0, 35, 40],
 }
 const VISUAL_SCENES := {
 	"fishing_rod": ["fishing", "res://scenes/items/survival/fishing/fishing_rod.tscn", -36.0, 45.0, 0.0],

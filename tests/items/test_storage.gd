@@ -184,6 +184,12 @@ func _test_ui() -> void:
 	var other := _chest()
 	check(chest.inventory.max_slots == 24 and other.inventory != chest.inventory,
 		"dos cofres comparten configuración y tienen inventarios independientes")
+	var mesh: Mesh = chest.get_node("Visual/Mesh").mesh
+	var shape: BoxShape3D = chest.get_node("Body/Shape").shape
+	var bounds := mesh.get_aabb()
+	check(mesh == other.get_node("Visual/Mesh").mesh and bounds.size.distance_to(shape.size) < 0.025
+		and bounds.get_center().distance_to(chest.get_node("Body/Shape").position) < 0.02,
+		"los cofres comparten la malla y encajan en el volumen de colisión")
 	other.free()
 	ui.open_storage(chest)
 	check(ui._loot_slots.size() == 24 and ui.open_storage_node() == chest,
