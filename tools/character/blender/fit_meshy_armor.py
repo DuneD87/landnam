@@ -86,7 +86,10 @@ Entry keys (all optional but "model" and "slot"):
   frame      hands: {"up", "thumb", "palm"}; feet: {"up", "toe"}; axes like "-x".
   tip        hands: how far the mitten reaches past the fingertips (m).
   finger_rig hands: source wrist and finger joint landmarks for sculpted gloves.
+             Optional cuff: centre line points from wrist towards elbow.
   push       hands (finger_rig): push it off the hand as a mitten is.
+             "cuff": fit only the forearm of a closed
+             glove (the skin of the fingers is hidden in game).
   canon      hands (finger_rig): each landmark axis as a signed model axis
              ({"x": "-z", ...}), when the model's fingers do not point to -X,
              its thumb to +Z and its palm to -Y; a rotation (no mirror).
@@ -2093,7 +2096,14 @@ def fit_piece(piece_id, entry, body):
         for side in SIDES:
             part = duplicate(source)
             fit_fingered_glove.place(part, body, side, entry["finger_rig"])
-            if entry.get("push", False):
+            if entry.get("push") == "cuff":
+                wrist = body.joint(side + "Hand")
+                axis = normalized(body.joint(side + "ForeArm") - wrist)
+                placed = coords(part)
+                push_out(part, body, clearance, PUSH_SPREAD["hands"], PUSH_REACH["hands"])
+                blend = smoothstep(0.0, 0.04, (placed - wrist) @ axis)
+                set_coords(part, placed + blend[:, None] * (coords(part) - placed))
+            elif entry.get("push", False):
                 # Off the hand it encloses, as a mitten is.
                 inside = [side + "Hand"] + [f for f in FINGERS if f.startswith(side)]
                 cover = np.flatnonzero(np.isin(body.top, [body.index[BONE_PREFIX + b] for b in inside]))

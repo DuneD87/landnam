@@ -13,7 +13,7 @@ const HOODS := ["res://scenes/items/armor/leather_armor/leather_hood_equipable.t
 		"res://scenes/items/armor/firstage_skin_set/firstage_skin_hood_equipable.tscn",
 		"res://scenes/items/armor/stone_age/fur_headdress_equipable.tscn"]
 ## Made on the scan by tools/character/blender/build_fur_armor.py (fur_) and fitted onto it
-## by fit_meshy_armor.py (hide_).
+## by fit_meshy_armor.py (hide_, stonecutter_).
 const STONE_AGE := ["fur_mantle", "fur_loincloth", "fur_mittens", "fur_moccasins", "fur_headdress", "fur_hood",
 		"boar_headdress", "deer_headdress",
 		"fur_coat", "fur_breeches", "fur_gauntlets", "fur_boots",
@@ -23,7 +23,8 @@ const STONE_AGE := ["fur_mantle", "fur_loincloth", "fur_mittens", "fur_moccasins
 		"bison_coat", "bison_breeches", "bison_gauntlets", "bison_boots",
 		"antler_coat", "antler_breeches", "antler_gauntlets", "antler_boots",
 		"arctic_coat", "arctic_breeches", "arctic_gauntlets", "arctic_boots",
-		"hide_tunic", "hide_trousers", "hide_mittens", "hide_boots"]
+		"hide_tunic", "hide_trousers", "hide_mittens", "hide_boots",
+		"stonecutter_helm", "stonecutter_chest", "stonecutter_gauntlet", "stonecutter_greaves", "stonecutter_boot"]
 
 var failures := 0
 
@@ -157,16 +158,19 @@ func _check_clearance(rig: CharacterAppearanceRig, skeleton: Skeleton3D) -> void
 				context = rig._context()
 			var bones := BodyMeasurements.bind_bones(item.skin, skeleton)
 			var surfaces := ArmorFit.source(item.mesh)
-			var unfitted := _inside(context, surfaces[0].arrays, item.skin, skeleton)
-			context.fit(surfaces, _binds(item.skin), bones)
-			var fitted := _inside(context, surfaces[0].arrays, item.skin, skeleton)
+			# Match dress(): a helm stays rigid and closed gloves hide the hand,
+			# so only the visible skin (including the forearm) needs clearance.
+			var bare := rig._bare_bones(item, item)
+			var unfitted := _inside(context, surfaces[0].arrays, item.skin, skeleton, bare)
+			context.fit(surfaces, _binds(item.skin), bones, bare, item.mesh.get_meta(&"rigid_fit", false))
+			var fitted := _inside(context, surfaces[0].arrays, item.skin, skeleton, bare)
 			check(fitted <= 0.002 and fitted <= unfitted, "%s on %s: %.1f%% of it inside the body (%.1f%% unfitted)"
 					% [path.get_file().get_basename(), values, fitted * 100.0, unfitted * 100.0])
 			item.free()
 
 
 ## Share of the vertices inside the body at rest.
-func _inside(context: ArmorFit, arrays: Array, skin: Skin, skeleton: Skeleton3D) -> float:
+func _inside(context: ArmorFit, arrays: Array, skin: Skin, skeleton: Skeleton3D, bare: PackedByteArray) -> float:
 	var binds := BodyMeasurements.bind_transforms(skin, skeleton, context.body_globals)
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
@@ -178,6 +182,10 @@ func _inside(context: ArmorFit, arrays: Array, skin: Skin, skeleton: Skeleton3D)
 		for k in range(i * per, i * per + per):
 			p += binds[bones[k]] * vertices[i] * weights[k]
 		var nearest := context.surface.nearest(p)
+		if nearest >= 0 and not bare.is_empty():
+			var bone := context.surface.bones[nearest]
+			if bone >= 0 and bare[bone]:
+				continue
 		if nearest >= 0 and (p - context.surface.positions[nearest]).dot(context.surface.normals[nearest]) < 0.0:
 			inside += 1
 	return float(inside) / vertices.size()

@@ -796,6 +796,18 @@ estar en la misma carpeta de salida (`build_fur_armor.py` a
 Una prenda nueva es una entrada más en el JSON (o uno nuevo para otra edad),
 su `ItemData` y su receta, y una línea en `ARMOR` de `bake_item_icons.gd`.
 
+Para Cortapiedras (Stone Cutter), descomprime los cinco ZIP de Meshy del
+12 de diciembre de 2026 en una misma carpeta, conservando los subdirectorios
+`*_texture_fbx`. Usa esa carpeta como origen y `stonecutter_armor.json` en el
+paso 2. El horneado usa los materiales de la Edad de piedra. Los cinco
+identificadores para `--only` son
+`stonecutter_helm,stonecutter_chest,stonecutter_gauntlet,stonecutter_greaves,stonecutter_boot`.
+
+El yelmo sigue la cabeza como una pieza rígida. El guantelete usa los pesos
+de las falanges de `finger_rig`. Los puntos de `cuff` marcan el eje de la
+caña curva desde la muñeca hacia el codo. Con `"push": "cuff"` se ajusta la
+caña al antebrazo sin deformar los dedos, cuya piel oculta `covers_hands`.
+
 Para regenerar solo los pesos de las cuatro prendas de cuero ya horneadas,
 sin las descargas de Meshy, se exporta su geometría y se aplica el nuevo
 reparto. Se conservan posiciones, normales, UV, materiales, forros y escenas

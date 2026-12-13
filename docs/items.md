@@ -98,6 +98,7 @@ Un rasgo nuevo es una clase que hereda de `ItemTrait` en
 | Espada de bronce | `bronze_sword` | Arma de la forja: 30 de daño, más ligera que las de sílex y obsidiana |
 | Lábris de las dos lunas | `crescent_labrys` | Hacha de dos manos con doble creciente. Cuesta 28 de aguante y causa 48 de daño de aplomo |
 | Espadón Hoja del Alba | `dawn_greatsword` | Hoja lanceolada de dos manos. Alcanza 1,20 m y cuesta 24 de aguante |
+| Armadura Cortapiedras (Stone Cutter) | `stonecutter_helm`, `stonecutter_chest`, `stonecutter_gauntlet`, `stonecutter_greaves`, `stonecutter_boot` | Cada pieza añade un punto de protección contra corte, golpe y punta con el mismo abrigo que la pieza básica de pieles correspondiente |
 | Armadura Devoralobos (The Wolf Eater) | `wolfeater_helm`, `wolfeater_chest`, `wolfeater_gauntlet`, `wolfeater_greaves`, `wolfeater_boot` | Yelmo, peto, guanteletes, grebas y botas de hierro forrados de piel, de Meshy. La mejor protección del juego en cada hueco, y abrigo. Se forjan con lingotes de hierro en la forja |
 | Armadura del Sol | `sunscale_coat`, `sunscale_breeches`, `sunscale_gauntlets`, `sunscale_boots` | Cuatro prendas de piel con láminas y broches de bronce. Cada pieza se fabrica en la forja y aporta protección y abrigo al equiparla |
 | Panoplia del Grifo | `hoplite_helm`, `hoplite_cuirass`, `hoplite_pteruges`, `hoplite_bracers`, `hoplite_greaves` | Cinco piezas de bronce con cresta y manto carmesí. Se fabrican por separado en la forja. Los brazales cubren los antebrazos y las grebas cubren las espinillas |
@@ -411,6 +412,7 @@ en la ventana: funde con el tiempo en su panel (ver [Horno de fundición](#horno
 | Escudo de piel | 4 ramas, 2 pieles y 1 tendón | Banco de trabajo |
 | Escudo de placas de hueso | 3 maderas, 6 huesos, 2 tendones y 1 piel | Banco de trabajo |
 | Pieles con pelo | manto: 5 pieles, 4 fibras vegetales y 1 hueso; faldellín: 2 pieles, 3 fibras y 1 hueso; manoplas: 2 pieles y 1 tendón; mocasines: 3 pieles y 1 tendón. De jabalí, además 3, 3, 2 y 2 colmillos; de ciervo, 4, 2, 2 y 2 huesos; de zorro, 2, 2, 1 y 1 marfiles. Cabeza de lobo: 2 pieles, 1 tendón y 1 hueso; de jabalí, 2 pieles, 1 tendón y 2 colmillos; de ciervo, 2 pieles, 1 tendón y 2 astas | Banco de trabajo |
+| Cortapiedras | Pieles, tendones y sílex, respectivamente. Yelmo 3/1/1, peto 6/2/3, guanteletes 2/1/1, grebas 4/2/2 y botas 3/1/1 | Banco de trabajo |
 | Pieles de invierno | zamarra: 9 pieles, 3 tendones y 1 hueso; calzones: 5 pieles y 2 tendones; manoplas: 3 pieles y 1 tendón; botas: 5 pieles y 2 tendones. Capucha de oso: 4 pieles, 2 tendones y 1 hueso. De bisonte, además 3, 2, 1 y 1 pieles; laminadas, 5, 2, 1 y 2 astas; de zorro ártico, 2 marfiles la zamarra y 1 las manoplas y las botas | Banco de trabajo |
 | Emplasto de milenrama | 3 milenramas y 1 fibra vegetal | A mano |
 | Tablilla | 2 ramas y 2 fibras vegetales | A mano |
@@ -446,8 +448,8 @@ sale del banco. Las armaduras de bronce están por hacer.
 El hacha de piedra se fabrica a mano para poder talar árboles y conseguir la
 madera del primer banco de trabajo.
 
-De ropa solo se fabrican las pieles con pelo (sus dos conjuntos y sus
-variantes: [character_creation.md](character_creation.md#prendas-de-pieles-con-pelo)).
+En el banco de trabajo se fabrican la armadura Cortapiedras y los dos conjuntos
+de [pieles con pelo](character_creation.md#prendas-de-pieles-con-pelo) con sus variantes.
 La ropa de pieles (`firstage_skin_*`), la de cuero de Meshy (`hide_*`) y la de
 cuero curtido (`leather_*`) siguen en el juego, pero sin receta: solo con
 `give`.

@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://textures/icons/items/armor/stone_age/stonecutter_gauntlet.png" id="1_icon"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_item"]
+[ext_resource type="Script" path="res://scripts/items/item_trait.gd" id="3_trait"]
+[ext_resource type="Script" path="res://scripts/items/traits/insulation_trait.gd" id="4_warm"]
+
+[sub_resource type="Resource" id="Resource_warm"]
+script = ExtResource("4_warm")
+warmth = 2.0
+
+[resource]
+script = ExtResource("2_item")
+id = &"stonecutter_gauntlet"
+display_name = "ITEM_STONECUTTER_GAUNTLET"
+description = "ITEM_STONECUTTER_GAUNTLET_DESC"
+icon = ExtResource("1_icon")
+category = 4
+scene_path = "res://scenes/items/armor/stone_age/stonecutter_gauntlet_equipable.tscn"
+stackable = false
+max_stack = 1
+armor_slot = 3
+armor_slash = 2.0
+armor_blunt = 3.0
+armor_pierce = 2.0
+coverage = 24
+covers_hands = true
+traits = Array[ExtResource("3_trait")]([SubResource("Resource_warm")])

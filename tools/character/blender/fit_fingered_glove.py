@@ -108,6 +108,12 @@ def place(obj, body, side, landmarks):
     to_elbow = normalized(body.joint(side + "ForeArm") - dest_wrist)
     cuff_rotation = rotation_between(-along, to_elbow)
     cuff = (rest - dest_wrist) @ cuff_rotation.T + dest_wrist
+    if "cuff" in landmarks:
+        # A bent bracer: bring its centre line onto the forearm, leaving
+        # the hand and the cross sections (including the flared rim) intact.
+        line = np.array([landmarks["wrist"], *landmarks["cuff"]])
+        shift = np.stack([np.interp(p[:, 0], line[:, 0], line[:, i]) - wrist[i] for i in (1, 2)], axis=1)
+        cuff -= shift @ basis[:, 1:].T @ cuff_rotation.T * scale
 
     fields = [digit_field(p, src[d]) for d in names]
     distance = np.stack([f[0] for f in fields], axis=1)

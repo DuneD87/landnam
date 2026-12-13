@@ -58,6 +58,10 @@ func _check_catalog() -> void:
 		var recipe := _recipe(id)
 		return recipe != null and recipe.station == &"stone_workbench")
 	check(weapons, "espada y lanza de sílex y escudo de madera, en el banco de trabajo")
+	for id in [&"stonecutter_helm", &"stonecutter_chest", &"stonecutter_gauntlet", &"stonecutter_greaves", &"stonecutter_boot"]:
+		var recipe := _recipe(id)
+		check(recipe != null and recipe.station == &"stone_workbench" and recipe.era == Eras.Era.STONE,
+			"%s, en el banco de trabajo y de la Edad de piedra" % id)
 	var hoe := _recipe(&"stone_hoe_01")
 	check(hoe != null and hoe.station == &"stone_workbench" and TerrainLeveling.levels(ItemCatalog.get_item(&"stone_hoe_01")),
 		"la azada, que allana, en el banco de trabajo")

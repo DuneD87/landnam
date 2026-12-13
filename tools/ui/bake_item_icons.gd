@@ -35,6 +35,9 @@ const ARMOR := {
 	"arctic_gauntlets": [0.0, -15.0, "hand", 0.55], "arctic_boots": [0.0, -65.0, "foot", 0.55],
 	"hide_tunic": [0.0, -20.0, ""], "hide_trousers": [0.0, -20.0, ""],
 	"hide_mittens": [0.0, -15.0, "hand"], "hide_boots": [0.0, -65.0, "foot"],
+	"stonecutter_helm": [0.0, -30.0, ""], "stonecutter_chest": [-5.0, -15.0, ""],
+	"stonecutter_gauntlet": [0.0, -20.0, "hand"], "stonecutter_greaves": [0.0, -15.0, ""],
+	"stonecutter_boot": [0.0, -45.0, "foot"],
 }
 const LEGACY_ARMOR := {
 	"firstage_skin_boots": "foot", "firstage_skin_chest": "", "firstage_skin_hands": "hand",

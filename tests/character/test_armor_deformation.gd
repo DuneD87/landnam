@@ -15,6 +15,7 @@ const PIECES := ["fur_mantle", "fur_loincloth", "fur_mittens", "fur_moccasins", 
 		"antler_coat", "antler_breeches", "antler_gauntlets", "antler_boots",
 		"arctic_coat", "arctic_breeches", "arctic_gauntlets", "arctic_boots",
 		"hide_tunic", "hide_trousers", "hide_mittens", "hide_boots",
+		"stonecutter_helm", "stonecutter_chest", "stonecutter_gauntlet", "stonecutter_greaves", "stonecutter_boot",
 		"lionheart_cuirass", "lionheart_gauntlets", "lionheart_kilt", "lionheart_boots",
 		"bearpaw_chest", "bearpaw_gauntlet", "bearpaw_leggings", "bearpaw_boot", "bearpaw_hood", "bearpaw_cloak",
 		"wolfeater_helm", "wolfeater_chest", "wolfeater_gauntlet", "wolfeater_greaves", "wolfeater_boot"]
@@ -57,7 +58,7 @@ func _run() -> void:
 	var body: MeshInstance3D = skeleton.get_node("Mesh_0")
 	var skin_material := body.material_override as ShaderMaterial
 	var gloves: Array[MeshInstance3D] = [pieces["lionheart_gauntlets"], pieces["bearpaw_gauntlet"],
-		pieces["wolfeater_gauntlet"]]
+		pieces["wolfeater_gauntlet"], pieces["stonecutter_gauntlet"]]
 	check(skin_material.get_shader_parameter(&"covers_hands") == true, "closed gloves cover the skin")
 	for glove in gloves:
 		rig.undress(glove)

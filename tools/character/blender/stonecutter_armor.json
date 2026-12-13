@@ -1,0 +1,60 @@
+{
+	"stonecutter_helm": {
+		"model": "Meshy_AI_Furbound_Warlord_Helm_20261212_texture_fbx/Meshy_AI_Furbound_Warlord_Helm_20261212_texture.fbx",
+		"slot": "head",
+		"scale": 0.188,
+		"width": 1.12,
+		"top": 0.051,
+		"tilt": 5.0,
+		"back": -0.01,
+		"as_placed": true,
+		"bone": "Head"
+	},
+	"stonecutter_chest": {
+		"model": "Meshy_AI_Furclad_Warlord_Armor_20261212_texture_fbx/Meshy_AI_Furclad_Warlord_Armor_20261212_texture.fbx",
+		"slot": "chest",
+		"scale": 0.338,
+		"top": 0.052,
+		"width": 1.15,
+		"length": 0.88,
+		"clearance": 0.023,
+		"as_placed": "torso",
+		"pauldrons": true,
+		"weights": "heat",
+		"skin_below": 0.12,
+		"skin_back": 0.12
+	},
+	"stonecutter_greaves": {
+		"model": "Meshy_AI_Furforged_Warrior_Greaves_20261212_texture_fbx/Meshy_AI_Furforged_Warrior_Greaves_20261212_texture.fbx",
+		"slot": "legs",
+		"clearance": 0.012,
+		"tights": [0.085, 0.055, 0.035],
+		"weights": "heat",
+		"skin_above": 0.0
+	},
+	"stonecutter_boot": {
+		"model": "Meshy_AI_Ironhide_Winter_Boot_20261212_texture_fbx/Meshy_AI_Ironhide_Winter_Boot_20261212_texture.fbx",
+		"slot": "feet",
+		"frame": {"up": "+z", "toe": "-x"},
+		"clearance": 0.014,
+		"sole": -0.02
+	},
+	"stonecutter_gauntlet": {
+		"model": "Meshy_AI_Barbarian_Gauntlet_20261212_texture_fbx/Meshy_AI_Barbarian_Gauntlet_20261212_texture.fbx",
+		"slot": "hands",
+		"canon": {"x": "z", "y": "-y", "z": "x"},
+		"finger_rig": {
+			"wrist": [-0.015, 0.025, -0.035],
+			"cuff": [[0.18, 0.025, -0.04], [0.5, -0.04, -0.05], [0.94, -0.23, -0.035]],
+			"digits": {
+				"Index": [[-0.47, 0.10, 0.14], [-0.663, 0.115, 0.14], [-0.80, 0.063, 0.15], [-0.90, 0.005, 0.16]],
+				"Middle": [[-0.49, 0.115, -0.02], [-0.69, 0.13, -0.022], [-0.83, 0.065, -0.01], [-0.95, 0.025, -0.005]],
+				"Ring": [[-0.47, 0.09, -0.17], [-0.67, 0.09, -0.17], [-0.80, 0.045, -0.16], [-0.91, -0.012, -0.16]],
+				"Pinky": [[-0.435, 0.05, -0.30], [-0.59, 0.025, -0.305], [-0.70, -0.01, -0.30], [-0.79, -0.065, -0.29]],
+				"Thumb": [[-0.13, 0.01, 0.18], [-0.295, -0.01, 0.28], [-0.445, -0.015, 0.33], [-0.58, 0.005, 0.37]]
+			}
+		},
+		"push": "cuff",
+		"clearance": 0.021
+	}
+}
