@@ -149,15 +149,15 @@ func bow_hand() -> Vector3:
 
 
 ## Tras posar los brazos (CombatPose.after_pose): con el arco tensándose ([aim] > 0), el arco, la cuerda y
-## la flecha donde los deja BowAnimRig, como al jugador (PlayerCombat._place_bow); si no, el arco cuelga
-## de la mano. Del agarre de colgar al de tirar pasa sin saltos.
+## la flecha donde los deja BowAnimRig. Al bajarlo se conserva el mismo agarre del jugador.
 func place_bow(p: CombatPose, aim: float) -> void:
 	if _bow_node == null:
 		return
 	var visual := _bow_node as RangedWeaponVisual
+	_bow_node.top_level = true
 	if aim <= 0.001 or not _bow_node.visible:
-		_bow_node.top_level = false
-		_bow_node.transform = Transform3D.IDENTITY
+		if _bow_node.visible:
+			_bow_node.global_transform = BowAnimRig.hand_world(p)
 		if _arrow != null:
 			_arrow.visible = false
 		if visual != null:
@@ -165,10 +165,8 @@ func place_bow(p: CombatPose, aim: float) -> void:
 			visual.set_draw_point(null)
 		return
 	var rig := p.bow_rig
-	_bow_node.top_level = true
-	var hanging := p.bone_world_xform(HumanRig.LEFT_HAND_MIDDLE2) * CombatPose.LEFT_GRIP
 	var k := smoothstep(0.0, 0.7, aim)
-	_bow_node.global_transform = hanging.orthonormalized().interpolate_with(rig.bow_xform, k)
+	_bow_node.global_transform = rig.bow_xform
 	if visual != null:
 		visual.flex = rig.bow_flex
 		visual.set_draw_point(rig.string_point if k > 0.95 else null)

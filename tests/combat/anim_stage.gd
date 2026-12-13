@@ -635,7 +635,7 @@ func _drive_bow_anim(t: float) -> void:
 
 func _after_pose(p: CombatPose) -> void:
 	if _scene == "style" and bow != null:
-		bow.global_transform = (p.bone_world_xform(HumanRig.LEFT_HAND_MIDDLE2) * CombatPose.LEFT_GRIP).orthonormalized()
+		bow.global_transform = BowAnimRig.hand_world(p)
 		var q := ArcheryPose.quiver_skel(p)
 		quiver.global_transform = p.skeleton().global_transform * q
 		arrow.visible = false
