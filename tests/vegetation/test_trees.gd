@@ -174,6 +174,13 @@ func _check_registration(tree_items: Array, generators: Array) -> void:
 		and is_equal_approx(band.generator.max_scale * mesh_height, float(heights[1])), "height_m fija la altura real")
 	var impostor_material: ShaderMaterial = band.get_mesh(0).surface_get_material(0)
 	_check(impostor_material.shader.resource_path.ends_with("tree_octa_impostor.gdshader"), "El item dibuja el impostor octaédrico")
+	var clusters := impostor_material.get_shader_parameter("leaf_clusters") as Texture2D
+	_check(clusters != null and clusters.get_image().has_mipmaps(),
+		"Las pinceladas del impostor se filtran con la distancia")
+	for distant in [far, farther]:
+		var material: ShaderMaterial = distant.get_mesh(0).surface_get_material(0)
+		_check(material.get_shader_parameter("leaf_clusters") == clusters,
+			"Las bandas de impostores comparten la textura de pinceladas")
 	var renderer: TreeDetailRenderer = planet.tree_detail_renderer
 	_check(renderer != null and renderer.physics_interpolation_mode == Node.PHYSICS_INTERPOLATION_MODE_OFF,
 		"El detalle no se interpola: al rehacer una celda cada índice pasa a ser otro árbol")

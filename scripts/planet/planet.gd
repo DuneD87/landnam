@@ -8,6 +8,7 @@ const GrassGeometryLods = preload("res://scripts/planet/grass_geometry_lods.gd")
 var _grass_lod_cache: Dictionary = {}
 ## Campo de ríos para la vegetación, con la distancia reducida. Ver _vegetation_river_field.
 var _vegetation_field: Dictionary = {}
+var _sea_relief: Image
 @export var definition: PlanetDefinition = PlanetDefinition.new()
 
 @export_group("Terrain Settings")
@@ -575,6 +576,7 @@ func _load_vegetation() -> void:
 	_next_library_id = 0
 	_far_tree_items.clear()
 	_has_marine_flora = false
+	_register_sea_rocks()
 
 	# async: _load_vegetation_item hornea el impostor LOD3 de los árboles con await
 	# (render-to-texture). _load_vegetation se lanza como corrutina desde planet_loader
@@ -585,6 +587,21 @@ func _load_vegetation() -> void:
 	_register_far_tree_items()
 	rock_mining.prepare()
 	_setup_marine_view()
+
+
+## Antes del horneado asíncrono de árboles para tener las colisiones al cargar el mar.
+func _register_sea_rocks() -> void:
+	var cfg := definition.reef_settings
+	if not has_water or not cfg.get("enabled", false):
+		return
+	if _sea_relief == null:
+		return
+	var band := int(cfg.get("lod_index", 4))
+	var material := load("res://data/resources/rocks/rock_reef.tres").duplicate() as ShaderMaterial
+	item_transparent_materials.append({"shader": material, "wind_speed": 0.0})
+	for variant in SeaRocks.PROFILES.size():
+		var entry := SeaRocks.library_item(variant, cfg, radius, water_radius, _sea_relief, material, band)
+		voxel_instancer.library.add_item(SeaRocks.FIRST_ID + variant, entry)
 
 
 ## La flora sumergida se pinta según dónde está la cámara (MarineFloraView): un nodo por planeta, solo
@@ -1163,49 +1180,8 @@ func setup_shader_parameters() -> void:
 	if OS.get_cmdline_user_args().has("--debug-snow"):
 		shader_material.set_shader_parameter("debug_snow_view", 1)
 
-	_setup_reef_shader_parameters()
 	_setup_ore_shader_parameters()
 	_setup_trail_shader_parameters()
-
-
-## Textura de los escollos y la franja en que manda. Sin las cuatro texturas se queda apagado: la
-## roca sale con la arena de la orilla, que es lo que había antes, y no con samplers sin enlazar.
-func _setup_reef_shader_parameters() -> void:
-	if not has_water:
-		shader_material.set_shader_parameter("reef_enabled", 0)
-		shader_material.set_shader_parameter("reef_packed_material", false)
-		return
-	var albedo := load(definition.reef_settings.get("texture", "")) as Texture2D
-	var nrm := load(definition.reef_settings.get("normal_texture", "")) as Texture2D
-	var packed_path: String = definition.reef_settings.get("packed_material_texture", "")
-	var packed := not packed_path.is_empty()
-	var rough := load(packed_path if packed else definition.reef_settings.get("roughness_texture", "")) as Texture2D
-	var ao: Texture2D = null
-	if not packed:
-		ao = load(definition.reef_settings.get("ao_texture", "")) as Texture2D
-	var ready: bool = has_water and albedo != null and nrm != null and rough != null and (packed or ao != null)
-	shader_material.set_shader_parameter("reef_enabled", 1 if ready else 0)
-	shader_material.set_shader_parameter("reef_packed_material", packed)
-	if not ready:
-		return
-
-	shader_material.set_shader_parameter("reef_texture", albedo)
-	shader_material.set_shader_parameter("reef_normal_texture", nrm)
-	shader_material.set_shader_parameter("reef_roughness_texture", rough)
-	if not packed:
-		shader_material.set_shader_parameter("reef_ao_texture", ao)
-	# Por defecto la franja cubre el arrecife entero: desde el borde hondo hasta un poco por encima
-	# de la cresta, para que la punta emergida no vuelva a ser arena justo al salir del agua.
-	var depth_max: float = maxf(float(definition.reef_settings.get("depth_max", 28.0)), 1.0)
-	var crest: float = SeaRocks.crest_height(definition.reef_settings)
-	shader_material.set_shader_parameter("reef_band_low",
-		float(definition.reef_settings.get("band_low", -depth_max)))
-	shader_material.set_shader_parameter("reef_band_high",
-		float(definition.reef_settings.get("band_high", crest + 4.0)))
-	shader_material.set_shader_parameter("reef_slope_threshold",
-		float(definition.reef_settings.get("texture_slope_threshold", 0.10)))
-	shader_material.set_shader_parameter("reef_slope_softness",
-		float(definition.reef_settings.get("texture_slope_softness", 0.14)))
 
 
 ## El material de las sendas en planet_biomes.gdshader: un índice de las texturas del terreno con su
@@ -1257,6 +1233,7 @@ func _setup_ore_shader_parameters() -> void:
 
 
 func setup_voxel_generator() -> void:
+	_sea_relief = null
 	# El generador se prepara ENTERO antes de colgarlo del terreno. Los ríos necesitan hornear el
 	# relieve del propio generador para deducir por dónde corren, y si el terreno ya estuviera
 	# mallando se vería el planeta rehacerse a medias.
@@ -1290,13 +1267,11 @@ func setup_voxel_generator() -> void:
 	# Relieve horneado del terreno v2 (si el grafo lo lleva). Antes que ríos, sendas y poblados, que se
 	# hornean a partir del relieve ya definitivo.
 	if PlanetRelief.setup(graph_generator, radius, entity_id if entity_id != "" else "planet"):
+		_sea_relief = PlanetRelief.last_data.relief
 		needs_compile = true
 
 	if not definition.ore_settings.is_empty():
 		_apply_ore_params(all_functions, definition.ore_settings)
-		needs_compile = true
-
-	if _apply_reef_params(all_functions):
 		needs_compile = true
 
 	if _setup_rivers(graph_generator):
@@ -1481,12 +1456,11 @@ func _setup_rivers(graph_generator: VoxelGeneratorGraph) -> bool:
 	var field := RiverField.load_from(path, key)
 	if field.is_empty():
 		var started := Time.get_ticks_msec()
-		# Sin cuevas ni arrecifes, como el mapa del mundo: horneado a radio R, bajo las montañas el SDF
+		# Sin cuevas, como el mapa del mundo: horneado a radio R, bajo las montañas el SDF
 		# de los túneles sustituía a la altura del terreno y los cauces salían a cientos de metros por
 		# debajo (luego el tallado abría un tajo hasta ellos).
 		var source: VoxelGeneratorGraph = WorldMapBaker._ground_only_generator(
 			graph_generator.duplicate_deep(Resource.DEEP_DUPLICATE_ALL))
-		_disable_reefs(source)
 		source.compile()
 		field = RiverGenerator.build_field(source, radius, sea_level_radius, height_range,
 			definition.river_settings)
@@ -1503,7 +1477,7 @@ func _setup_rivers(graph_generator: VoxelGeneratorGraph) -> bool:
 
 ## Hornea (o recupera del caché) el campo de sendas y lo enchufa al grafo. Devuelve true si el grafo
 ## cambió y hay que recompilar. Se hornea sobre una copia con los ríos ya tallados (las sendas los
-## cruzan por vados) y sin escollos, como los ríos.
+## cruzan por vados) y sin cuevas, como los ríos.
 func _setup_trails(graph_generator: VoxelGeneratorGraph) -> bool:
 	var cfg := definition.trail_settings
 	if cfg.is_empty() or not bool(cfg.get("enabled", true)):
@@ -1515,11 +1489,10 @@ func _setup_trails(graph_generator: VoxelGeneratorGraph) -> bool:
 	var field := TrailField.load_from(path, key)
 	if field.is_empty():
 		var started := Time.get_ticks_msec()
-		# Sin cuevas ni arrecifes, como los ríos: con los túneles el relieve de las montañas salía
+		# Sin cuevas, como los ríos: con los túneles el relieve de las montañas salía
 		# hundido y las sendas lo seguían.
 		var source: VoxelGeneratorGraph = WorldMapBaker._ground_only_generator(
 			graph_generator.duplicate_deep(Resource.DEEP_DUPLICATE_ALL))
-		_disable_reefs(source)
 		source.compile()
 		field = TrailGenerator.build_field(source, radius, sea_height, height_range, _river_field, cfg)
 		if field.is_empty():
@@ -1899,59 +1872,6 @@ func _apply_cave_ore_band(functions: Array, type_id: int, ore: Dictionary) -> vo
 	var shell: float = maxf(float(ore.get("cave_shell", 12.0)), 0.001)
 	_set_smoothstep(functions, "cave_gate_%d" % type_id, -shell, 0.0)
 
-## Margen (m) con que la cáscara radial de poda envuelve al arrecife por debajo y por encima.
-## Tiene que dejar dentro la isosuperficie más un vóxel del LOD más lejano en que el arrecife aún se
-## malla: por dentro la cáscara no cambia nada, y por fuera es lo único que evita evaluar el ruido.
-const _REEF_SHELL_BELOW := 25.0
-const _REEF_SHELL_ABOVE := 17.5
-
-
-## Ajusta los islotes rocosos de la costa al nivel del mar, hornea su mapa y deriva la envolvente
-## radial de su altura y profundidad.
-## Devuelve true si el grafo necesita recompilarse.
-func _apply_reef_params(functions: Array) -> bool:
-	if _find_owner(functions, "reef_sea_offset") == null:
-		return false
-
-	# El grafo razona en altura sobre el mar, y el mar está en radius - water_radius.
-	_set_graph_value(functions, "reef_sea_offset", "b", water_radius)
-	# El radio se lo pone el arrecife, no _apply_radius: allí se busca entre los inputs pero se
-	# escribe como param, y en SdfSphere el radio es un input, así que la escritura no llega nunca.
-	_set_graph_value(functions, "reef_planet_sdf", "radius", radius)
-
-	if not has_water or not bool(definition.reef_settings.get("enabled", true)):
-		# Ventana radial vacía: el Select se queda siempre con el terreno y el ruido ni se evalúa.
-		_set_graph_value(functions, "reef_shell_lo", "threshold", 1.0e9)
-		_set_graph_value(functions, "reef_shell_hi", "threshold", -1.0e9)
-		return true
-
-	# Islotes rocosos (SeaRocks): se colocan sobre el relieve horneado del terreno v2. Sin él no hay
-	# dónde mirar la profundidad y el mapa se queda neutro.
-	var cfg := definition.reef_settings
-	var relief: Image = null
-	if _find_owner(functions, PlanetRelief.RELIEF_NODE) != null:
-		relief = PlanetRelief.last_data.get("relief")
-	SeaRocks.setup(functions, relief, radius, -water_radius, cfg,
-		entity_id if entity_id != "" else "planet")
-	var depth_max: float = maxf(float(cfg.get("depth_max", 28.0)), 1.0)
-	var top: float = SeaRocks.crest_height(cfg)
-	_set_graph_value(functions, "reef_shell_lo", "threshold", -(depth_max + _REEF_SHELL_BELOW))
-	_set_graph_value(functions, "reef_shell_hi", "threshold", top + _REEF_SHELL_ABOVE)
-	return true
-
-
-## Excluye los arrecifes del generador de hidrología: son menores que la resolución del mapa
-## y pueden desplazar artificialmente la costa y las desembocaduras.
-func _disable_reefs(generator: VoxelGeneratorGraph) -> void:
-	var main: VoxelGraphFunction = generator.get_main_function()
-	var functions: Array = [main]
-	_gather_subfunctions(main, functions)
-	if _find_owner(functions, "reef_shell_lo") == null:
-		return
-	_set_graph_value(functions, "reef_shell_lo", "threshold", 1.0e9)
-	_set_graph_value(functions, "reef_shell_hi", "threshold", -1.0e9)
-
-
 ## Localiza un nodo por nombre en cualquier (sub)función y le fija ese ajuste, sea un input por
 ## defecto o un param del nodo. Devuelve false si el nodo no está en ninguna.
 func _set_graph_value(functions: Array, node_name: String, setting: String, value) -> bool:
@@ -2012,17 +1932,8 @@ func _find_owner(functions: Array, node_name: String) -> VoxelGraphFunction:
 func _apply_radius(fn: VoxelGraphFunction, radius_value: float) -> bool:
 	var patched := false
 	for node_id in fn.get_node_ids():
-		var node_data = fn.get_node_type_info(fn.get_node_type_id(node_id))
-		var radius_found := false
-		for key in node_data:
-			if key == "inputs":
-				for params in node_data[key]:
-					for param in params:
-						if params[param] is String and params[param] == "radius":
-							radius_found = true
-							break
-		if radius_found:
-			fn.set_node_param_by_name(node_id, "radius", radius_value)
+		if fn.get_node_type_id(node_id) == VoxelGraphFunction.NODE_SDF_SPHERE:
+			fn.set_node_default_input_by_name(node_id, "radius", radius_value)
 			patched = true
 	return patched
 

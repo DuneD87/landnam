@@ -1,5 +1,9 @@
 extends Node
 
+const SLOPE_SETTINGS := [
+	"slope_smoothness", "slope_breakup_scale", "slope_breakup_strength", "slope_breakup_anisotropy",
+]
+
 var failures := 0
 
 
@@ -28,12 +32,34 @@ func _run() -> void:
 		loader._copy_parsed_data(parser)
 		check(planet.definition == parser.definition, "%s: el cargador comparte la definición" % name)
 		check(planet.radius == float(json.terrain_settings.radius), "%s: se conserva el radio" % name)
+		var fn := VoxelGraphFunction.new()
+		var sphere := fn.create_node(VoxelGraphFunction.NODE_SDF_SPHERE, Vector2.ZERO)
+		var radius_port := planet._input_index(fn.get_node_type_info(VoxelGraphFunction.NODE_SDF_SPHERE), "radius")
+		check(planet._apply_radius(fn, planet.radius) and radius_port >= 0
+			and is_equal_approx(fn.get_node_default_input(sphere, radius_port), planet.radius),
+			"%s: el radio se aplica a la entrada de la esfera del terreno" % name)
 		check(planet.water_radius == float(json.terrain_settings.water_level), "%s: se conserva el nivel del agua" % name)
 		check(planet.definition.biome_count == int(json.biome_settings.biome_count), "%s: se conservan los biomas" % name)
 		check(planet.definition.textures.size() == json.biome_settings.textures.size(), "%s: se cargan las texturas" % name)
 		planet.setup_shader_parameters()
 		check(is_equal_approx(planet.shader_material.get_shader_parameter("slope_threshold"),
 			float(json.biome_settings.get("slope_threshold", 0.35))), "%s: el shader recibe la pendiente" % name)
+		var paint: Dictionary = json.biome_settings.get("painted_ground", {})
+		var painted := bool(paint.get("enabled", false))
+		var palette: Dictionary = paint if painted else json.biome_settings
+		check(planet.shader_material.get_shader_parameter("painted_ground") == painted,
+			"%s: el acabado se selecciona por planeta" % name)
+		check(is_equal_approx(planet.shader_material.get_shader_parameter("normal_strength"),
+			float(palette.get("normal_strength", 1.0))), "%s: intensidad de las normales" % name)
+		check(planet.definition.slope_albedo_adjust.is_equal_approx(
+			PlanetParser.parse_albedo_adjust(palette.get("slope_albedo", {}))),
+			"%s: color de pendiente del acabado activo" % name)
+		if painted:
+			for key in SLOPE_SETTINGS:
+				check(is_equal_approx(planet.shader_material.get_shader_parameter(key),
+					float(paint.get(key, json.biome_settings[key]))),
+					"%s: el material pintado recibe %s" % [name, key])
+			_check_base_palette(json, planet.definition)
 		parser.free()
 		check(not planet.definition.textures.is_empty(), "%s: la definición sobrevive al lector" % name)
 		loader.free()
@@ -47,3 +73,24 @@ func _run() -> void:
 		"Los planetas no comparten arrays o diccionarios por defecto")
 	print("PLANET DEFINITION: %d failures" % failures)
 	get_tree().quit(1 if failures else 0)
+
+
+func _check_base_palette(config: Dictionary, painted: PlanetDefinition) -> void:
+	config.biome_settings.painted_ground.enabled = false
+	var file := FileAccess.create_temp(FileAccess.WRITE, "landnam_palette", "json")
+	file.store_string(JSON.stringify(config))
+	file.flush()
+	var parser := PlanetParser.new(null)
+	parser.load_config(file.get_path())
+	var base := parser.definition
+	check(not base.painted_ground and is_equal_approx(base.normal_strength, 1.0),
+		"Desactivar el acabado recupera las normales originales")
+	check(base.slope_albedo_adjust.is_equal_approx(
+		PlanetParser.parse_albedo_adjust(config.biome_settings.slope_albedo)),
+		"Desactivar el acabado recupera el color de pendiente original")
+	for key in SLOPE_SETTINGS:
+		check(is_equal_approx(base.get(key), float(config.biome_settings[key])),
+			"Desactivar el acabado recupera %s" % key)
+	check(base.textures == painted.textures and base.terrain_generator_path == painted.terrain_generator_path,
+		"La paleta comparte las texturas y el generador")
+	parser.free()

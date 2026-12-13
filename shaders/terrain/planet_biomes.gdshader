@@ -3,6 +3,7 @@ render_mode blend_mix;
 #include "res://shaders/terrain/terrain_utils.gdshaderinc"
 #include "res://shaders/terrain/virtual_texturing.gdshaderinc"
 #include "res://shaders/lib/climate.gdshaderinc"
+#include "res://shaders/lib/stone_planes.gdshaderinc"
 #include "res://shaders/lib/season.gdshaderinc"
 #include "res://shaders/lib/toon_light.gdshaderinc"
 
@@ -13,6 +14,7 @@ uniform float macro_variation_scale : hint_range(0.0, 0.03) = 0.006;
 uniform float macro_variation_strength : hint_range(0.0, 0.5) = 0.18;
 uniform float macro_variation_contrast : hint_range(0.5, 3.0) = 1.4;
 
+uniform bool painted_ground = false;
 uniform bool detail_blend_enabled = true;
 uniform float detail_scale_multiplier : hint_range(2.0, 16.0) = 5.7;  // primo o irracional, NO 4.0 ni 8.0
 uniform float detail_blend_weight : hint_range(0.0, 1.0) = 0.5;
@@ -92,25 +94,6 @@ uniform sampler2D slope_ao_texture;
 uniform float slope_threshold = 0.5;
 uniform float slope_smoothness = 0.5;
 
-// Escollos de la costa. La roca de la rompiente no puede llevar la arena de la playa que tiene al
-// lado, y en la franja del mar todos los biomas caen en su banda de altura más baja, que es
-// justo la arena. La máscara es "cerca del nivel del mar Y en pendiente": un arrecife sale
-// empinado y la orilla llana no, así que la playa se queda como está sin tener que distinguirla.
-uniform sampler2D reef_texture;
-uniform sampler2D reef_normal_texture;
-uniform sampler2D reef_roughness_texture;
-uniform sampler2D reef_ao_texture;
-// El mapa empaquetado del arrecife se enlaza a reef_roughness_texture (R/G).
-uniform bool reef_packed_material = false;
-uniform int reef_enabled = 0;
-// Alturas sobre el nivel del mar entre las que la roca de arrecife manda. El ancho del contacto NO
-// es un valor propio: son transition_smoothness y el ruido de transition_height, los mismos que
-// reparten las bandas de altura de los biomas, para que el borde se lea igual que los demás.
-uniform float reef_band_low = -50.0;
-uniform float reef_band_high = 18.0;
-// Pendiente a partir de la cual cuenta como arrecife. Se mide con el mismo 'slope' que la roca.
-uniform float reef_slope_threshold = 0.10;
-uniform float reef_slope_softness = 0.14;
 // Mezcla por height map en el contacto pendiente<->bioma. 0 = degradado lineal por angulo
 // (comportamiento anterior). Con >0 la roca gana donde su height map sobresale y pierde en
 // los huecos, asi que el borde se interdigita en vez de ser un aerografo.
@@ -358,6 +341,17 @@ vec3 adjust_albedo(vec3 c, vec4 adjust) {
     return mix(vec3(luma), c, adjust.w) * adjust.xyz;
 }
 
+// Conserva las siluetas del dibujo y agrupa el grano en tres valores de color.
+// La variación de la capa lejana desplaza el borde entre luces y sombras.
+vec3 paint_albedo(vec3 c, float mean_luma, float broad) {
+    float value = dot(c, vec3(0.2126, 0.7152, 0.0722)) / max(mean_luma, 0.002);
+    float mark = 0.33 * (value - 1.0) + (broad - 1.0);
+    float shade = 1.0 - smoothstep(-0.131, -0.056, mark);
+    float sun = smoothstep(0.06, 0.14, mark);
+    vec3 base = c * mix(1.0, 1.0 / clamp(value, 0.45, 2.8), 0.78);
+    return base * (vec3(1.0) - shade * vec3(0.29, 0.20, 0.10) + sun * vec3(0.24, 0.18, 0.08));
+}
+
 // Albedo de un material en triplanar (la roca de pendiente): muestra de-tilada, detalle de cerca,
 // capa lejana y calibración. detail_factor devuelve el factor del detalle solo.
 vec3 material_albedo(sampler2D tex, float mean_luma, vec4 adjust, TriplanarUVs uvs, vec3 axis, NotileFrame nt,
@@ -374,7 +368,13 @@ vec3 material_albedo(sampler2D tex, float mean_luma, vec4 adjust, TriplanarUVs u
     }
     float far_factor = 1.0;
     if (far_w > 0.001) {
-        far_factor = layer_blend_factor(mean_luma, triplanar_sample_plain(tex, far_uvs, axis), far_w);
+        // El sampler de pendiente entrega sRGB crudo. Aproximamos su valor lineal
+        // para comparar las dos escalas con la luminancia media del material.
+        vec3 broad = triplanar_sample_plain(tex, far_uvs, axis);
+        far_factor = layer_blend_factor(mean_luma, painted_ground ? broad * broad : broad, far_w);
+    }
+    if (painted_ground) {
+        return adjust_albedo(paint_albedo(c * c, mean_luma, far_factor), adjust);
     }
     return adjust_albedo(c, adjust) * (detail_factor * far_factor);
 }
@@ -388,7 +388,7 @@ struct GroundSample {
     vec3 normal;
     float tightness;
     vec3 maps;
-    float detail_factor; // el factor del detalle solo (lo reutilizan los escollos y el debug)
+    float detail_factor; // el factor del detalle solo (debug)
 };
 
 GroundSample ground_material_sample(
@@ -421,7 +421,8 @@ GroundSample ground_material_sample(
     if (far_w > 0.001) {
         far_factor = layer_blend_factor(mean_luma, texture(tex, f.uv_far).rgb, far_w);
     }
-    s.albedo = adjust_albedo(c, adjust) * (s.detail_factor * far_factor);
+    s.albedo = painted_ground ? adjust_albedo(paint_albedo(c, mean_luma, far_factor), adjust)
+        : adjust_albedo(c, adjust) * (s.detail_factor * far_factor);
     vec4 n = ground_normal_world(normal_tex, uv, f, surface_normal);
     s.normal = n.xyz;
     s.tightness = n.w;
@@ -498,7 +499,7 @@ void fragment() {
     // 2b) Lo que comparten todos los materiales: el reparto del anti-tiling (una vez por plano,
     // y aquí, fuera de ramas, porque lleva derivadas), las UV del detalle y de la capa lejana, y
     // cuánto pesa cada capa a esta distancia. El suelo (biomas, sendas, nieve) va en su proyección
-    // cenital; la roca de pendiente, los escollos, las menas y el hielo, que viven en paredes,
+    // cenital; la roca de pendiente, las menas y el hielo, que viven en paredes,
     // siguen en triplanar con los ejes del mundo.
     vec3 ground_origin = u_world_offset - center;
     GroundFrame gf = ground_frame(u_ground_frame_t, u_ground_frame_b, world_pos, ground_origin,
@@ -509,16 +510,19 @@ void fragment() {
     float ground_parallax = use_parallax ? effective_height : 0.0;
     TriplanarUVs base_uvs = compute_triplanar_uvs(planet_pos, texture_scale);
     // Anti-tiling de lo triplanar: aquí solo lo que lleva derivadas. El reparto en regiones se hace
-    // al primer uso (roca de pendiente, escollos o mena, con nt_ready): el suelo sin roca no lo paga.
+    // al primer uso (roca de pendiente o mena, con nt_ready): el suelo sin roca no lo paga.
     vec3 nt_detile = notile_detile3(planet_pos, texture_scale);
     NotileFrame nt;
     bool nt_ready = false;
     TriplanarUVs detail_uvs = compute_triplanar_uvs(planet_pos, texture_scale * detail_scale_multiplier);
-    float detail_w = detail_blend_enabled
+    // El acabado pintado utiliza el albedo y la capa lejana. Evita la segunda
+    // copia de la textura a escala fina, también en las paredes triplanares.
+    float detail_w = detail_blend_enabled && !painted_ground
         ? detail_blend_weight * (1.0 - smoothstep(detail_fade_start, detail_fade_end, view_dist))
         : 0.0;
     TriplanarUVs far_uvs = compute_triplanar_uvs(planet_pos, texture_scale * far_scale_ratio);
-    float far_w = mix(far_blend_near, far_blend_far, smoothstep(far_fade_start, far_fade_end, view_dist));
+    float far_w = mix(painted_ground ? 0.58 : far_blend_near, far_blend_far,
+        smoothstep(far_fade_start, far_fade_end, view_dist));
     // Metros que cubre el píxel (rasante cuenta más que de frente): decide cuánto se suaviza la
     // máscara de pendiente.
     float pixel_footprint = max(length(dFdx(world_pos)), length(dFdy(world_pos)));
@@ -559,7 +563,7 @@ void fragment() {
         slope_thr -= bands * slope_strata_strength;
     }
     float slope_smooth = slope_smoothness * (1.0 + slope_far_widen * slope_far_t);
-    if (slope_breakup_strength > 0.0001) {
+    if (!painted_ground && slope_breakup_strength > 0.0001) {
         float band = 1.0 - clamp(abs(slope - slope_thr)
             / max(slope_smooth * 3.0, 0.0001), 0.0, 1.0);
         if (band > 0.0) {
@@ -573,8 +577,23 @@ void fragment() {
             slope += breakup * slope_breakup_strength * band;
         }
     }
+
+    // La veta se ancla al planeta. Se comprime solo la altura para alargar
+    // las caras en vertical. La nieve sigue usando la pendiente sin facetas.
+    float facets = 0.0;
+    float rock_slope = slope;
+    float facet_weight = smoothstep(0.09, 0.26, slope) * (1.0 - smoothstep(0.8, 3.0, pixel_footprint));
+    if (painted_ground && facet_weight > 0.0 && slope_breakup_scale > 0.0) {
+        vec3 p = (planet_pos - planet_up * (distance_to_center - radius)
+            * (1.0 - 1.0 / max(slope_breakup_anisotropy, 1.0))) * slope_breakup_scale;
+        facets = stone_planes(p);
+        if (slope_far_t < 1.0) {
+            facets += stone_planes(p.yzx * 5.7) * (0.62 * (1.0 - slope_far_t));
+        }
+        rock_slope += clamp(facets, -1.0, 1.0) * slope_breakup_strength * facet_weight;
+    }
     float slope_factor = smoothstep(slope_thr - slope_smooth,
-                                     slope_thr + slope_smooth, slope);
+                                     slope_thr + slope_smooth, rock_slope);
 
     // 4) Reparto por bioma/altura, sin muestrear materiales. Una textura puede aparecer en
     // varias bandas, biomas vecinos o como override: se suman sus pesos y se lee UNA vez.
@@ -692,7 +711,7 @@ void fragment() {
     float final_ao = 0.0;
     float total_factor = 0.0;
     float final_material_height = 0.0;
-    float final_detail_factor = 0.0; // lo reutilizan el arrecife y el debug
+    float final_detail_factor = 0.0; // debug
 
     vec2 meadow_state = season_meadow_state(planet_pos);
     bool meadow_season = meadow_state.x > 0.0 || meadow_state.y > 0.0;
@@ -825,46 +844,14 @@ void fragment() {
         final_detail_factor = 1.0;
     }
 
-    // 6b) Escollos: se pinta ENCIMA del reparto bioma/pendiente ya normalizado, igual que hace el
-    // overlay de mena justo debajo. Los muestreos van dentro del if, así que tierra adentro y en
-    // mar abierto esto no cuesta nada: la banda es una franja contigua en pantalla y el branch sale
-    // coherente.
-    if (reef_enabled != 0 && has_water != 0) {
-        // transition_height ya trae la variacion macro y el ruido de transicion de altura, y va
-        // medido sobre el radio: (radius - water_radius) lo pasa a altura sobre el mar. Usarlo aqui
-        // es lo que rompe el contorno; contra la altura cruda el borde sale siguiendo una isolinea.
-        float reef_h = transition_height + (radius - water_radius);
-        float reef_band =
-            smoothstep(-transition_smoothness, transition_smoothness, reef_h - reef_band_low)
-            * (1.0 - smoothstep(-transition_smoothness, transition_smoothness, reef_h - reef_band_high));
-        float reef_w = reef_band * smoothstep(reef_slope_threshold,
-            reef_slope_threshold + reef_slope_softness, slope);
-        if (reef_w > 0.001) {
-            // Eje de mezcla = normal geometrica, igual que la roca de pendiente: estas caras son
-            // paredes y la proyeccion cenital las estira.
-            TriplanarUVs reef_uvs = base_uvs;
-            if (!nt_ready) { nt = notile_frame_regions(planet_pos, texture_scale, nt_detile); nt_ready = true; }
-            vec3 reef_color = triplanar_sample_nt(reef_texture, reef_uvs, geometry_normal_world, nt);
-            vec4 reef_n_v = triplanar_normal_sample_nt_v(reef_normal_texture, reef_uvs, normal_world, nt);
-            vec2 reef_maps;
-            if (reef_packed_material) {
-                reef_maps = triplanar_sample_plain(reef_roughness_texture, reef_uvs, geometry_normal_world).rg;
-            } else {
-                reef_maps = vec2(triplanar_scalar_sample_uvs(reef_roughness_texture, reef_uvs, geometry_normal_world),
-                    triplanar_scalar_sample_uvs(reef_ao_texture, reef_uvs, geometry_normal_world));
-            }
-            vec3 reef_normal = apply_normal_strength(normal_world,
-                safe_normalize(reef_n_v.xyz, normal_world), normal_strength);
-
-            // Reparto lineal a proposito: el ancho y la rotura del contacto ya vienen dentro de
-            // reef_w, que es como reparten entre si las bandas de altura de los biomas. Un
-            // height-lerp encima (el del contacto con la pendiente) estrecha el contacto a
-            // slope_height_blend_sharpness y devuelve la linea marcada.
-            final_color     = mix(final_color, reef_color * final_detail_factor, reef_w);
-            final_normal    = safe_normalize(mix(final_normal, reef_normal, reef_w), normal_world);
-            final_roughness = mix(final_roughness, reef_maps.r, reef_w);
-            final_ao        = mix(final_ao, reef_maps.g, reef_w);
-        }
+    float exposed_rock = slope_mix / max(total_factor, 0.0001);
+    // Sombras frías y luces cálidas en la piedra. El contacto se oscurece
+    // solo donde se ven ambos materiales y se desvanece a distancia.
+    if (painted_ground && exposed_rock > 0.0) {
+        float width = mix(0.035, 0.32, slope_far_t);
+        vec3 tone = stone_tone(facets, width);
+        final_color *= 1.0 + tone * (facet_weight * exposed_rock);
+        final_color *= 1.0 - 0.85 * exposed_rock * (1.0 - exposed_rock) * (1.0 - slope_far_t);
     }
 
     // 6c) Sendas: el peso TRAIL_LAYER del vóxel (CUSTOM1, como las menas) pinta la tierra pisada
@@ -1002,7 +989,11 @@ void fragment() {
     // 8) Salidas
 	if (macro_variation_strength != 0.0) {
 		float macro_n = signed_fbm(planet_pos * macro_variation_scale);
-		macro_n = sign(macro_n) * pow(abs(macro_n), 1.0 / macro_variation_contrast);
+		if (painted_ground) {
+			macro_n = smoothstep(-0.31, -0.17, macro_n) + smoothstep(0.15, 0.32, macro_n) - 1.0;
+		} else {
+			macro_n = sign(macro_n) * pow(abs(macro_n), 1.0 / macro_variation_contrast);
+		}
 		final_color *= 1.0 + macro_n * macro_variation_strength;
 	}
 
@@ -1215,7 +1206,14 @@ void light()
 
     float light_visibility = effective_attenuation * water_light_factor * planet_shadow;
 
-    float direct = toon_direct(ndotl, effective_attenuation, 0.0, LIGHT_IS_DIRECTIONAL);
+    // El ajuste global de toon sigue teniendo prioridad. Conservamos la respuesta
+    // especular y la luz de antorchas y demás luces locales.
+    float diffuse_ndotl = ndotl;
+    if (painted_ground && LIGHT_IS_DIRECTIONAL) {
+        float planes = smoothstep(0.07, 0.34, ndotl) * 0.38 + smoothstep(0.54, 0.72, ndotl) * 0.52;
+        diffuse_ndotl = mix(ndotl, planes, 0.45 * (1.0 - toon_amount));
+    }
+    float direct = toon_direct(diffuse_ndotl, effective_attenuation, 0.0, LIGHT_IS_DIRECTIONAL);
     DIFFUSE_LIGHT += direct * water_light_factor * planet_shadow * direct_ao * LIGHT_COLOR / PI;
 
     vec3 h = normalize(l + v);

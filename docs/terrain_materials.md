@@ -1,5 +1,39 @@
 # Mapas del material del terreno
 
+## Acabado pintado
+
+En `data/planet/planet_earth.json`, `biome_settings.painted_ground.enabled` selecciona el acabado
+al cargar el planeta. Con `false` o sin esa sección se usan la paleta y el sombreado base. La Luna
+conserva esos valores. Cambiar de acabado no modifica la generación de vóxeles ni las partidas.
+
+La paleta pintada reutiliza los mapas de cada material. El shader agrupa los tonos según la
+luminancia del albedo y la variación de la capa lejana. Prescinde de la copia de detalle fino
+y mantiene el parallax si la calidad gráfica lo permite. El sombreado del sol y de la luna
+cede al ajuste global de `toon` cuando se activa.
+
+Dentro de `painted_ground`, `texture_albedo` sigue el orden de `textures` y `slope_albedo`
+controla las pendientes. También se pueden ajustar `normal_strength`, `terrain_specular_strength`,
+`parallax_strength`, `macro_variation_scale` y `macro_variation_strength`. Los ajustes omitidos
+se toman de `biome_settings`.
+
+### Contacto de la roca con el suelo
+
+Las laderas usan un patrón de caras angulosas anclado al planeta. Los [escollos](rocks.md)
+usan el mismo patrón anclado a su propia malla.
+El patrón cambia el color y el borde de la roca sin añadir lecturas de textura. En llano
+se desvanece. A distancia desaparecen primero las caras pequeñas y la sombra de contacto.
+
+Estos ajustes de `painted_ground` se aplican al cargar el material de la Tierra.
+
+| Ajuste | Efecto |
+| --- | --- |
+| `slope_smoothness` | Ancho de la transición entre el suelo y la roca de pendiente. |
+| `slope_breakup_scale` | Frecuencia en metros inversos. Con 0,125 cada celda grande mide 8 m. |
+| `slope_breakup_strength` | Cuánto puede desplazarse el borde en función de la pendiente. |
+| `slope_breakup_anisotropy` | Estiramiento vertical de las caras. Con 1 se conserva la misma escala en todas las direcciones. |
+
+## Mapas empaquetados
+
 `planet_biomes.gdshader` comparte las lecturas triplanares de los mapas escalares:
 
 | Canal | Dato | Espacio |
@@ -9,8 +43,8 @@
 | B | Altura | Lineal |
 
 Los JSON de Tierra y Luna declaran `biome_settings.packed_material_textures`, en el mismo orden que
-`textures`, y `slope_packed_material_texture`. `reef_settings.packed_material_texture` reutiliza un
-mapa compatible para R/G. Los archivos originales y sus rutas se conservan para regenerar los mapas.
+`textures`, y `slope_packed_material_texture`. El material de los escollos reutiliza el mapa
+de `jagged-rocky-ground1-bl`. Los archivos originales y sus rutas se conservan para regenerar los mapas.
 Un JSON sin los campos nuevos carga los mapas separados. No se empaquetan imágenes durante la carga
 del planeta, y los mapas separados no se cargan cuando existe la versión empaquetada.
 
@@ -76,7 +110,7 @@ Diciembre de 2026 (sin cambio visible):
   estar vivo (~24 valores) hasta el final. La muestra de la senda, con todo eso vivo, era el pico:
   192 → 144 registros.
 - **Anti-tiling de lo triplanar** (`nt`): el reparto en regiones de los tres planos se calcula al
-  primer uso, dentro de la roca de pendiente, los escollos o la mena (`notile_frame_regions`). Fuera de
+  primer uso, dentro de la roca de pendiente o la mena (`notile_frame_regions`). Fuera de
   ramas solo va lo que lleva derivadas (`notile_detile3`).
 - **`noise_strength` = 0**: era una vibración de ±1 m con ruido de ~2 m sobre transiciones de 20 m
   (`transition_smoothness` = 10). No se veía y costaba un fbm por píxel. El JSON no lo fijaba.
@@ -120,7 +154,7 @@ los globales `u_ground_frame_t` y `u_ground_frame_b`:
 - Las UV se calculan con la posición relativa al origen flotante y la parte grande (del centro del planeta
   al origen) solo aporta su fracción, así que conservan la precisión de float32 cerca del origen; antes se
   proyectaba la posición respecto al centro del planeta, con escalones de 2 mm.
-- La roca de pendiente, los escollos, las menas y el hielo glaciar viven en paredes y siguen en triplanar
+- La roca de pendiente, las menas y el hielo glaciar viven en paredes y siguen en triplanar
   con los ejes del mundo y la normal geométrica.
 - Sin `GroundFrame` (una escena suelta con el shader) los globales valen el eje Y del mundo.
 

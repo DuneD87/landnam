@@ -16,6 +16,7 @@ const FRAMES := 8
 const FRAME_PX := 192
 const BAKE_SUPERSAMPLE := 2
 const ATLAS_DIR := "res://textures/planet/vegetation/tree/impostors/"
+const LEAF_CLUSTERS := preload("res://textures/planet/vegetation/tree/impostors/leaf_clusters.res")
 const IMPOSTOR_SHADER := preload("res://shaders/vegetation/tree_octa_impostor.gdshader")
 const BAKE_SHADER := preload("res://shaders/vegetation/tree_impostor_bake.gdshader")
 ## Parámetros del follaje que el impostor copia para que el tinte y la luz casen.
@@ -73,6 +74,7 @@ static func build_mesh(lod0: Mesh, scene_name: String, foliage_material: ShaderM
 	var b := bounds(lod0)
 	var material := ShaderMaterial.new()
 	material.shader = IMPOSTOR_SHADER
+	material.set_shader_parameter("leaf_clusters", LEAF_CLUSTERS)
 	material.set_shader_parameter("albedo_atlas", load(paths[0]))
 	material.set_shader_parameter("normal_atlas", load(paths[1]))
 	material.set_shader_parameter("frames", FRAMES)

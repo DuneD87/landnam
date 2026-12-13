@@ -52,9 +52,9 @@
 			4.0
 		],
 		"slope_threshold": 0.3,
-		"slope_smoothness": 0.2,
+		"slope_smoothness": 0.14,
 		"slope_height_blend_strength": 0.7,
-		"slope_height_blend_sharpness": 0.12,
+		"slope_height_blend_sharpness": 0.09,
 		"slope_breakup_scale": 0.025,
 		"slope_breakup_strength": 0.09,
 		"slope_breakup_anisotropy": 2.5,
@@ -63,7 +63,7 @@
 		"slope_strata_warp": 0.35,
 		"parallax_enabled": true,
 		"parallax_strength": 0.09,
-		"transition_smoothness": 10.0,
+		"transition_smoothness": 7.0,
 		"height_transition_noise_scale": 0.015,
 		"height_transition_noise_strength": 12.0,
 		"macro_variation_scale": 0.06,
@@ -133,6 +133,28 @@
 			"res://textures/terrain/ice-field-bl -ue/material_rah.png"
 		],
 		"slope_packed_material_texture": "res://textures/terrain/bumpy-worn-ground-bl/material_rah.png",
+		"painted_ground": {
+			"enabled": true,
+			"normal_strength": 0.32,
+			"slope_smoothness": 0.06,
+			"slope_breakup_scale": 0.125,
+			"slope_breakup_strength": 0.12,
+			"slope_breakup_anisotropy": 1.65,
+			"terrain_specular_strength": 0.055,
+			"parallax_strength": 0.055,
+			"macro_variation_scale": 0.03,
+			"macro_variation_strength": 0.165,
+			"texture_albedo": [
+				{"gain": 0.85, "saturation": 0.83, "tint": [1.06, 0.97, 0.85]},
+				{"gain": 1.76, "saturation": 0.93, "tint": [0.79, 1.17, 1.53]},
+				{},
+				{"gain": 0.82, "tint": [1.08, 0.97, 0.86]},
+				{"gain": 2.65, "saturation": 0.67, "tint": [0.93, 1.0, 1.13]},
+				{"gain": 3.7, "tint": [0.94, 1.08, 1.12]},
+				{}
+			],
+			"slope_albedo": {"gain": 0.27, "saturation": 0.38, "tint": [0.80, 1.0, 1.26]}
+		},
 		"texture_albedo": [
 			{
 				"saturation": 0.75
@@ -573,7 +595,7 @@
 				"name": "tree_generator_sand",
 				"trail_clearance": 4.0,
 				"emit_mode": "EMIT_FROM_VERTICES",
-				"density": 0.065,
+				"density": 0.045,
 				"min_height": -35.0,
 				"max_height": 200.0,
 				"max_slope_degrees": 25.0,
@@ -593,7 +615,7 @@
 				"name": "tree_generator_green_sand",
 				"trail_clearance": 4.0,
 				"emit_mode": "EMIT_FROM_FACES",
-				"density": 0.002,
+				"density": 0.00135,
 				"lod_density_falloff": 1.0,
 				"min_height": -25.0,
 				"max_height": 50.0,
@@ -614,7 +636,7 @@
 				"name": "tree_generator_green",
 				"trail_clearance": 4.0,
 				"emit_mode": "EMIT_FROM_FACES",
-				"density": 0.003,
+				"density": 0.002,
 				"lod_density_falloff": 1.0,
 				"min_height": -15.0,
 				"max_height": 125.0,
@@ -645,7 +667,7 @@
 				"name": "tree_generator_almond_grove",
 				"trail_clearance": 4.0,
 				"emit_mode": "EMIT_FROM_FACES",
-				"density": 0.009,
+				"density": 0.00625,
 				"lod_density_falloff": 1.0,
 				"min_height": -15.0,
 				"max_height": 125.0,
@@ -676,7 +698,7 @@
 				"name": "tree_generator_apple_grove",
 				"trail_clearance": 4.0,
 				"emit_mode": "EMIT_FROM_FACES",
-				"density": 0.009,
+				"density": 0.00625,
 				"lod_density_falloff": 1.0,
 				"min_height": -15.0,
 				"max_height": 125.0,
@@ -1099,7 +1121,7 @@
 				"name": "tree_generator_taiga",
 				"trail_clearance": 4.0,
 				"emit_mode": "EMIT_FROM_FACES",
-				"density": 0.005,
+				"density": 0.0035,
 				"lod_density_falloff": 1.0,
 				"min_height": -45.0,
 				"max_height": 650.0,
@@ -1131,7 +1153,7 @@
 				"name": "tree_generator_birch",
 				"trail_clearance": 4.0,
 				"emit_mode": "EMIT_FROM_FACES",
-				"density": 0.004,
+				"density": 0.00275,
 				"lod_density_falloff": 1.0,
 				"min_height": -45.0,
 				"max_height": 400.0,
@@ -1163,7 +1185,7 @@
 				"name": "tree_generator_treeline",
 				"trail_clearance": 4.0,
 				"emit_mode": "EMIT_FROM_FACES",
-				"density": 0.0025,
+				"density": 0.002,
 				"lod_density_falloff": 1.0,
 				"min_height": -45.0,
 				"max_height": 650.0,
@@ -2026,8 +2048,8 @@
 
 				},
 				"height_m": [
-					14.0,
-					24.0
+					17.0,
+					29.0
 				],
 				"wind_speed": 0.3,
 				"lod_index": [
@@ -2045,8 +2067,8 @@
 
 				},
 				"height_m": [
-					14.0,
-					24.0
+					17.0,
+					29.0
 				],
 				"wind_speed": 0.3,
 				"lod_index": [
@@ -2064,8 +2086,8 @@
 
 				},
 				"height_m": [
-					14.0,
-					24.0
+					17.0,
+					29.0
 				],
 				"wind_speed": 0.3,
 				"lod_index": [
@@ -2084,8 +2106,8 @@
 
 				},
 				"height_m": [
-					5.0,
-					8.5
+					6.0,
+					10.5
 				],
 				"wind_speed": 0.3,
 				"lod_index": [
@@ -2104,8 +2126,8 @@
 
 				},
 				"height_m": [
-					5.0,
-					8.5
+					6.0,
+					10.5
 				],
 				"wind_speed": 0.3,
 				"lod_index": [
@@ -2123,8 +2145,8 @@
 
 				},
 				"height_m": [
-					4.0,
-					7.5
+					4.8,
+					8.8
 				],
 				"wind_speed": 0.3,
 				"lod_index": [
@@ -2142,8 +2164,8 @@
 
 				},
 				"height_m": [
-					4.0,
-					7.5
+					4.8,
+					8.8
 				],
 				"wind_speed": 0.3,
 				"lod_index": [
@@ -2162,8 +2184,8 @@
 
 				},
 				"height_m": [
-					5.0,
-					8.0
+					6.0,
+					9.5
 				],
 				"wind_speed": 0.3,
 				"lod_index": [
@@ -2182,8 +2204,8 @@
 
 				},
 				"height_m": [
-					5.0,
-					8.0
+					6.0,
+					9.5
 				],
 				"wind_speed": 0.3,
 				"lod_index": [
@@ -2198,8 +2220,8 @@
 					"tree_generator_green_sand"
 				],
 				"height_m": [
-					8.0,
-					15.0
+					9.5,
+					18.0
 				],
 				"wind_speed": 0.3,
 				"lod_index": [
@@ -2214,8 +2236,8 @@
 					"tree_generator_green_sand"
 				],
 				"height_m": [
-					8.0,
-					15.0
+					9.5,
+					18.0
 				],
 				"wind_speed": 0.3,
 				"lod_index": [
@@ -2230,8 +2252,8 @@
 					"tree_generator_sand"
 				],
 				"height_m": [
-					8.0,
-					15.0
+					9.5,
+					18.0
 				],
 				"wind_speed": 0.3,
 				"lod_index": [
@@ -2246,8 +2268,8 @@
 					"tree_generator_sand"
 				],
 				"height_m": [
-					8.0,
-					15.0
+					9.5,
+					18.0
 				],
 				"wind_speed": 0.3,
 				"lod_index": [
@@ -3109,8 +3131,8 @@
 
 				},
 				"height_m": [
-					17.0,
-					26.0
+					20.0,
+					31.0
 				],
 				"wind_speed": 0.3,
 				"lod_index": [
@@ -3128,8 +3150,8 @@
 
 				},
 				"height_m": [
-					14.0,
-					23.0
+					17.0,
+					27.0
 				],
 				"wind_speed": 0.3,
 				"lod_index": [
@@ -3147,8 +3169,8 @@
 
 				},
 				"height_m": [
-					19.0,
-					30.0
+					22.0,
+					35.0
 				],
 				"wind_speed": 0.3,
 				"lod_index": [
@@ -3166,8 +3188,8 @@
 
 				},
 				"height_m": [
-					14.0,
-					22.0
+					17.0,
+					26.0
 				],
 				"wind_speed": 0.3,
 				"lod_index": [
@@ -3185,8 +3207,8 @@
 
 				},
 				"height_m": [
-					9.0,
-					15.0
+					11.0,
+					18.0
 				],
 				"wind_speed": 0.3,
 				"lod_index": [
@@ -3204,8 +3226,8 @@
 
 				},
 				"height_m": [
-					9.0,
-					15.0
+					11.0,
+					18.0
 				],
 				"wind_speed": 0.3,
 				"lod_index": [
@@ -3223,8 +3245,8 @@
 
 				},
 				"height_m": [
-					2.5,
-					5.0
+					2.8,
+					5.5
 				],
 				"wind_speed": 0.3,
 				"lod_index": [
@@ -4396,32 +4418,15 @@
 	},
 	"reef_settings": {
 		"enabled": true,
-		"rock_spacing": 110.0,
-		"rock_density": 1.0,
-		"cluster_period": 2600.0,
-		"cluster_threshold": -2.0,
-		"cluster_softness": 0.35,
+		"lod_index": 4,
+		"rock_spacing": 480.0,
 		"depth_min": 5.0,
 		"depth_max": 45.0,
 		"shore_clearance": 50.0,
 		"shore_depth": 3.0,
-		"radius_min": 28.0,
-		"radius_max": 55.0,
-		"top_min": 2.0,
-		"top_max": 18.0,
-		"crag_amplitude": 1.0,
-		"outline_noise": 0.15,
-		"dome": 0.7,
-		"dome_base": 6.0,
-		"lump_amplitude": 4.0,
-		"lump_period": 45.0,
-		"crag_period": 9.0,
-		"seed": 1717,
-		"texture": "res://textures/terrain/jagged-rocky-ground1-bl/jagged-rocky-ground_albedo.png",
-		"normal_texture": "res://textures/terrain/jagged-rocky-ground1-bl/jagged-rocky-ground_normal-ogl.png",
-		"packed_material_texture": "res://textures/terrain/jagged-rocky-ground1-bl/material_rah.png",
-		"texture_slope_threshold": 0.1,
-		"texture_slope_softness": 0.14
+		"min_scale": 0.72,
+		"max_scale": 1.18,
+		"seed": 1717
 	},
 	"climate_settings": {
 		"enabled": true,

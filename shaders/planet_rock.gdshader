@@ -4,9 +4,8 @@ shader_type spatial;
 //
 // - Textura triplanar en los ejes de la roca y en metros (con la escala de la instancia): no estira
 //   como el UV esférico de antes, cada roca lleva su dibujo pegado y la densidad es la del terreno.
-// - Albedo calibrado como el del terreno (texture_albedo / slope_albedo del JSON). La roca de las
-//   laderas es bumpy_worn_ground × 0,55; con la misma textura y el mismo factor, las rocas se leen
-//   como la misma piedra en vez de como manchas claras.
+// - Las piedras comunes comparten los planos de color de las laderas. Los afloramientos
+//   conservan la textura y el envejecido propios de cada mineral.
 // - Sin translucencia ni rim: eran del follaje y aclaraban la roca a contraluz y en el contorno.
 // - Oclusión de las cavidades (COLOR.r, del generador) y del mapa empaquetado (G).
 // - Tierra en el contacto con el suelo y musgo en lo que mira arriba, solo en la cara curtida
@@ -19,10 +18,13 @@ render_mode depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
 
 #include "res://shaders/lib/planet_lighting.gdshaderinc"
 #include "res://shaders/lib/climate.gdshaderinc"
+#include "res://shaders/lib/stone_planes.gdshaderinc"
 
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 
 group_uniforms stone;
+uniform bool painted_stone = false;
+uniform bool sea_cliff = false;
 uniform sampler2D texture_albedo : source_color, hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D texture_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 // Mapa empaquetado del terreno (material_rah.png): R = rugosidad, G = oclusión, B = altura.
@@ -106,6 +108,12 @@ void vertex() {
 
 void fragment() {
 	vec3 n_geo = normalize(v_rock_normal);
+	if (sea_cliff) {
+		// Preservar el plano de cada laja sin perder el bisel de la cresta.
+		vec3 face = cross(dFdx(v_rock_pos), dFdy(v_rock_pos));
+		face /= max(length(face), 0.0000001);
+		n_geo = normalize(n_geo + face * sign(dot(face, n_geo)) * 0.86);
+	}
 	vec3 w = pow(abs(n_geo), vec3(4.0));
 	w /= w.x + w.y + w.z;
 	// Cada proyección con su orientación (y su espejo en la cara opuesta), para que el normal map
@@ -118,35 +126,58 @@ void fragment() {
 
 	vec3 color = texture(texture_albedo, uv_x).rgb * w.x + texture(texture_albedo, uv_y).rgb * w.y
 		+ texture(texture_albedo, uv_z).rgb * w.z;
+	// Agrupar el grano fino conserva las grietas sin tapar las caras de color.
+	if (painted_stone) {
+		color = mix(vec3(0.20), color, 0.42);
+	}
 	color = mix(vec3(dot(color, LUMA)), color, albedo_saturation) * albedo_tint * albedo_gain;
 	color *= 1.0 + (v_variation - 0.5) * 2.0 * variation;
 
 	vec3 rah = texture(texture_rah, uv_x).rgb * w.x + texture(texture_rah, uv_y).rgb * w.y
 		+ texture(texture_rah, uv_z).rgb * w.z;
-	float rough = rah.r * roughness_scale * (texture(texture_roughness, uv_x).r * w.x
-		+ texture(texture_roughness, uv_y).r * w.y + texture(texture_roughness, uv_z).r * w.z);
+	float rough = rah.r * roughness_scale;
+	// Las dos piedras pintadas ya llevan toda la rugosidad en R.
+	if (!painted_stone) {
+		rough *= texture(texture_roughness, uv_x).r * w.x
+			+ texture(texture_roughness, uv_y).r * w.y + texture(texture_roughness, uv_z).r * w.z;
+	}
 
-	// Normal map triplanar (whiteout), en los ejes de la roca.
-	vec3 tx = texture(texture_normal, uv_x).rgb * 2.0 - 1.0;
-	vec3 ty = texture(texture_normal, uv_y).rgb * 2.0 - 1.0;
-	vec3 tz = texture(texture_normal, uv_z).rgb * 2.0 - 1.0;
-	tx.xy *= normal_strength;
-	ty.xy *= normal_strength;
-	tz.xy *= normal_strength;
-	vec3 nx = vec3(abs(tx.z) * n_geo.x, tx.y + n_geo.y, -s.x * tx.x + n_geo.z);
-	vec3 ny = vec3(s.y * ty.x + n_geo.x, abs(ty.z) * n_geo.y, -ty.y + n_geo.z);
-	vec3 nz = vec3(s.z * tz.x + n_geo.x, tz.y + n_geo.y, abs(tz.z) * n_geo.z);
-	vec3 n_rock = normalize(nx * w.x + ny * w.y + nz * w.z);
+	// La pizarra usa las normales de sus caras. Con mapa de normales
+	// activo se mantiene la proyección triplanar de la piedra original.
+	vec3 n_rock = n_geo;
+	if (normal_strength > 0.0) {
+		vec3 tx = texture(texture_normal, uv_x).rgb * 2.0 - 1.0;
+		vec3 ty = texture(texture_normal, uv_y).rgb * 2.0 - 1.0;
+		vec3 tz = texture(texture_normal, uv_z).rgb * 2.0 - 1.0;
+		tx.xy *= normal_strength;
+		ty.xy *= normal_strength;
+		tz.xy *= normal_strength;
+		vec3 nx = vec3(abs(tx.z) * n_geo.x, tx.y + n_geo.y, -s.x * tx.x + n_geo.z);
+		vec3 ny = vec3(s.y * ty.x + n_geo.x, abs(ty.z) * n_geo.y, -ty.y + n_geo.z);
+		vec3 nz = vec3(s.z * tz.x + n_geo.x, tz.y + n_geo.y, abs(tz.z) * n_geo.z);
+		n_rock = normalize(nx * w.x + ny * w.y + nz * w.z);
+	}
 
 	float weathered = COLOR.g;
-	// Manchas grandes de tono, y chorreones del agua por los lados de la cara curtida.
-	float macro = climate_value_noise(v_rock_pos / macro_size) * 0.7
-		+ climate_value_noise(v_rock_pos / (macro_size * 0.4)) * 0.3;
-	color *= (1.0 + (macro - 0.5) * 2.0 * macro_variation) * mix(vec3(1.03, 1.0, 0.95), vec3(0.97, 1.0, 1.04), macro);
-	vec3 run = v_rock_pos * vec3(1.0, 0.12, 1.0) / streak_size;
-	float streak = smoothstep(0.5, 0.85, climate_value_noise(run) * 0.7 + climate_value_noise(run * 2.7) * 0.3);
-	streak *= (1.0 - smoothstep(0.3, 0.8, abs(n_geo.y))) * weathered;
-	color *= 1.0 - streak * streak_strength;
+	// La misma veta da el tono y marca dónde prende el musgo. La posición
+	// local incluye rock_offset para que la piedra conserve el dibujo al partirse.
+	float patches = 0.0;
+	if (painted_stone) {
+		vec3 bed = v_rock_pos * vec3(0.65, 1.0, 0.65) / macro_size;
+		float facets = stone_planes(bed) + 0.48 * stone_planes(bed.yzx * 3.7);
+		float width = clamp(0.065 + fwidth(facets), 0.065, 0.45);
+		color *= 1.0 + stone_tone(facets, width) * (2.0 * macro_variation);
+		patches = 0.5 + 0.5 * facets;
+	} else {
+		// Manchas grandes de tono, y chorreones del agua por los lados de la cara curtida.
+		float macro = climate_value_noise(v_rock_pos / macro_size) * 0.7
+			+ climate_value_noise(v_rock_pos / (macro_size * 0.4)) * 0.3;
+		color *= (1.0 + (macro - 0.5) * 2.0 * macro_variation) * mix(vec3(1.03, 1.0, 0.95), vec3(0.97, 1.0, 1.04), macro);
+		vec3 run = v_rock_pos * vec3(1.0, 0.12, 1.0) / streak_size;
+		float streak = smoothstep(0.5, 0.85, climate_value_noise(run) * 0.7 + climate_value_noise(run * 2.7) * 0.3);
+		streak *= (1.0 - smoothstep(0.3, 0.8, abs(n_geo.y))) * weathered;
+		color *= 1.0 - streak * streak_strength;
+	}
 	// Tierra al pie: sube más por los huecos del relieve que por los salientes.
 	float dirt = 1.0 - smoothstep(0.0, base_height, v_rock_pos.y + (rah.b - 0.5) * base_height * 0.8);
 	dirt *= base_strength * weathered;
@@ -154,7 +185,9 @@ void fragment() {
 
 	// Musgo: en lo que mira arriba, a manchas, y antes en los huecos que en los salientes.
 	if (moss_amount > 0.0) {
-		float patches = climate_value_noise(v_rock_pos * 0.9) * 0.65 + climate_value_noise(v_rock_pos * 3.1) * 0.35;
+		if (!painted_stone) {
+			patches = climate_value_noise(v_rock_pos * 0.9) * 0.65 + climate_value_noise(v_rock_pos * 3.1) * 0.35;
+		}
 		float facing = n_rock.y + (patches - 0.5) * 0.7 + (0.5 - rah.b) * 0.4;
 		float moss = smoothstep(moss_threshold - moss_softness, moss_threshold + moss_softness, facing);
 		moss *= moss_amount * weathered * (1.0 - dirt);
@@ -162,6 +195,21 @@ void fragment() {
 		color = mix(color, moss_color, moss);
 		rough = mix(rough, 0.95, moss);
 		n_rock = normalize(mix(n_rock, n_geo, moss * 0.6));
+	}
+
+	if (sea_cliff) {
+		// El cero local de los escollos coincide con el mar. Las fracturas
+		// siguen el buzamiento de las lajas y rompen la banda de salpicadura.
+		float seam = v_rock_pos.x - 0.33 * v_rock_pos.y + 0.63 * patches + 0.18 * rah.b;
+		float salt = smoothstep(0.52, 0.85, n_geo.y + 0.44 * (patches - 0.5));
+		color = mix(color, vec3(0.34, 0.30, 0.26), salt * 0.52);
+		float fissure = abs(fract(seam * 0.78) - 0.5);
+		float detail = 1.0 - smoothstep(0.03, 0.25, fwidth(seam));
+		color *= 1.0 - 0.38 * detail * (1.0 - smoothstep(0.0, 0.085, fissure));
+		float level = v_rock_pos.y + (patches - 0.5) * 1.15 + (rah.b - 0.5) * 0.48;
+		float wet = 1.0 - smoothstep(0.38, 1.28, level);
+		color *= mix(vec3(1.0), vec3(0.24, 0.32, 0.43), wet);
+		rough = mix(rough, 0.32, wet);
 	}
 
 	float ao = mix(1.0, rah.g, texture_ao_strength) * mix(1.0, COLOR.r, cavity_strength) * (1.0 - dirt * 0.4);

@@ -40,6 +40,10 @@ func _ready() -> void:
 			_tag = arg.substr(6)
 		elif arg in ["--capture", "--lineup", "--perf", "--relay"]:
 			_mode = arg.substr(2)
+	if _mode != "":
+		# La configuración de pantalla del juego puede forzar 4K incluso en ventana.
+		get_window().mode = Window.MODE_WINDOWED
+		get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
 	if _mode == "perf":
 		get_window().size = Vector2i(2560, 1440)
 	else:
@@ -112,6 +116,10 @@ func _load_items() -> void:
 	var config := JSON.new()
 	config.parse(FileAccess.get_file_as_string("res://data/planet/planet_earth.json"))
 	var vegetation: Dictionary = config.data.vegetation_settings
+	# El plano ya coincide con el suelo y VoxelGeneratorFlat no puede muestrear
+	# series SDF para el ajuste de las raíces. Solo se toca la copia del banco.
+	for generator in vegetation.generators:
+		generator.erase("snap_to_sdf")
 	var seen := {}
 	var item_index := 0
 	for item in vegetation.items:

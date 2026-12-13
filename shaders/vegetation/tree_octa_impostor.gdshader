@@ -16,7 +16,9 @@ render_mode depth_draw_opaque, cull_disabled;
 #include "res://shaders/lib/octahedral.gdshaderinc"
 #include "res://shaders/lib/climate.gdshaderinc"
 #include "res://shaders/lib/season.gdshaderinc"
+#include "res://shaders/lib/tree_leaf_palette.gdshaderinc"
 
+uniform sampler2D leaf_clusters : filter_linear_mipmap, repeat_enable;
 uniform sampler2D albedo_atlas : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D normal_atlas : filter_linear_mipmap, repeat_disable;
 // Hoja caduca: el mismo árbol horneado sin hoja (la madera y las ramillas de las tarjetas). Las
@@ -63,7 +65,7 @@ uniform float shadow_fade_in_start = 0.0;
 uniform float shadow_fade_in_end = 0.0;
 
 varying vec2 v_band;
-varying vec3 v_tint;
+varying vec4 v_tint;
 varying vec2 v_uv0;
 varying vec2 v_uv1;
 varying vec2 v_uv2;
@@ -71,9 +73,8 @@ varying vec2 v_uv3;
 varying flat vec4 v_cells01;
 varying flat vec4 v_cells23;
 varying flat vec4 v_weights;
-// x = oclusión, y = nieve del fragmento (las dos las lee light()). Juntas: el shader está en el
-// tope de varyings.
-varying vec2 v_ao_snow;
+// Oclusión, nieve y máscara de hojas para la luz difusa del interior.
+varying vec3 v_ao_snow_leaf;
 // Nieve del clima frío, la misma regla que el follaje con la normal de copa horneada:
 // x = cobertura del sitio, y = casquete. zw = estado de la hoja caduca (season_leaf_state).
 varying vec4 v_snow_climate;
@@ -96,7 +97,7 @@ void vertex() {
 	vec3 relative_base = MODEL_MATRIX[3].xyz - planet_position;
 	float seed = tree_seed(relative_base, 17u);
 	float hue = tree_seed(relative_base, 53u);
-	v_tint = mix(variation_cool_tint, variation_warm_tint, hue) * (1.0 + (seed - 0.5) * 2.0 * tint_variation);
+	vec3 tint = mix(variation_cool_tint, variation_warm_tint, hue) * (1.0 + (seed - 0.5) * 2.0 * tint_variation);
 	v_snow_climate = vec4(0.0, 0.0, 2.0, 0.0);
 	if (!IN_SHADOW_PASS) {
 		float cold = climate_snow_coldness(relative_base);
@@ -137,12 +138,25 @@ void vertex() {
 		VERTEX = vec3(0.0);
 	}
 
+	// Desde arriba el azimut del quad cambia muy deprisa. Amortiguar el trazo
+	// antes de que oct_frame_basis cambie de eje de referencia.
+	v_tint = vec4(tint, 1.0 - smoothstep(0.85, 0.998, d.y));
 	vec2 grid = hemi_oct_encode(d) * float(frames - 1);
 	vec2 cell0 = clamp(floor(grid), vec2(0.0), vec2(float(frames - 2)));
 	vec2 f = clamp(grid - cell0, 0.0, 1.0);
 	v_cells01 = vec4(cell0, cell0 + vec2(1.0, 0.0));
 	v_cells23 = vec4(cell0 + vec2(0.0, 1.0), cell0 + vec2(1.0, 1.0));
 	v_weights = vec4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
+	// Dar prioridad a la vista más frontal sin saltar al pasar de una a otra.
+	// La sombra ya escoge una sola vista.
+	if (!IN_SHADOW_PASS) {
+		// El peso cae a cero antes del borde para omitir lecturas marginales.
+		vec4 w = max(v_weights - 0.055, vec4(0.0));
+		v_weights = w * (0.25 + w);
+		v_weights /= dot(v_weights, vec4(1.0));
+		// El patrón se ancla al quad y varía por pie, nunca a la pantalla.
+		UV = UV * 4.0 + vec2(seed, hue);
+	}
 	v_uv0 = frame_uv(v_cells01.xy, offset);
 	v_uv1 = frame_uv(v_cells01.zw, offset);
 	v_uv2 = frame_uv(v_cells23.xy, offset);
@@ -159,7 +173,7 @@ void vertex() {
 // season: 0 = sin estaciones (solo el atlas con hoja), 1 = mezcla por manchas, 2 = solo el atlas
 // sin hoja. leaf_stage acumula (etapa de otoño, peso) de los píxeles de hoja.
 void sample_frame(vec2 cell, vec2 uv, float weight, int season, vec2 state, inout vec4 color,
-		inout vec3 normal_ao, inout float total, inout vec2 leaf_stage) {
+		inout vec4 normal_ao, inout vec2 leaf_stage) {
 	if (weight <= 0.0 || any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) {
 		return;
 	}
@@ -189,9 +203,10 @@ void sample_frame(vec2 cell, vec2 uv, float weight, int season, vec2 state, inou
 	}
 	float w = weight * c.a;
 	color.rgb += c.rgb * w;
-	color.a += c.a * weight;
-	normal_ao += n * w;
-	total += w;
+	color.a += w;
+	// Cerca del pliegue octaédrico, dos normales vecinas pueden estar en
+	// extremos opuestos del atlas RG. Mezclar direcciones en espacio local.
+	normal_ao += vec4(oct_normal_decode(n.xy), n.z) * w;
 	leaf_stage += vec2(stage, 1.0) * leaf * w;
 }
 
@@ -200,13 +215,14 @@ void fragment() {
 		discard;
 	}
 	vec4 color = vec4(0.0);
-	vec3 normal_ao = vec3(0.0);
-	float total = 0.0;
+	vec4 normal_ao = vec4(0.0);
 	vec2 leaf_stage = vec2(0.0);
 	vec2 state = v_snow_climate.zw;
 	int season = 0;
+	float cover = 1.0;
 	if (deciduous && (state.x < 2.0 || state.y > 0.0)) {
-		season = season_leaf_cover(state) <= 0.0 ? 2 : 1;
+		cover = season_leaf_cover(state);
+		season = cover <= 0.0 ? 2 : 1;
 	}
 	if (IN_SHADOW_PASS) {
 		// En la sombra basta la silueta del frame que más pesa. Las cuatro lecturas del atlas
@@ -218,14 +234,21 @@ void fragment() {
 		if (v_weights.y > best) { best = v_weights.y; cell = v_cells01.zw; uv = v_uv1; }
 		if (v_weights.z > best) { best = v_weights.z; cell = v_cells23.xy; uv = v_uv2; }
 		if (v_weights.w > best) { cell = v_cells23.zw; uv = v_uv3; }
-		sample_frame(cell, uv, 1.0, season, state, color, normal_ao, total, leaf_stage);
+		sample_frame(cell, uv, 1.0, season, state, color, normal_ao, leaf_stage);
 	} else {
-		sample_frame(v_cells01.xy, v_uv0, v_weights.x, season, state, color, normal_ao, total, leaf_stage);
-		sample_frame(v_cells01.zw, v_uv1, v_weights.y, season, state, color, normal_ao, total, leaf_stage);
-		sample_frame(v_cells23.xy, v_uv2, v_weights.z, season, state, color, normal_ao, total, leaf_stage);
-		sample_frame(v_cells23.zw, v_uv3, v_weights.w, season, state, color, normal_ao, total, leaf_stage);
+		sample_frame(v_cells01.xy, v_uv0, v_weights.x, season, state, color, normal_ao, leaf_stage);
+		sample_frame(v_cells01.zw, v_uv1, v_weights.y, season, state, color, normal_ao, leaf_stage);
+		sample_frame(v_cells23.xy, v_uv2, v_weights.z, season, state, color, normal_ao, leaf_stage);
+		sample_frame(v_cells23.zw, v_uv3, v_weights.w, season, state, color, normal_ao, leaf_stage);
 	}
-	if (color.a < alpha_scissor_threshold || total <= 0.0) {
+	// Dos vistas no siempre coinciden en las ramas finas. Compensar la
+	// cobertura perdida al mezclarlas, sobre todo en el atlas sin hojas.
+	float cutoff = alpha_scissor_threshold * mix(1.0, 0.86, cover);
+	if (!IN_SHADOW_PASS) {
+		float dominant = max(max(v_weights.x, v_weights.y), max(v_weights.z, v_weights.w));
+		cutoff *= mix(0.72, 1.0, cover) * mix(0.64, 1.0, dominant);
+	}
+	if (color.a < cutoff || color.a <= 0.0) {
 		discard;
 	}
 	if (IN_SHADOW_PASS) {
@@ -234,11 +257,21 @@ void fragment() {
 			discard;
 		}
 	}
-	color.rgb /= total;
-	normal_ao /= total;
-	vec3 n_object = oct_normal_decode(normal_ao.xy);
+	color.rgb /= color.a;
+	float crown_ao = normal_ao.w / color.a;
+	vec3 n_object = dot(normal_ao.xyz, normal_ao.xyz) > 0.000001
+		? normalize(normal_ao.xyz) : vec3(0.0, 1.0, 0.0);
 	NORMAL = normalize(mat3(v_basis_x, v_basis_y, v_basis_z) * n_object);
-	ALBEDO = color.rgb * v_tint;
+	ALBEDO = color.rgb * v_tint.rgb;
+	float leaf = 0.0;
+	if (!IN_SHADOW_PASS && cover > 0.0) {
+		leaf = smoothstep(-0.005, 0.018, color.g - color.r) * cover;
+		// Recuperar variación de luz a la escala de la ramita. El filtro
+		// la promedia a distancia y conserva el tono de la especie.
+		float detail = (texture(leaf_clusters, UV).r - 0.5) * v_tint.a;
+		vec3 tone = tree_leaf_palette(n_object.y, crown_ao, detail);
+		ALBEDO *= mix(vec3(1.0), tone * vec3(0.84, 0.95, 1.06) * (1.0 + detail), leaf);
+	}
 	if (leaf_stage.y > 0.0) {
 		vec3 card = vec3(1.0, leaf_stage.x / leaf_stage.y, clamp(2.0 - state.x, 0.0, 1.0));
 		vec3 leaf_color = season_leaf_color(ALBEDO, card, autumn_early.rgb, autumn_late.rgb,
@@ -249,13 +282,13 @@ void fragment() {
 			leaf_color = mix(leaf_color, season_flower_color(ALBEDO, flower, leaf_luma_ref),
 				season_blossom(state.x));
 		}
-		ALBEDO = mix(ALBEDO, leaf_color, leaf_stage.y / total);
+		ALBEDO = mix(ALBEDO, leaf_color, leaf_stage.y / color.a);
 	}
 	// Sin grano: a esta distancia cada árbol son pocos píxeles y la media es la que cuenta.
 	float snow = climate_surface_snow(v_snow_climate.x, n_object.y + 0.12, v_snow_climate.y) * 0.85;
 	ALBEDO = mix(ALBEDO, CLIMATE_SNOW_ALBEDO, snow);
-	v_ao_snow = vec2(mix(1.0, normal_ao.z, ao_strength), snow);
-	AO = v_ao_snow.x;
+	v_ao_snow_leaf = vec3(mix(1.0, crown_ao, ao_strength), snow, leaf * (1.0 - snow));
+	AO = v_ao_snow_leaf.x;
 	AO_LIGHT_AFFECT = 0.0;
 	ROUGHNESS = 0.8;
 	SPECULAR = 0.1;
@@ -268,17 +301,18 @@ void light() {
 	float wrapped = max(ndl + diffuse_wrap, 0.0) / (1.0 + diffuse_wrap);
 	float toward_sun = max(dot(VIEW, -LIGHT), 0.0);
 	float transmission = pow(toward_sun, transmission_sharpness)
-		* mix(max(-ndl, 0.0), 1.0, 0.4) * transmission_strength * (1.0 - v_ao_snow.y);
+		* mix(max(-ndl, 0.0), 1.0, 0.4) * transmission_strength * (1.0 - v_ao_snow_leaf.y);
 	float day = LIGHT_IS_DIRECTIONAL
 		? planet_light_visibility(normalize((VIEW_MATRIX * vec4(planet_normal, 0.0)).xyz), LIGHT)
 		: 1.0;
-	float occlusion = mix(1.0, v_ao_snow.x, direct_occlusion);
+	float occlusion = mix(1.0, v_ao_snow_leaf.x, direct_occlusion);
 	vec3 light_energy = LIGHT_COLOR * day / PI;
 	// Solo el sol y la luna: en las luces locales ATTENUATION es también la caída con la
 	// distancia, y saltársela iluminaba las hojas en recuadros de la rejilla de luces (las
 	// setas de cueva, bajo tierra, teñían de amarillo el follaje de encima).
 	float transmitted = LIGHT_IS_DIRECTIONAL ? mix(ATTENUATION, 1.0, transmission_through_shadow) : ATTENUATION;
 	float direct = toon_direct(wrapped, ATTENUATION, toon_shadow_floor, LIGHT_IS_DIRECTIONAL);
-	DIFFUSE_LIGHT += vec3(direct) * occlusion * light_energy
-		+ transmission * transmission_color.rgb * v_ao_snow.x * transmitted * light_energy;
+	vec3 diffuse = LIGHT_IS_DIRECTIONAL ? tree_leaf_light(direct, v_ao_snow_leaf.x, v_ao_snow_leaf.z) : vec3(direct);
+	DIFFUSE_LIGHT += diffuse * occlusion * light_energy
+		+ transmission * transmission_color.rgb * v_ao_snow_leaf.x * transmitted * light_energy;
 }

@@ -128,6 +128,17 @@ func load_config(config_path: String):
 			return
 	
 	definition.biome_transition_smoothness = biome_settings.biome_transition_smoothness
+	# El acabado solo sustituye ajustes del material. Conservar los valores base
+	# permite volver al color original sin cambiar los mapas ni el generador.
+	var paint: Dictionary = biome_settings.get("painted_ground", {})
+	definition.painted_ground = bool(paint.get("enabled", false))
+	if definition.painted_ground:
+		biome_settings = biome_settings.duplicate()
+		for key in ["texture_albedo", "slope_albedo", "parallax_strength", "macro_variation_scale",
+				"macro_variation_strength", "normal_strength", "terrain_specular_strength",
+				"slope_smoothness", "slope_breakup_scale", "slope_breakup_strength", "slope_breakup_anisotropy"]:
+			if paint.has(key):
+				biome_settings[key] = paint[key]
 	# Opcionales: el umbral se compara contra 1 - dot(normal, up), no contra el angulo.
 	definition.slope_threshold = float(biome_settings.get("slope_threshold", definition.slope_threshold))
 	definition.slope_smoothness = float(biome_settings.get("slope_smoothness", definition.slope_smoothness))
@@ -139,6 +150,8 @@ func load_config(config_path: String):
 	definition.slope_strata_thickness = float(biome_settings.get("slope_strata_thickness", definition.slope_strata_thickness))
 	definition.slope_strata_strength = float(biome_settings.get("slope_strata_strength", definition.slope_strata_strength))
 	definition.slope_strata_warp = float(biome_settings.get("slope_strata_warp", definition.slope_strata_warp))
+	definition.normal_strength = clampf(float(biome_settings.get("normal_strength", 1.0)), 0.0, 4.0)
+	definition.terrain_specular_strength = clampf(float(biome_settings.get("terrain_specular_strength", 0.12)), 0.0, 1.0)
 	definition.parallax_enabled = bool(biome_settings.get("parallax_enabled", definition.parallax_enabled))
 	definition.parallax_strength = float(biome_settings.get("parallax_strength", definition.parallax_strength))
 	definition.transition_smoothness = float(biome_settings.get("transition_smoothness", definition.transition_smoothness))

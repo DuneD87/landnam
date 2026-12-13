@@ -25,8 +25,8 @@ const PART_LEAF := 1.0
 const PART_STEM := 0.75
 const PART_FLOWER := 0.5
 ## Paletas de las flores de los arbustos.
-const FLOWER_PINK := [Color(0.88, 0.62, 0.76), Color(0.93, 0.78, 0.86), Color(0.80, 0.66, 0.88)]
-const FLOWER_YELLOW := [Color(0.98, 0.84, 0.2), Color(0.95, 0.76, 0.14), Color(1.0, 0.9, 0.36)]
+const FLOWER_PINK := [Color(0.95, 0.39, 0.36), Color(0.98, 0.63, 0.51), Color(0.84, 0.32, 0.43)]
+const FLOWER_YELLOW := [Color(0.93, 0.63, 0.13), Color(0.97, 0.72, 0.19), Color(1.0, 0.83, 0.38)]
 const FLOWER_WHITE := [Color(0.95, 0.94, 0.9), Color(0.9, 0.88, 0.95), Color(0.86, 0.78, 0.92)]
 ## Estaciones por especie (shaders/lib/season.gdshaderinc, grass_wind.gdshader):
 ##   kind: 0 nada, 1 herbácea (se agosta con la pradera), 2 arbusto caduco (cambia de color y pierde
@@ -164,7 +164,10 @@ func _material(species: String) -> ShaderMaterial:
 	material.set_shader_parameter("near_normal_strength", 0.0)
 	material.set_shader_parameter("distant_normal_strength", 0.06)
 	material.set_shader_parameter("diffuse_wrap", 0.22)
-	material.set_shader_parameter("transmission_strength", 0.35)
+	var shrub := species in ["round_shrub", "flowering_shrub", "willow_shrub", "dwarf_birch"]
+	material.set_shader_parameter("transmission_strength", 0.23 if shrub else 0.35)
+	if shrub:
+		material.set_shader_parameter("specular_strength", 0.035)
 	material.set_shader_parameter("grass_height", _height)
 	material.set_shader_parameter("bend_curve", 2.0)
 	material.set_shader_parameter("wind_amplitude", 0.55 if "fern" in species or species == "cottongrass" else 0.35)
@@ -282,14 +285,16 @@ func _fern(tall: bool) -> void:
 ## Mata redonda: una copa de varios bultos (lóbulos) y no una cúpula perfecta, con tallos leñosos
 ## desde la cepa que se ramifican hasta ramilletes de hojas (_branching_shrub).
 func _round_shrub(flowers: bool) -> void:
-	var leaf_color := Color(0.40, 0.56, 0.34) if flowers else Color(0.34, 0.52, 0.30)
-	_volume_strength = 0.75
-	_occlusion = 0.40
-	_set_lobes(0.56 if flowers else 0.62, 0.92 if flowers else 0.95, 5 if flowers else 6)
-	# El florido, algo menor y con el doble de racimos: menos sitios.
-	var sites: Array = _branching_shrub({"sites": 56 if flowers else 62, "spacing": 0.17, "stems": 7, "crown": 0.08,
-		"leaves": 10, "leaf_length": 0.11, "width_ratio": 0.6, "palette": [leaf_color],
-		"wood": Color(0.34, 0.28, 0.20), "min_y": 0.12})
+	# Pocas ramas de hoja ancha, en grupos de color. La mata de flores
+	# crece hacia arriba y la retama se abre casi hasta el suelo.
+	var palette := [Color(0.18, 0.37, 0.28), Color(0.24, 0.42, 0.26)] if flowers else [
+		Color(0.24, 0.37, 0.16), Color(0.31, 0.42, 0.18)]
+	_volume_strength = 0.84
+	_occlusion = 0.46
+	_set_lobes(0.53 if flowers else 0.65, 0.96 if flowers else 0.76, 4 if flowers else 5)
+	var sites: Array = _branching_shrub({"sites": 48 if flowers else 54, "spacing": 0.17, "stems": 7, "crown": 0.08,
+		"leaves": 8, "leaf_length": 0.145, "width_ratio": 0.75, "palette": palette,
+		"wood": Color(0.29, 0.20, 0.14), "min_y": 0.10})
 	var blossom_sites: Array = []
 	for k in sites.size():
 		var site: Dictionary = sites[k]
@@ -299,7 +304,7 @@ func _round_shrub(flowers: bool) -> void:
 			_flower_cluster(site.tip + site.normal * 0.03, site.normal, site.tier)
 		elif k % 3 == 1:
 			blossom_sites.append(site)
-	# Flor de primavera: el florido, más racimos rosas; el redondo, flor amarilla de retama. Al
+	# Flor de primavera: el florido, más racimos coral; el redondo, flor amarilla de retama. Al
 	# final y no en el bucle: el generador es uno solo y la copa y sus hojas quedan como estaban.
 	for site in blossom_sites:
 		_flower_cluster(site.tip + site.normal * 0.03, site.normal, site.tier,
@@ -310,15 +315,15 @@ func _round_shrub(flowers: bool) -> void:
 ## real es un montón de bultos, y los de fuera bajan casi hasta el suelo. El elipsoide de
 ## _canopy_* pasa a ser el que envuelve a todos.
 func _set_lobes(radius: float, height: float, satellites: int) -> void:
-	_lobe_centers = PackedVector3Array([Vector3(_rng.randf_range(-0.06, 0.06) * radius, height * 0.56,
+	_lobe_centers = PackedVector3Array([Vector3(_rng.randf_range(-0.06, 0.06) * radius, height * 0.59,
 		_rng.randf_range(-0.06, 0.06) * radius)])
-	_lobe_sizes = PackedVector3Array([Vector3(radius * 0.7, height * 0.4, radius * 0.7)])
+	_lobe_sizes = PackedVector3Array([Vector3(radius * 0.62, height * 0.38, radius * 0.63)])
 	var start: float = _rng.randf() * TAU
 	for i in satellites:
 		var angle: float = start + (i + _rng.randf_range(-0.3, 0.3)) * TAU / satellites
 		var spread: float = radius * _rng.randf_range(0.42, 0.56)
 		var across: float = radius * _rng.randf_range(0.38, 0.52)
-		_lobe_centers.append(Vector3(cos(angle) * spread, height * _rng.randf_range(0.28, 0.56), sin(angle) * spread))
+		_lobe_centers.append(Vector3(cos(angle) * spread, height * _rng.randf_range(0.24, 0.59), sin(angle) * spread))
 		_lobe_sizes.append(Vector3(across, height * _rng.randf_range(0.26, 0.36), across * _rng.randf_range(0.8, 1.2)))
 	var low := Vector3.INF
 	var high := -Vector3.INF
@@ -340,8 +345,11 @@ func _branching_shrub(shape: Dictionary) -> Array:
 		site["rise"] = (site.position.y - _canopy_center.y) / _canopy_size.y
 		site["tier"] = _cluster_tier(site.outer)
 		# Brotes altos más claros y cálidos; los bajos, más viejos y oscuros.
-		var color: Color = _shade(shape.palette[_rng.randi() % shape.palette.size()], _rng.randf_range(-0.05, 0.06), 0.10)
-		color = color.lerp(Color(0.54, 0.66, 0.38), clampf(site.rise, 0.0, 1.0) * 0.25)
+		var color: Color = _shade(shape.palette[_rng.randi() % shape.palette.size()], _rng.randf_range(-0.035, 0.035), 0.08)
+		if site.rise > 0.34 and site.outer:
+			color = color.lerp(Color(0.52, 0.60, 0.19), 0.33)
+		elif site.rise < -0.15 or not site.outer:
+			color = color.lerp(Color(0.09, 0.24, 0.21), 0.40)
 		_spray(site, shape.leaves, shape.leaf_length * (1.0 if site.outer else 1.12), shape.width_ratio,
 			color, shape.wood.lightened(0.1))
 	return sites
@@ -480,7 +488,11 @@ func _spray(site: Dictionary, count: int, length: float, width_ratio: float, col
 	var normal: Vector3 = site.normal
 	var axis: Vector3 = ((site.position - site.branch).normalized() + normal * 0.6 + Vector3.UP * 0.35
 		+ Vector3(_rng.randf_range(-0.35, 0.35), _rng.randf_range(-0.2, 0.3), _rng.randf_range(-0.35, 0.35))).normalized()
-	var reach: float = length * 1.9
+	# Las ramas de la falda se abren al llegar al suelo.
+	if site.position.y < length * 1.6:
+		axis.y = maxf(axis.y, 0.12)
+		axis = axis.normalized()
+	var reach: float = length * 1.65
 	var tip: Vector3 = site.position + axis * reach * 0.6
 	site["tip"] = tip
 	_stem(site.branch, tip, 0.006, wood, 0)
@@ -504,17 +516,17 @@ func _spray(site: Dictionary, count: int, length: float, width_ratio: float, col
 			facing = side.cross(direction)
 		facing = facing.normalized()
 		var mid: Vector3 = base.lerp(end, 0.5) + facing * size * 0.12
-		var tier: int = [site.tier, mini(site.tier, 2), mini(site.tier, 1), site.tier, 0, site.tier, 0,
+		var tier: int = [site.tier, mini(site.tier, 2), mini(site.tier, 1), site.tier, 0, mini(site.tier, 2), 0,
 			mini(site.tier, 1)][j] if j < 8 else 0
-		_leaf(base, mid, end, size * width_ratio, color.lightened(_rng.randf_range(-0.04, 0.06)),
-			false, facing, tier, 2)
+		_leaf(base, mid, end, size * width_ratio, color.lightened(_rng.randf_range(-0.035, 0.025)),
+			false, facing, tier, 3 if j == 0 else 2)
 
 
 ## Sauce arbustivo: varas que salen de la cepa abiertas en abanico, cada una con su inclinación, y se
 ## arquean hacia fuera; algunas echan una rama lateral. Las hojas, estrechas y alternas en espiral
 ## sobre la vara (sin pares como un helecho), apuntan hacia la punta y cuelgan un poco.
 func _willow_shrub() -> void:
-	var color := Color(0.53, 0.65, 0.45)
+	var color := Color(0.25, 0.40, 0.29)
 	var wood := Color(0.36, 0.31, 0.21)
 	_canopy_center = Vector3(0.0, 0.78, 0.0)
 	_canopy_size = Vector3(0.62, 0.78, 0.62)
@@ -527,14 +539,14 @@ func _willow_shrub() -> void:
 		var angle: float = start + (rod + _rng.randf_range(-0.4, 0.4)) * TAU / rods
 		var direction := Vector3(cos(angle), 0, sin(angle))
 		# Las más abiertas, más cortas.
-		var lean: float = _rng.randf_range(0.12, 0.6)
+		var lean: float = _rng.randf_range(0.19, 0.78)
 		var height: float = _rng.randf_range(1.0, 1.5) * (1.0 - lean * 0.35)
 		# Cepa ancha: las varas no salen todas del mismo punto, como una escoba.
 		var root: Vector3 = direction * _rng.randf_range(0.03, 0.13)
-		var control: Vector3 = root + direction * height * lean * 0.3 + Vector3.UP * height * 0.78
+		var control: Vector3 = root + direction * height * lean * 0.49 + Vector3.UP * height * 0.91
 		var end: Vector3 = root + direction * height * (lean + 0.14) + Vector3.UP * height * 0.92
 		var rod_color: Color = _shade(color, _rng.randf_range(-0.06, 0.05), 0.08)
-		_rod(root, control, end, 0.026, wood, rod_color, 11, 0.3, 3)
+		_rod(root, control, end, 0.026, wood, rod_color, 11, 0.14, 3)
 		catkin_sites.append([root, control, end, direction])
 		if rod % 3 == 1:
 			var origin: Vector3 = _curve(root, control, end, 0.42)
@@ -571,14 +583,15 @@ func _rod(root: Vector3, control: Vector3, end: Vector3, width: float, wood: Col
 		azimuth += 2.4
 		var frame: Array = _frame(tangent)
 		var side: Vector3 = frame[0] * cos(azimuth) + frame[1] * sin(azimuth)
-		var length_leaf: float = _rng.randf_range(0.28, 0.4) * lerpf(1.0, 0.75, t)
+		var length_leaf: float = _rng.randf_range(0.32, 0.46) * lerpf(1.0, 0.74, t)
 		var open: float = _rng.randf_range(0.55, 0.95)
 		var direction: Vector3 = (tangent * cos(open) + side * sin(open)).normalized()
 		# Sale hacia arriba y la punta cuelga.
-		var tip: Vector3 = base + direction * length_leaf - Vector3.UP * length_leaf * 0.24
+		var tip: Vector3 = base + direction * length_leaf - Vector3.UP * length_leaf * 0.32
 		var facing: Vector3 = Vector3.UP if absf(direction.y) < 0.9 else side
-		_leaf(base, base.lerp(tip, 0.45) + Vector3.UP * length_leaf * 0.16, tip, length_leaf * 0.22,
-			leaf_color.lightened(_rng.randf_range(-0.03, 0.07) + t * 0.05), i >= leaves - 2, facing)
+		_leaf(base, base.lerp(tip, 0.45) + Vector3.UP * length_leaf * 0.16, tip, length_leaf * 0.33,
+			leaf_color.lerp(Color(0.46, 0.58, 0.29), t * t * 0.52).lightened(_rng.randf_range(-0.03, 0.03)),
+			i >= leaves - 2, facing)
 
 
 ## Esparraguera: una maraña de tallos finos que salen de la cepa, se arquean hacia fuera y caen,
@@ -778,13 +791,13 @@ func _brush(start: Vector3, direction: Vector3, length: float, color: Color, woo
 ## Abedul enano de la tundra: mata baja y extendida de tallos rojizos muy ramificados y hojitas
 ## redondas, verdes en verano. El rojo y el naranja del otoño los pone el shader (SEASONS).
 func _dwarf_birch() -> void:
-	var palette := [Color(0.36, 0.52, 0.22), Color(0.43, 0.57, 0.25), Color(0.31, 0.47, 0.2),
-		Color(0.5, 0.58, 0.26)]
+	var palette := [Color(0.31, 0.39, 0.13), Color(0.35, 0.44, 0.17), Color(0.22, 0.35, 0.15),
+		Color(0.42, 0.49, 0.18)]
 	_volume_strength = 0.7
 	_occlusion = 0.35
-	_set_lobes(0.5, 0.56, 6)
-	_branching_shrub({"sites": 62, "spacing": 0.15, "stems": 9, "crown": 0.1,
-		"leaves": 6, "leaf_length": 0.075, "width_ratio": 0.85, "palette": palette,
+	_set_lobes(0.54, 0.51, 5)
+	_branching_shrub({"sites": 52, "spacing": 0.15, "stems": 9, "crown": 0.1,
+		"leaves": 6, "leaf_length": 0.105, "width_ratio": 0.92, "palette": palette,
 		"wood": Color(0.36, 0.19, 0.15), "min_y": 0.06})
 
 
@@ -1127,10 +1140,12 @@ func _turnip(ripe: bool, wild: bool) -> void:
 			var angle: float = stalk * 2.1 + 0.4
 			var direction := Vector3(cos(angle), 0.0, sin(angle))
 			var head: Vector3 = direction * 0.06 + Vector3.UP * _rng.randf_range(0.32, 0.42)
-			_stem(Vector3.ZERO, head, 0.005, green.darkened(0.2), 1, PART_FLOWER)
+			# El racimo lejano necesita el tallo que lo une a la roseta.
+			var tier := 3 if stalk == 0 else 2
+			_stem(Vector3.ZERO, head, 0.005, green.darkened(0.2), tier, PART_FLOWER)
 			for f in 4:
 				var around: float = f * TAU / 4.0
-				_flower(head + Vector3(cos(around), 0.0, sin(around)) * 0.015, 0.014, Color(0.96, 0.84, 0.2), Vector3.UP, 2, 4)
+				_flower(head + Vector3(cos(around), 0.0, sin(around)) * 0.015, 0.014, Color(0.96, 0.84, 0.2), Vector3.UP, tier, 4)
 
 
 ## Lino: muchos tallos finos y derechos con hojitas estrechas pegadas y, arriba, flores azul cielo de
@@ -1149,7 +1164,9 @@ func _flax(ripe: bool, wild: bool) -> void:
 		var direction := Vector3(cos(angle), 0.0, sin(angle))
 		var root: Vector3 = direction * _rng.randf_range(0.0, 0.025)
 		var top: Vector3 = root + direction * _rng.randf_range(0.02, 0.06) + Vector3.UP * height * _rng.randf_range(0.85, 1.0)
-		_stem(root, top, 0.0035, stem_color.lightened(_rng.randf_range(-0.04, 0.04)), 1)
+		# El lino silvestre conserva el tallo mientras se vea su flor.
+		var flower_tier := 2 if wild and k % 2 != 0 else 3
+		_stem(root, top, 0.0035, stem_color.lightened(_rng.randf_range(-0.04, 0.04)), flower_tier if wild else 1)
 		for leaf_index in 4:
 			var at: Vector3 = root.lerp(top, 0.2 + leaf_index * 0.17)
 			var out: Vector3 = direction.rotated(Vector3.UP, leaf_index * 2.4)
@@ -1166,7 +1183,7 @@ func _flax(ripe: bool, wild: bool) -> void:
 				var outward: Vector3 = frame[0] * cos(a) + frame[1] * sin(a)
 				_leaf(top, top + outward * 0.011 + Vector3.UP * 0.006, top + outward * 0.022 + Vector3.UP * 0.004,
 					0.016, Color(0.45, 0.6, 0.95).lightened(_rng.randf_range(-0.04, 0.06)), true, Vector3.UP,
-					3 if petal == 0 else 1, 0, part)
+					flower_tier if petal == 0 else 1, 0, part)
 
 
 ## Grupo de hojas pequeñas alrededor de un brote, inclinadas hacia fuera y sin
@@ -1195,12 +1212,12 @@ func _flower_cluster(center: Vector3, outward: Vector3, cluster_tier: int,
 		palette: Array = FLOWER_PINK) -> void:
 	var color: Color = palette[_rng.randi() % palette.size()]
 	var frame: Array = _frame(outward)
-	for f in 4:
-		var angle: float = f * TAU / 3.0 + _rng.randf_range(-0.3, 0.3)
-		var offset: Vector3 = Vector3.ZERO if f == 0 else (frame[0] * cos(angle) + frame[1] * sin(angle)) * 0.045
-		var tier: int = mini(cluster_tier, 3 if f == 0 else (2 if f < 3 else 1))
-		_flower(center + offset + outward * _rng.randf_range(0.0, 0.015), 0.032,
-			color.lightened(_rng.randf_range(-0.03, 0.06)), outward, tier, 4)
+	for f in 3:
+		var angle: float = f * PI * 0.84 + _rng.randf_range(-0.3, 0.3)
+		var offset: Vector3 = Vector3.ZERO if f == 0 else (frame[0] * cos(angle) + frame[1] * sin(angle)) * 0.062
+		var tier: int = mini(cluster_tier, 3 - f)
+		_flower(center + offset + outward * _rng.randf_range(0.0, 0.015), 0.038,
+			color.lightened(_rng.randf_range(-0.03, 0.06)), outward, tier, 5)
 
 
 func _flower(center: Vector3, radius: float, color: Color, facing: Vector3 = Vector3.UP,

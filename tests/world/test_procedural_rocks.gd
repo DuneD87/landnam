@@ -7,6 +7,12 @@ extends Node
 ##   godot --headless --path . res://tests/world/test_procedural_rocks.tscn
 
 const ROCKS := "res://scenes/planet/planet_items/rocks/"
+# RockMining usa la raíz cúbica del volumen de la caja para repartir trabajo y piedras.
+# Volúmenes de referencia en m³ a escala 1, antes de cambiar las siluetas.
+const MINING_VOLUMES := {
+	"rock_04.tscn": 2.78730, "rock_05.tscn": 1.65553,
+	"rock_06.tscn": 1.92786, "rock_07.tscn": 1.28801,
+}
 
 var failures := 0
 
@@ -47,6 +53,12 @@ func _check_rock(file: String, rock: ProceduralRock) -> void:
 	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR] if arrays[Mesh.ARRAY_COLOR] != null else PackedColorArray()
 	check(colors.size() == verts.size(), "%s: COLOR en todos los vértices" % file)
 	var box := mesh.get_aabb()
+	if MINING_VOLUMES.has(file):
+		var reference: float = MINING_VOLUMES[file]
+		check(absf(box.get_volume() / reference - 1.0) < 0.001, "%s: conserva la escala de minería" % file)
+		check(rock.material_rock.get_shader_parameter("painted_stone") == true, "%s: piedra pintada" % file)
+		var pieces := RockFracture.pieces_of(mesh, 6)
+		check(pieces.size() >= 4, "%s: fractura de la malla de juego" % file)
 	var below := -box.position.y / box.size.y
 	check(absf(below - rock.sink) < 0.02, "%s: %.2f de la altura bajo el suelo (sink %.2f)" % [file, below, rock.sink])
 	# Estrellada desde el centroide (de donde RockFracture saca las semillas): la normal de cada

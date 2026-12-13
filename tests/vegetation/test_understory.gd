@@ -1,15 +1,28 @@
-extends SceneTree
+extends Node
 
 const Builder = preload("res://scripts/planet/understory_geometry.gd")
 var _failures: int = 0
 
 
-func _initialize() -> void:
+func _ready() -> void:
 	_run.call_deferred()
 
 
 func _run() -> void:
-	for species in Builder.SPECIES:
+	var config := JSON.new()
+	if config.parse(FileAccess.get_file_as_string("res://data/planet/planet_earth.json")) != OK:
+		push_error(config.get_error_message())
+		get_tree().quit(1)
+		return
+	var vegetation: Dictionary = config.data.vegetation_settings
+	# El constructor también genera cultivos de los campos, sin prefab planetario.
+	var species_paths := {}
+	for entry in vegetation.items:
+		if entry.has("understory_lods"):
+			species_paths[entry.scene.get_file().get_basename()] = entry.scene
+	for shrub in ["round_shrub", "willow_shrub", "flowering_shrub", "dwarf_birch"]:
+		_check(species_paths.has(shrub), "Arbusto registrado en la Tierra: " + shrub)
+	for species in species_paths:
 		var started: int = Time.get_ticks_usec()
 		var meshes: Array = Builder.build(species)
 		_check(meshes.size() == 4, "Cuatro LODs: " + species)
@@ -57,38 +70,54 @@ func _run() -> void:
 		_check(material.get_shader_parameter("lod_width_growth") == Builder.WIDTH_GROWTH, "Morph con el ensanchado de la geometría")
 		_check(counts[0] < 6000, "Presupuesto cercano: " + species)
 		_check(counts[3] < counts[0] * 0.35, "Presupuesto lejano: " + species)
-		var prefab: Node = load("res://scenes/planet/planet_items/vegetation/understory/%s.tscn" % species).instantiate()
+		var scene := load(species_paths[species]) as PackedScene
+		_check(scene != null, "Prefab del planeta: " + species)
+		if scene == null:
+			continue
+		var prefab := scene.instantiate()
 		_check(prefab.get_child(0).mesh == meshes[0], "Prefab carga su especie sin entrar al árbol")
 		prefab.free()
 		print("UNDERSTORY ", species, " triangles=", counts, " build_ms=", (Time.get_ticks_usec() - started) / 1000.0)
-	await _integration()
+	await _integration(vegetation, species_paths.size())
 	print("UNDERSTORY TESTS: %d failures" % _failures)
-	quit(1 if _failures else 0)
+	get_tree().quit(1 if _failures else 0)
 
 
-func _integration() -> void:
-	var config := JSON.new()
-	_check(config.parse(FileAccess.get_file_as_string("res://data/planet/planet_earth.json")) == OK, "JSON válido")
-	var vegetation: Dictionary = config.data.vegetation_settings
+func _integration(vegetation: Dictionary, species_count: int) -> void:
 	var planet := Planet.new(VoxelLodTerrain.new())
 	planet.radius = 30000.0
-	var count: int = 0
-	for entry in vegetation.items:
-		if entry.has("understory_lods"):
-			await planet._load_vegetation_item(count, entry, vegetation.generators, vegetation.hemisphere_graph_function)
-			count += 1
-	var species_count: int = Builder.SPECIES.size()
-	_check(count == species_count * 2 and planet._next_library_id == species_count * 3,
-		"%d especies, %d bandas registradas" % [species_count, species_count * 3])
-	_check(planet.item_transparent_materials.size() == species_count * 3, "Materiales reciben el clima")
-	for id in planet._next_library_id:
+	var expected := []
+	for i in vegetation.items.size():
+		var entry: Dictionary = vegetation.items[i]
+		if not entry.has("understory_lods"):
+			continue
+		await planet._load_vegetation_item(i, entry, vegetation.generators, vegetation.hemisphere_graph_function)
+		# Varias especies se registran con generadores distintos para pradera y tundra.
+		for generator in entry.generator:
+			for band in entry.lod_index:
+				if band <= SettingsManager.grass_max_band():
+					expected.append({"generator": generator, "band": int(band), "pickup": entry.get("pickup", false)})
+	_check(planet._next_library_id == expected.size() and expected.size() >= species_count,
+		"%d especies, %d bandas registradas" % [species_count, expected.size()])
+	_check(planet.item_transparent_materials.size() == expected.size(), "Materiales reciben el clima")
+	var bands := {}
+	for id in mini(planet._next_library_id, expected.size()):
 		var item = planet.voxel_instancer.library.get_item(id)
-		_check(item.scene == null and item.collision_shapes.is_empty(), "Decoración sin nodos ni colliders")
+		var spec: Dictionary = expected[id]
+		_check(item.lod_index == spec.band and item.scene == null, "Banda de multimalla")
+		if spec.pickup:
+			_check(not item.collision_shapes.is_empty() and item.collision_layer == PhysicsLayers.PICKUP,
+				"Recogida cercana de " + spec.generator)
+		else:
+			_check(item.collision_shapes.is_empty(), "Decoración sin colisiones")
+		if not bands.has(spec.generator):
+			bands[spec.generator] = {}
 		_check(item.generator.emit_mode == VoxelInstanceGenerator.EMIT_FROM_FACES, "Distribución por área")
 		_check(item.generator.noise != null and item.generator.noise_dimension == VoxelInstanceGenerator.DIMENSION_3D, "Ruido de grupos sobre la esfera")
 		_check(item.generator.noise_graph != null, "Máscara de bioma conectada")
 		_check(item.generator.min_height > planet.radius - 50.0, "Vegetación por encima del mar")
 		var material: ShaderMaterial = _band_material(item)
+		bands[spec.generator][spec.band] = material
 		_check(material.get_shader_parameter("use_vertex_color") == true, "Paleta de hojas, tallos y flores")
 		_check(material.get_shader_parameter("lod_morph_enabled") == true, "Morph de LOD activo")
 		_check(item.hide_beyond_max_lod, "Los bloques más allá del relevo no se dibujan")
@@ -97,17 +126,19 @@ func _integration() -> void:
 		for lod in 4:
 			if item.get_mesh(lod).get_surface_count() > 0:
 				_check(item.get_mesh(lod).surface_get_material(0) == material, "LOD mantiene material de banda")
-	# Cada especie se registra en orden: banda 0, banda 1 y banda 2.
-	for species in species_count:
-		for pair in [[0, 1], [1, 2]]:
-			var out_mat: ShaderMaterial = _band_material(planet.voxel_instancer.library.get_item(species * 3 + pair[0]))
-			var in_mat: ShaderMaterial = _band_material(planet.voxel_instancer.library.get_item(species * 3 + pair[1]))
+	for levels in bands.values():
+		for level in range(1, mini(2, SettingsManager.grass_max_band()) + 1):
+			_check(levels.has(level - 1) and levels.has(level), "Bandas consecutivas por generador")
+			if not levels.has(level - 1) or not levels.has(level):
+				continue
+			var out_mat: ShaderMaterial = levels[level - 1]
+			var in_mat: ShaderMaterial = levels[level]
 			_check(out_mat.get_shader_parameter("fade_start") == in_mat.get_shader_parameter("fade_in_start"), "Relevo coordinado")
 			_check(out_mat.get_shader_parameter("fade_end") == in_mat.get_shader_parameter("fade_in_end"), "Relevo sin hueco")
 	planet.voxel_instancer.free()
 	planet.voxel_terrain.free()
 	planet.free()
-	await process_frame
+	await get_tree().process_frame
 
 
 ## La banda lejana puede empezar por una malla vacía (bloques ocultos por el relevo).

@@ -13,6 +13,7 @@
 #include "res://shaders/lib/tree_felled.gdshaderinc"
 #include "res://shaders/lib/climate.gdshaderinc"
 #include "res://shaders/lib/season.gdshaderinc"
+#include "res://shaders/lib/tree_leaf_palette.gdshaderinc"
 
 uniform sampler2D texture_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform vec4 albedo_tint : source_color = vec4(1.0);
@@ -51,6 +52,7 @@ uniform float spring_shift = 0.0;
 uniform vec4 blossom_color : source_color = vec4(1.0, 1.0, 1.0, 0.0);
 
 varying float v_ao;
+varying vec3 v_leaf_tone;
 varying vec2 v_band;
 varying vec3 v_tint;
 // Nieve del clima frío (por árbol) y la que queda en el fragmento, que light() usa para que la
@@ -79,6 +81,8 @@ void vertex() {
 	planet_normal = normalize(vertex_position_global - planet_position);
 
 	v_ao = mix(1.0, COLOR.r, ao_strength);
+	// El aleatorio de cada tarjeta da un solo tono a todo el ramillete.
+	v_leaf_tone = tree_leaf_palette(NORMAL.y, COLOR.r, (COLOR.a - 0.45) * 0.85);
 	v_snow_cover = 0.0;
 	v_glacier = 0.0;
 	if (!IN_SHADOW_PASS) {
@@ -114,6 +118,10 @@ void fragment() {
 	float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
 	ALBEDO = mix(vec3(luma), color, saturation);
 	ALPHA = tex.a;
+	// Conservar la madera y suavizar los brillos finos dentro del ramillete.
+	float foliage = smoothstep(-0.005, 0.018, tex.g - tex.r) * v_season.x;
+	vec3 painted = ALBEDO * v_leaf_tone * clamp(1.22 - 0.22 * luma / max(leaf_luma_ref, 0.001), 0.66, 1.16);
+	ALBEDO = mix(ALBEDO, painted, foliage);
 	if (deciduous && (v_season.x < 0.5 || v_season.y > 0.0 || v_season.z > 0.0)) {
 		float leaf = season_leaf_mask_wide(tex.rgb, texture(texture_albedo, UV, SEASON_MASK_BLUR_BIAS).rgb,
 			leaf_mask_edges);
@@ -130,7 +138,9 @@ void fragment() {
 			ALBEDO = mix(ALBEDO, leaf_color, leaf);
 		}
 	}
-	ALPHA_SCISSOR_THRESHOLD = alpha_scissor_threshold;
+	// Recuperar los bordes finos que pierden cobertura al filtrar las hojas.
+	// Las ramillas desnudas conservan su grosor de invierno.
+	ALPHA_SCISSOR_THRESHOLD = alpha_scissor_threshold * mix(1.0, 0.76, v_season.x);
 	ROUGHNESS = specular_roughness;
 	SPECULAR = specular_strength;
 	// Con cull_disabled el motor voltea la normal del reverso. Aquí la normal es la de la
@@ -171,7 +181,8 @@ void light() {
 	// setas de cueva, bajo tierra, teñían de amarillo el follaje de encima).
 	float transmitted = LIGHT_IS_DIRECTIONAL ? mix(ATTENUATION, 1.0, transmission_through_shadow) : ATTENUATION;
 	float direct = toon_direct(wrapped, ATTENUATION, toon_shadow_floor, LIGHT_IS_DIRECTIONAL);
-	DIFFUSE_LIGHT += vec3(direct) * occlusion * light_energy
+	vec3 diffuse = LIGHT_IS_DIRECTIONAL ? tree_leaf_light(direct, v_ao, v_season.x * (1.0 - v_snow)) : vec3(direct);
+	DIFFUSE_LIGHT += diffuse * occlusion * light_energy
 		+ transmission * transmission_color.rgb * v_ao * transmitted * light_energy;
 	vec3 half_sum = LIGHT + VIEW;
 	vec3 half_vector = half_sum / max(length(half_sum), 0.0001);

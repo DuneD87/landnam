@@ -20,7 +20,7 @@ const MATERIAL_PARAMETERS: Array[StringName] = [
 	&"slope_breakup_scale", &"slope_breakup_strength", &"slope_breakup_anisotropy",
 	&"slope_strata_thickness", &"slope_strata_strength", &"slope_strata_warp", &"parallax_enabled",
 	&"parallax_strength", &"macro_variation_scale", &"macro_variation_strength",
-	&"slope_albedo_adjust",
+	&"slope_albedo_adjust", &"painted_ground", &"normal_strength", &"terrain_specular_strength",
 ]
 
 @export_group("Generación")
@@ -77,6 +77,9 @@ const MATERIAL_PARAMETERS: Array[StringName] = [
 @export var slope_strata_warp: float = 0.35
 
 @export_group("Mezcla de materiales")
+@export var painted_ground: bool = false
+@export_range(0.0, 4.0) var normal_strength: float = 1.0
+@export_range(0.0, 1.0) var terrain_specular_strength: float = 0.12
 @export var parallax_enabled: bool = false
 @export var parallax_strength: float = 0.09
 @export var transition_smoothness: float = 10.0

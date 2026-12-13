@@ -49,32 +49,40 @@ Flujo al cambiar un árbol:
    `~/ProceduralPlanetItems` y copiar `demo/addons/Tree3D/libTree3D.linux.template_debug.x86_64.so`
    a `addons/Tree3D/`. La DLL de Windows del repositorio no se ha recompilado.
 
-`height_m: [min, max]` en `planet_earth.json` fija la altura real de cada item (planet.gd la
-convierte en escala a partir de su LOD0): pinos 14-24 m, olivos 5-8,5 m, manzanos 4-7,5 m,
-almendros 5-8 m, palmeras 8-15 m; en la taiga, piceas de 14 a 30 m y pinos de 14-22 m. La
-escala común de 2,5 a 7,5 del generador dejaba pinos de 90 m y olivos de 22 m.
+`height_m: [min, max]` en `planet_earth.json` fija la altura de cada variante en metros.
+`planet.gd` calcula la escala uniforme a partir de su LOD0. Al crecer el árbol también
+aumentan el ancho de la copa y el diámetro del tronco.
+
+| Zona | Alturas |
+| --- | --- |
+| Bosque templado | Pinos de 17 a 29 m y olivos de 6 a 10,5 m |
+| Frutales | Manzanos de 4,8 a 8,8 m y almendros de 6 a 9,5 m |
+| Costa | Palmeras de 9,5 a 18 m |
+| Taiga | Piceas de 17 a 35 m según la variante y pinos de 17 a 26 m |
+| Abedulares | Abedules de 11 a 18 m |
+| Límite del bosque | Piceas de 2,8 a 5,5 m |
 
 ## Distribución
 
-`tree_generator_green` emite por área (0,007 árboles/m², `lod_density_falloff` 1) con manchas
-de ruido que forman bosquetes y claros (`threshold` 0,25). Antes emitía por vértices en la
-banda 4: filas regulares y, con el `lod_density_falloff` por defecto, 16 veces menos
-densidad de la que decía el JSON. Con 0,01 el sotobosque quedaba cerrado (a ras de suelo la
-cámara acababa dentro de una copa en cualquier dirección) y costaba ~6 fps más corriendo a
-2560×1440; con 0,007 hay troncos, claros y cielo entre las copas, y desde arriba la cubierta
-sigue cerrada.
+La densidad se aplica por variante. Para conservar una cubierta similar al aumentar la
+escala, se reduce la densidad aproximadamente en proporción inversa al cuadrado de la
+altura media. Se mantienen las máscaras y las semillas que delimitan los bosquetes.
+La posición de cada tronco puede cambiar. Las bandas lejanas usan las mismas densidades.
 
-La densidad es **por especie**: cada item crea su propio generador, así que el bosque templado (3 pinos
-y 2 olivos) suma 5 veces la del JSON. Con 0,007 eran 0,035 árboles/m² en las manchas, uno cada
-~5 m: una masa de árboles medianos. Ahora 0,003 (0,015/m², uno cada ~8 m, ~150 por hectárea) con
-pinos más altos (14-24 m): menos pies, más grandes y con más luz entre ellos, como un pinar maduro.
-La taiga baja de 0,008 a 0,005 por especie (4 especies: 0,02/m²) con piceas y pinos ~20 % más
-altos. Las bandas de impostores lejanos usan la misma densidad y bajan con ella. Los bosquetes de
-almendros y manzanos, el abedul y la línea de árboles no cambian.
+- En `tree_generator_green`, los tres pinos y los dos olivos aportan 0,002 árboles/m²
+  cada uno. En las manchas de bosque templado se pasa de 150 a 100 árboles por hectárea
+  antes de aplicar los filtros de terreno.
+- La taiga usa 0,0035 árboles/m² por variante, los abedulares 0,00275 y el límite
+  del bosque 0,002.
+- Manzanos y almendros mantienen sus bosquetes independientes de unos 80 m con
+  0,00625 árboles/m² por variante ([estaciones](seasons.md)).
+- La transición a la arena usa 0,00135 árboles/m² por variante. En arena
+  `tree_generator_sand` emite por vértice con densidad 0,045.
 
-Almendros y manzanos no salen de él sino de sus bosquetes (`tree_generator_almond_grove`,
-`tree_generator_apple_grove`): pocas manchas de ~80 m con 0,009 árboles/m² por variante, cada especie
-con su semilla de ruido, para que en flor se lean como cúmulos ([seasons.md](seasons.md)).
+El recorte alfa conserva más bordes de las hojas sin añadir geometría. Con follaje
+completo, el umbral se multiplica por 0,76 en la malla y por 0,86 en el impostor.
+Las tarjetas sin hoja y la sombra de las ramas desnudas conservan el umbral original.
+Las palmeras tienen sus propios materiales de hojas.
 
 ## LODs y relevo al impostor
 
@@ -182,6 +190,33 @@ superior de 192 px (horneadas a 384 px) en dos atlas por árbol,
 normal map). El shader `tree_octa_impostor` orienta un quad hacia la cámara (hacia la luz en
 el pase de sombras), mezcla las cuatro vistas vecinas y se ilumina con el sol real con el
 mismo modelo que el follaje, así que el bosque lejano cambia con la hora como el cercano.
+
+### Color y detalle de las copas
+
+La malla y el impostor comparten `shaders/lib/tree_leaf_palette.gdshaderinc`.
+La inclinación y la oclusión de copa modulan el color de cada especie con un
+gradiente continuo. Una pequeña parte de la luz direccional se difunde hacia
+el lado en sombra de las hojas. La contribución se atenúa con la oclusión y
+desaparece sin hojas o bajo la nieve.
+
+El impostor decodifica cada normal octaédrica **antes** de mezclar las vistas.
+Así dos normales próximas que caen a lados opuestos del pliegue de la
+codificación no acaban apuntando hacia arriba al promediar sus canales RG.
+
+La malla desplaza el tono por ramillete con el aleatorio de cada tarjeta. En el
+impostor, una máscara de detalle varía por árbol y se filtra con mipmaps.
+El efecto se atenúa al mirar en vertical para evitar que gire al pasar sobre la copa.
+La máscara se aplica antes de los colores de estación y la nieve. Se desactiva sin hoja.
+
+Las tres bandas comparten `leaf_clusters.res` (R8 de 256 × 256 con mipmaps).
+Para modificar el dibujo basta con editar y ejecutar
+`godot --headless --path . -s res://tools/vegetation/paint_tree_clusters.gd`.
+No hace falta volver a hornear los atlas.
+
+Al mezclar las vistas se anulan gradualmente los pesos por debajo de 0,055 y se da
+más peso a la dirección dominante. Cuando varias vistas comparten el peso se reduce
+el umbral alfa para mantener las ramas finas, sobre todo en invierno. La sombra
+sigue usando una sola vista y prescinde de la máscara de pinceladas.
 
 ## Shaders
 

@@ -40,7 +40,6 @@ def local(resource: str) -> Path:
 
 def jobs(configs: list[Path]) -> dict[str, tuple[str, str, str | None]]:
     result = {}
-    reefs = []
     for config_path in configs:
         config = json.loads(config_path.read_text())
         biome = config["biome_settings"]
@@ -55,17 +54,6 @@ def jobs(configs: list[Path]) -> dict[str, tuple[str, str, str | None]]:
             if output in result and result[output] != sources:
                 raise ValueError(f"Conflicting sources for {output}")
             result[output] = sources
-        reef = config.get("reef_settings", {})
-        if "packed_material_texture" in reef:
-            reefs.append(reef)
-    for reef in reefs:
-        output = reef["packed_material_texture"]
-        sources = (reef["roughness_texture"], reef["ao_texture"])
-        if output in result:
-            if result[output][:2] != sources:
-                raise ValueError(f"Conflicting reef sources for {output}")
-        else:
-            result[output] = (*sources, None)
     return result
 
 

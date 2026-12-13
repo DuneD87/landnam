@@ -13,9 +13,11 @@ estirada con bultos de ruido muy suaves: salía un óvalo, y con la mitad bajo t
 la malla y su colisión convexa. La malla se hace al pedirla y la comparten las escenas con los mismos
 parámetros; en el editor se rehace al tocar cualquier parámetro (`@tool`).
 
-1. **Icoesfera** de `subdivisions` (2 = 162 vértices para las piedras sueltas, 4 = 2562 para las
-   grandes), estirada por `size` (± `size_variance` con la semilla) y con bultos de ruido
-   (`lump_amount`, `lump_frequency`).
+1. **Icoesfera**. Las piedras sueltas tienen dos subdivisiones (320 triángulos).
+   Las rocas grandes tienen tres (1280 triángulos), salvo el bloque estratificado
+   `rock_05`, que tiene cuatro (5120) para conservar las repisas. El generador
+   aplica el estiramiento `size`, la variación por semilla `size_variance` y los
+   bultos de ruido de `lump_amount` y `lump_frequency`.
 2. **Cortes** (`facet_count`, `facet_depth`, `facet_variance`, `facet_upward`): planos repartidos
    alrededor que se comen una fracción de lo que la roca sobresale en su dirección. Lo que queda fuera
    se lleva al plano por su rayo desde el centro, así que salen caras planas y aristas sin pliegues y
@@ -29,8 +31,9 @@ parámetros; en el editor se rehace al tocar cualquier parámetro (`@tool`).
 
 La malla lleva en `COLOR.r` la oclusión de las cavidades (cuánto se hunde cada vértice respecto a sus
 vecinos) y en `COLOR.g` si la cara es de fuera, curtida. Genera sus LOD (`ImporterMesh.generate_lods`)
-a partir de 3 subdivisiones. Hacer una roca grande cuesta ~22 ms y una piedra suelta ~2 ms, una vez
-por juego de parámetros al cargar la vegetación.
+a partir de 3 subdivisiones. El radio de cada roca común conserva el volumen de su
+caja envolvente a escala unidad con un margen del 0,1 %. `RockMining` usa esta medida
+para calcular el trabajo, los trozos y la cantidad de piedra.
 
 | Escena | Forma | Material |
 |---|---|---|
@@ -50,21 +53,19 @@ Los materiales están en `data/resources/rocks/` y los comparten todas las escen
 
 - **Triplanar en los ejes de la roca y en metros** (`texture_scale`, repeticiones por metro, con la
   escala de la instancia). No estira como el UV esférico de antes y cada roca lleva su dibujo pegado.
-- **Calibrado como el terreno.** Las rocas usan la textura de las laderas (`bumpy_worn_ground`) con
-  su mismo factor de `slope_albedo` (× 0,55, tinte 1,05/1/0,92). Antes usaban `sandy_rocks1`, una
-  grava clara sin calibrar (albedo lineal medio 0,39 frente a 0,20 de la ladera y ~0,07 de la
-  hierba).
+- Las rocas comunes y los guijarros activan `painted_stone`. Comparten la textura
+  `bumpy_worn_ground` y las funciones de `shaders/lib/stone_planes.gdshaderinc` con las
+  laderas. La escala de la veta se ajusta en metros con `macro_size` y su contraste
+  con `macro_variation`. La misma veta recorta el musgo. La rugosidad se lee del mapa
+  empaquetado y con `normal_strength` a cero se usan las normales de la malla.
+- El acabado de las piezas se guarda en `rock_stone.tres` y `rock_pebble.tres`.
+  La opción `painted_ground` del planeta solo controla el suelo.
 - **Sin translucencia, rim ni especular.** Las dos primeras eran del follaje y aclaraban la roca a
   contraluz y en el contorno. Con `SPECULAR > 0`, la cara al sol sale quemada a blanco (a los
   afloramientos de antes, con `specular` 0,4-0,75, les pasaba lo mismo); el `light()` planetario no
   calcula especular y el juego no tiene reflejos, así que no se pierde nada.
-- **Un solo color por tipo de roca.** El sílex es la misma piedra que las rocas grandes, más oscura,
-  más fría y con algo menos de musgo; el tono es lo que lo distingue. Probamos una textura propia con
-  nódulos negros sobre blanco (se leía como piel de vaca) y otra con corteza clara y sílex oscuro en
-  las caras de rotura: las dos chocaban con el resto.
-- **Envejecido** (`macro_variation`, `macro_size`, `streak_strength`, `streak_size`): manchas grandes
-  de brillo y tono, para que la roca no sea de un color parejo, y chorreones del agua oscureciendo
-  las caras de lado.
+- Los afloramientos conservan su propio color y envejecido. Con `painted_stone`
+  desactivado, `streak_strength` y `streak_size` controlan los chorreones.
 - **Tierra al pie** (`base_color`, `base_height` en metros, `base_strength`) y **musgo** en lo que mira
   arriba (`moss_amount`, con la textura y el factor de la pradera, para que case con la hierba),
   solo en la cara curtida.
@@ -146,3 +147,33 @@ también sortean (dentro de una mancha queda ~1/3) y el filtro de pendiente quit
   roca de ladera del terreno, a mediodía y con el sol bajo. `-- --capture=<carpeta>` saca las fotos y
   se cierra; `-- --old=<carpeta>` pone detrás, para comparar, escenas de otra carpeta con el mismo
   nombre (por ejemplo las de antes, sacadas de git).
+
+## Escollos en alta mar
+
+`Planet._register_sea_rocks` añade tres `VoxelInstanceLibrarySceneItem` a la Tierra.
+Los ids 250–252 son fijos porque el generador de instancias los usa como semilla.
+Cambiar la calidad de la hierba mantiene las mismas rocas. Cada variante comparte
+una malla y una colisión triangular estática entre todas sus instancias. Los canales
+entre macizos quedan abiertos. Los escollos son obstáculos para la navegación y
+quedan fuera de la minería y del terreno editable.
+
+En `planet_earth.json`, `reef_settings` controla la distribución. El instancer
+elige vértices del fondo a 5–45 m de profundidad en la banda 4. `rock_spacing` en
+metros controla la densidad aproximada antes de filtrar, sin imponer una distancia
+mínima. Cada celda de 64 m admite un único perfil para que dos variantes no
+ocupen el mismo vértice. `SeaRocks` consulta el relieve de ese planeta para descartar cuevas y dejar
+`shore_clearance` metros de agua alrededor de la hilera. La raíz pertenece al bloque
+del lecho. Su hijo sitúa el cero de la malla en el radio del mar, compensando la
+escala. El oleaje cubre y descubre las puntas más bajas.
+
+Los perfiles, la inclinación común de las lajas y la semilla de forma se aplican
+al crear la biblioteca. `rock_reef.tres` usa el material de piedra con la franja
+mojada en torno a la cota cero. El grafo del terreno termina en las cuevas y deja
+de generar los antiguos mapas de forma y altura. Los bloques que una partida ya
+haya guardado en disco conservan su geometría.
+
+Prueba de grafos, biblioteca y colisiones en distintas latitudes y profundidades
+
+```sh
+godot --headless --rendering-method gl_compatibility --path . res://tests/planet/test_sea_rocks.tscn
+```
