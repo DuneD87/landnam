@@ -1,7 +1,7 @@
 extends SceneTree
 
 const GrassLods = preload("res://scripts/planet/grass_geometry_lods.gd")
-const SCENES := ["low_poly_grass", "low_poly_grass_green_yellow", "low_poly_grass_yellow"]
+const SCENES := ["low_poly_grass", "low_poly_grass_green_yellow", "low_poly_grass_yellow", "low_poly_grass_tundra"]
 ## Las 64 hojas del asset más las añadidas para LOD0.
 const TOTAL_BLADES := 64 + GrassLods.EXTRA_BLADES
 var _failures: int = 0
@@ -125,7 +125,7 @@ func _test_configuration() -> void:
 				morph_end = cfg.lod_morph_end_m
 			_check(cfg.lod_morph_start_m == morph_start and cfg.lod_morph_end_m == morph_end,
 				"Todas las capas comparten las ventanas de morph")
-	_check(count == 6, "Las tres variantes tienen capa cercana y lejana")
+	_check(count == SCENES.size() * 2, "Dos capas por variante de hierba")
 	for k in 3:
 		_check(morph_start[k] < morph_end[k], "Ventana de morph %d con anchura" % k)
 		_check(k == 0 or morph_end[k - 1] <= morph_start[k], "Ventanas de morph ordenadas")

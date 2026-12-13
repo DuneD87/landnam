@@ -9,7 +9,7 @@ extends RefCounted
 const WIDTH_GROWTH := 1.55
 ## Anchura respecto a la del asset. Las hojas del modelo miden ~1/9 de su largo y
 ## se leían como palas; más estrechas y más numerosas se leen como hierba.
-const WIDTH_SCALE := 0.62
+const WIDTH_SCALE := 0.54
 ## Hojas añadidas a LOD0: más bajas, rellenan la mata de cerca y no llegan a LOD1.
 const EXTRA_BLADES := 32
 
@@ -46,7 +46,7 @@ static func build(source: Mesh) -> Array:
 		# altura y el contorno de la mata. Las demás pueden doblarse y caer.
 		var seed: float = _blade_seed(index)
 		shape.bend = 0.0 if survival_level(index, shapes.size()) == 3 \
-			else smoothstep(0.25, 1.0, fposmod(seed * 7.13, 1.0)) * 0.8
+			else lerpf(0.12, 0.89, smoothstep(0.08, 0.97, fposmod(seed * 7.13, 1.0)))
 	var material: Material = source.surface_get_material(0)
 	# La curva se calcula una vez por hoja y se muestrea igual en todos los LODs.
 	# UV: transversal / semilla. UV2: raíz->punta / marca de geometría refinada.
@@ -107,8 +107,8 @@ static func _extra_blades(shapes: Array) -> Array:
 	for k in EXTRA_BLADES:
 		var source: Dictionary = shapes[rng.randi() % shapes.size()]
 		var angle: float = rng.randf_range(-PI, PI)
-		var root: Vector3 = center + (source.root - center).rotated(Vector3.UP, angle) * rng.randf_range(0.5, 0.95)
-		var tip: Vector3 = root + (source.tip - source.root).rotated(Vector3.UP, angle) * rng.randf_range(0.5, 0.82)
+		var root: Vector3 = center + (source.root - center).rotated(Vector3.UP, angle) * rng.randf_range(0.68, 1.12)
+		var tip: Vector3 = root + (source.tip - source.root).rotated(Vector3.UP, angle) * rng.randf_range(0.38, 0.72)
 		extra.append({"root": root, "tip": tip, "side": source.side.rotated(Vector3.UP, angle),
 			"normal": source.normal.rotated(Vector3.UP, angle), "original": false})
 	return extra
@@ -196,7 +196,7 @@ static func _append_curved_blade(blade: Dictionary, segments: int, width: float,
 	side = side.normalized()
 	var bend: float = blade.get("bend", 0.0)
 	var outward: Vector3 = blade.get("outward", Vector3.ZERO)
-	tip += outward * height * bend * 0.45 - Vector3.UP * height * bend * 0.34
+	tip += outward * height * bend * 0.56 - Vector3.UP * height * bend * 0.38
 	var lean := Vector3(tip.x - root.x, 0.0, tip.z - root.z)
 	if bend > 0.0 and lean.length_squared() > 0.000001:
 		# Una hoja se dobla por su cara, no de canto: su anchura queda perpendicular a
@@ -206,10 +206,10 @@ static func _append_curved_blade(blade: Dictionary, segments: int, width: float,
 		side = across if across.dot(side) >= 0.0 else -across
 		outward = lean.normalized()
 	# Arranque vertical, arco abierto arriba. Mantiene la altura de la mata.
-	var control_a: Vector3 = root + Vector3.UP * height * 0.60 + lean * 0.06 + outward * height * bend * 0.04
+	var control_a: Vector3 = root + Vector3.UP * height * 0.52 + lean * 0.11 + outward * height * bend * 0.055
 	# Recta: la punta llega casi en vertical. Doblada: llega hacia fuera, cayendo ~30°.
-	var straight: Vector3 = tip - lean * 0.40 - Vector3.UP * height * (0.015 + seed * 0.085)
-	var drooping: Vector3 = tip - outward * height * 0.22 + Vector3.UP * height * 0.12
+	var straight: Vector3 = tip - lean * 0.48 - Vector3.UP * height * (0.085 + seed * 0.095)
+	var drooping: Vector3 = tip - outward * height * 0.29 + Vector3.UP * height * 0.13
 	var control_b: Vector3 = straight.lerp(drooping, bend)
 	var blade_width: float = maxf(root_width * 1.20, height * 0.065) * WIDTH_SCALE
 	var reference_normal: Vector3 = blade.normal
@@ -235,8 +235,8 @@ static func _append_curved_blade(blade: Dictionary, segments: int, width: float,
 			# La punta está en el eje: el morph no la mueve.
 			out_custom.append_array(PackedFloat32Array([0.0, 0.0, 0.0, packed]))
 			continue
-		# Ancho uniforme al arrancar, hombro suave y estrechamiento hasta la punta.
-		var profile: float = (1.0 - pow(t, 1.65)) * (0.56 + 0.75 * sin(PI * t))
+		# Base ancha y punta larga para que haya cobertura sin un borde de palas.
+		var profile: float = (1.0 - pow(t, 1.38)) * (0.78 + 0.49 * sin(PI * t))
 		# Un único triángulo conserva área aproximada de la cinta completa.
 		if segments == 1:
 			profile = 1.02

@@ -1,13 +1,13 @@
 # Hierba con LODs geométricos
 
 La hierba terrestre del planeta usa hojas geométricas a todas las distancias
-en las que se dibuja. Las tres variantes (`low_poly_grass`, `green_yellow`, `yellow`)
+en las que se dibuja. Las cuatro variantes (verde, verde pajizo, amarilla y tundra)
 ya no activan `grass_patch`: no se hornea una imagen de la mata para LOD2/LOD3.
 
 `scripts/planet/grass_geometry_lods.gd` separa las 64 hojas del asset por conectividad
 y construye una selección anidada de hojas, repartida por las puntas de la mata.
 Reconstruye cada hoja como una cinta Bézier y añade 32 hojas más bajas (copias
-giradas de las del asset, al 50–82 % de su altura) que rellenan la parte baja de
+giradas de las del asset, al 38–72 % de su altura) que rellenan la parte baja de
 la mata de cerca y solo existen en LOD0. Los niveles son:
 
 | Mesh LOD | Hojas | Vértices | Triángulos | Forma |
@@ -17,12 +17,11 @@ la mata de cerca y solo existen en LOD0. Los niveles son:
 | 2 | 24 | 120 | 72 | Dos segmentos siguiendo la hoja, anchura ×2,4 |
 | 3 | 12 | 36 | 12 | Un triángulo por hoja, anchura ×3,7 |
 
-- **Forma de la hoja.** Las hojas miden el 62 % de la anchura del asset
-  (`WIDTH_SCALE`): a ~1/9 de su largo se leían como palas. La sección se ensancha
-  tras el arranque, se estrecha hacia la punta y tiene una torsión pequeña.
+- **Forma de la hoja.** El factor de anchura (`WIDTH_SCALE`) es 0,54. La base
+  mantiene la cobertura y la hoja se afina pronto hacia una punta larga.
 - **Arqueado.** Las 12 hojas de silueta (las que llegan a LOD3) conservan raíz y
   punta del asset, y con ellas la altura y el contorno de la mata. Las demás se
-  abren hacia fuera y caen por la punta, hasta ~30° por debajo de la horizontal,
+  abren hacia fuera y caen por la punta, hasta unos 20° por debajo de la horizontal,
   según su semilla. Se doblan por la cara: su anchura queda perpendicular a la
   dirección en la que caen. La normal de la punta usa la tangente de su último
   tramo, para que no se invierta en los LODs de pocos tramos.
@@ -32,6 +31,9 @@ la mata de cerca y solo existen en LOD0. Los niveles son:
 Todos los niveles heredan el material de su variante y el mismo shader de viento.
 
 ## Bandas del instancer
+
+La opción de distancia de hierba activa la primera banda, las dos primeras o
+las tres. El límite de 130 m corresponde al alcance largo.
 
 `VoxelInstancer` genera cada banda de terreno (0, 1, 2…) en una caja anidada de
 bloques de 16 · 2^banda m, y **todas las cajas llegan hasta la cámara**: la banda 2
@@ -92,7 +94,7 @@ bloques ocultos.
 
 ## Densidad y manchas
 
-Los tres generadores cercanos pasan a `EMIT_FROM_FACES`: la densidad es por m² y no
+Los cuatro generadores cercanos usan `EMIT_FROM_FACES`. La densidad es por m² y no
 depende de la resolución del terreno. La verde lleva además ruido 3D de manchas
 (frecuencia 0,045, `threshold` 0,3, `falloff` 0,25, `on_scale` 0,3), que deja el
 ~70 % del suelo dentro de alguna mancha, con bordes suaves. La capa lejana usa la
@@ -115,12 +117,11 @@ la hierba principal de sus biomas. En el planeta real las máscaras de bioma
 
 ## Modelo, paleta e iluminación
 
-Las tres variantes usan verde de pradera, verde pajizo y paja dorada. Los colores
-se ajustan en los materiales de `low_poly_grass*.tscn`, en espacio sRGB; no hay
-texturas nuevas. La verde es más cálida que el antiguo salvia (base 0,2/0,33/0,14,
-punta 0,6/0,72/0,36): sobre el suelo oliva del bioma, el salvia frío parecía pegado
-encima. El arranque de cada hoja toma el color de ese suelo (`ground_tint`, 35 %). Las mallas fuente permanecen intactas: el refinado se construye
-en memoria al cargar la vegetación, antes de registrar los LODs.
+Los cuatro materiales de `low_poly_grass*.tscn` tienen su propio gradiente en
+sRGB. La raíz se mezcla al 52 % con el tono de suelo de cada variante. Entre
+28 y 105 m se suavizan las normales y se aproxima el color al suelo antes de
+aplicar el cambio estacional. Las mallas fuente permanecen intactas. El juego
+genera las hojas al cargar la vegetación, antes de registrar los LODs.
 
 Atributos generados en los cuatro niveles:
 
@@ -137,13 +138,14 @@ La variación por mata usa un hash entero de celdas de 25 cm relativas al centro
 del planeta, en lugar del índice de instancia que se repite en cada MultiMesh.
 Encima, dos ruidos de valor 3D (26 m y ~8 m, `meadow_scale`) forman manchas de
 prado: deciden el tono de cada mata entre verde profundo y verde amarillento, su
-luminosidad (±30 %) y, en su extremo cálido, zonas secas que tiran hacia paja. Un
+luminosidad (hasta ±12 % por zona) y, en su extremo cálido, zonas secas que tiran hacia paja. Un
 8 % de las hojas de cada mata sale seca (`dead_blade_ratio`). Las hojas que dobla
 una ráfaga se aclaran (`wind_sheen`), y una onda de brillo recorre el prado con el
 viento. El ruido cuesta ~0,10 ms en la vista a ras de suelo; una tercera evaluación
 para las zonas secas costaba otros ~0,04 ms y se sustituyó por el extremo cálido.
-El viento también usa posición relativa al planeta, con dos ondas de ráfaga y
-un aleteo pequeño por hoja. Las raíces son rígidas y la normal acompaña la flexión.
+Los mismos campos de ruido reducen la altura de la mata hasta un 24 % por
+zona y un 12 % adicional en zonas secas. La fase del viento varía con la mancha
+y la semilla de la mata. La amplitud se ajusta a la altura de cada mata. Las raíces son rígidas y la normal acompaña la flexión.
 Se transforma solo el vector de desplazamiento para evitar pérdida de precisión
 al reconstruir posiciones mundiales grandes. La base de la instancia es ortogonal
 con escala, así que ese vector se pasa a espacio local con la traspuesta dividida
@@ -154,11 +156,10 @@ hacia las puntas y un reflejo ancho tenue. No añade el SSS ni el rim genéricos
 include, que duplicarían la contribución. La transmisión y los reflejos reciben
 las sombras; las luces locales funcionan también de noche.
 
-El relleno hemisférico del cielo se aplica una vez en `fragment()`, mediante
-`EMISSION` proporcional al albedo, oclusión y factor de día. Así conserva detalle
-bajo una sombra y no se multiplica al añadir antorchas. De noche baja al 1,5 %;
-la luz ambiental del entorno se sigue aplicando por separado. La oclusión de la
-raíz atenúa cada contribución una vez. El albedo no se oscurece de nuevo con AO.
+El entorno proporciona el ambiente del cielo. En la hierba, cada luz direccional
+sobre el horizonte aporta un poco de luz dispersa entre las hojas, más intensa
+en las puntas en sombra. La oclusión de la raíz atenúa cada contribución una
+vez. Las luces locales, los cultivos y el sotobosque conservan su iluminación.
 
 `planet_lighting.gdshaderinc` sigue proporcionando los uniforms y el terminador
 planetario. La normal radial se inicializa antes de pasársela al helper. La
@@ -169,14 +170,14 @@ iluminación compartida de los árboles y otros materiales no se modifica.
 La pradera de prueba conserva el ACES, glow, niebla, luz ambiental y configuración
 de sombras de `scenes/maps/sun.tscn`. El suelo usa la textura del bioma verde con la
 escala triplanar del terreno (`meadow_ground_material()`): con un color liso, los
-claros entre matas parecían agujeros y no el césped corto que se ve en el juego. Carga los seis items de hierba (tres variantes,
+claros entre matas parecían agujeros y no el césped corto que se ve en el juego. Carga los ocho items de hierba (cuatro variantes,
 cada una con capa cercana y lejana). El cielo es un color plano; no reproduce el
 compositor de atmósfera ni el terreno completo del planeta.
 
 La galería `grass_quality_preview.tscn` añade primeros planos y vistas con luz
 frontal, contraluz, sombra proyectada y antorcha nocturna. Usa distribución fija
 y viento parado para comparar forma e iluminación. La sombra de la galería es
-completa, más severa que la opacidad 0,7 configurada para la pradera.
+completa, más severa que la opacidad 0,85 configurada para la pradera.
 
 ## Validación
 
@@ -184,27 +185,27 @@ Con el ejecutable personalizado de Godot que contiene Voxel Tools:
 
 ```sh
 godot --headless --path . --script res://tests/vegetation/test_grass_geometry_lods.gd
-godot --headless --path . --script res://tests/vegetation/test_grass_instancer.gd
+godot --headless --path . res://tests/vegetation/test_grass_instancer.tscn
 godot --path . --script res://tests/vegetation/test_foliage_lighting.gd
 godot --path . res://tests/vegetation/grass_lod_preview.tscn -- --capture
 godot --path . res://tests/vegetation/grass_quality_preview.tscn -- --capture
 ```
 
-Las pruebas comprueban los tres assets, puntas y altura conservadas, normales,
+Las pruebas comprueban los cuatro assets, puntas y altura conservadas, normales,
 triángulos no degenerados y orientación de caras, UVs, datos de morph y anidamiento
-de hojas por LOD, presupuesto geométrico, registro de las 9 bandas, asignación de
+de hojas por LOD, presupuesto geométrico, registro de las 12 bandas, asignación de
 ratios, relevos encadenados, mallas por banda sin saltos, materiales y viento.
-Todas terminan con cero fallos.
+La prueba del instancer activa el alcance largo en memoria y restaura el valor previo.
 
 La escena gráfica usa el VoxelInstancer real sobre un terreno plano, con las
-densidades, escalas y LODs del planeta para las tres variantes. Desactiva las máscaras
+densidades, escalas y LODs del planeta para las cuatro variantes. Desactiva las máscaras
 de bioma para llenar el terreno de prueba. Guarda capturas a ras de suelo, elevadas,
 durante un recorrido y a contraluz en `build/grass_lods/`. La vista `native_backlit`
 baja el sol al horizonte delante de la cámara para comprobar la transmisión.
 Sin `--capture`, permite recorrer la pradera con WASD, subir/bajar con E/Q y
 acelerar con Shift. Con `--understory` carga también el sotobosque.
 
-### Coste medido
+### Coste medido en la optimización original de los LODs
 
 Tiempo de GPU de la vegetación (fotograma completo menos el mismo fotograma con el
 instancer oculto), mediana de 200 fotogramas en la pradera de prueba con hierba,

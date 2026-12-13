@@ -1,9 +1,9 @@
-extends SceneTree
+extends Node
 
 var _failures: int = 0
 
 
-func _initialize() -> void:
+func _ready() -> void:
 	_run.call_deferred()
 
 
@@ -16,16 +16,27 @@ func _run() -> void:
 	planet.radius = 30000.0
 	var items: int = 0
 	var cfg: Dictionary = {}
+	var bands_by_scene := {}
+	# Cargar todas las bandas con independencia del perfil gráfico local.
+	var distance_setting = SettingsManager.value("graphics/grass_distance")
+	Settings.set_value("graphics/grass_distance", 2)
 	for item in vegetation.items:
 		if not item.has("grass_lods"):
 			continue
 		cfg = item.grass_lods
+		var first_id: int = planet._next_library_id
 		# Sin generar el mundo ni hornear texturas: comprobar el registro real de items.
 		await planet._load_vegetation_item(items, item, vegetation.generators, [])
+		if not bands_by_scene.has(item.scene):
+			bands_by_scene[item.scene] = {}
+		for id in range(first_id, planet._next_library_id):
+			var band = planet.voxel_instancer.library.get_item(id)
+			bands_by_scene[item.scene][band.lod_index] = id
 		items += 1
-	# Tres variantes: bandas cercanas 0 y 1, y lejana 2.
-	_check(planet._next_library_id == 9, "Registradas las 9 bandas de las tres variantes")
-	_check(planet.item_transparent_materials.size() == 9, "Cada banda recibe luz y viento")
+	Settings.set_value("graphics/grass_distance", distance_setting)
+	_check(bands_by_scene.size() == 4, "Cuatro variantes de hierba")
+	_check(planet._next_library_id == 12, "Registradas las 12 bandas")
+	_check(planet.item_transparent_materials.size() == 12, "Cada banda recibe luz y viento")
 	var morph_end: Array = cfg.lod_morph_end_m
 	for id in planet._next_library_id:
 		var item = planet.voxel_instancer.library.get_item(id)
@@ -49,7 +60,12 @@ func _run() -> void:
 			_check(item.generator.emit_mode == VoxelInstanceGenerator.EMIT_FROM_FACES, "Generación por superficie")
 		_check_band_slots(planet, item, material, morph_end)
 	# Relevos encadenados: cada banda entra exactamente mientras sale la anterior.
-	var pairs: Array = [[0, 1], [1, 6]]
+	var pairs: Array = []
+	for bands in bands_by_scene.values():
+		var complete: bool = bands.has(0) and bands.has(1) and bands.has(2)
+		_check(complete, "Bandas 0, 1 y 2 por variante")
+		if complete:
+			pairs.append_array([[bands[0], bands[1]], [bands[1], bands[2]]])
 	for pair in pairs:
 		var out_mat: ShaderMaterial = _band_material(planet, pair[0])
 		var in_mat: ShaderMaterial = _band_material(planet, pair[1])
@@ -58,9 +74,9 @@ func _run() -> void:
 	planet.voxel_instancer.free()
 	planet.voxel_terrain.free()
 	planet.free()
-	await process_frame
+	await get_tree().process_frame
 	print("GRASS INSTANCER TESTS: %d failures" % _failures)
-	quit(1 if _failures else 0)
+	get_tree().quit(1 if _failures else 0)
 
 
 ## El módulo recorta cada ratio con los valores que tiene en ese momento: asignados en

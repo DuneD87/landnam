@@ -104,7 +104,8 @@ varying vec2 v_snow_climate;
 varying vec2 v_blood;
 // Estación. Hierba: x = sequedad, y = verdor tierno.
 // Sotobosque (hojas): x = etapa de otoño, y = hoja tierna.
-varying vec4 v_season;
+varying vec2 v_season;
+varying float distant_ground_mix;
 
 // Fracción de la altura de la mata que se hunde en la nieve con el suelo nevado del todo: la hierba
 // asoma en matas cortas en vez de crecer encima de la nieve.
@@ -193,18 +194,27 @@ void vertex() {
     instance_dryness = max(smoothstep(1.0 - max(dry_ratio, 0.001), 1.0, r_dry) * dry_amount,
         dry_zone * dry_patch_amount);
 
+    // En los rodales secos la hierba es más corta. El mismo campo espacial
+    // se evalúa en todas las bandas, sin otra lectura de ruido.
+    bool meadow_blade = !use_vertex_color && !farmland_crop;
+    float growth = 1.0;
+    if (meadow_blade) {
+        growth = 1.0 - 0.24 * detail - 0.12 * dry_zone;
+        NORMAL.xz *= growth;
+    }
+
     // Estaciones. season_width escala la anchura de la pieza (CUSTOM0): 0 la quita (hoja caída,
     // flor cerrada).
     float season_width = 1.0;
-    v_season = vec4(0.0);
+    v_season = vec2(0.0);
     if (!use_vertex_color) {
         vec2 meadow = season_meadow_state(relative_base);
         float blade_seed = fract(UV.y + instance_seed);
         // Unas hojas se agostan antes que otras: en invierno queda alguna verde.
         float dry = clamp(meadow.x * (1.15 - 0.3 * fract(blade_seed * 5.13)), 0.0, 1.0);
-        v_season = vec4(dry, meadow.y, 0.0, 0.0);
+        v_season = vec2(dry, meadow.y);
         instance_dryness *= 1.0 - meadow.y;
-        VERTEX.y *= 1.0 - winter_flatten * smoothstep(0.6, 1.0, meadow.x);
+        VERTEX.y *= growth * (1.0 - winter_flatten * smoothstep(0.6, 1.0, meadow.x));
     } else if (season_kind > 0) {
         if (COLOR.a < 0.625) {
             // Flor: se abre y se cierra en su ventana, cada mata a su ritmo.
@@ -215,9 +225,9 @@ void vertex() {
                 vec2 state = season_leaf_state(relative_base, (instance_seed - 0.5) * SEASON_TREE_JITTER, 0.0);
                 vec3 card = season_card(state, fract(UV.y * 7.13 + instance_seed));
                 season_width = card.x;
-                v_season.xy = card.yz;
+                v_season = card.yz;
             } else if (season_kind == 1) {
-                v_season.xy = season_meadow_state(relative_base);
+                v_season = season_meadow_state(relative_base);
             }
         }
     }
@@ -228,8 +238,10 @@ void vertex() {
     float visibility = fade_end > fade_start ? 1.0 - smoothstep(fade_start, fade_end, camera_distance) : 1.0;
     visibility *= fade_in_end > fade_in_start ? smoothstep(fade_in_start, fade_in_end, camera_distance) : 1.0;
     visibility = sqrt(visibility);
-    normal_softening = mix(near_normal_strength, max(near_normal_strength, distant_normal_strength),
-        smoothstep(distant_normal_start, max(distant_normal_end, distant_normal_start + 0.001), camera_distance));
+    float distant = smoothstep(distant_normal_start, max(distant_normal_end, distant_normal_start + 0.001), camera_distance);
+    normal_softening = mix(near_normal_strength, max(near_normal_strength, distant_normal_strength), distant);
+    // Acerca las puntas al tono del suelo antes de que desaparezca la última banda.
+    distant_ground_mix = meadow_blade ? distant * distant * ground_tint_amount : 0.0;
     if (lod_morph_enabled) {
         int packed = int(round(CUSTOM0.w));
         float mesh_lod = float(packed >> 2);
@@ -267,10 +279,15 @@ void vertex() {
     vec3 wt = wind_direction - up * dot(wind_direction, up);
     wt /= max(length(wt), 0.0001);
     float phase = dot(relative_base, wt) * gust_scale - wind_time() * wind_speed * gust_speed;
+    // Las ráfagas atraviesan la pradera con un frente irregular. Las hojas
+    // pequeñas acompañan menos el viento y conservan la raíz en su sitio.
+    if (meadow_blade) {
+        phase += (detail - 0.5) * 1.15 + (instance_seed - 0.5) * 0.4;
+    }
     float gust = sin(phase) * 0.75 + sin(phase * 0.43 + 1.7) * 0.25;
     float flutter = sin(TIME * flutter_speed + instance_seed * TAU + UV.y * 3.0) * flutter_amount;
     float mask = pow(height_factor, bend_curve) * visibility;
-    float instance_height = length(MODEL_MATRIX[1].xyz) * grass_height;
+    float instance_height = length(MODEL_MATRIX[1].xyz) * grass_height * growth;
     float strength = wind_speed * wind_gain;
     float sway = (gust + flutter * height_factor) * wind_amplitude * strength * mask * instance_height;
     wind_shade = gust * mask * clamp(strength * wind_amplitude * 3.0, 0.0, 1.0);
@@ -311,7 +328,7 @@ void fragment() {
     albedo = mix(albedo, dry_color.rgb * mix(0.7, 1.05, gradient), dead * dead_blade_amount);
     albedo *= instance_tint;
     if (!use_vertex_color) {
-        albedo = season_meadow_color(albedo, v_season.xy);
+        albedo = season_meadow_color(mix(albedo, ground_tint.rgb, distant_ground_mix), v_season);
     }
     albedo = mix(albedo, albedo * vec3(1.22, 1.2, 1.05) + vec3(0.012, 0.014, 0.004),
         clamp(wind_shade, 0.0, 1.0) * wind_sheen);
@@ -376,7 +393,14 @@ void light() {
     vec3 energy = LIGHT_COLOR * ATTENUATION * day / PI;
     float direct = toon_direct(wrapped, ATTENUATION, toon_shadow_floor, LIGHT_IS_DIRECTIONAL)
         / (1.0 + diffuse_wrap);
-    DIFFUSE_LIGHT += (vec3(direct) * LIGHT_COLOR * day / PI
+    // Luz dispersada entre briznas. El color del sol, su altura y la
+    // oclusión de la raíz limitan el relleno, también bajo los árboles.
+    vec3 diffuse = vec3(direct);
+    if (LIGHT_IS_DIRECTIONAL && !use_vertex_color && !farmland_crop) {
+        float scatter = (1.0 - wrapped * ATTENUATION) * (0.035 + 0.055 * height_factor);
+        diffuse += vec3(0.78, 0.94, 1.04) * scatter;
+    }
+    DIFFUSE_LIGHT += (diffuse * LIGHT_COLOR * day / PI
         + transmission * transmission_color.rgb * energy) * ao;
     vec3 half_sum = LIGHT + VIEW;
     vec3 half_vector = half_sum / max(length(half_sum), 0.0001);
