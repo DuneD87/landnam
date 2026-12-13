@@ -12,6 +12,7 @@ enum Mode {FILL, BIPOLAR}
 const COLD := Color(0.45, 0.72, 0.98)
 const MILD := Color(0.86, 0.82, 0.72)
 const HOT := Color(0.95, 0.42, 0.2)
+const EMPTY_FILL := 0.002
 
 var mode := Mode.FILL
 var color := Color.WHITE
@@ -28,6 +29,7 @@ var _medallion := Vector2.ZERO
 var _medallion_radius := 0.0
 var _scale := 1.0
 var _time := 0.0
+var _drawn_value := 1.0
 
 
 func _init(gauge_mode: Mode, gauge_color: Color) -> void:
@@ -53,16 +55,29 @@ func place(centre: Vector2, radius: float, width: float, base_deg: float, tip_de
 
 func set_value(new_value: float, is_critical: bool, delta: float) -> void:
 	_time += delta
-	if is_equal_approx(new_value, value) and is_critical == critical and not critical:
-		return
 	value = new_value
+	var pulse_changed := is_critical != critical
 	critical = is_critical
+	# Las necesidades decaen muy despacio. Acumula hasta una décima de píxel
+	# desde el último dibujo, salvo al vaciarse, llenarse o latir el medallón.
+	if not critical and not pulse_changed:
+		if value == _drawn_value:
+			return
+		var travel := absf((value - _drawn_value) * (_tip - _base)) * _radius
+		if mode == Mode.BIPOLAR:
+			travel *= 0.5
+		elif (value <= EMPTY_FILL) != (_drawn_value <= EMPTY_FILL):
+			queue_redraw()
+			return
+		if travel < 0.1 and absf(value) < 1.0:
+			return
 	queue_redraw()
 
 
 func _draw() -> void:
 	if _radius <= 0.0:
 		return
+	_drawn_value = value
 	var pulse := 0.5 + 0.5 * sin(_time * 6.0) if critical else 0.0
 	if mode == Mode.FILL:
 		_draw_fill(pulse)
@@ -79,7 +94,7 @@ func _angle_at(t: float) -> float:
 
 func _draw_fill(pulse: float) -> void:
 	var t := clampf(value, 0.0, 1.0)
-	if t <= 0.002:
+	if t <= EMPTY_FILL:
 		return
 	var tint := color.lerp(GameTheme.BLOOD.lightened(0.15), pulse * 0.5) if critical else color
 	var points := maxi(4, int(48 * t))

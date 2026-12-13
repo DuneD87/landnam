@@ -274,9 +274,8 @@ func _process_step(_delta: float) -> void:
 		return
 	var distance = camera.global_position.distance_to(global_position)
 	var altitude = distance - radius
-	if distance > (radius + atmosphere_height):
-		default_material.render_priority = 0
-	else:
+	# Incluso reasignar la misma prioridad invalida el material de todos los parches.
+	if default_material.render_priority != 0:
 		default_material.render_priority = 0
 	
 	default_material.set_shader_parameter("camera_altitude", altitude)

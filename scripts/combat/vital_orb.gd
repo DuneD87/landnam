@@ -13,8 +13,16 @@ const VALUE_HOLD := 1.6
 const VALUE_FADE := 0.5
 
 ## Destello del aro (falta aguante para el golpe, o un golpe recibido).
-var flash := 0.0
-var flash_color := GameTheme.BRONZE.lightened(0.35)
+var flash := 0.0:
+	set(value):
+		if flash != value:
+			flash = value
+			_rim.queue_redraw()
+var flash_color := GameTheme.BRONZE.lightened(0.35):
+	set(value):
+		if flash_color != value:
+			flash_color = value
+			_rim.queue_redraw()
 ## Media orbe: el control es solo la mitad de arriba y el centro queda en su borde de abajo.
 var half := false
 
@@ -110,7 +118,6 @@ func set_levels(fill: float, trail: float, glow: float, dim: float, value_text: 
 	var resting_alpha := 0.85 if fill < 0.995 else 0.0
 	_value.modulate.a = lerpf(resting_alpha, 1.0,
 		clampf(1.0 - (_value_age - VALUE_HOLD) / VALUE_FADE, 0.0, 1.0))
-	_rim.queue_redraw()
 
 
 func _draw_rim() -> void:

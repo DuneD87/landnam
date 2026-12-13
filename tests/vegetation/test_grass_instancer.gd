@@ -33,6 +33,7 @@ func _run() -> void:
 			var band = planet.voxel_instancer.library.get_item(id)
 			bands_by_scene[item.scene][band.lod_index] = id
 		items += 1
+	await _check_generator_cache(vegetation)
 	Settings.set_value("graphics/grass_distance", distance_setting)
 	_check(bands_by_scene.size() == 4, "Cuatro variantes de hierba")
 	_check(planet._next_library_id == 12, "Registradas las 12 bandas")
@@ -77,6 +78,28 @@ func _run() -> void:
 	await get_tree().process_frame
 	print("GRASS INSTANCER TESTS: %d failures" % _failures)
 	get_tree().quit(1 if _failures else 0)
+
+
+func _check_generator_cache(vegetation: Dictionary) -> void:
+	var cache := {}
+	var planet := Planet.new(VoxelLodTerrain.new())
+	planet.radius = 30000.0
+	var entry: Dictionary = vegetation.items.filter(func(i): return i.has("grass_lods"))[0].duplicate(true)
+	entry.lod_index = [0, 1]
+	entry.generator = [entry.generator[0]]
+	var lib := planet.voxel_instancer.library
+	for i in 2:
+		await planet._load_vegetation_item(i, entry, vegetation.generators, [], cache)
+	var first := lib.get_item(0).generator
+	_check(first == lib.get_item(2).generator, "Las variantes comparten el generador de la misma banda")
+	_check(first != lib.get_item(1).generator, "Cada banda conserva su generador")
+	var scale_before := first.max_scale
+	entry.height_m = [1.0, 2.0]
+	await planet._load_vegetation_item(2, entry, vegetation.generators, [], cache)
+	_check(first != lib.get_item(4).generator and first.max_scale == scale_before,
+		"Las alturas por malla no cambian la escala de otras variantes")
+	planet.voxel_terrain.free()
+	planet.free()
 
 
 ## El módulo recorta cada ratio con los valores que tiene en ese momento: asignados en

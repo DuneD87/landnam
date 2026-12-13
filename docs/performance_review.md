@@ -157,3 +157,107 @@ a petición del usuario; se conservan los tests existentes.
 Registros locales ignorados por Git: `build/ab/save_paired.log` (comparación final),
 `build/ab/planet_material_updates_final.log`, `build/ab/tree_tests_after.log` y
 `build/ab/snapshot_final_{headless,gpu}2.log` (validación).
+
+## Girona, 13 de diciembre de 2026
+
+Ryzen 5 5600, Radeon RX 9070 con RADV, Godot 4.6 con Voxel Tools parcheado y
+Forward+. Se tomó como control el juego en `4a48c671`. Las dos pasadas usan la
+misma prueba de vuelo corregida, con el clima fijado y tiempos entre señales
+`frame_post_draw`. El delta de simulación sigue guiando el recorrido, pero puede
+suavizar los tirones si se usa para medir los fotogramas.
+
+### Preparación del planeta y consultas de profundidad
+
+| Trabajo aislado | Control | Optimizado |
+|---|---:|---:|
+| Crear el generador sin cuevas con el relieve ya cargado | 3,28 s | 1,62 s |
+| Consultar la distancia al terreno en un vóxel | 8,31 µs | 4,47 µs |
+| Registrar 24 variantes de rocas y ramas | 3,83–4,05 s | 1,35–1,36 s |
+
+Las dos primeras filas son medianas de tres tandas por versión. Se compararon
+20.000 puntos de profundidad y una imagen de alturas de 512×256, con resultados
+idénticos. El generador auxiliar carga el grafo directamente en su función principal
+para aislar los ruidos antes de compilar. Solo necesita la distancia al terreno, por
+lo que se quitan las salidas de materiales de la copia. El grafo del mundo mantiene
+sus cuevas y materiales.
+
+Al regenerar desde el mismo relieve, las cachés de los 5.448 tramos de río, las
+246 sendas y los 303 poblados resultaron idénticas byte por byte a las del control.
+
+La tercera fila corresponde a dos tandas por versión. Las 24 entradas conservan su
+id, densidad y escala, con ocho generadores compartidos dentro de la misma carga.
+Las variantes que ajustan la escala a la altura de su malla quedan fuera de la caché.
+Los tiempos de la tabla miden esas operaciones por separado. El arranque incluye
+otros trabajos, entre ellos la carga asíncrona de la vegetación.
+
+### Vuelo por el bosque
+
+```sh
+godot --path . --audio-driver Dummy res://tests/vegetation/tree_walk_capture.tscn -- \
+  --flybench --weather=clear --day=8.5 --speeds=0,20,80 --pingpong=250
+```
+
+Con una copia de los ajustes locales en ventana de 1920×1080, escala 3D del 65 %,
+FSR 1 y MSAA 2×. Hierba, fauna, detalle y material del terreno y atmósfera en nivel 1.
+Sombras y nubes en nivel 2. Cámara a 30 m del suelo, sol a 24°. Cada tramo dura
+12 s de simulación y se descarta el primer segundo. Los FPS medios se calculan
+dividiendo los fotogramas por el tiempo real de la muestra. El p99 indica el tiempo
+que no supera el 99 % de los fotogramas.
+
+| Velocidad | FPS medios antes → después | p95 antes → después | p99 antes → después | GPU mediana antes → después |
+|---|---:|---:|---:|---:|
+| 0 m/s | 119,4 → 119,8 | 10,4 → 10,3 ms | 12,2 → 11,3 ms | 4,8 → 4,8 ms |
+| 20 m/s | 110,9 → 110,8 | 13,5 → 14,1 ms | 20,1 → 23,3 ms | 5,1 → 5,0 ms |
+| 80 m/s | 83,7 → 86,1 | 26,2 → 24,7 ms | 35,4 → 34,3 ms | 5,8 → 5,8 ms |
+
+Una pasada por versión da una referencia para Girona. El p99 subió a 20 m/s y bajó
+a 80 m/s. La variación de la carga de bloques y de la fauna aconseja repetir varias
+veces antes de atribuir un cambio global de FPS a estas optimizaciones.
+
+Al detener la cámara al final del vuelo, en otros ocho segundos con las sondas de
+`DebugStats`, el coste medio de `agua:rociones` pasó de 0,213 a 0,136 ms por fotograma.
+La búsqueda de crestas consulta la misma profundidad y el mismo hielo que antes,
+pero omite el cálculo de las olas en las muestras ya descartadas. Las salpicaduras
+de barcos y nadadores conservan su propio cálculo.
+
+### Girona a pie junto a la muralla
+
+La segunda prueba usa una copia de una partida con 15 animales de granja.
+Se comparan dos cargas independientes, ambas con las mejoras de preparación
+del planeta y de los rociones. Se mantiene la cámara guardada, con el sol fijo,
+cielo despejado, la interfaz visible y la simulación en marcha. La ventana de
+prueba solicitó 3840×2160 y Godot midió **3840×2006**. Escala 3D del 65 %,
+FSR 1, MSAA 2×, sin VSync ni límite de FPS.
+
+Tras estabilizarse las tareas de terreno se activa el modo de andar del jugador.
+Se mide en reposo, a la derecha y a la izquierda, se repite la secuencia y se
+termina en reposo. Cada tramo descarta 0,35 s y cuenta los fotogramas de
+proceso durante 200 pasos de física, unos 3,33 s. El jugador recorre entre
+3,8 y 4 m por tramo de marcha. Cada cifra es la media de los FPS de los tramos
+del mismo tipo. La fauna se mueve libremente y puede variar entre pasadas.
+
+- El gestor de mallas del océano solo escribe la prioridad cuando difiere de
+  cero. Reasignarla obligaba a Godot a actualizar las dependencias de todos
+  los parches. En tres parejas alternas en la misma vista, este cambio por
+  separado redujo la fase de dibujo de 5,00–5,04 a 3,74–3,79 ms.
+- Los aros de las orbes se redibujan al cambiar de tamaño, color o destello.
+  El minimapa conserva el aro y los rótulos hasta que cambien las lecturas o
+  la escala. El rumbo, los marcadores y las sendas siguen al jugador cada
+  fotograma.
+- El ganado fuera de cámara acumula el tiempo entre poses y lo recupera al
+  entrar en vista. Las monturas conservan su propio reloj. En reposo a más
+  de 12 m con un único apoyo sobre terreno voxel, se comprueba ese apoyo cada
+  seis pasos de física. Se mantienen los ciclos de alimentación, cría y
+  decisión de movimiento. Un cambio de suelo bajo un animal en reposo puede
+  tardar hasta cinco pasos adicionales en detectarse.
+
+| Tramos | FPS antes | FPS después | Tiempo medio antes | Tiempo medio después |
+|---|---:|---:|---:|---:|
+| Quieto (3) | 90,3 | 129,2 | 11,08 ms | 7,74 ms |
+| Andando (4) | 88,1 | 127,0 | 11,35 ms | 7,88 ms |
+
+Andando, la fase de dibujo pasó de 4,90 a 3,50 ms y la de trabajo diferido
+de 1,94 a 1,24 ms. En 120 fotogramas con el reloj y los indicadores estables
+no se redibujaron el aro de vida ni la capa de rótulos del minimapa. Al cambiar
+el color y la lectura se redibujaron. Los registros locales de estas cargas
+están en `build/girona/reference.log` y `build/girona/after.log`.

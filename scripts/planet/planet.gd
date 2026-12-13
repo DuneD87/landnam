@@ -582,8 +582,9 @@ func _load_vegetation() -> void:
 	# (render-to-texture). _load_vegetation se lanza como corrutina desde planet_loader
 	# (fire-and-forget): la vegetación se registra en los primeros frames sin bloquear la
 	# carga del planeta. Los items sin impostor (rocas, arbustos, grass) no suspenden.
+	var generator_cache := {}
 	for i in definition.vegetation.items.size():
-		await _load_vegetation_item(i, definition.vegetation.items[i], generators, graph_functions)
+		await _load_vegetation_item(i, definition.vegetation.items[i], generators, graph_functions, generator_cache)
 	_register_far_tree_items()
 	rock_mining.prepare()
 	_setup_marine_view()
@@ -618,7 +619,7 @@ func _setup_marine_view() -> void:
 		_marine_view.setup(voxel_instancer.get_parent() as Node3D, radius - water_radius, wanted)
 
 
-func _load_vegetation_item(i: int, item, generators, graph_functions) -> void:
+func _load_vegetation_item(i: int, item, generators, graph_functions, generator_cache: Dictionary = {}) -> void:
 	var generator_names: Array = []
 	if item.generator is Array:
 		generator_names = item.generator
@@ -699,9 +700,20 @@ func _load_vegetation_item(i: int, item, generators, graph_functions) -> void:
 			continue
 
 		for lod_index in lod_indices:
-			var generator: VoxelInstanceGenerator = _build_generator(generator_config, graph_functions, lod_index)
-			generator.density *= cover_density
-			_apply_item_height(generator, item, shared_data)
+			# Las variantes de roca y rama comparten el generador ya compilado durante esta
+			# carga. La semilla depende del id del item. Con height_m la escala depende de
+			# la malla, así que cada variante necesita su propio generador.
+			var key := [generator_name, lod_index, cover_density]
+			var generator: VoxelInstanceGenerator
+			if not item.has("height_m"):
+				generator = generator_cache.get(key)
+			if generator == null:
+				generator = _build_generator(generator_config, graph_functions, lod_index)
+				generator.density *= cover_density
+				if item.has("height_m"):
+					_apply_item_height(generator, item, shared_data)
+				else:
+					generator_cache[key] = generator
 			var band_data: Dictionary = shared_data
 			if not grass_cfg.is_empty():
 				band_data = shared_data.duplicate()
@@ -1294,8 +1306,7 @@ func setup_voxel_generator() -> void:
 		_trace_settlements(graph_generator)
 
 	# El mismo terreno sin cuevas, para medir la roca encima más allá del tope de la capa de
-	# profundidad (get_rock_depth). Antes de colgar el generador: compilar la copia rehace los ruidos
-	# que comparte con él, y con el terreno ya generando en sus hilos eso no se puede tocar.
+	# profundidad (get_rock_depth). La copia conserva las imágenes y aísla los ruidos.
 	_ground_generator = WorldMapBaker._ground_only_generator(graph_generator)
 	if _ground_generator == graph_generator:
 		_ground_generator = null
@@ -1438,6 +1449,15 @@ func get_ground_sdf(world_pos: Vector3) -> float:
 	return _ground_buffer.get_voxel_f(0, 0, 0, VoxelBuffer.CHANNEL_SDF)
 
 
+## La copia sin cuevas ya sale compilada. Si no había cuevas, el grafo original todavía
+## tiene cambios pendientes (relieve, ríos) y aún no está conectado al terreno.
+func _bake_source(generator: VoxelGeneratorGraph) -> VoxelGeneratorGraph:
+	var source: VoxelGeneratorGraph = WorldMapBaker._ground_only_generator(generator)
+	if source == generator:
+		_compile(source)
+	return source
+
+
 ## El horneado necesita el relieve del propio generador, así que se hace sobre una copia limpia: la
 ## que se hornea lleva las imágenes neutras y no talla nada, que es justo el terreno "sin ríos" del
 ## que hay que deducir por dónde corre el agua.
@@ -1459,9 +1479,7 @@ func _setup_rivers(graph_generator: VoxelGeneratorGraph) -> bool:
 		# Sin cuevas, como el mapa del mundo: horneado a radio R, bajo las montañas el SDF
 		# de los túneles sustituía a la altura del terreno y los cauces salían a cientos de metros por
 		# debajo (luego el tallado abría un tajo hasta ellos).
-		var source: VoxelGeneratorGraph = WorldMapBaker._ground_only_generator(
-			graph_generator.duplicate_deep(Resource.DEEP_DUPLICATE_ALL))
-		source.compile()
+		var source := _bake_source(graph_generator)
 		field = RiverGenerator.build_field(source, radius, sea_level_radius, height_range,
 			definition.river_settings)
 		if field.is_empty():
@@ -1491,9 +1509,7 @@ func _setup_trails(graph_generator: VoxelGeneratorGraph) -> bool:
 		var started := Time.get_ticks_msec()
 		# Sin cuevas, como los ríos: con los túneles el relieve de las montañas salía
 		# hundido y las sendas lo seguían.
-		var source: VoxelGeneratorGraph = WorldMapBaker._ground_only_generator(
-			graph_generator.duplicate_deep(Resource.DEEP_DUPLICATE_ALL))
-		source.compile()
+		var source := _bake_source(graph_generator)
 		field = TrailGenerator.build_field(source, radius, sea_height, height_range, _river_field, cfg)
 		if field.is_empty():
 			push_warning("Planet: no salió ninguna senda.")

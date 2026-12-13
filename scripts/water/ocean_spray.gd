@@ -192,11 +192,8 @@ func _sample_crests(camera: Camera3D, to_eye: Vector3, up: Vector3, time: float)
 		var angle := randf_range(-1.25, 1.25) if randf() < 0.8 else randf() * TAU
 		var reach := lerpf(3.0, crest_range, pow(randf(), 1.4))
 		var rest := (to_eye + forward.rotated(up, angle) * reach).normalized() * ocean.radius
-		var displacement := _sampler.rest_displacement(rest, time, 0.0)
-		if _sampler.last_ice > 0.3:
-			continue
-		# Bajo tierra clara según el mapa. Junto a la costa el mapa grueso no sabe: decide el rayo.
-		if _sampler.shore_enabled and _sampler.last_depth < -4.0:
+		var displacement := _sampler.spray_displacement(rest, time)
+		if not displacement.is_finite():
 			continue
 		var crest := _sampler.last_crest()
 		if crest < crest_threshold:

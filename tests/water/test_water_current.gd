@@ -1,8 +1,8 @@
-extends SceneTree
+extends Node
 
 ## Corriente por tipo de agua: entera en mar abierto, menguante hacia la costa, poca en los ríos y
 ## ninguna en lagos. Se mide con el material del agua de verdad.
-##   godot --headless --path . -s res://tests/water/test_water_current.gd
+##   godot --headless --path . res://tests/water/test_water_current.tscn
 
 const SEA_RADIUS := 1000.0
 const SIZE := Vector2i(64, 32)
@@ -14,7 +14,7 @@ var failures := 0
 var checks := 0
 
 
-func _initialize() -> void:
+func _ready() -> void:
 	_run.call_deferred()
 
 
@@ -137,6 +137,7 @@ func _run() -> void:
 	var sampler := WaterHeightSampler.new()
 	sampler.setup(material, map, SEA_RADIUS)
 	_set_coast(map, 1000.0)
+	_check_spray(sampler, data, sea, lake)
 	var open := _current(sampler, sea).length()
 	check(open > 0.1, "Mar abierto arrastra (%.3f m/s)" % open)
 	_near(open, _expected(sampler, map, sea, 1.0), "Mar abierto lejos de la costa: corriente entera")
@@ -153,6 +154,10 @@ func _run() -> void:
 	var flat: ShaderMaterial = material.duplicate()
 	flat.set_shader_parameter("shore_waves_enabled", false)
 	sampler.setup(flat, map, SEA_RADIUS)
+	data.heights.fill(0.6)
+	check(sampler.spray_displacement(sea * SEA_RADIUS, TIME).is_finite(),
+		"Sin costera, la profundidad del mapa no descarta rociones")
+	data.heights.fill(0.0)
 	_set_coast(map, -40.0)
 	_near(_current(sampler, sea).length(), open * WaterHeightSampler.CURRENT_COAST_FRAC,
 		"Donde el mapa ya da tierra, lo mismo que en la orilla")
@@ -175,6 +180,28 @@ func _run() -> void:
 	bare.setup(material, null, SEA_RADIUS)
 	check(bare._current_scale(lake * SEA_RADIUS, NAN) == 1.0, "Sin mapa del planeta, todo es mar como antes")
 
+	bare.free()
+	sampler.free()
 	map.free()
 	print("%d/%d checks passed" % [checks - failures, checks])
-	quit(1 if failures > 0 else 0)
+	get_tree().quit(1 if failures > 0 else 0)
+
+
+func _check_spray(sampler: WaterHeightSampler, data: WorldMapData, sea: Vector3, lake: Vector3) -> void:
+	var rest := sea * SEA_RADIUS
+	for h in [0.0, 0.51]:
+		data.heights.fill(h)
+		var displacement := sampler.rest_displacement(rest, TIME, 0.0)
+		var crest := sampler.last_crest()
+		var flow := sampler.last_flow
+		check(sampler.spray_displacement(rest, TIME) == displacement and sampler.last_crest() == crest
+			and sampler.last_flow == flow, "Misma ola en alta mar y junto a la costa (altura %.2f)" % h)
+	data.heights.fill(0.6)
+	check(not sampler.spray_displacement(rest, TIME).is_finite(), "Sin rociones bajo tierra firme")
+	check(sampler.rest_displacement(rest, TIME, 0.0).is_finite(), "La consulta normal sigue disponible")
+	check(sampler.spray_displacement(lake * SEA_RADIUS, TIME).is_finite(), "El filtro de costa respeta los lagos")
+	data.heights.fill(0.0)
+	var was_enabled := sampler.sea_ice_enabled
+	sampler.sea_ice_enabled = true
+	check(not sampler.spray_displacement(Vector3.UP * SEA_RADIUS, TIME).is_finite(), "Sin rociones sobre el hielo")
+	sampler.sea_ice_enabled = was_enabled

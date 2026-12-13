@@ -162,158 +162,170 @@ float grass_value_noise(vec3 p) {
 
 void vertex() {
     vec3 base = MODEL_MATRIX[3].xyz;
-    vec3 relative_base = base - planet_position;
-    vec3 up = normalize(relative_base);
-    float world_height = dot((MODEL_MATRIX * vec4(VERTEX, 0.0)).xyz, up);
-    // UV2.y identifica la malla refinada. El asset suelto conserva el fallback.
-    // El gradiente sigue cada hoja: tampoco cambia con la escala de la instancia.
-    height_factor = UV2.y > 0.5 ? UV2.x : clamp(world_height / grass_height, 0.0, 1.0);
-
-    // Hash entero de celdas relativas al planeta, estable al reagrupar MultiMeshes
-    // y al desplazar el origen. Evita patrones repetidos de INSTANCE_ID por bloque.
-    ivec3 cell = ivec3(floor(relative_base * 4.0));
-    uint id = grass_hash(uint(cell.x)) ^ grass_hash(uint(cell.y) + 2654435769u)
-        ^ grass_hash(uint(cell.z) + 2246822507u);
-    instance_seed = grass_rand(id);
-    float r_value = grass_rand(id ^ 1013904223u);
-    float r_dry = grass_rand(id ^ 3266489917u);
-    // Manchas del prado a dos escalas, con detalle por mata dentro de cada zona.
-    // El ruido de valor rara vez sale de 0,3–0,7: se estira para que las manchas se lean.
-    float patch_noise = grass_value_noise(relative_base / meadow_scale);
-    float detail_noise = grass_value_noise(relative_base / (meadow_scale * 0.3) + vec3(17.3, 5.1, 9.7));
-    float patch = smoothstep(0.28, 0.72, patch_noise);
-    float detail = smoothstep(0.28, 0.72, detail_noise);
-    float hue = clamp(patch * 0.7 + detail * 0.3 + (instance_seed - 0.5) * 0.3, 0.0, 1.0);
-    instance_tint = mix(vec3(1.0), mix(variation_cool_tint, variation_warm_tint, hue), variation_hue);
-    instance_tint *= 1.0 + (r_value * 2.0 - 1.0) * variation_value
-        + ((patch - 0.5) * 0.7 + (detail - 0.5) * 0.3) * meadow_value;
-    // Las zonas secas salen del extremo cálido de las mismas manchas: el prado pasa de
-    // verde a verde amarillento y a paja, sin una tercera evaluación de ruido.
-    float dry_zone = smoothstep(dry_patch_threshold, dry_patch_threshold + 0.14,
-        patch_noise * 0.7 + detail_noise * 0.3);
-    instance_dryness = max(smoothstep(1.0 - max(dry_ratio, 0.001), 1.0, r_dry) * dry_amount,
-        dry_zone * dry_patch_amount);
-
-    // En los rodales secos la hierba es más corta. El mismo campo espacial
-    // se evalúa en todas las bandas, sin otra lectura de ruido.
-    bool meadow_blade = !use_vertex_color && !farmland_crop;
-    float growth = 1.0;
-    if (meadow_blade) {
-        growth = 1.0 - 0.24 * detail - 0.12 * dry_zone;
-        NORMAL.xz *= growth;
-    }
-
-    // Estaciones. season_width escala la anchura de la pieza (CUSTOM0): 0 la quita (hoja caída,
-    // flor cerrada).
-    float season_width = 1.0;
-    v_season = vec2(0.0);
-    if (!use_vertex_color) {
-        vec2 meadow = season_meadow_state(relative_base);
-        float blade_seed = fract(UV.y + instance_seed);
-        // Unas hojas se agostan antes que otras: en invierno queda alguna verde.
-        float dry = clamp(meadow.x * (1.15 - 0.3 * fract(blade_seed * 5.13)), 0.0, 1.0);
-        v_season = vec2(dry, meadow.y);
-        instance_dryness *= 1.0 - meadow.y;
-        VERTEX.y *= growth * (1.0 - winter_flatten * smoothstep(0.6, 1.0, meadow.x));
-    } else if (season_kind > 0) {
-        if (COLOR.a < 0.625) {
-            // Flor: se abre y se cierra en su ventana, cada mata a su ritmo.
-            float bloom = season_bloom(relative_base, bloom_center, bloom_width);
-            season_width = smoothstep(0.0, 0.35, clamp(bloom * 1.6 - instance_seed * 0.6, 0.0, 1.0));
-        } else if (COLOR.a > 0.875) {
-            if (season_kind == 2) {
-                vec2 state = season_leaf_state(relative_base, (instance_seed - 0.5) * SEASON_TREE_JITTER, 0.0);
-                vec3 card = season_card(state, fract(UV.y * 7.13 + instance_seed));
-                season_width = card.x;
-                v_season = card.yz;
-            } else if (season_kind == 1) {
-                v_season = season_meadow_state(relative_base);
-            }
-        }
-    }
-
     // Distancia a la cámara del jugador también en el pase de sombras: con la de la
     // luz, el morph y los relevos no coincidirían entre la planta y su sombra.
     float camera_distance = distance(base, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
     float visibility = fade_end > fade_start ? 1.0 - smoothstep(fade_start, fade_end, camera_distance) : 1.0;
     visibility *= fade_in_end > fade_in_start ? smoothstep(fade_in_start, fade_in_end, camera_distance) : 1.0;
     visibility = sqrt(visibility);
-    float distant = smoothstep(distant_normal_start, max(distant_normal_end, distant_normal_start + 0.001), camera_distance);
-    normal_softening = mix(near_normal_strength, max(near_normal_strength, distant_normal_strength), distant);
-    // Acerca las puntas al tono del suelo antes de que desaparezca la última banda.
-    distant_ground_mix = meadow_blade ? distant * distant * ground_tint_amount : 0.0;
+    float mesh_lod = 0.0;
+    float level = 0.0;
+    float presence = 1.0;
     if (lod_morph_enabled) {
         int packed = int(round(CUSTOM0.w));
-        float mesh_lod = float(packed >> 2);
+        mesh_lod = float(packed >> 2);
         float survival = float(packed & 3);
         vec3 morph = clamp((vec3(camera_distance) - lod_morph_start)
             / max(lod_morph_end - lod_morph_start, vec3(0.001)), 0.0, 1.0);
         // Una malla más detallada de lo necesario imita el LOD siguiente; una más
         // simple se queda como está (el bloque cambia de malla después del morph).
-        float level = max(morph.x + morph.y + morph.z, mesh_lod);
-        float presence = clamp(survival + 1.0 - level, 0.0, 1.0);
-        float widen = pow(lod_width_growth, level - mesh_lod);
-        float half_width = length(CUSTOM0.xyz) * length(MODEL_MATRIX[0].xyz) * widen;
-        // La anchura mínima depende de la proyección del jugador, que el pase de
-        // sombras no tiene: allí la hoja conserva su anchura de morph.
-        float pixel_gain = 1.0;
-        if (!IN_SHADOW_PASS) {
-            float metres_per_pixel = camera_distance * 2.0 / (PROJECTION_MATRIX[1][1] * VIEWPORT_SIZE.y);
-            pixel_gain = clamp(min_half_width_pixels * metres_per_pixel / max(half_width, 0.00001),
-                1.0, max_pixel_widening);
-        }
-        VERTEX += CUSTOM0.xyz * (presence * widen * pixel_gain * season_width - 1.0);
+        level = max(morph.x + morph.y + morph.z, mesh_lod);
+        presence = clamp(survival + 1.0 - level, 0.0, 1.0);
+    }
+    // Cada triángulo comparte el código de LOD. Cuando la hoja ya no tiene
+    // anchura, colapsarla antes de calcular ruido, estación, nieve y viento.
+    // Mientras siga en el fundido se conserva toda la deformación.
+    if (visibility <= 0.0 || presence <= 0.0) {
+        VERTEX = vec3(0.0);
     } else {
-        VERTEX += CUSTOM0.xyz * (season_width - 1.0);
-    }
-    VERTEX *= visibility;
-    // Medio enterrada en la nieve. También en el pase de sombras: si no, la sombra sería la de la
-    // mata entera. En tierra templada climate_snow_coldness no evalúa ruido y esto no cuesta nada.
-    float snow_cold = climate_snow_coldness(relative_base);
-    v_snow_climate = vec2(climate_snow_cover(snow_cold), climate_glacier(snow_cold));
-    VERTEX.y -= v_snow_climate.x * snow_burial * grass_height;
-    vec3 world_vertex = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-    // Sangre sobre la hoja en reposo, para que vaya pegada a ella con el viento. La sombra no la usa.
-    v_blood = IN_SHADOW_PASS ? vec2(0.0) : blood_amount(world_vertex);
+        vec3 relative_base = base - planet_position;
+        vec3 up = normalize(relative_base);
+        float world_height = dot((MODEL_MATRIX * vec4(VERTEX, 0.0)).xyz, up);
+        // UV2.y identifica la malla refinada. El asset suelto conserva el fallback.
+        // El gradiente sigue cada hoja: tampoco cambia con la escala de la instancia.
+        height_factor = UV2.y > 0.5 ? UV2.x : clamp(world_height / grass_height, 0.0, 1.0);
 
-    vec3 wt = wind_direction - up * dot(wind_direction, up);
-    wt /= max(length(wt), 0.0001);
-    float phase = dot(relative_base, wt) * gust_scale - wind_time() * wind_speed * gust_speed;
-    // Las ráfagas atraviesan la pradera con un frente irregular. Las hojas
-    // pequeñas acompañan menos el viento y conservan la raíz en su sitio.
-    if (meadow_blade) {
-        phase += (detail - 0.5) * 1.15 + (instance_seed - 0.5) * 0.4;
-    }
-    float gust = sin(phase) * 0.75 + sin(phase * 0.43 + 1.7) * 0.25;
-    float flutter = sin(TIME * flutter_speed + instance_seed * TAU + UV.y * 3.0) * flutter_amount;
-    float mask = pow(height_factor, bend_curve) * visibility;
-    float instance_height = length(MODEL_MATRIX[1].xyz) * grass_height * growth;
-    float strength = wind_speed * wind_gain;
-    float sway = (gust + flutter * height_factor) * wind_amplitude * strength * mask * instance_height;
-    wind_shade = gust * mask * clamp(strength * wind_amplitude * 3.0, 0.0, 1.0);
-    vec3 world_offset = wt * sway - up * (sway * sway * 0.5 / max(instance_height, 0.001));
-    // Solo transformar el vector: reconstruir posiciones de 45 km pierde precisión.
-    // La base de la instancia es ortogonal con escala, así que su inversa es la
-    // traspuesta dividida por la escala² de cada eje (inverse() era mucho más caro).
-    vec3 local_offset = vec3(
-        dot(MODEL_MATRIX[0].xyz, world_offset) / dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz),
-        dot(MODEL_MATRIX[1].xyz, world_offset) / dot(MODEL_MATRIX[1].xyz, MODEL_MATRIX[1].xyz),
-        dot(MODEL_MATRIX[2].xyz, world_offset) / dot(MODEL_MATRIX[2].xyz, MODEL_MATRIX[2].xyz));
-    VERTEX += local_offset;
-    // Aproximación de la normal deformada; sigue la flexión de la cinta.
-    vec3 derivative = local_offset * bend_curve / max(height_factor * grass_height, 0.08);
-    NORMAL = normalize(NORMAL - vec3(0.0, 1.0, 0.0) * dot(derivative, NORMAL) / max(1.0 + derivative.y, 0.25));
+        // Hash entero de celdas relativas al planeta, estable al reagrupar MultiMeshes
+        // y al desplazar el origen. Evita patrones repetidos de INSTANCE_ID por bloque.
+        ivec3 cell = ivec3(floor(relative_base * 4.0));
+        uint id = grass_hash(uint(cell.x)) ^ grass_hash(uint(cell.y) + 2654435769u)
+            ^ grass_hash(uint(cell.z) + 2246822507u);
+        instance_seed = grass_rand(id);
+        float r_value = grass_rand(id ^ 1013904223u);
+        float r_dry = grass_rand(id ^ 3266489917u);
+        // Manchas del prado a dos escalas, con detalle por mata dentro de cada zona.
+        // El ruido de valor rara vez sale de 0,3–0,7: se estira para que las manchas se lean.
+        float patch_noise = grass_value_noise(relative_base / meadow_scale);
+        float detail_noise = grass_value_noise(relative_base / (meadow_scale * 0.3) + vec3(17.3, 5.1, 9.7));
+        float patch = smoothstep(0.28, 0.72, patch_noise);
+        float detail = smoothstep(0.28, 0.72, detail_noise);
+        float hue = clamp(patch * 0.7 + detail * 0.3 + (instance_seed - 0.5) * 0.3, 0.0, 1.0);
+        instance_tint = mix(vec3(1.0), mix(variation_cool_tint, variation_warm_tint, hue), variation_hue);
+        instance_tint *= 1.0 + (r_value * 2.0 - 1.0) * variation_value
+            + ((patch - 0.5) * 0.7 + (detail - 0.5) * 0.3) * meadow_value;
+        // Las zonas secas salen del extremo cálido de las mismas manchas: el prado pasa de
+        // verde a verde amarillento y a paja, sin una tercera evaluación de ruido.
+        float dry_zone = smoothstep(dry_patch_threshold, dry_patch_threshold + 0.14,
+            patch_noise * 0.7 + detail_noise * 0.3);
+        instance_dryness = max(smoothstep(1.0 - max(dry_ratio, 0.001), 1.0, r_dry) * dry_amount,
+            dry_zone * dry_patch_amount);
 
-    vertex_position_global = world_vertex + world_offset;
-    planet_normal = normalize(vertex_position_global - planet_position);
-    // En las calles de las villas y las calzadas hechas al menos a medias no brota (como en las
-    // sendas): la mata se encoge a su pie. En el borde, que el terreno pinta con ruido, se deja algo.
-    if (settlement_street_edge(MODEL_MATRIX[3].xyz + u_world_offset) < -0.4) {
-        VERTEX = vec3(0.0);
-    }
-    // Ni en la tierra arada (farmland.gdshaderinc), salvo lo que se siembra en ella.
-    if (!farmland_crop && farmland_tilled(MODEL_MATRIX[3].xyz + u_world_offset)) {
-        VERTEX = vec3(0.0);
+        // En los rodales secos la hierba es más corta. El mismo campo espacial
+        // se evalúa en todas las bandas, sin otra lectura de ruido.
+        bool meadow_blade = !use_vertex_color && !farmland_crop;
+        float growth = 1.0;
+        if (meadow_blade) {
+            growth = 1.0 - 0.24 * detail - 0.12 * dry_zone;
+            NORMAL.xz *= growth;
+        }
+
+        // Estaciones. season_width escala la anchura de la pieza (CUSTOM0): 0 la quita (hoja caída,
+        // flor cerrada).
+        float season_width = 1.0;
+        v_season = vec2(0.0);
+        if (!use_vertex_color) {
+            vec2 meadow = season_meadow_state(relative_base);
+            float blade_seed = fract(UV.y + instance_seed);
+            // Unas hojas se agostan antes que otras: en invierno queda alguna verde.
+            float dry = clamp(meadow.x * (1.15 - 0.3 * fract(blade_seed * 5.13)), 0.0, 1.0);
+            v_season = vec2(dry, meadow.y);
+            instance_dryness *= 1.0 - meadow.y;
+            VERTEX.y *= growth * (1.0 - winter_flatten * smoothstep(0.6, 1.0, meadow.x));
+        } else if (season_kind > 0) {
+            if (COLOR.a < 0.625) {
+                // Flor: se abre y se cierra en su ventana, cada mata a su ritmo.
+                float bloom = season_bloom(relative_base, bloom_center, bloom_width);
+                season_width = smoothstep(0.0, 0.35, clamp(bloom * 1.6 - instance_seed * 0.6, 0.0, 1.0));
+            } else if (COLOR.a > 0.875) {
+                if (season_kind == 2) {
+                    vec2 state = season_leaf_state(relative_base, (instance_seed - 0.5) * SEASON_TREE_JITTER, 0.0);
+                    vec3 card = season_card(state, fract(UV.y * 7.13 + instance_seed));
+                    season_width = card.x;
+                    v_season = card.yz;
+                } else if (season_kind == 1) {
+                    v_season = season_meadow_state(relative_base);
+                }
+            }
+        }
+
+        float distant = smoothstep(distant_normal_start, max(distant_normal_end, distant_normal_start + 0.001), camera_distance);
+        normal_softening = mix(near_normal_strength, max(near_normal_strength, distant_normal_strength), distant);
+        // Acerca las puntas al tono del suelo antes de que desaparezca la última banda.
+        distant_ground_mix = meadow_blade ? distant * distant * ground_tint_amount : 0.0;
+        if (lod_morph_enabled) {
+            float widen = pow(lod_width_growth, level - mesh_lod);
+            float half_width = length(CUSTOM0.xyz) * length(MODEL_MATRIX[0].xyz) * widen;
+            // La anchura mínima depende de la proyección del jugador, que el pase de
+            // sombras no tiene: allí la hoja conserva su anchura de morph.
+            float pixel_gain = 1.0;
+            if (!IN_SHADOW_PASS) {
+                float metres_per_pixel = camera_distance * 2.0 / (PROJECTION_MATRIX[1][1] * VIEWPORT_SIZE.y);
+                pixel_gain = clamp(min_half_width_pixels * metres_per_pixel / max(half_width, 0.00001),
+                    1.0, max_pixel_widening);
+            }
+            VERTEX += CUSTOM0.xyz * (presence * widen * pixel_gain * season_width - 1.0);
+        } else {
+            VERTEX += CUSTOM0.xyz * (season_width - 1.0);
+        }
+        VERTEX *= visibility;
+        // Medio enterrada en la nieve. También en el pase de sombras: si no, la sombra sería la de la
+        // mata entera. En tierra templada climate_snow_coldness no evalúa ruido y esto no cuesta nada.
+        float snow_cold = climate_snow_coldness(relative_base);
+        v_snow_climate = vec2(climate_snow_cover(snow_cold), climate_glacier(snow_cold));
+        VERTEX.y -= v_snow_climate.x * snow_burial * grass_height;
+        vec3 world_vertex = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+        // Sangre sobre la hoja en reposo, para que vaya pegada a ella con el viento. La sombra no la usa.
+        v_blood = IN_SHADOW_PASS ? vec2(0.0) : blood_amount(world_vertex);
+
+        vec3 wt = wind_direction - up * dot(wind_direction, up);
+        wt /= max(length(wt), 0.0001);
+        float phase = dot(relative_base, wt) * gust_scale - wind_time() * wind_speed * gust_speed;
+        // Las ráfagas atraviesan la pradera con un frente irregular. Las hojas
+        // pequeñas acompañan menos el viento y conservan la raíz en su sitio.
+        if (meadow_blade) {
+            phase += (detail - 0.5) * 1.15 + (instance_seed - 0.5) * 0.4;
+        }
+        float gust = sin(phase) * 0.75 + sin(phase * 0.43 + 1.7) * 0.25;
+        float flutter = sin(TIME * flutter_speed + instance_seed * TAU + UV.y * 3.0) * flutter_amount;
+        float mask = pow(height_factor, bend_curve) * visibility;
+        float instance_height = length(MODEL_MATRIX[1].xyz) * grass_height * growth;
+        float strength = wind_speed * wind_gain;
+        float sway = (gust + flutter * height_factor) * wind_amplitude * strength * mask * instance_height;
+        wind_shade = gust * mask * clamp(strength * wind_amplitude * 3.0, 0.0, 1.0);
+        vec3 world_offset = wt * sway - up * (sway * sway * 0.5 / max(instance_height, 0.001));
+        // Solo transformar el vector: reconstruir posiciones de 45 km pierde precisión.
+        // La base de la instancia es ortogonal con escala, así que su inversa es la
+        // traspuesta dividida por la escala² de cada eje (inverse() era mucho más caro).
+        vec3 local_offset = vec3(
+            dot(MODEL_MATRIX[0].xyz, world_offset) / dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz),
+            dot(MODEL_MATRIX[1].xyz, world_offset) / dot(MODEL_MATRIX[1].xyz, MODEL_MATRIX[1].xyz),
+            dot(MODEL_MATRIX[2].xyz, world_offset) / dot(MODEL_MATRIX[2].xyz, MODEL_MATRIX[2].xyz));
+        VERTEX += local_offset;
+        // Aproximación de la normal deformada; sigue la flexión de la cinta.
+        vec3 derivative = local_offset * bend_curve / max(height_factor * grass_height, 0.08);
+        NORMAL = normalize(NORMAL - vec3(0.0, 1.0, 0.0) * dot(derivative, NORMAL) / max(1.0 + derivative.y, 0.25));
+
+        vertex_position_global = world_vertex + world_offset;
+        planet_normal = normalize(vertex_position_global - planet_position);
+        // En las calles de las villas y las calzadas hechas al menos a medias no brota (como en las
+        // sendas): la mata se encoge a su pie. En el borde, que el terreno pinta con ruido, se deja algo.
+        if (settlement_street_edge(MODEL_MATRIX[3].xyz + u_world_offset) < -0.4) {
+            VERTEX = vec3(0.0);
+        }
+        // Ni en la tierra arada (farmland.gdshaderinc), salvo lo que se siembra en ella.
+        if (!farmland_crop && farmland_tilled(MODEL_MATRIX[3].xyz + u_world_offset)) {
+            VERTEX = vec3(0.0);
+        }
     }
 }
 

@@ -31,6 +31,7 @@ func _run() -> void:
 		loader.planet = planet
 		loader._copy_parsed_data(parser)
 		check(planet.definition == parser.definition, "%s: el cargador comparte la definición" % name)
+		_check_ground(planet, name == "earth")
 		check(planet.radius == float(json.terrain_settings.radius), "%s: se conserva el radio" % name)
 		var fn := VoxelGraphFunction.new()
 		var sphere := fn.create_node(VoxelGraphFunction.NODE_SDF_SPHERE, Vector2.ZERO)
@@ -73,6 +74,24 @@ func _run() -> void:
 		"Los planetas no comparten arrays o diccionarios por defecto")
 	print("PLANET DEFINITION: %d failures" % failures)
 	get_tree().quit(1 if failures else 0)
+
+
+func _check_ground(planet: Planet, caves: bool) -> void:
+	var graph: VoxelGeneratorGraph = load(planet.definition.terrain_generator_path).duplicate(false)
+	graph.sdf_clip_threshold = 42.0
+	var main := graph.get_main_function()
+	var before := main.graph_data
+	var ground := planet._bake_source(graph)
+	check((ground != graph) == caves, "Solo el planeta con cuevas necesita otro generador")
+	check(ground.sdf_clip_threshold == graph.sdf_clip_threshold, "Se conserva el recorte de distancia")
+	check(main.graph_data == before, "La copia no modifica el terreno que genera el mundo")
+	if caves:
+		var fn := ground.get_main_function()
+		var outputs := []
+		for id in fn.get_node_ids():
+			outputs.append(fn.get_node_type_id(id))
+		check(VoxelGraphFunction.NODE_OUTPUT_WEIGHT not in outputs and VoxelGraphFunction.NODE_OUTPUT_SDF in outputs,
+			"Las consultas de profundidad conservan el relieve sin evaluar materiales")
 
 
 func _check_base_palette(config: Dictionary, painted: PlanetDefinition) -> void:

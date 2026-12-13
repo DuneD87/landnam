@@ -148,6 +148,11 @@ func _check_morph_data(mesh: ArrayMesh, level: int, vertices: PackedVector3Array
 		"LOD%d lleva datos de morph por vértice" % level)
 	if not custom is PackedFloat32Array or custom.size() != vertices.size() * 4:
 		return
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	for i in range(0, indices.size(), 3):
+		var code: float = custom[indices[i] * 4 + 3]
+		_check_once(code == custom[indices[i + 1] * 4 + 3] and code == custom[indices[i + 2] * 4 + 3],
+			"Los tres vértices del triángulo desaparecen en el mismo LOD")
 	var blades_by_survival: Dictionary = {}
 	var seeds: Dictionary = {}
 	var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]

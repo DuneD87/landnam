@@ -138,6 +138,9 @@ const FOLLOW_START := 4.0
 const RUN_FROM := 9.0
 const TELEPORT := 45.0
 const FREEZE := 120.0
+## En reposo sobre terreno voxel, lejos del jugador, se comprueba el apoyo cada seis pasos.
+const REST_DISTANCE := 12.0
+const REST_STRIDE := 6
 ## Esperando: pasea a menos de WANDER m de su sitio; quieto entre REST_TIME s (o tumbado LIE_TIME s, el
 ## que puede, con LIE_CHANCE).
 const WANDER := 4.0
@@ -185,6 +188,8 @@ var _info: Dictionary
 var _model: Node3D
 var _anim_player: AnimationPlayer
 var _anim := &""
+var _anim_accum := 0.0
+var _phase := 0
 var _shape: CollisionShape3D
 var _capsule: CapsuleShape3D
 var _rng := RandomNumberGenerator.new()
@@ -245,6 +250,7 @@ func setup(kind: StringName, terrain: Node3D, player: Node3D) -> void:
 	floor_max_angle = deg_to_rad(55.0)
 	floor_snap_length = 0.35
 	_rng.randomize()
+	_phase = _rng.randi()
 	_become(kind)
 
 
@@ -277,8 +283,11 @@ func _become(kind: StringName) -> void:
 	_dress_saddle()
 	var players := _model.find_children("*", "AnimationPlayer", true, false)
 	_anim_player = players[0] as AnimationPlayer if not players.is_empty() else null
+	# Las monturas conservan su propio reloj, sincronizado con el jinete al montar.
+	_anim_accum = 0.0
 	if _anim_player != null:
-		_anim_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
+		_anim_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE if can_carry() \
+			else AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 		_anim_player.animation_finished.connect(_on_clip_finished)
 	_anim = &""
 	_lying = false
@@ -772,6 +781,11 @@ func _step(delta: float) -> void:
 	if speed > 0.0 and _off_deck(heading):
 		heading = Vector3.ZERO
 		speed = 0.0
+	# _wait ya ha contado el descanso y comprobado si hay que moverse. Solo se ahorra
+	# resolver otra vez el mismo contacto. Barcos, edificios y monturas siguen cada paso.
+	if speed == 0.0 and distance > REST_DISTANCE and _resting_on_terrain():
+		_consume_nearby()
+		return
 	_moving = speed > 0.0
 	if _moving:
 		_stand_up()
@@ -787,6 +801,14 @@ func _step(delta: float) -> void:
 	_tilt_model(up, delta)
 	_consume_nearby()
 	_animate(delta)
+
+
+func _resting_on_terrain() -> bool:
+	if mode != Mode.WAIT or _moving or _swimming or _jump or _rest_left <= 0.0 or can_carry() \
+			or not velocity.is_zero_approx() or not is_on_floor() or get_slide_collision_count() != 1:
+		return false
+	return (Engine.get_physics_frames() + _phase) % REST_STRIDE != 0 \
+		and get_slide_collision(0).get_collider() is VoxelLodTerrain
 
 
 ## Siguiendo al jugador: [hacia dónde, a qué velocidad].
@@ -1131,6 +1153,18 @@ func appear_near_player() -> bool:
 
 # --- Animación ------------------------------------------------------------------------------------
 
+## Fuera de cámara se reparten las poses entre fotogramas. Al volver a entrar en
+## vista se aplica todo el tiempo pendiente, sin espaciar la animación visible.
+func _process(delta: float) -> void:
+	if _anim_player == null or can_carry() or not _anim_player.is_playing():
+		return
+	_anim_accum += delta
+	if (Engine.get_process_frames() + _phase) % AnimationLod.HIDDEN_STRIDE == 0 \
+			or AnimationLod.in_view(self, float(_info.height) + _body_reach):
+		_anim_player.advance(_anim_accum)
+		_anim_accum = 0.0
+
+
 ## Aire y fase de la zancada que se ve, también al acelerar, frenar o girar sobre el sitio.
 func animated_gait() -> Gait:
 	if _anim == _info.walk:
@@ -1177,6 +1211,7 @@ func _play(anim: StringName, blend := BLEND) -> void:
 	if _anim_player == null or anim == &"" or anim == _anim or not _anim_player.has_animation(anim):
 		return
 	_anim = anim
+	_anim_accum = 0.0
 	_anim_player.speed_scale = 1.0
 	_anim_player.play(anim, blend)
 

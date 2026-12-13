@@ -189,9 +189,9 @@ func _ensure_view(view: int) -> Dictionary:
 	return _views[view]
 
 
-func prepare(device: RenderingDevice, _size: Vector2i, scene_data, projection: Projection, view: int, depth: RID, color: RID) -> Dictionary:
+func prepare(device: RenderingDevice, _size: Vector2i, scene_data, projection: Projection, view: int, depth: RID, color: RID) -> Array[RDUniform]:
 	if not _initialize(device):
-		return {}
+		return []
 	_mutex.lock()
 	var bytes := _snapshot.duplicate()
 	var textures := _textures.duplicate()
@@ -214,11 +214,7 @@ func prepare(device: RenderingDevice, _size: Vector2i, scene_data, projection: P
 		# La atmósfera aún lee la proyección, el indicador de agua y el modo de depuración.
 		# uw_pixel_wet sale antes de consultar el oleaje. Los samplers solo necesitan RIDs válidos.
 		_rd.buffer_update(images.params, 0, bytes.size(), bytes)
-		var dry := images.duplicate()
-		dry["caustics"] = _fallback
-		dry["detail1"] = _fallback
-		dry["detail2"] = _fallback
-		return dry
+		return _optics_uniforms(images, _fallback, _fallback, _fallback)
 	var center := _vector(bytes, "planet_center")
 	var up := (transform.origin - center).normalized()
 	if up.is_zero_approx():
@@ -292,22 +288,20 @@ func prepare(device: RenderingDevice, _size: Vector2i, scene_data, projection: P
 		_rd.compute_list_dispatch(list, 32, 32, 1)
 		_rd.compute_list_add_barrier(list)
 	_rd.compute_list_end()
-	var result := images.duplicate()
-	result["caustics"] = caustics
-	result["detail1"] = detail1
-	result["detail2"] = detail2
-	return result
+	return _optics_uniforms(images, caustics, detail1, detail2)
 
 
-func bind_optics(shader: RID, images: Dictionary) -> RID:
-	return UniformSetCacheRD.get_cache(shader, 1, [
+## Todos los pases de la atmósfera de esta vista usan los mismos siete recursos.
+## Solo el conjunto de UniformSetCacheRD depende del shader de cada pase.
+func _optics_uniforms(images: Dictionary, caustics: RID, detail1: RID, detail2: RID) -> Array[RDUniform]:
+	return [
 		_uniform(RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, 0, [images.params]),
 		_uniform(RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 1, [_field_sampler, images.surface]),
-		_uniform(RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 2, [_linear, images.caustics]),
+		_uniform(RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 2, [_linear, caustics]),
 		_uniform(RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 3, [_field_sampler, images.surface_near]),
-		_uniform(RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 4, [_detail_sampler, images.detail1]),
-		_uniform(RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 5, [_detail_sampler, images.detail2]),
-		_uniform(RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 6, [_field_sampler, images.background])])
+		_uniform(RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 4, [_detail_sampler, detail1]),
+		_uniform(RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 5, [_detail_sampler, detail2]),
+		_uniform(RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 6, [_field_sampler, images.background])]
 
 
 func _vector(bytes: PackedByteArray, name: String, index: int = 0) -> Vector3:

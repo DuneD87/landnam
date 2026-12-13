@@ -43,7 +43,18 @@ var player: PlayerController
 var _root: Control
 var _frame: TextureRect
 var _map_rect: ColorRect
+var _trails: Control
+var _trail_center := Vector3.ZERO
+var _trail_east := Vector3.ZERO
 var _overlay: Control
+## El aro y los rótulos van por encima del mapa. Sus arcos y letras solo se vuelven
+## a dibujar al cambiar de tamaño o de lectura, aunque el jugador gire cada fotograma.
+var _dial: Control
+var _season := ""
+var _clock := ""
+var _altitude := ""
+var _daylight := false
+var _compass_n := ""
 var _material: ShaderMaterial
 ## El mapa para el que se hizo _material: si se vuelve a hornear o cambia de planeta, se rehace.
 var _material_map: WorldMapData
@@ -90,10 +101,18 @@ func _ready() -> void:
 	_map_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_map_rect)
 
+	_trails = Control.new()
+	_trails.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_trails.draw.connect(_draw_trails)
+	_root.add_child(_trails)
 	_overlay = Control.new()
 	_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_overlay.draw.connect(_draw_overlay)
 	_root.add_child(_overlay)
+	_dial = Control.new()
+	_dial.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dial.draw.connect(_draw_dial)
+	_root.add_child(_dial)
 	# El primer dibujo llega antes del primer _process: las fuentes y medidas ya tienen que estar.
 	_layout()
 
@@ -105,6 +124,8 @@ func _process(_delta: float) -> void:
 	_layout()
 	_refresh_material()
 	_update_view()
+	_update_trails()
+	_update_dial()
 	_overlay.queue_redraw()
 
 
@@ -151,7 +172,9 @@ func _layout() -> void:
 	var radius := MAP_RADIUS * ui_scale
 	_map_rect.position = _map_centre - Vector2(radius, radius)
 	_map_rect.size = Vector2(radius, radius) * 2.0
+	_trails.size = _root.size
 	_overlay.size = _root.size
+	_dial.size = _root.size
 
 
 # --------------------------------------------------------------------------------------------
@@ -165,6 +188,7 @@ func _refresh_material() -> void:
 	if map == _material_map:
 		return
 	_material_map = map
+	_trail_center = Vector3.ZERO
 	_near_radius = 0.0
 	_trail_source = []
 	_site_source = []
@@ -221,24 +245,24 @@ func _draw_overlay() -> void:
 	if _material == null:
 		# Sin mapa se ve el hueco del engaste, que ya viene oscuro en la talla.
 		if _world_map != null:
-			_centered_text(centre + Vector2(0.0, 6.0 * s), tr("MINIMAP_GENERATING"),
+			_centered_text(_overlay, centre + Vector2(0.0, 6.0 * s), tr("MINIMAP_GENERATING"),
 				GameTheme.body_font(), maxi(12, roundi(18.0 * s)), GameTheme.MUTED)
 	else:
-		var core := _planet()
-		var lines := TrailMap.lines(core.get_trail_network()) if core != null else {}
 		var manager := SettlementManager.of(player.planet)
-		_select_nearby(lines.get("fine", EMPTY), manager.map_positions() if manager != null else EMPTY,
-			_material_map.radius)
-		_draw_trails(centre, radius)
 		if manager != null:
 			manager.refresh_map_names(_near_sites)
 			_draw_settlements(centre, radius)
 		_draw_markers(centre, radius)
 		_draw_player(centre)
-	_draw_ring(centre, radius)
+
+
+func _draw_dial() -> void:
+	var s := _ui_scale
+	var centre := _map_centre
+	_draw_ring(centre, MAP_RADIUS * s)
 	var north := centre + NORTH_AT * s
 	var font_size := maxi(10, roundi(15.0 * s))
-	_centered_text(north + Vector2(0.0, font_size * 0.36), tr("COMPASS_N"), _title_font, font_size,
+	_centered_text(_dial, north + Vector2(0.0, font_size * 0.36), _compass_n, _title_font, font_size,
 		GameTheme.BRONZE)
 	_draw_texts(centre)
 
@@ -247,13 +271,13 @@ func _draw_overlay() -> void:
 ## su medallón en la talla.
 func _draw_ring(centre: Vector2, radius: float) -> void:
 	var s := _ui_scale
-	_overlay.draw_arc(centre, radius - 3.5 * s, 0.0, TAU, 128, GameTheme.BRONZE_DARK.darkened(0.35), 7.0 * s, true)
-	_overlay.draw_arc(centre, radius - 0.75 * s, 0.0, TAU, 128, GameTheme.BRONZE, 1.5 * s, true)
-	_overlay.draw_arc(centre, radius - 7.0 * s, 0.0, TAU, 128, Color(GameTheme.BRONZE, 0.45), 1.0 * s, true)
+	_dial.draw_arc(centre, radius - 3.5 * s, 0.0, TAU, 128, GameTheme.BRONZE_DARK.darkened(0.35), 7.0 * s, true)
+	_dial.draw_arc(centre, radius - 0.75 * s, 0.0, TAU, 128, GameTheme.BRONZE, 1.5 * s, true)
+	_dial.draw_arc(centre, radius - 7.0 * s, 0.0, TAU, 128, Color(GameTheme.BRONZE, 0.45), 1.0 * s, true)
 	for angle in [0.0, PI * 0.5, PI]:
 		var at := centre + Vector2.from_angle(angle) * (radius - 3.5 * s)
-		_overlay.draw_colored_polygon(SagaFrame.diamond(at, 5.0 * s), GameTheme.BRONZE)
-		_overlay.draw_colored_polygon(SagaFrame.diamond(at, 2.2 * s), GameTheme.INK)
+		_dial.draw_colored_polygon(SagaFrame.diamond(at, 5.0 * s), GameTheme.BRONZE)
+		_dial.draw_colored_polygon(SagaFrame.diamond(at, 2.2 * s), GameTheme.INK)
 
 
 ## El jugador: una punta de flecha con su rumbo, o un rombo si mira a plomo y no hay rumbo.
@@ -295,11 +319,34 @@ func _select_nearby(trails: Array, sites: Array, planet_radius: float) -> void:
 			_near_sites.append(site)
 
 
+## El mapa está orientado al norte. Girar la cámara solo cambia la flecha.
+## Reproyecta las sendas cuando se desplacen una décima de píxel por traslación
+## o por giro del plano tangente cerca de los polos.
+func _update_trails() -> void:
+	_trails.visible = _material != null
+	if _material == null:
+		return
+	var core := _planet()
+	var lines := TrailMap.lines(core.get_trail_network()) if core != null else {}
+	var manager := SettlementManager.of(player.planet)
+	var pieces: Array = lines.get("fine", EMPTY)
+	var changed := not is_same(pieces, _trail_source)
+	_select_nearby(pieces, manager.map_positions() if manager != null else EMPTY, _material_map.radius)
+	var pixels := MAP_RADIUS * _ui_scale
+	var travel := _trail_center.distance_to(_center) * _material_map.radius * 2.0 / SPAN
+	if changed or (travel + _trail_east.distance_to(_east)) * pixels >= 0.1:
+		_trail_center = _center
+		_trail_east = _east
+		_trails.queue_redraw()
+
+
 ## Las sendas del mundo (TrailMap) que cruzan el aro, recortadas en su borde.
-func _draw_trails(centre: Vector2, radius: float) -> void:
-	if _near_trails.is_empty():
+func _draw_trails() -> void:
+	if _material_map == null or _near_trails.is_empty():
 		return
 	var s := _ui_scale
+	var centre := _map_centre
+	var radius := MAP_RADIUS * s
 	var limit := radius - 7.0 * s
 	var pixels_per_meter := radius * 2.0 / SPAN
 	var planet_radius := _material_map.radius
@@ -332,7 +379,7 @@ func _draw_trails(centre: Vector2, radius: float) -> void:
 		if run.size() > 1:
 			runs.append(run)
 	for run in runs:
-		_overlay.draw_polyline(run, TrailMap.COLOR, 2.0 * s, true)
+		_trails.draw_polyline(run, TrailMap.COLOR, 2.0 * s, true)
 
 
 ## La parte del tramo de [a] a [b] que cae a menos de [r] del centro, como (t0, t1) a lo largo de él,
@@ -389,14 +436,40 @@ func _draw_markers(centre: Vector2, radius: float) -> void:
 
 ## La estación en su cartela, bajo el mapa, y en la cajita de la izquierda la hora (con el sol o la
 ## luna) encima del filete y la altura debajo.
-func _draw_texts(centre: Vector2) -> void:
-	var s := _ui_scale
+func _update_dial() -> void:
 	var planet := _planet()
-	if planet == null or not is_instance_valid(planet.voxel_terrain):
+	var season := ""
+	var time := ""
+	var altitude := ""
+	var daylight := false
+	var north := tr("COMPASS_N")
+	if planet != null and is_instance_valid(planet.voxel_terrain):
+		var local := player.global_position - planet.voxel_terrain.global_position
+		season = _season_text(local)
+		var hour := Seasons.solar_hour(local)
+		if not is_nan(hour):
+			time = "%02d:%02d" % [floori(hour), floori(fmod(hour, 1.0) * 60.0)]
+			daylight = Seasons.sun_elevation(local) > 0.0
+		var sea := planet.radius - planet.water_radius if planet.has_water else planet.radius
+		altitude = tr("MINIMAP_ALTITUDE") % roundi(local.length() - sea)
+	if season == _season and time == _clock and altitude == _altitude \
+			and daylight == _daylight and north == _compass_n:
 		return
-	var local := player.global_position - planet.voxel_terrain.global_position
+	_season = season
+	_clock = time
+	_altitude = altitude
+	_daylight = daylight
+	_compass_n = north
+	_dial.queue_redraw()
 
-	var season := _season_text(local)
+
+func _draw_texts(centre: Vector2) -> void:
+	if _altitude.is_empty():
+		return
+	var s := _ui_scale
+	var season := _season
+	var time := _clock
+	var altitude := _altitude
 	if not season.is_empty():
 		# Si en otro idioma no cabe en la cartela, se achica.
 		var room := SEASON_RECT.size.x * s
@@ -405,13 +478,9 @@ func _draw_texts(centre: Vector2) -> void:
 		if season_width > room:
 			season_size = maxi(8, floori(season_size * room / season_width))
 		var middle := centre + SEASON_RECT.get_center() * s
-		_centered_text(middle + Vector2(0.0, season_size * 0.36), season, _season_font, season_size,
+		_centered_text(_dial, middle + Vector2(0.0, season_size * 0.36), season, _season_font, season_size,
 			GameTheme.BRONZE)
 
-	var hour := Seasons.solar_hour(local)
-	var time := "%02d:%02d" % [floori(hour), floori(fmod(hour, 1.0) * 60.0)] if not is_nan(hour) else ""
-	var sea := planet.radius - planet.water_radius if planet.has_water else planet.radius
-	var altitude := tr("MINIMAP_ALTITUDE") % roundi(local.length() - sea)
 	# Las cifras, contra el aro; los iconos (dibujados para 26 px, unos 20 de ancho), en columna a 5 px
 	# de la más ancha de las dos. La cajita es la justa para «00:00» o «888 m»: si una altura de cuatro
 	# cifras no cabe, la letra de las dos filas se achica.
@@ -428,7 +497,7 @@ func _draw_texts(centre: Vector2) -> void:
 	if not time.is_empty():
 		var baseline := centre.y + TIME_BASELINE * s
 		var glyph := Vector2(glyph_x, baseline - font_size * 0.33)
-		if Seasons.sun_elevation(local) > 0.0:
+		if _daylight:
 			_draw_sun(glyph, glyph_scale)
 		else:
 			_draw_moon(glyph, glyph_scale)
@@ -451,10 +520,10 @@ func _season_text(local: Vector3) -> String:
 
 
 func _draw_sun(at: Vector2, s: float) -> void:
-	_overlay.draw_circle(at, 4.5 * s, GameTheme.BRONZE)
+	_dial.draw_circle(at, 4.5 * s, GameTheme.BRONZE)
 	for i in 8:
 		var ray := Vector2.from_angle(i * TAU / 8.0)
-		_overlay.draw_line(at + ray * 6.5 * s, at + ray * 9.0 * s, GameTheme.BRONZE, 1.5 * s, true)
+		_dial.draw_line(at + ray * 6.5 * s, at + ray * 9.0 * s, GameTheme.BRONZE, 1.5 * s, true)
 
 
 ## Luna creciente: el disco menos el mismo disco corrido a la derecha.
@@ -468,7 +537,7 @@ func _draw_moon(at: Vector2, s: float) -> void:
 	# Sin los extremos: son las puntas, que ya están en el arco de fuera.
 	for i in range(1, 12):
 		points.append(at + Vector2(shift, 0.0) + Vector2.from_angle(lerpf(PI + cut, PI - cut, i / 12.0)) * r)
-	_overlay.draw_colored_polygon(points, GameTheme.FROST)
+	_dial.draw_colored_polygon(points, GameTheme.FROST)
 
 
 func _draw_mountain(at: Vector2, s: float) -> void:
@@ -476,11 +545,11 @@ func _draw_mountain(at: Vector2, s: float) -> void:
 		Vector2(10, 7)])
 	for i in points.size():
 		points[i] = at + points[i] * s
-	_overlay.draw_colored_polygon(points, GameTheme.MUTED)
+	_dial.draw_colored_polygon(points, GameTheme.MUTED)
 
 
 func _right_text(right: float, baseline: float, text: String, font: Font, font_size: int) -> void:
-	_overlay.draw_string(font, Vector2(right - _text_width(text, font, font_size), baseline), text,
+	_dial.draw_string(font, Vector2(right - _text_width(text, font, font_size), baseline), text,
 		HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, GameTheme.BONE)
 
 
@@ -488,8 +557,8 @@ func _text_width(text: String, font: Font, font_size: int) -> float:
 	return font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 
 
-func _centered_text(at: Vector2, text: String, font: Font, font_size: int, color: Color) -> void:
-	_overlay.draw_string(font, Vector2(at.x - _text_width(text, font, font_size) * 0.5, at.y), text,
+func _centered_text(canvas: Control, at: Vector2, text: String, font: Font, font_size: int, color: Color) -> void:
+	canvas.draw_string(font, Vector2(at.x - _text_width(text, font, font_size) * 0.5, at.y), text,
 		HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
 
 

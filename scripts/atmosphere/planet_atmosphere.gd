@@ -1265,8 +1265,8 @@ func _render_callback(p_effect_callback_type: EffectCallbackType, p_render_data:
 		if not color_image.is_valid() or not depth_image.is_valid():
 			continue
 
-		var water_images := underwater_pass.prepare(rd, size, scene_data, projection, view, depth_image, color_image)
-		if water_images.is_empty():
+		var water_uniforms := underwater_pass.prepare(rd, size, scene_data, projection, view, depth_image, color_image)
+		if water_uniforms.is_empty():
 			continue
 
 		var params_bytes := _build_params_bytes(size, scene_data, projection, view, divisor, cloud_layer, shadow_map)
@@ -1338,7 +1338,7 @@ func _render_callback(p_effect_callback_type: EffectCallbackType, p_render_data:
 			var cache_list := rd.compute_list_begin()
 			rd.compute_list_bind_compute_pipeline(cache_list, _cache_pipeline)
 			rd.compute_list_bind_uniform_set(cache_list, cache_set, 0)
-			rd.compute_list_bind_uniform_set(cache_list, underwater_pass.bind_optics(_cache_shader, water_images), 1)
+			rd.compute_list_bind_uniform_set(cache_list, UniformSetCacheRD.get_cache(_cache_shader, 1, water_uniforms), 1)
 			rd.compute_list_bind_uniform_set(cache_list, _cache_uniform_set(view, _cache_shader, true), 2)
 			@warning_ignore("integer_division")
 			rd.compute_list_dispatch(cache_list, (cache_size.x + LOCAL_SIZE - 1) / LOCAL_SIZE,
@@ -1353,7 +1353,7 @@ func _render_callback(p_effect_callback_type: EffectCallbackType, p_render_data:
 			var cloud_list := rd.compute_list_begin()
 			rd.compute_list_bind_compute_pipeline(cloud_list, _cloud_pipeline)
 			rd.compute_list_bind_uniform_set(cloud_list, cloud_set, 0)
-			rd.compute_list_bind_uniform_set(cloud_list, underwater_pass.bind_optics(_cloud_shader, water_images), 1)
+			rd.compute_list_bind_uniform_set(cloud_list, UniformSetCacheRD.get_cache(_cloud_shader, 1, water_uniforms), 1)
 			rd.compute_list_bind_uniform_set(cloud_list, _cloud_uniform_set(view), 2)
 			@warning_ignore("integer_division")
 			rd.compute_list_dispatch(cloud_list, (cloud_size.x + LOCAL_SIZE - 1) / LOCAL_SIZE,
@@ -1370,7 +1370,7 @@ func _render_callback(p_effect_callback_type: EffectCallbackType, p_render_data:
 			var shadow_list := rd.compute_list_begin()
 			rd.compute_list_bind_compute_pipeline(shadow_list, _shadow_pipeline)
 			rd.compute_list_bind_uniform_set(shadow_list, shadow_set, 0)
-			rd.compute_list_bind_uniform_set(shadow_list, underwater_pass.bind_optics(_shadow_shader, water_images), 1)
+			rd.compute_list_bind_uniform_set(shadow_list, UniformSetCacheRD.get_cache(_shadow_shader, 1, water_uniforms), 1)
 			rd.compute_list_bind_uniform_set(shadow_list, _shadow_uniform_set(), 2)
 			@warning_ignore("integer_division")
 			var shadow_groups := (shadow_side + LOCAL_SIZE - 1) / LOCAL_SIZE
@@ -1381,7 +1381,7 @@ func _render_callback(p_effect_callback_type: EffectCallbackType, p_render_data:
 		var compute_list := rd.compute_list_begin()
 		rd.compute_list_bind_compute_pipeline(compute_list, pipeline)
 		rd.compute_list_bind_uniform_set(compute_list, uniform_set, 0)
-		rd.compute_list_bind_uniform_set(compute_list, underwater_pass.bind_optics(shader, water_images), 1)
+		rd.compute_list_bind_uniform_set(compute_list, UniformSetCacheRD.get_cache(shader, 1, water_uniforms), 1)
 		rd.compute_list_bind_uniform_set(compute_list, _cache_uniform_set(view, shader, false), 2)
 		rd.compute_list_dispatch(compute_list, x_groups, y_groups, 1)
 		rd.compute_list_end()
@@ -1419,7 +1419,7 @@ func _render_callback(p_effect_callback_type: EffectCallbackType, p_render_data:
 				var cache_list := rd.compute_list_begin()
 				rd.compute_list_bind_compute_pipeline(cache_list, _god_rays_cache_pipeline)
 				rd.compute_list_bind_uniform_set(cache_list, rays_cache_set, 0)
-				rd.compute_list_bind_uniform_set(cache_list, underwater_pass.bind_optics(_god_rays_cache_shader, water_images), 1)
+				rd.compute_list_bind_uniform_set(cache_list, UniformSetCacheRD.get_cache(_god_rays_cache_shader, 1, water_uniforms), 1)
 				@warning_ignore("integer_division")
 				rd.compute_list_dispatch(cache_list, (cache_size.x + LOCAL_SIZE - 1) / LOCAL_SIZE,
 					(cache_size.y + LOCAL_SIZE - 1) / LOCAL_SIZE, 1)
@@ -1434,7 +1434,7 @@ func _render_callback(p_effect_callback_type: EffectCallbackType, p_render_data:
 				var composite_list := rd.compute_list_begin()
 				rd.compute_list_bind_compute_pipeline(composite_list, _god_rays_composite_pipeline)
 				rd.compute_list_bind_uniform_set(composite_list, composite_set, 0)
-				rd.compute_list_bind_uniform_set(composite_list, underwater_pass.bind_optics(_god_rays_composite_shader, water_images), 1)
+				rd.compute_list_bind_uniform_set(composite_list, UniformSetCacheRD.get_cache(_god_rays_composite_shader, 1, water_uniforms), 1)
 				rd.compute_list_bind_uniform_set(composite_list,
 					UniformSetCacheRD.get_cache(_god_rays_composite_shader, 2, [cached_rays]), 2)
 				rd.compute_list_dispatch(composite_list, x_groups, y_groups, 1)
@@ -1443,7 +1443,7 @@ func _render_callback(p_effect_callback_type: EffectCallbackType, p_render_data:
 			var rays_list := rd.compute_list_begin()
 			rd.compute_list_bind_compute_pipeline(rays_list, _god_rays_pipeline)
 			rd.compute_list_bind_uniform_set(rays_list, rays_set, 0)
-			rd.compute_list_bind_uniform_set(rays_list, underwater_pass.bind_optics(_god_rays_shader, water_images), 1)
+			rd.compute_list_bind_uniform_set(rays_list, UniformSetCacheRD.get_cache(_god_rays_shader, 1, water_uniforms), 1)
 			rd.compute_list_dispatch(rays_list, x_groups, y_groups, 1)
 			rd.compute_list_end()
 

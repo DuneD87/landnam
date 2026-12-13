@@ -32,6 +32,7 @@ func _run() -> void:
 	_check_bucket()
 	_check_needs()
 	_check_calf()
+	_check_animation()
 	_check_save()
 	_check_fence()
 	_check_manger()
@@ -121,6 +122,25 @@ func _check_calf() -> void:
 		calf.live(0.5)
 	check(calf.species == &"cow" and calf.gives_milk(), "contento unos días, el ternero se hace vaca")
 	calf.free()
+
+
+func _check_animation() -> void:
+	var camera := Camera3D.new()
+	add_child(camera)
+	camera.make_current()
+	var cow := _animal(&"cow")
+	cow.position = Vector3(0, 0, 25)
+	add_child(cow)
+	# No le toca actualizar la pose si está fuera de cámara.
+	cow._phase = 1 - Engine.get_process_frames()
+	cow._process(0.02)
+	check(is_equal_approx(cow._anim_accum, 0.02), "fuera de cámara acumula tiempo sin posar")
+	cow.position.z = -25
+	cow._process(0.01)
+	check(is_zero_approx(cow._anim_accum) and is_equal_approx(cow._anim_player.current_animation_position, 0.03),
+		"al entrar en cámara recupera el tiempo pendiente en el primer fotograma")
+	cow.free()
+	camera.free()
 
 
 func _check_save() -> void:

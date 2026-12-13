@@ -6,7 +6,8 @@ extends "res://tests/lighting/lighting_capture.gd"
 ## fotogramas seguidos.
 ##   godot --path . res://tests/vegetation/tree_walk_capture.tscn -- --tag=x [--runs=walk,fly]
 ## --flybench mide el vuelo sin capturas (ver _fly_bench): --speeds=0,20,80 --pingpong=250
-## (ida y vuelta sobre el bosque) --holes (árboles sin dibujar) --profile (fases de DebugStats)
+## (ida y vuelta sobre el bosque) --weather=clear --day=8.5 para repetir el clima y la estación.
+## --holes (árboles sin dibujar) --profile (fases de DebugStats)
 ## --items (instancias por item) --set=graphics/clave:valor --drop-lods=0,1 [--keep=id].
 
 const WALK_DIR := Vector3(0.635139, 0.469472, -0.613347)
@@ -47,6 +48,8 @@ func _run() -> void:
 	var view := {"dir": WALK_DIR, "yaw": 0.0, "pitch": -2.0}
 	_set_sun_elevation(view, TIMES["afternoon"], false)
 	await _place(view)
+	if not _weather.is_empty():
+		await _force_weather()
 	await _wait_streaming(90.0)
 	var origin: Node = _main.get_node_or_null("FloatingOrigin")
 	if origin != null:
@@ -458,6 +461,10 @@ func _fly_bench() -> void:
 	RenderingServer.viewport_set_measure_render_time(rid, true)
 	_move_camera(start_up, axis, 0.0, 30.0, deg_to_rad(-14.0), radius)
 	await _settle(4.0)
+	print("FLYBENCH_CONFIG size=%s scale=%.2f upscaler=%d msaa=%d weather=%s day=%.2f" % [
+		get_window().size, get_viewport().scaling_3d_scale, get_viewport().scaling_3d_mode,
+		get_viewport().msaa_3d, _earth.weather_controller.get_current_weather_name() if _earth.weather_controller else "off",
+		_sun_ctrl.day_of_year])
 	for speed in speeds:
 		var duration := 12.0
 		var elapsed := 0.0
@@ -473,6 +480,7 @@ func _fly_bench() -> void:
 		var next_sample := 0.0
 		var profile: bool = "--profile" in OS.get_cmdline_user_args()
 		var move_dt := 0.0
+		var last_draw := Time.get_ticks_usec()
 		while elapsed < duration:
 			var dt := get_process_delta_time()
 			elapsed += dt
@@ -483,11 +491,16 @@ func _fly_bench() -> void:
 			var along := pingpong_f(travelled, pingpong) if pingpong > 0.0 else travelled
 			_move_camera(start_up, axis, along, 30.0, deg_to_rad(-14.0), radius)
 			await RenderingServer.frame_post_draw
+			# El delta de simulación se ajusta al paso de física y puede recortar los picos.
+			var now := Time.get_ticks_usec()
+			var frame_ms := (now - last_draw) / 1000.0
+			last_draw = now
 			if elapsed < 1.0:
+				created[0] = 0
 				continue
 			if profile and not DebugStats.profiling:
 				DebugStats.profiling = true
-			frames.append(dt * 1000.0)
+			frames.append(frame_ms)
 			gpu.append(RenderingServer.viewport_get_measured_render_time_gpu(rid))
 			proc.append(Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0)
 			phys.append(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0)
@@ -534,10 +547,12 @@ func _fly_bench() -> void:
 				total += h
 			print("HOLES speed=%.0f samples=%d with_holes=%d total=%d max=%d" % [speed, holes.size(),
 				holes.filter(func(h: int) -> bool: return h > 0).size(), total, holes[-1] if holes.size() else 0])
-		print("FLYBENCH speed=%.0f fps_med=%.0f frame_ms[med=%.1f p95=%.1f] gpu_ms=%.1f process_ms[med=%.1f p95=%.1f] physics_ms[med=%.1f p95=%.1f] detail_ms[p95=%.2f] draws=%.0f bodies_created/s=%.0f bodies<140m[min=%d med=%d max=%d]" % [
-			speed, 1000.0 / _pct(frames, 0.5), _pct(frames, 0.5), _pct(frames, 0.95), _pct(gpu, 0.5),
+		var seconds := float(frames.reduce(func(a, b): return a + b, 0.0)) / 1000.0
+		print("FLYBENCH speed=%.0f fps_med=%.0f fps_avg=%.1f frame_ms[med=%.1f p95=%.1f p99=%.1f max=%.1f] gpu_ms=%.1f process_ms[med=%.1f p95=%.1f] physics_ms[med=%.1f p95=%.1f] detail_ms[p95=%.2f] draws=%.0f bodies_created/s=%.0f bodies<140m[min=%d med=%d max=%d]" % [
+			speed, 1000.0 / _pct(frames, 0.5), frames.size() / seconds, _pct(frames, 0.5),
+			_pct(frames, 0.95), _pct(frames, 0.99), frames.max(), _pct(gpu, 0.5),
 			_pct(proc, 0.5), _pct(proc, 0.95), _pct(phys, 0.5), _pct(phys, 0.95), _pct(detail_ms, 0.95),
-			_pct(draws, 0.5), created[0] / (duration - 1.0),
+			_pct(draws, 0.5), created[0] / seconds,
 			near_samples[0], near_samples[near_samples.size() / 2], near_samples[-1]])
 
 

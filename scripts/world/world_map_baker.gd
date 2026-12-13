@@ -114,14 +114,14 @@ static func bake_heights(generator: Object, size: Vector2i, radius: float,
 ## generador vivo llega deep-duplicado desde planet.gd y una copia tiene resource_path vacío, así
 ## que mirar la ruta deja de encontrarla y el mapa vuelve a perder las montañas en silencio.
 static func _ground_only_generator(generator: Object) -> Object:
-	if not generator.has_method("get_main_function"):
+	if not generator is VoxelGeneratorGraph:
 		return generator
-	# Duplicado SUPERFICIAL: basta para aislar (sale otra VoxelGraphFunction, medido) y así no se
-	# copian los recursos colgados del grafo, que en caliente incluyen las imágenes de ríos.
-	var copy: Object = generator.duplicate(false)
-	var fn: Object = copy.get_main_function()
-	if fn == null:
-		return generator
+	# Duplicar el generador compila graph_data en el setter, todavía con cuevas y con los
+	# FastNoise2 del terreno vivo. Cargarlo en la función permite editarlo y aislar los
+	# ruidos antes de la única compilación. Las imágenes de relieve y ríos se comparten.
+	var copy := VoxelGeneratorGraph.new()
+	var fn := copy.get_main_function()
+	fn.graph_data = generator.get_main_function().graph_data
 
 	var sdf_type := -1
 	var function_type := -1
@@ -160,6 +160,14 @@ static func _ground_only_generator(generator: Object) -> Object:
 
 	if bypassed == 0:
 		return generator
+	# El mapa y las consultas de profundidad solo leen el SDF. Las salidas de material
+	# mantenían activas las ramas de menas y cuevas incluso tras puentearlas en el SDF.
+	for id in fn.get_node_ids():
+		if fn.get_node_type_id(id) == VoxelGraphFunction.NODE_OUTPUT_WEIGHT:
+			fn.remove_node(id)
+	for key in [&"texture_mode", &"sdf_clip_threshold", &"use_optimized_execution_map",
+			&"use_subdivision", &"subdivision_size", &"use_xz_caching", &"debug_block_clipping"]:
+		copy.set(key, generator.get(key))
 	_isolate_fast_noise2(fn, {})
 	var result: Dictionary = copy.compile()
 	if not result.get("success", false):

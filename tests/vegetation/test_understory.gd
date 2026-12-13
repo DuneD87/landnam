@@ -64,6 +64,11 @@ func _run() -> void:
 					var packed: int = int(custom[i * 4 + 3])
 					# Cada pieza conoce el LOD de su malla y sigue al menos hasta él.
 					morph_valid = morph_valid and packed >> 2 == level and (packed & 3) >= level
+				# El shader colapsa la pieza entera al salir de su último LOD.
+				for i in range(0, indices.size(), 3):
+					var lod_code: float = custom[indices[i] * 4 + 3]
+					morph_valid = morph_valid and lod_code == custom[indices[i + 1] * 4 + 3] \
+						and lod_code == custom[indices[i + 2] * 4 + 3]
 			_check(morph_valid, "Datos de morph por vértice: " + species)
 			_check(mesh.get_aabb().size.y > 0.25 and mesh.get_aabb().size.y < 2.0, "Escala en metros: " + species)
 		var material: ShaderMaterial = meshes[0].surface_get_material(0)

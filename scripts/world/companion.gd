@@ -342,6 +342,7 @@ var _down_for := 0.0
 ## El centro de su poblado, en el marco del terreno (hacia donde vuelve).
 var _home := Vector3.ZERO
 var _model: Node3D
+var _rig: CharacterAppearanceRig
 var _anim_player: AnimationPlayer
 var _anim := &""
 ## 0 anda, 1 trota, 2 corre.
@@ -532,8 +533,8 @@ func setup(who: Dictionary, v: int, v_name: String, trust: SettlementRelations, 
 	AnimSplice.attach(_anim_player, _model.get_node("Armature/Skeleton3D") as Skeleton3D)
 	_tool = _model.get_node_or_null("Armature/Skeleton3D/ToolHand/Grip/Tool") as Node3D
 	(_model.get_node("Armature/Skeleton3D") as Skeleton3D).skeleton_updated.connect(_on_skeleton_updated)
-	_sleep_routine = SleepRoutine.new(_anim_player, hash([who.get("look", 0), "sleep"]),
-		_model.get_node_or_null("AppearanceRig") as CharacterAppearanceRig)
+	_rig = _model.get_node_or_null("AppearanceRig") as CharacterAppearanceRig
+	_sleep_routine = SleepRoutine.new(_anim_player, hash([who.get("look", 0), "sleep"]), _rig)
 	if _tool != null:
 		_tool.visible = false
 	_rng.seed = hash([who.get("look", 0), "companion"])
@@ -1337,6 +1338,10 @@ func _drop_route() -> void:
 
 func _physics_process(delta: float) -> void:
 	var start := Time.get_ticks_usec()
+	# Como los aldeanos, fuera del encuadre se ahorra el vaivén del pelo y la ropa.
+	# El margen incluye la cabeza y la capa. La pose y el equipo siguen al mismo ritmo.
+	if is_instance_valid(_rig):
+		_rig.swings_enabled = AnimationLod.in_view(self, 2.5)
 	_step(delta)
 	DebugStats.report_cost(&"companeros", Time.get_ticks_usec() - start)
 

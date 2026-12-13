@@ -547,7 +547,23 @@ func rest_displacement(local_rest: Vector3, time: float, min_length: float) -> V
 	if _material == null:
 		return Vector3.ZERO
 	_ensure_frame_params()
+	return _rest_displacement(local_rest, time, min_length, _context(local_rest))
+
+
+## Solo para buscar crestas que puedan salpicar. Si el hielo supera el 30 % o el
+## mapa sitúa el suelo más de 4 m sobre el agua, se omite el espectro de olas.
+## Si devuelve INF no hay cresta y no se deben leer los resultados de la última ola.
+func spray_displacement(local_rest: Vector3, time: float) -> Vector3:
+	if _material == null:
+		return Vector3.INF
+	_ensure_frame_params()
 	var ctx := _context(local_rest)
+	if ctx[5] > 0.3 or (shore_enabled and ctx[4] < -4.0):
+		return Vector3.INF
+	return _rest_displacement(local_rest, time, 0.0, ctx)
+
+
+func _rest_displacement(local_rest: Vector3, time: float, min_length: float, ctx: Array) -> Vector3:
 	last_ice = ctx[5]
 	last_depth = ctx[4]
 	return _gerstner_disp(local_rest, local_rest.normalized(), time, ctx[0],
