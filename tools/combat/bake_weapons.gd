@@ -119,7 +119,15 @@ const LIVESTOCK := {
 	"calf": ["Idle", 62.0, -8.0],
 	"bull": ["A_Standstraight_Breathing", 62.0, -8.0],
 	"buck": ["idle", 62.0, -8.0],
+	"mare": ["Idle", 62.0, -8.0],
+	"stallion": ["Idle", 62.0, -8.0],
+	"foal": ["Idle", 62.0, -8.0],
 }
+## La silla de montar (FarmAnimal.SADDLE): sus superficies del modelo del caballo, en la pose de estar,
+## sin el caballo y sin la brida (lo que queda por delante de SADDLE_FRONT m o por detrás de SADDLE_BACK).
+const SADDLE_ICON := "res://textures/icons/items/survival/saddle.png"
+const SADDLE_FRONT := 0.35
+const SADDLE_BACK := -0.6
 const LIVESTOCK_ICON_DIR := "res://textures/icons/items/livestock/"
 const SURVIVAL_MESH_DIR := "res://data/items/meshes/survival/"
 const SURVIVAL_SCENE_DIR := "res://scenes/items/survival/"
@@ -182,6 +190,8 @@ func _run() -> void:
 		if meshes_only:
 			continue
 		await render_livestock(self, kind)
+	if (only.is_empty() or "saddle" in only or "livestock" in only) and not meshes_only:
+		await render_saddle(self)
 	if only.is_empty() or "litter" in only:
 		for variant in LITTER_BRANCHES:
 			var path := LITTER_DIR + "fallen_branch_%d.res" % variant
@@ -256,6 +266,82 @@ static func render_survival(tree: SceneTree, id: String, mesh: Mesh) -> void:
 	model.mesh = mesh
 	var view: Array = SURVIVAL[id]
 	await ItemIconRenderer.render(tree, model, [view[1], view[2]], SURVIVAL_ICON_DIR + id + ".png", false, view[3])
+
+
+## La silla de montar: las superficies de la silla del caballo, deformadas a mano con la pose de estar
+## (el renderizador encuadra por la malla en reposo), en una malla suelta.
+static func render_saddle(tree: SceneTree) -> void:
+	var model := SettlementAnimal._model_of(&"mare")
+	if model == null:
+		push_error("saddle icon: no horse model")
+		return
+	var holder := Node3D.new()
+	holder.add_child(model)
+	tree.root.add_child(holder)
+	var player := model.get_node_or_null("AnimationPlayer") as AnimationPlayer
+	if player != null and player.has_animation(&"Idle"):
+		player.play(&"Idle")
+		player.seek(0.0, true)
+	var mesh_node := model.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+	var skeleton := model.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	var skin := mesh_node.skin
+	var binds := []
+	for i in skin.get_bind_count():
+		var bone := skin.get_bind_bone(i)
+		if bone < 0:
+			bone = skeleton.find_bone(skin.get_bind_name(i))
+		binds.append(skeleton.get_bone_global_pose(bone) * skin.get_bind_pose(i))
+	var out := ArrayMesh.new()
+	var source := mesh_node.mesh as ArrayMesh
+	for surface in source.get_surface_count():
+		var path: String = FarmAnimal.SADDLE_SURFACES.get(source.surface_get_name(surface), "")
+		if path == "":
+			continue
+		var arrays := source.surface_get_arrays(surface)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+		var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+		var per := bones.size() / vertices.size()
+		var to_world := skeleton.global_transform
+		var posed := PackedVector3Array()
+		var posed_normals := PackedVector3Array()
+		posed.resize(vertices.size())
+		posed_normals.resize(vertices.size())
+		for i in vertices.size():
+			var at := Vector3.ZERO
+			var normal := Vector3.ZERO
+			for k in per:
+				var w := weights[i * per + k]
+				if w <= 0.0:
+					continue
+				var xf: Transform3D = binds[bones[i * per + k]]
+				at += (xf * vertices[i]) * w
+				normal += (xf.basis * normals[i]) * w
+			posed[i] = to_world * at
+			posed_normals[i] = (to_world.basis * normal).normalized()
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var kept := PackedInt32Array()
+		for t in range(0, indices.size(), 3):
+			var inside := true
+			for c in 3:
+				var z := posed[indices[t + c]].z
+				if z > SADDLE_FRONT or z < SADDLE_BACK:
+					inside = false
+			if inside:
+				kept.append_array([indices[t], indices[t + 1], indices[t + 2]])
+		var plain := []
+		plain.resize(Mesh.ARRAY_MAX)
+		plain[Mesh.ARRAY_VERTEX] = posed
+		plain[Mesh.ARRAY_NORMAL] = posed_normals
+		plain[Mesh.ARRAY_TEX_UV] = arrays[Mesh.ARRAY_TEX_UV]
+		plain[Mesh.ARRAY_INDEX] = kept
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, plain)
+		out.surface_set_material(out.get_surface_count() - 1, load(path))
+	holder.queue_free()
+	var icon_model := MeshInstance3D.new()
+	icon_model.mesh = out
+	await ItemIconRenderer.render(tree, icon_model, [0.0, 62.0], SADDLE_ICON, false, -18.0)
 
 
 static func render_livestock(tree: SceneTree, kind: String) -> void:

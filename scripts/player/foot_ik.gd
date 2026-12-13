@@ -222,6 +222,9 @@ func _is_enabled() -> bool:
 		return false
 	if "free_flight_enabled" in _body and _body.free_flight_enabled:
 		return false
+	# A caballo los pies van en los estribos.
+	if "riding" in _body and _body.riding != null and _body.riding.is_active():
+		return false
 	if "current_animation" in _body:
 		var anim = _body.current_animation
 		if anim == AnimationController.Anim.SWIM or anim == AnimationController.Anim.SWIM_IDLE \

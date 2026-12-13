@@ -17,6 +17,10 @@ const SPECIES := {
 	&"buck": {"scene": "res://scenes/animals/Goat.tscn", "idle": "idle", "walk": "walk", "lie": "laydown", "speed": 0.7, "clip": 1.0, "tint": Color(0.62, 0.56, 0.5)},
 	&"kid": {"scene": "res://scenes/animals/Goat.tscn", "idle": "idle", "walk": "walk", "lie": "laydown", "speed": 0.7, "clip": 1.0, "tint": Color(0.9, 0.86, 0.8)},
 	&"horse": {"scene": "res://scenes/animals/Horse.tscn", "idle": "Idle", "walk": "G0_Walk", "lie": "", "speed": 1.3, "clip": 1.0},
+	# Los caballos del jugador (FarmAnimal): la yegua, el semental (más oscuro) y el potro (más claro).
+	&"mare": {"scene": "res://scenes/animals/Horse.tscn", "idle": "Idle", "walk": "G0_Walk", "lie": "", "speed": 1.3, "clip": 1.0},
+	&"stallion": {"scene": "res://scenes/animals/Horse.tscn", "idle": "Idle", "walk": "G0_Walk", "lie": "", "speed": 1.3, "clip": 1.0, "tint": Color(0.62, 0.55, 0.5)},
+	&"foal": {"scene": "res://scenes/animals/Horse.tscn", "idle": "Idle", "walk": "G0_Walk", "lie": "", "speed": 1.1, "clip": 1.0, "tint": Color(1.12, 1.08, 1.02)},
 	&"donkey": {"scene": "res://scenes/animals/Donkey.tscn", "idle": "idle", "walk": "walk", "lie": "laydown", "speed": 0.9, "clip": 1.0},
 	&"labrador": {"scene": "res://scenes/animals/Labrador.tscn", "idle": "Idle", "walk": "walk_fwd_01", "lie": "idle_to_idle_lay_01", "speed": 1.1, "clip": 1.0},
 	&"bloodhound": {"scene": "res://scenes/animals/Bloodhound.tscn", "idle": "Idle", "walk": "walk fwd", "lie": "idle to idle lay", "speed": 1.1, "clip": 1.0},
@@ -58,6 +62,8 @@ var _probe_left := 0.0
 var _sleep_check := 0.0
 var _rng := RandomNumberGenerator.new()
 static var _scenes := {}
+## Por librería de animaciones: la suya con el hueso "root" quieto (_still_root), o ella misma.
+static var _still_libraries := {}
 
 
 ## Un animal de [kind] en [at] (marco del terreno) que vive en un cercado ([pen_pose], [size]) o, sin
@@ -114,7 +120,40 @@ static func _model_of(kind: StringName) -> Node3D:
 	model.transform = Transform3D(model.transform.basis, Vector3.ZERO)
 	if SPECIES[kind].has("tint"):
 		_tint(model, SPECIES[kind].tint)
+	_still_root(model)
 	return model
+
+
+## Los clips de andar y galopar del caballo llevan el avance en el hueso "root" (1,6 m por ciclo al paso):
+## sin quitarlo el cuerpo se adelanta y vuelve de golpe al empezar cada ciclo. Se cambia la librería por una
+## copia (una por librería, compartida) con ese hueso quieto en el origen, como en el clip de estar.
+static func _still_root(model: Node3D) -> void:
+	var player := model.get_node_or_null("AnimationPlayer") as AnimationPlayer
+	if player == null or not player.has_animation_library(&""):
+		return
+	var library := player.get_animation_library(&"")
+	if not _still_libraries.has(library):
+		var still: AnimationLibrary = null
+		for anim_name in library.get_animation_list():
+			var anim := library.get_animation(anim_name)
+			for i in anim.get_track_count():
+				if anim.track_get_type(i) != Animation.TYPE_POSITION_3D or anim.track_get_key_count(i) < 2 \
+						or not String(anim.track_get_path(i)).ends_with(":root"):
+					continue
+				if still == null:
+					still = library.duplicate()
+				var copy := anim.duplicate(true) as Animation
+				for k in range(copy.track_get_key_count(i) - 1, 0, -1):
+					copy.track_remove_key(i, k)
+				copy.track_set_key_value(i, 0, Vector3.ZERO)
+				still.remove_animation(anim_name)
+				still.add_animation(anim_name, copy)
+				break
+		_still_libraries[library] = still if still != null else library
+	var fixed: AnimationLibrary = _still_libraries[library]
+	if fixed != library:
+		player.remove_animation_library(&"")
+		player.add_animation_library(&"", fixed)
 
 
 ## Oscurece o aclara el modelo (el macho cabrío y el cabrito son la cabra): una copia de cada material,

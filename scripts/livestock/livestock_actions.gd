@@ -9,7 +9,10 @@ extends RefCounted
 ## - Clic con el cubo (LiquidContainerTrait) en la barra: lo ordeña, lo que tenga la ubre hasta llenarlo.
 ## - Clic con cebada o habas (FEED): come una.
 ## - Clic con el odre: bebe un trago.
-## Ver docs/livestock.md.
+## El caballo (FarmAnimal.can_carry), además:
+## - Clic con la silla de montar (FarmAnimal.SADDLE): se la pone.
+## - E, ensillado: se monta (PlayerRiding). Mayús+E: se le quita la silla, que vuelve al inventario.
+## Ver docs/livestock.md y docs/horses.md.
 
 ## Lo que hay que repetir la E con el cuchillo para sacrificar (s).
 const CONFIRM := 3.0
@@ -46,6 +49,10 @@ static func use(player: PlayerController, animal: FarmAnimal) -> bool:
 		_confirm_until = Time.get_ticks_msec() + int(CONFIRM * 1000.0)
 		player.survival.notify(TranslationServer.translate(&"LIVESTOCK_SLAUGHTER_CONFIRM") % animal.display_name())
 		return true
+	if animal.is_rideable():
+		if Input.is_action_pressed(&"left_shift"):
+			return _unsaddle(player, animal)
+		return player.riding.mount(animal)
 	var text := ""
 	if animal.mode == FarmAnimal.Mode.FOLLOW:
 		animal.order_wait()
@@ -71,6 +78,8 @@ static func status(animal: FarmAnimal) -> String:
 	var breeding := breeding_status(animal)
 	if breeding != "":
 		parts.append(breeding)
+	if animal.can_carry():
+		parts.append(TranslationServer.translate(&"HORSE_SADDLED" if animal.saddled else &"HORSE_NO_SADDLE"))
 	return " · ".join(parts)
 
 
@@ -108,12 +117,15 @@ static func click(player: PlayerController, data: ItemData) -> bool:
 		return false
 	var container := data.get_trait(LiquidContainerTrait) != null
 	var water := data.get_trait(WaterContainerTrait) != null
-	if not container and not water and not FEED.has(data.id):
+	var saddle := data.id == FarmAnimal.SADDLE
+	if not container and not water and not saddle and not FEED.has(data.id):
 		return false
 	var animal := aimed(player)
 	if animal == null:
 		return false
-	if container:
+	if saddle:
+		_saddle(player, data, animal)
+	elif container:
 		_milk(player, data, animal)
 	elif water:
 		_water(player, animal)
@@ -196,10 +208,47 @@ static func _water(player: PlayerController, animal: FarmAnimal) -> void:
 		status(animal)])
 
 
-## Lo mata: sale la fauna de su especie, que muere ahí mismo y queda para despellejarla. [animal] se va.
+## Le pone la silla [data] (de la barra) al caballo [animal].
+static func _saddle(player: PlayerController, data: ItemData, animal: FarmAnimal) -> void:
+	var name := FarmAnimal._capital(animal.display_name())
+	if not animal.can_carry():
+		player.survival.notify(TranslationServer.translate(&"HORSE_CANT_SADDLE") % name)
+		return
+	if animal.saddled:
+		player.survival.notify(TranslationServer.translate(&"HORSE_ALREADY_SADDLED") % name)
+		return
+	if player.inventory.remove_item(data, 1) <= 0:
+		return
+	animal.put_saddle(true)
+	AudioManager.play_ui(&"item_pickup")
+	player.survival.notify(TranslationServer.translate(&"HORSE_SADDLED_NOW") % [name, player.riding.use_key()])
+
+
+## Le quita la silla a [animal]: vuelve al inventario (si no cabe, no se la quita).
+static func _unsaddle(player: PlayerController, animal: FarmAnimal) -> bool:
+	var saddle := ItemCatalog.get_item(FarmAnimal.SADDLE)
+	if saddle == null:
+		return false
+	if player.inventory.add_item(saddle, 1) > 0:
+		player.survival.notify(TranslationServer.translate(&"HARVEST_NO_ROOM"))
+		return false
+	animal.put_saddle(false)
+	AudioManager.play_ui(&"item_pickup")
+	player.survival.notify(TranslationServer.translate(&"HORSE_UNSADDLED") % FarmAnimal._capital(animal.display_name()))
+	return true
+
+
+## Lo mata: sale la fauna de su especie, que muere ahí mismo y queda para despellejarla. [animal] se va. Su
+## silla, si la llevaba, va al inventario de [player] (o al suelo, si no cabe).
 static func kill(player: Node3D, animal: FarmAnimal) -> void:
 	if animal == null or not is_instance_valid(animal):
 		return
+	if animal.saddled:
+		var saddle := ItemCatalog.get_item(FarmAnimal.SADDLE)
+		var up := animal.global_basis.y.normalized()
+		if saddle != null and DroppedItem.give(player, saddle, 1, animal.global_position + up * 1.6, up) > 0:
+			DroppedItem.spawn_at(animal, saddle, 1, animal.global_position + up * 1.2, -up)
+		animal.put_saddle(false)
 	var info: Dictionary = SettlementAnimal.SPECIES.get(animal.species, {})
 	var scene := load(String(info.get("scene", ""))) as PackedScene if not info.is_empty() else null
 	var at := animal.global_transform

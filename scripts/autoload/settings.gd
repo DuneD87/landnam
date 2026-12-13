@@ -135,6 +135,7 @@ const REBINDABLE_ACTIONS := [
 	["OPT_GROUP_INTERFACE", [
 		[&"action", "ACTION_USE"], [&"inventory", "ACTION_INVENTORY"], [&"character_window", "ACTION_CHARACTER"],
 		[&"world_map", "ACTION_WORLD_MAP"], [&"throne_view", "ACTION_THRONE"], [&"journal", "ACTION_JOURNAL"],
+		[&"horse_call", "ACTION_HORSE_CALL"],
 		[&"toggle_console", "ACTION_CONSOLE"]]],
 	["OPT_GROUP_BUILDING", [
 		[&"open_build_menu", "ACTION_BUILD_MENU"], [&"switch_build_modes", "ACTION_BUILD_MODE"],

@@ -2887,3 +2887,39 @@ ITEM_WOLFEATER_GREAVES,Wolf Eater greaves,Grebas Devoralobos,
 ITEM_WOLFEATER_GREAVES_DESC,"Tassets, thigh plates, knee cops and greaves of iron, edged with fur.","Escarcelas, quijotes, rodilleras y grebas de hierro, ribeteados de piel.",
 ITEM_WOLFEATER_BOOT,Wolf Eater boots,Botas Devoralobos,
 ITEM_WOLFEATER_BOOT_DESC,"Tall boots plated with iron over the shin and the toe, with a wolf-fur top.","Botas altas con placas de hierro sobre la espinilla y la puntera, rematadas en piel de lobo.",
+ITEM_MARE,Mare,Yegua,caballos
+ITEM_MARE_DESC,The mare you ride. Once bought she follows you; E tells her to wait or to follow. Put a saddle on her (click with it on the bar) and E mounts her. With a stallion near she bears a foal.,"La yegua que se monta. Comprada, te sigue; con E la mandas esperar o seguirte. Con la silla (clic con ella en la barra) E la monta. Con un semental cerca pare un potro.",caballos
+ITEM_STALLION,Stallion,Semental,caballos
+ITEM_STALLION_DESC,"A stallion: stronger and a little bigger than the mare. Saddled, E mounts him. A mare near him (within some 15 m, or in the same pen) bears a foal if both are fed and watered.","Un semental: más fuerte y algo más grande que la yegua. Ensillado, E lo monta. La yegua que tenga cerca (a unos 15 m, o en su mismo cercado) pare un potro si los dos están comidos y bebidos.",caballos
+ITEM_FOAL,Foal,Potro,caballos
+ITEM_FOAL_DESC,A foal: too young for the saddle. Fed and watered it grows into a mare in a few days.,"Un potro: aún muy joven para la silla. Comido y bebido, en unos días se hace yegua.",caballos
+ITEM_SADDLE,Riding saddle,Silla de montar,caballos
+ITEM_SADDLE_DESC,"A wooden tree covered in hide, with a fleece, girths and stirrups, and a bridle. Click with it on the bar looking at a mare or a stallion to saddle it; then E mounts it. Shift+E takes it off again.","Un armazón de madera forrado de cuero, con su zalea, cinchas y estribos, y una brida. Con ella en la barra, clic mirando a una yegua o a un semental para ensillarlo; luego E lo monta. Mayús+E se la quita.",caballos
+LIVESTOCK_THE_MARE,the mare,la yegua,caballos
+LIVESTOCK_THE_STALLION,the stallion,el semental,caballos
+LIVESTOCK_THE_FOAL,the foal,el potro,caballos
+TRAIT_MOUNT,Riding,Montura,caballos
+TRAIT_MOUNT_SADDLE,With a saddle,Con silla,caballos
+HORSE_SADDLED,saddled,ensillado,caballos
+HORSE_NO_SADDLE,no saddle,sin silla,caballos
+HORSE_CANT_SADDLE,%s can't take a saddle,A %s no se le pone silla,caballos
+HORSE_ALREADY_SADDLED,%s is already saddled,%s ya lleva silla,caballos
+HORSE_SADDLED_NOW,%s is saddled · %s to mount,%s ensillado · %s para montar,caballos
+HORSE_UNSADDLED,You take the saddle off %s,Le quitas la silla a %s,caballos
+HORSE_NOT_IN_WATER,You can't mount in the water,No se puede montar en el agua,caballos
+HORSE_NO_ROOM_DOWN,No room to get down here,Aquí no hay sitio para bajarse,caballos
+HORSE_STAYS,%s stays here,%s se queda aquí,caballos
+HORSE_CALLED,You whistle: %s is coming,Silbas: %s viene,caballos
+HORSE_NONE_HEARS,"You whistle, but no horse of yours hears you","Silbas, pero no te oye ningún caballo tuyo",caballos
+RIDE_TITLE,ON HORSEBACK,A CABALLO,caballos
+RIDE_GAIT_STOP,Standing,Parado,caballos
+RIDE_GAIT_WALK,Walk,Al paso,caballos
+RIDE_GAIT_TROT,Trot,Al trote,caballos
+RIDE_GAIT_GALLOP,Gallop,Al galope,caballos
+RIDE_SWIMMING,Swimming,Nadando,caballos
+RIDE_SPEED,%.1f m/s,%.1f m/s,caballos
+RIDE_STAMINA,Wind,Aliento,caballos
+RIDE_WINDED,Winded: no gallop,Agotado: no galopa,caballos
+RIDE_HUNGRY,Hungry or thirsty: no gallop,Con hambre o sed: no galopa,caballos
+RIDE_CONTROLS,%s gallop · %s walk · %s get down,%s galope · %s paso · %s bajar,caballos
+ACTION_HORSE_CALL,Whistle for your horse,Silbar al caballo,caballos

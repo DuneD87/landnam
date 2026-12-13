@@ -102,6 +102,8 @@ var group_command: GroupCommand
 var survival: SurvivalActions
 var fishing: PlayerFishing
 var sailing: PlayerSailing
+## A caballo (docs/horses.md).
+var riding: PlayerRiding
 ## El círculo de lo que va a allanar la azada (ver TerrainLeveling).
 var hoe_preview: HoePreview
 ## El replanteo de las calzadas trazadas con el pico o el martillo en la mano (RoadGuide).
@@ -757,6 +759,9 @@ func _ready():
 	sailing = PlayerSailing.new()
 	add_child(sailing)
 	sailing.setup(self)
+	riding = PlayerRiding.new()
+	add_child(riding)
+	riding.setup(self)
 	hoe_preview = HoePreview.new()
 	hoe_preview.setup(self)
 	add_child(hoe_preview)
@@ -918,7 +923,10 @@ func get_save_data() -> Dictionary:
 			equipment_data[str(int(slot_type))] = str(eq_slot.equipped_item.data.id)
 
 	var fo := get_tree().get_first_node_in_group("floating_origin_manager") as FloatingOrigin
-	var save_pos: Vector3 = fo.to_canonical(global_position) if fo != null else global_position
+	# A caballo se guarda de pie junto a él: al cargar no está montado.
+	var saved_xf := riding.save_transform() if riding != null and riding.is_active() else global_transform
+	var save_pos: Vector3 = fo.to_canonical(saved_xf.origin) if fo != null else saved_xf.origin
+	var save_basis := saved_xf.basis
 	return {
 		"position": {
 			"x": save_pos.x,
@@ -926,9 +934,9 @@ func get_save_data() -> Dictionary:
 			"z": save_pos.z
 		},
 		"basis": {
-			"xx": global_basis.x.x, "xy": global_basis.x.y, "xz": global_basis.x.z,
-			"yx": global_basis.y.x, "yy": global_basis.y.y, "yz": global_basis.y.z,
-			"zx": global_basis.z.x, "zy": global_basis.z.y, "zz": global_basis.z.z,
+			"xx": save_basis.x.x, "xy": save_basis.x.y, "xz": save_basis.x.z,
+			"yx": save_basis.y.x, "yy": save_basis.y.y, "yz": save_basis.y.z,
+			"zx": save_basis.z.x, "zy": save_basis.z.y, "zz": save_basis.z.z,
 		},
 		"camera": {
 			"yaw": camera_controller.camera_pivot.rotation.y,
@@ -964,6 +972,8 @@ func restore_save_data(save: Dictionary) -> void:
 	world_map_ui.restore_markers(save.get("map_markers", []))
 	if resting != null:
 		resting.close(false)
+	if riding != null:
+		riding.release()
 	input_enabled = false
 	var canonical := Vector3(save.position.x, save.position.y, save.position.z)
 	var fo := get_tree().get_first_node_in_group("floating_origin_manager") as FloatingOrigin
@@ -1173,6 +1183,7 @@ func can_perform_action() -> bool:
 		(resting != null and resting.is_open()) or
 		(throne_view != null and throne_view.is_open()) or
 		(villager_chat != null and villager_chat.is_open()) or
+		(riding != null and riding.is_active()) or
 		combat.is_busy() or
 		climb.is_active() or
 		action_controller.is_attacking or
@@ -1306,6 +1317,8 @@ func _on_leveled_up(level: int) -> void:
 
 func _on_player_died() -> void:
 	# La caída, el cartel de HAS MUERTO y la reaparición los lleva PlayerCombat (_on_died).
+	if riding != null:
+		riding.release()
 	if world_map_ui != null:
 		world_map_ui.mark_last_death()
 	print("[Player] Died — impact or damage")
@@ -1592,6 +1605,9 @@ func _input(event):
 		elif event.is_action_pressed(ThroneView.REMOTE_ACTION) and is_mouse_captured() and not _is_text_field_focused():
 			# Los colonos de la base desde cualquier sitio cerca de un trono (ThroneView.try_remote).
 			throne_view.try_remote()
+		elif event.is_action_pressed(PlayerRiding.CALL_ACTION) and is_mouse_captured() and not _is_text_field_focused():
+			# El silbido: viene el caballo (o se queda el que te sigue).
+			riding.call_horse()
 
 	# Con el menú de grids, el de bloques o el mapa abiertos el ratón es de la UI: los clics que
 	# van a sus botones (o que arrastran el mapa) no deben además colocar bloques ni girar la cámara.
@@ -1625,6 +1641,7 @@ func _input(event):
 
 	if event.is_action_pressed("toggle_free_flight"):
 		climb.cancel()
+		riding.release()
 		free_flight_enabled = !free_flight_enabled
 		if free_flight_enabled:
 			print("Free flight activado")
@@ -1661,6 +1678,12 @@ func _input(event):
 		inventory_ui.toggle(which)
 		capture_mouse(not inventory_ui.visible)
  
+	# A caballo: E desmonta; ni se usa nada, ni se pesca, ni se golpea.
+	if riding.is_active():
+		if riding.handle_input(event):
+			get_viewport().set_input_as_handled()
+		return
+
 	var pressed: bool = event.is_action_pressed("action") && !free_flight_enabled and not _is_text_field_focused()
 	var use := pressed and not climb.is_active()
 	if pressed and not inventory_ui.visible and mouse_captured:
@@ -2328,6 +2351,10 @@ func _physics_step(delta: float):
 		if is_instance_valid(_platform_body):
 			_platform_prev_xform = _platform_body.global_transform
 		camera_controller.update_camera_transform()
+		return
+	# A caballo el cuerpo lo lleva la silla (PlayerRiding), también con un menú abierto.
+	if riding != null and riding.is_active() and planet != null:
+		riding.physics_update(delta)
 		return
 	# Bajo la mirada del abismo el cuerpo no responde: el paso sigue con el input en reposo y la vista
 	# la lleva AbyssStare. Trepando se queda colgado donde está.

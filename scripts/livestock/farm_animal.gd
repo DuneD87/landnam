@@ -2,8 +2,9 @@ class_name FarmAnimal
 extends CompanionBody
 
 ## Un animal de granja del jugador: una cabra, una vaca o un ternero, comprados al granjero de un poblado
-## (Livestock). Es el modelo de la fauna (el de SettlementAnimal, sin IA) con el cuerpo de las mascotas
-## (CompanionBody: andar sobre el planeta, buscar camino, no caerse por un borde, nadar).
+## (Livestock), o un caballo, que además se ensilla y se monta (PlayerRiding, docs/horses.md). Es el modelo
+## de la fauna (el de SettlementAnimal, sin IA) con el cuerpo de las mascotas (CompanionBody: andar sobre el
+## planeta, buscar camino, no caerse por un borde, nadar).
 ##
 ## Sigue al jugador o espera donde se le deja (E, LivestockActions), y esperando pasea un poco alrededor
 ## de su sitio. Lleva su comida y su agua en días de reserva (hasta FULL):
@@ -52,7 +53,65 @@ const SPECIES := {
 		"run_speed": 3.0, "walk_clip": 0.45, "run_clip": 1.8, "radius": 0.2, "length": 0.7, "height": 0.5,
 		"appetite": 0.5, "room": 2.0, "milk": 0.0, "scale": 0.6,
 		"grows_into": &"goat", "adults": [&"goat", &"buck"], "grow_days": 3.0},
+	# Los caballos (docs/horses.md): la yegua y el semental se ensillan y se montan (mount); el potro crece.
+	# Al montar se añade el trote entre el paso y el galope. SettlementAnimal._still_root quita el avance
+	# del hueso "root". Inclinan el cuerpo con la cuesta (tilt).
+	&"mare": {"idle": &"Idle", "walk": &"G0_Walk", "run": &"G3_Gallop", "lie": &"", "walk_speed": 1.3,
+		"run_speed": 4.5, "walk_clip": 1.19, "run_clip": 6.38, "run_from": 2.8, "radius": 0.45, "length": 2.3,
+		"height": 1.6, "appetite": 2.0, "room": 16.0, "milk": 0.0, "mate": &"stallion", "young": &"foal",
+		"gestation": 6.0, "rest": 5.0, "mount": true, "tilt": true},
+	&"stallion": {"idle": &"Idle", "walk": &"G0_Walk", "run": &"G3_Gallop", "lie": &"", "walk_speed": 1.3,
+		"run_speed": 4.5, "walk_clip": 1.24, "run_clip": 6.6, "run_from": 2.8, "radius": 0.47, "length": 2.4,
+		"height": 1.66, "appetite": 2.0, "room": 16.0, "milk": 0.0, "scale": 1.04, "mount": true, "tilt": true},
+	&"foal": {"idle": &"Idle", "walk": &"G0_Walk", "run": &"G3_Gallop", "lie": &"", "walk_speed": 1.1,
+		"run_speed": 3.6, "walk_clip": 0.74, "run_clip": 3.96, "run_from": 2.0, "radius": 0.28, "length": 1.45,
+		"height": 1.0, "appetite": 1.0, "room": 8.0, "milk": 0.0, "scale": 0.62, "tilt": true,
+		"grows_into": &"mare", "adults": [&"mare", &"stallion"], "grow_days": 5.0},
 }
+## Montar (PlayerRiding): los aires (Gait) a los que va el caballo montado (m/s) y lo que gira en cada uno
+## (rad/s). Si se le lleva a más de PIVOT rad de adonde mira yendo a menos de PIVOT_PACE m/s, gira sobre sí
+## mismo; a más de SLOW_TURN rad frena hasta la mitad mientras gira. Acelera RIDE_ACCEL m/s² y frena
+## RIDE_BRAKE. No se tira por donde el suelo cae más de RIDE_DROP m.
+enum Gait {STOP, WALK, TROT, GALLOP}
+const HorseTrot := preload("res://scripts/livestock/horse_trot.gd")
+const GALLOP_FROM := 5.6
+const GAIT_MARGIN := 0.3
+const GAIT_SPEED: Array[float] = [0.0, 1.7, 4.2, 9.0]
+const GAIT_TURN: Array[float] = [2.4, 2.2, 1.8, 1.25]
+const PIVOT := deg_to_rad(100.0)
+const PIVOT_PACE := 2.0
+const SLOW_TURN := deg_to_rad(45.0)
+const RIDE_ACCEL := 3.5
+const RIDE_BRAKE := 6.0
+const RIDE_DROP := 2.5
+## El aguante (0..1): galopando gasta 1 en GALLOP_TIME s; si no, recupera 1 en RECOVER_TIME s (parado o al
+## paso; al trote, la mitad de deprisa). Agotado no galopa hasta tener WINDED_UNTIL. Sin comida o sin agua
+## (is_content) tampoco galopa.
+const GALLOP_TIME := 45.0
+const RECOVER_TIME := 25.0
+const WINDED_UNTIL := 0.35
+## La silla: el objeto (SADDLE, se pone con un clic) y las superficies del modelo del caballo que la
+## dibujan (ocultas sin silla, hidden_surface.tres): la silla con su manta, y las correas, cinchas, estribos
+## y la brida.
+const SADDLE := &"saddle"
+const SADDLE_SURFACES := {"M_Saddle1": "res://models/animals/horse/horse_saddle.tres",
+	"M_Saddle2": "res://models/animals/horse/horse_saddle2.tres"}
+const HIDDEN_SURFACE := "res://data/fauna/hidden_surface.tres"
+## El asiento de la silla (seat): un punto en el marco del hueso SEAT_BONE del esqueleto del caballo (en sus
+## unidades), sacado de la silla en la pose de estar: el hondo entre el borrén y el arzón, a 1,63 m del suelo.
+## Va con el hueso, así que sube y baja con el paso y el galope.
+const SEAT_BONE := &"spine_02"
+const SEAT_IN_BONE := Vector3(4.28968, 17.19597, 2.655871)
+## Montado, una cápsula a la altura del jinete (de RIDER_LOW a RIDER_HIGH m sobre los pies, RIDER_RADIUS de
+## radio) para que no se meta por un dintel ni bajo una rama baja.
+const RIDER_LOW := 1.45
+const RIDER_HIGH := 2.75
+const RIDER_RADIUS := 0.32
+## Inclinación con la cuesta (tilt): mira el suelo a TILT_REACH partes de su largo por delante y por detrás,
+## como mucho TILT_MAX rad, y se acerca a ella a TILT_RATE por segundo.
+const TILT_REACH := 0.4
+const TILT_MAX := 0.45
+const TILT_RATE := 6.0
 ## Cría: la hembra contenta se queda preñada con un macho de su pareja (mate) contento a menos de
 ## MATE_REACH m o en su mismo cercado, si al sitio le queda hueco para la cría (Livestock.room_left).
 ## Fuera de un cercado, el sitio es FREE_ROOM m² a menos de HERD_REACH m. Nunca más de MAX_ANIMALS.
@@ -141,6 +200,19 @@ var _chill := 0.0
 var _chill_left := 0.0
 ## Lejos del jugador, quieto y sin física (FREEZE): pasta y bebe igual, sin mirar el suelo.
 var _frozen := false
+## El caballo: si lleva la silla, su aguante (0..1) y si está agotado; quien lo monta (PlayerRiding), o
+## null: entonces lo mueve ride_step y no hace lo suyo; lo que va de deprisa montado (m/s); si viene al
+## silbido (call_over: corre y no aparece de golpe hasta FREEZE); la inclinación del modelo (rad) y su giro
+## sin ella.
+var saddled := false
+var stamina := 1.0
+var winded := false
+var rider: Node3D
+var _ride_speed := 0.0
+var _rider_shape: CollisionShape3D
+var _called := false
+var _tilt := 0.0
+var _model_basis := Basis.IDENTITY
 
 
 func _init() -> void:
@@ -200,6 +272,9 @@ func _become(kind: StringName) -> void:
 	_model.name = "Model"
 	add_child(_model)
 	_model.basis = _model.basis.scaled(Vector3.ONE * float(_info.get("scale", 1.0)))
+	_model_basis = _model.basis
+	_tilt = 0.0
+	_dress_saddle()
 	var players := _model.find_children("*", "AnimationPlayer", true, false)
 	_anim_player = players[0] as AnimationPlayer if not players.is_empty() else null
 	if _anim_player != null:
@@ -268,7 +343,14 @@ func appetite() -> float:
 ## cápsula a lo largo del lomo, algo agrandada). La distancia a lo largo del rayo, o -1.
 func ray_hit(from: Vector3, dir: Vector3) -> float:
 	var ends := body_segment()
-	return UseTarget._ray_capsule(from, dir, ends[0], ends[1], float(_info.radius) + 0.15)
+	var radius := float(_info.radius) + 0.15
+	# El caballo es alto para su cápsula: que la silla y el cuello también cuenten.
+	if _info.has("tilt"):
+		var up := global_basis.y.normalized()
+		var lift := up * float(_info.height) * 0.05
+		ends = [ends[0] + lift, ends[1] + lift]
+		radius = maxf(radius, float(_info.height) * 0.45)
+	return UseTarget._ray_capsule(from, dir, ends[0], ends[1], radius)
 
 
 ## Los extremos de su lomo (mundo), a media altura.
@@ -317,12 +399,206 @@ func milk(amount: float) -> float:
 	return out
 
 
+# --- El caballo: la silla, montarlo, el silbido ----------------------------------------------------
+
+## Si se le puede poner la silla y montarlo (la yegua y el semental; el potro no).
+func can_carry() -> bool:
+	return bool(_info.get("mount", false))
+
+
+## Si se puede montar ya: ensillado.
+func is_rideable() -> bool:
+	return can_carry() and saddled
+
+
+## Le pone o le quita la silla.
+func put_saddle(on: bool) -> void:
+	saddled = on and can_carry()
+	_dress_saddle()
+
+
+## Enseña u oculta las superficies de la silla del modelo (SADDLE_SURFACES).
+func _dress_saddle() -> void:
+	if _model == null:
+		return
+	var show := saddled and can_carry()
+	for node in _model.find_children("*", "MeshInstance3D", true, false):
+		var mesh_node := node as MeshInstance3D
+		if mesh_node.mesh == null:
+			continue
+		for i in mesh_node.mesh.get_surface_count():
+			var path: String = SADDLE_SURFACES.get(mesh_node.mesh.surface_get_name(i), "")
+			if path != "":
+				mesh_node.set_surface_override_material(i, load(path if show else HIDDEN_SURFACE))
+
+
+## El silbido (PlayerRiding.call_horse): viene corriendo y luego lo sigue.
+func call_over() -> void:
+	order_follow()
+	_called = true
+
+
+## El asiento de la silla (mundo): sube y baja con el paso (SEAT_BONE).
+func seat_point() -> Vector3:
+	var skeleton := _skeleton()
+	if skeleton != null:
+		var bone := skeleton.find_bone(SEAT_BONE)
+		if bone >= 0:
+			return skeleton.global_transform * (skeleton.get_bone_global_pose(bone) * SEAT_IN_BONE)
+	return global_position + global_basis.y.normalized() * float(_info.height)
+
+
+## Hacia dónde va el cuerpo (mundo, sin escala): el del modelo, inclinado con la cuesta.
+func seat_basis() -> Basis:
+	var basis := _model.global_basis if _model != null else global_basis
+	return basis.orthonormalized()
+
+
+func _skeleton() -> Skeleton3D:
+	if _model == null:
+		return null
+	var found := _model.find_children("*", "Skeleton3D", true, false)
+	return found[0] as Skeleton3D if not found.is_empty() else null
+
+
+## Lo monta [who]: deja de hacer lo suyo y no se mueve hasta que ride_step lo lleve. Choca a la altura del
+## jinete (RIDER_LOW..RIDER_HIGH).
+func take_rider(who: Node3D) -> void:
+	rider = who
+	if _anim_player != null:
+		HorseTrot.ensure(_anim_player, _skeleton())
+		# La silla y el jinete se muestrean en el mismo paso de física.
+		_anim_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	_goal = null
+	_stroll = Vector3.INF
+	_called = false
+	_stand_up()
+	halt()
+	if _rider_shape == null:
+		_rider_shape = CollisionShape3D.new()
+		_rider_shape.name = "RiderShape"
+		var capsule := CapsuleShape3D.new()
+		capsule.radius = RIDER_RADIUS
+		capsule.height = RIDER_HIGH - RIDER_LOW
+		_rider_shape.shape = capsule
+		_rider_shape.position = Vector3(0.0, (RIDER_LOW + RIDER_HIGH) * 0.5, 0.0)
+		add_child(_rider_shape)
+
+
+## Se baja el jinete: espera donde está.
+func drop_rider() -> void:
+	rider = null
+	if _anim_player != null:
+		_anim_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
+	halt()
+	if _rider_shape != null:
+		_rider_shape.queue_free()
+		_rider_shape = null
+	if is_inside_tree() and _terrain != null:
+		order_wait()
+
+
+## Se para en seco (al subir y bajar el jinete).
+func halt(delta := 0.0) -> void:
+	_ride_speed = 0.0
+	velocity = Vector3.ZERO
+	_moving = false
+	_animate()
+	if delta > 0.0 and _anim_player != null:
+		_anim_player.advance(delta)
+
+
+## Un paso montado: va hacia [direction] (mundo; cero, se para) al aire [gait] (Gait), girando como un
+## caballo, que solo avanza hacia donde mira. Devuelve el aire al que va de verdad: sin aguante o sin comer y
+## beber no galopa; nadando va al paso.
+func ride_step(direction: Vector3, gait: int, delta: float) -> int:
+	var up := (global_position - _terrain.global_position).normalized()
+	up_direction = up
+	_frozen = false
+	_update_swim()
+	var want := _tangent(direction)
+	if want == Vector3.ZERO:
+		gait = Gait.STOP
+	if gait == Gait.GALLOP and (winded or not is_content()):
+		gait = Gait.TROT
+	if _swimming and gait > Gait.WALK:
+		gait = Gait.WALK
+	var pace := (velocity - get_platform_velocity()).slide(up).length()
+	if gait == Gait.GALLOP and pace > GAIT_SPEED[Gait.TROT]:
+		stamina = maxf(stamina - delta / GALLOP_TIME, 0.0)
+		if stamina <= 0.0:
+			winded = true
+	else:
+		stamina = minf(stamina + delta / RECOVER_TIME * (0.5 if gait == Gait.TROT else 1.0), 1.0)
+		if winded and stamina >= WINDED_UNTIL:
+			winded = false
+	var target := GAIT_SPEED[gait]
+	if want != Vector3.ZERO:
+		var angle := absf(_forward.signed_angle_to(want, up))
+		_turn_rate = GAIT_TURN[gait]
+		if angle > PIVOT and _ride_speed < PIVOT_PACE:
+			target = 0.0
+		elif angle > SLOW_TURN:
+			target *= lerpf(1.0, 0.5, inverse_lerp(SLOW_TURN, PIVOT, minf(angle, PIVOT)))
+		_face(want, delta)
+	var heading := _forward
+	if target > 0.0 and _ledge_ahead(heading, RIDE_DROP):
+		target = 0.0
+	_ride_speed = move_toward(_ride_speed, target, (RIDE_ACCEL if target > _ride_speed else RIDE_BRAKE) * delta)
+	# Contra una pared no sigue «corriendo» en el sitio.
+	if _ride_speed > 0.5 and is_on_wall() and get_real_velocity().slide(up).length() < _ride_speed * 0.3:
+		_ride_speed = minf(_ride_speed, GAIT_SPEED[Gait.WALK])
+	_moving = _ride_speed > 0.05
+	# La velocidad va siempre hacia donde mira (_move con el acelerón ya hecho aquí).
+	var accel := _accel
+	_accel = 1000.0
+	_move(heading if _moving else Vector3.ZERO, _ride_speed, up, delta)
+	_accel = accel
+	if _moving:
+		_unstick(heading, _ride_speed, 0.0, delta)
+	else:
+		_stuck = 0.0
+	_pose(up)
+	_tilt_model(up, delta)
+	_animate(delta)
+	if _anim_player != null:
+		_anim_player.advance(delta)
+	return gait
+
+
+## El caballo inclina el cuerpo con la cuesta (tilt): el suelo bajo las manos y bajo las patas.
+func _tilt_model(up: Vector3, delta: float) -> void:
+	if not bool(_info.get("tilt", false)) or _model == null:
+		return
+	var want := 0.0
+	if not _swimming and is_on_floor():
+		var half := float(_info.length) * TILT_REACH
+		var forward := _tangent(_forward)
+		var space := get_world_3d().direct_space_state
+		var heights: Array[float] = []
+		for side in [1.0, -1.0]:
+			var at: Vector3 = global_position + forward * half * side
+			var query := PhysicsRayQueryParameters3D.create(at + up * 1.2, at - up * 1.6, PhysicsLayers.WORLD,
+				[get_rid()])
+			var hit := space.intersect_ray(query)
+			if hit.is_empty():
+				break
+			heights.append(((hit.position as Vector3) - global_position).dot(up))
+		if heights.size() == 2:
+			want = clampf(atan2(heights[0] - heights[1], half * 2.0), -TILT_MAX, TILT_MAX)
+	_tilt = lerpf(_tilt, want, 1.0 - exp(-TILT_RATE * delta))
+	# Girar sobre +X por un ángulo positivo baja el morro (+Z): el morro sube con -_tilt.
+	_model.basis = Basis(Vector3.RIGHT, -_tilt) * _model_basis
+
+
 # --- Guardar --------------------------------------------------------------------------------------
 
 func save_data() -> Dictionary:
 	var out := {"species": String(species), "mode": int(mode), "food": food, "water": water,
 		"udder": udder, "grown": grown, "hungry": hungry_days, "adult": String(adult), "pregnant": pregnant,
 		"rest": rest_days}
+	if saddled:
+		out.saddled = true
 	if mode == Mode.WAIT and wait_spot.is_finite():
 		out.wait_spot = [wait_spot.x, wait_spot.y, wait_spot.z]
 	return out
@@ -337,6 +613,8 @@ func restore(entry: Dictionary) -> void:
 	adult = StringName(entry.get("adult", ""))
 	pregnant = float(entry.get("pregnant", -1.0))
 	rest_days = maxf(float(entry.get("rest", 0.0)), 0.0)
+	saddled = bool(entry.get("saddled", false)) and can_carry()
+	_dress_saddle()
 	mode = Mode.WAIT if int(entry.get("mode", 0)) == Mode.WAIT else Mode.FOLLOW
 	var spot: Array = entry.get("wait_spot", [])
 	wait_spot = Vector3(spot[0], spot[1], spot[2]) if spot.size() == 3 else Vector3.INF
@@ -444,6 +722,14 @@ func _physics_process(delta: float) -> void:
 		_chill = Seasons.chill(global_position - _terrain.global_position)
 		_try_mate()
 	live(WorldTime.hours_elapsed(delta) / 24.0)
+	# Montado lo mueve el jinete (ride_step, desde el paso del jugador).
+	if rider != null:
+		if not is_instance_valid(rider):
+			drop_rider()
+		return
+	stamina = minf(stamina + delta / RECOVER_TIME, 1.0)
+	if winded and stamina >= WINDED_UNTIL:
+		winded = false
 	_step(delta)
 
 
@@ -455,7 +741,11 @@ func _step(delta: float) -> void:
 	var riding := distance > FREEZE and _riding()
 	if distance <= FREEZE or riding:
 		_update_swim()
-	if mode == Mode.FOLLOW and distance > TELEPORT and _teleport():
+	# Llamado con el silbido viene corriendo: solo aparece de golpe desde donde no hay colisión.
+	if _called and (mode != Mode.FOLLOW or distance <= FOLLOW_START):
+		_called = false
+	if mode == Mode.FOLLOW and distance > (FREEZE if _called else TELEPORT) and _teleport():
+		_called = false
 		return
 	_frozen = distance > FREEZE and not riding
 	if distance > FREEZE:
@@ -494,6 +784,7 @@ func _step(delta: float) -> void:
 		_stuck = 0.0
 		_glance(to_player, distance, delta)
 	_pose(up)
+	_tilt_model(up, delta)
 	_consume_nearby()
 	_animate(delta)
 
@@ -508,6 +799,8 @@ func _follow(to_player: Vector3, distance: float, delta: float) -> Array:
 	var speed := float(_info.walk_speed)
 	if distance >= RUN_FROM:
 		speed = float(_info.run_speed)
+		if _called:
+			speed = maxf(speed, GAIT_SPEED[Gait.TROT] * 1.4)
 	elif distance >= FOLLOW_START + 1.5:
 		speed = lerpf(float(_info.walk_speed), float(_info.run_speed),
 			inverse_lerp(FOLLOW_START + 1.5, RUN_FROM, distance))
@@ -838,6 +1131,23 @@ func appear_near_player() -> bool:
 
 # --- Animación ------------------------------------------------------------------------------------
 
+## Aire y fase de la zancada que se ve, también al acelerar, frenar o girar sobre el sitio.
+func animated_gait() -> Gait:
+	if _anim == _info.walk:
+		return Gait.WALK
+	if _anim == HorseTrot.CLIP:
+		return Gait.TROT
+	if _anim == _info.run:
+		return Gait.GALLOP
+	return Gait.STOP
+
+
+func stride_phase() -> float:
+	if _anim_player == null or _anim_player.current_animation_length <= 0.0:
+		return 0.0
+	return _anim_player.current_animation_position / _anim_player.current_animation_length
+
+
 func _animate(_delta: float = 0.0) -> void:
 	if _anim_player == null:
 		return
@@ -848,9 +1158,18 @@ func _animate(_delta: float = 0.0) -> void:
 		_play(_info.idle)
 		_anim_player.speed_scale = 1.0
 		return
-	var running := pace > (float(_info.walk_speed) + float(_info.run_speed)) * 0.5
-	_play(_info.run if running else _info.walk)
+	var running := pace > float(_info.get("run_from", (float(_info.walk_speed) + float(_info.run_speed)) * 0.5))
 	var clip := float(_info.run_clip if running else _info.walk_clip)
+	var anim: StringName = _info.run if running else _info.walk
+	if rider != null and _anim_player.has_animation(HorseTrot.CLIP):
+		# Al frenar cambia un poco más tarde para que una cuesta no alterne los clips sin parar.
+		var gait := animated_gait()
+		var trot_from := float(_info.run_from) - (GAIT_MARGIN if gait >= Gait.TROT else 0.0)
+		var gallop_from := GALLOP_FROM - (GAIT_MARGIN if gait == Gait.GALLOP else 0.0)
+		if pace > trot_from and pace <= gallop_from:
+			anim = HorseTrot.CLIP
+			clip = HorseTrot.CLIP_SPEED * float(_info.get("scale", 1.0))
+	_play(anim)
 	_anim_player.speed_scale = clampf(pace / clip, 0.5, 2.5)
 
 

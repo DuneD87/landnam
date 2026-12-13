@@ -18,6 +18,11 @@ El granjero de los poblados (el del huerto, `SettlementTrade.STOCK[&"garden"]`) 
 | Vaca | `cow` | 70 | 1, 25 % |
 | Macho cabrío | `buck` | 25 | 1, 25 % |
 | Toro | `bull` | 60 | 1, 15 % |
+| Yegua | `mare` | 110 | 1, 20 % |
+| Semental | `stallion` | 120 | 1, 12 % |
+| Potro | `foal` | 50 | 1, 20 % |
+
+Los caballos se ensillan y se montan: docs/horses.md.
 
 El cabrito (`kid`) no se vende: solo nace.
 
