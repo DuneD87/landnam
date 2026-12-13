@@ -50,6 +50,15 @@ delante y por detrás, hasta 26°.
 La **silla de montar** (`saddle`) se fabrica en el banco de piedra con 3 de madera, 3 pieles y 2 tendones.
 También la vende a veces el tendero (30 %).
 
+**Los iconos** de la yegua, el semental, el potro y la silla se hornean con `bake_weapons.gd`. La silla
+sale de las superficies de silla del modelo del caballo, en la pose de estar:
+
+```
+godot --path . --script res://tools/combat/bake_weapons.gd -- --only=mare,stallion,foal,saddle
+```
+
+Abre ventana. Luego, `--headless --import`.
+
 | Con | Qué hace |
 |---|---|
 | Clic con la silla en la barra, mirando a una yegua o un semental | Se la pone (`LivestockActions._saddle`) |
@@ -174,13 +183,6 @@ respecto a la silla y la sincronización de los dos esqueletos al cambiar de air
   llegar al costado.
 - Las botas se colocan a la altura de los estribos de la yegua en reposo. Pueden separarse un poco
   al balancearse las correas o al montar el semental, que es algo más grande.
-- Los iconos de la yegua, el semental, el potro y la silla son provisionales hasta hornearlos:
-
-  ```
-  godot --path . --script res://tools/combat/bake_weapons.gd -- --only=mare,stallion,foal,saddle
-  ```
-
-  Abre ventana. Luego, `--headless --import`.
 - No se combate a caballo, y las fieras no tiran al jinete.
 - Los compañeros no montan.
 - No hay caballos salvajes que domar: se compran, como el resto del ganado.
