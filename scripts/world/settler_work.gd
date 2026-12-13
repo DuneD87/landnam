@@ -170,6 +170,7 @@ var _stuck_left := GIVE_UP
 ## Lo más cerca que ha llegado de [_approach_for] (lo que busca ahora).
 var _best_distance := INF
 var _approach_for: Object
+var _approach_detour := false
 var _skip := {}
 var _swing_left := 0.0
 var _impact_at := -1.0
@@ -381,7 +382,7 @@ func _plan_now() -> bool:
 		if d >= best_d:
 			continue
 		var wanted: Array = other.work.task.call(&"demand") if other.work.task != null and other.work.task.has_method(&"demand") else []
-		if wanted.is_empty():
+		if wanted.is_empty() or not can_visit(wanted[0]):
 			continue
 		var items := _offer(wanted[1])
 		if not items.is_empty():
@@ -418,8 +419,7 @@ func _offer(need: Dictionary) -> Dictionary:
 	return out
 
 
-## Un paso del viaje: hasta la obra (a su caja) o hasta el cocinero, y allí lo deja. Si no llega
-## (atascado), lo deja igual, como en el cofre.
+## Un paso del viaje: hasta la obra (a su caja) o hasta el cocinero, y allí lo deja.
 func _delivering(delta: float) -> Array:
 	var to: Variant = _delivery.get("to")
 	if not _valid(to) or (to is Companion and not (to as Companion).is_field_working()) \
@@ -431,10 +431,15 @@ func _delivering(delta: float) -> Array:
 	var reach := SettlerBuild.STAND_REACH if to is BlueprintSite else HAND_REACH
 	var flat := (dest - _c.global_position).slide(_c.up_direction).length()
 	# A la obra basta con tenerla a mano (SettlerBuild.at_hand), sin atinar con su sitio exacto.
-	if flat > reach and not (to is BlueprintSite and SettlerBuild.at_hand(to, _c.global_position)):
-		var heading := _c.steer(dest, reach * 0.8, delta)
+	var target := to as Companion
+	var arrived := flat <= reach or (to is BlueprintSite and SettlerBuild.at_hand(to, _c.global_position))
+	if not arrived or (target != null and not GroundPath.accessible(_c, _c.global_position, dest, _c.up_direction, target)):
+		var heading := _c.steer(dest, reach * 0.8, delta, false, target)
 		if _approaching(to, _c.steer_remaining(dest), delta):
 			return [heading, Companion.JOG_SPEED if flat > Companion.JOG_FROM else WALK_SPEED]
+		skip_access(to)
+		_end_delivery()
+		return _still()
 	_approach_for = null
 	if to is BlueprintSite:
 		(to as BlueprintSite).deposit(_c.pack)
@@ -604,9 +609,9 @@ func _striking(delta: float) -> Array:
 	var up := _c.up_direction
 	var flat := to - up * to.dot(up)
 	var gap := flat.length() - _radius(_target) - Villager.BODY_RADIUS
-	if gap > STRIKE_GAP:
+	if gap > STRIKE_GAP or not GroundPath.accessible(_c, _c.global_position, center, up, _target):
 		var reach := _radius(_target) + Villager.BODY_RADIUS + STRIKE_GAP * 0.8
-		var heading := _c.steer(center, reach, delta)
+		var heading := _c.steer(center, reach, delta, false, _target)
 		if not _approaching(_target, _c.steer_remaining(center), delta):
 			_skip[_target.get_instance_id()] = _now() + SKIP_TIME
 			_release()
@@ -627,8 +632,14 @@ func _striking(delta: float) -> Array:
 func _approaching(target: Object, distance: float, delta: float) -> bool:
 	if target != _approach_for:
 		_approach_for = target
+		_approach_detour = false
 		_best_distance = INF
 		_stuck_left = GIVE_UP
+	# Al descubrir el rodeo, la distancia pasa de la recta a la ruta completa. Una sola
+	# vez por destino para que volver a planificar en el mismo sitio no prorrogue el plazo.
+	if not _approach_detour and not _c._path.is_empty():
+		_approach_detour = true
+		_best_distance = INF
 	if distance < _best_distance - PROGRESS:
 		_best_distance = distance
 		_stuck_left = GIVE_UP
@@ -815,16 +826,16 @@ func _depositing(delta: float) -> Array:
 	if not is_instance_valid(_chest) or not _chest.is_inside_tree():
 		_begin_deposit()
 		return _still()
-	var to := _chest.global_position - _c.global_position
-	var up := _c.up_direction
-	var distance := (to - up * to.dot(up)).length()
-	# Si no llega (atascado), lo deja igual: que no se quede parado con el morral lleno.
-	if distance > DEPOSIT_REACH:
-		var heading := _c.steer(_chest.global_position, DEPOSIT_REACH * 0.8, delta)
-		if _approaching(_chest, _c.steer_remaining(_chest.global_position), delta):
+	var dest := _chest.global_position
+	if (dest - _c.global_position).slide(_c.up_direction).length() > DEPOSIT_REACH \
+			or not GroundPath.accessible(_c, _c.global_position, dest, _c.up_direction, _chest):
+		var heading := _c.steer(dest, DEPOSIT_REACH * 0.8, delta, false, _chest)
+		if _approaching(_chest, _c.steer_remaining(dest), delta):
 			return [heading, WALK_SPEED]
+		skip_access(_chest)
+	else:
+		_store(_chest)
 	_approach_for = null
-	_store(_chest)
 	_step = Step.SEEK
 	_seek_left = 0.0
 	return _still()
@@ -1015,6 +1026,16 @@ func _has_chest() -> bool:
 	return false
 
 
+## Al no poder entrar, prueba otro destino durante un rato. Lejos no hay física.
+func skip_access(target: Node3D) -> void:
+	_skip[target.get_instance_id()] = _now() + DONE_RECHECK
+	_c._path_dest = Vector3.INF
+
+
+func can_visit(target: Node3D) -> bool:
+	return _away or _skip.is_empty() or _skip.get(target.get_instance_id(), 0.0) <= _now()
+
+
 ## El cofre de la base para su oficio con sitio para [data] (sin [data], cualquiera que lo acepte): los
 ## marcados con su oficio antes que los que aceptan todo, y de ellos el más cercano a él. O null.
 func _find_chest(data: ItemData) -> Storage:
@@ -1028,7 +1049,7 @@ func _find_chest(data: ItemData) -> Storage:
 	for node in _c.get_tree().get_nodes_in_group(Storage.GROUP):
 		var chest := node as Storage
 		if chest == null or not chest.is_inside_tree() or chest.is_queued_for_deletion() \
-				or chest.global_position.distance_to(center) > reach or not chest.accepts_job(id):
+				or chest.global_position.distance_to(center) > reach or not chest.accepts_job(id) or not can_visit(chest):
 			continue
 		if data != null and not _room(chest.inventory, data):
 			continue

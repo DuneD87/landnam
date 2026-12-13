@@ -150,8 +150,11 @@ func _pouring(delta: float, trough: WaterTrough) -> Array:
 	if _carry <= 0:
 		_phase = Phase.SEEK
 		return still()
-	if walk(trough.global_position, POUR_REACH, delta, trough) == Walk.GOING:
-		return [heading, SettlerWork.WALK_SPEED]
+	match walk(trough.global_position, POUR_REACH, delta, trough):
+		Walk.GOING:
+			return [heading, SettlerWork.WALK_SPEED]
+		Walk.GAVE_UP:
+			return still()
 	c._face(trough.global_position - c.global_position, delta)
 	var poured := trough.pour(_carry)
 	_carry -= poured
@@ -253,7 +256,7 @@ func troughs() -> Array[WaterTrough]:
 func _trough() -> WaterTrough:
 	var best: WaterTrough
 	for trough in troughs():
-		if trough.room() > 0 and (best == null or trough.room() > best.room()):
+		if w.can_visit(trough) and trough.room() > 0 and (best == null or trough.room() > best.room()):
 			best = trough
 	return best
 

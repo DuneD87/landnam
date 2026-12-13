@@ -414,8 +414,11 @@ func _depositing(delta: float, fish: ItemData) -> Array:
 	if chest == null:
 		_has_chest(fish)
 		return still()
-	if walk(chest.global_position, SettlerWork.DEPOSIT_REACH, delta, chest) == Walk.GOING:
-		return [heading, SettlerWork.WALK_SPEED]
+	match walk(chest.global_position, SettlerWork.DEPOSIT_REACH, delta, chest):
+		Walk.GOING:
+			return [heading, SettlerWork.WALK_SPEED]
+		Walk.GAVE_UP:
+			return still()
 	move(c.pack, chest.inventory, fish, carried(fish))
 	_phase = Phase.FISH
 	return still()

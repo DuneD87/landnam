@@ -826,8 +826,8 @@ rodean la iglesia por las esquinas, a 1,3 m de los muros, hasta delante de la pu
 dar la vuelta y empujaban la pared); los últimos pasos, al paso, a 35 cm de delante de la puerta y de
 justo dentro (`HouseDesign.door_inside`, `DOOR_TAKE`), para cruzar derechos el hueco de una celda (de lado
 daban en la jamba y el buscador de caminos no los metía por él). Abren la puerta al llegar a ella
-(`_open_doors` la mide en planta: medida en 3D desde media altura de la hoja, la de una celda nunca
-quedaba «en el camino» y se quedaban empujándola). Ya dentro van por el pasillo hasta su fila y de lado
+(`_open_doors` comprueba el cruce en el marco del hueco, a la altura de los pies).
+Ya dentro van por el pasillo hasta su fila y de lado
 a su sitio. Si se quedan 10 s atascados por el camino (`PEW_STUCK`: una casa en alto, el corte de la
 explanada), aparecen delante de la puerta y entran desde ahí (sale en el log). Se sientan como en una bancada y se quedan sentados 120 s (`PEW_STAY`), mirando al altar;
 luego se levanta cada uno y vuelve a lo suyo. Para llegar tienen lo que tardarían al trote × 1,5 más
@@ -849,7 +849,7 @@ banco). Pelear va antes. Sentado en la iglesia se guarda de pie en su sitio.
 - **Cerca del jugador va andando** (`SettlerMeals.trip`, `Companion._go_eat`): deja lo que hace (no
   dormido), va al comedero o al bebedero más cercano que tenga algo (con hambre y sed, primero a comer),
   come o bebe al llegar y se queda 6 s de pie junto a él; luego sigue con su trabajo. Si en 60 s no
-  llega, come o bebe donde esté. **Lejos**, sin moverse.
+  llega, deja ese destino 30 s y puede buscar otro. **Lejos**, sin moverse.
 - Sin comida o sin agua llega a cero y **pasa hambre** o **sed**: trabaja a la mitad de ritmo (con
   las dos, a un cuarto), no recupera vida y se avisa en la barra (y en su estado sale «· con hambre» o
   «· con sed»). No muere. El reloj es el del mundo (`WorldTime`): durmiendo el jugador, también. Lo que
@@ -909,12 +909,32 @@ de noche duerme y, si atacan la base, deja lo que hace y pelea.
   cada paso mira el suelo hasta donde le da para frenar y, si queda a más de 1,6 m por debajo (4 m
   yendo por un camino de `GroundPath`, que ya lo ha mirado), se para y busca camino; el camino
   prefiere una rampa a un salto (cada metro de caída de más cuenta como 6 casillas). Lo que queda a más de
-  35 m de la búsqueda no tiene camino entero: va por el parcial hasta la casilla explorada más cercana
-  (si acerca 1,5 m o más), que de dentro de una casa sale por la puerta y no por la ventana que da a ello. Lo que no alcanza ni así en
-  12 s lo deja 2 minutos. Lo tala, al caer
+  35 m de la búsqueda lo recorre por tramos. En un viaje largo basta encontrar un camino que
+  acerque 17,5 m para dejar de buscar. Si se agotan las casillas antes, aprovecha el mejor camino
+  parcial que acerque al menos 1,5 m. Si pasa 12 s sin avanzar hacia el árbol o la roca,
+  lo deja 2 minutos. Lo tala, al caer
   se aparta 4 m del tocón, lo parte y parte cada trozo en leña. La roca suelta sus trozos y los pica
   hasta que dan piedras. Lo que saca entra en su morral (`Companion.inventory`, sin sonido ni aviso) y,
   al acabar cada árbol o roca, lo lleva al cofre. Las ramas de la copa quedan en el suelo.
+- **Acceso a materiales**. Cerca del jugador comprueban que desde su sitio alcanzan el cofre,
+  el comedero, el bebedero, la estación o el recurso. Una pared, una hoja cerrada u otra planta
+  impiden la interacción. La búsqueda comprueba lo mismo al elegir dónde terminar. Si agotan el
+  tiempo para llegar a un cofre, conservan lo que llevaban y lo descartan durante 30 s para poder
+  probar otro. Lejos se mantiene la simulación sin desplazamiento.
+- **Puertas y calzadas**. Para rodear un almacén, una puerta desde la que se ve el destino orienta
+  la búsqueda y la rejilla se alinea con el centro del hueco. Solo se ignora la colisión de la hoja
+  que se puede abrir. Al acortar la ruta se comprueba que cabe el cuerpo y se conservan las entradas
+  y salidas de las [calzadas](roads.md) terminadas. Sus casillas cuestan menos según `Road.PATH_PACE`.
+  En terreno despejado se sigue andando en línea recta. Las búsquedas hacia objetos se reparten
+  entre pasos de física, una por paso entre todos los colonos.
+- **Murallas del jugador**. Si la recta hacia un punto de trabajo, recurso o cofre corta una [muralla](walls.md),
+  el colono planifica el viaje por sus portones, postigos y esquinas (`WallRoute`). Cuenta el
+  progreso por lo que queda de todo el recorrido. Así puede alejarse del árbol para buscar la
+  salida, también si está a más de 35 m. Si se bloquea el paso durante el viaje y falla la
+  búsqueda local, vuelve a elegir salida una vez. Al volver con la carga calcula la vuelta desde
+  su posición actual. El cazador usa estos pasos incluso antes de localizar una presa, cuando
+  solo conoce el centro de su zona. Al perseguirla conserva el recorrido mientras se desplace
+  poco y también busca paso para llegar hasta el animal muerto.
 - **Nunca comparten** árbol ni roca (`SettlerWork._claims`): el siguiente va al siguiente. Los troncos
   caídos y los trozos que haya en la zona también se recogen.
 - **Accidentes**: un árbol que cae encima de otro colono lo mata (`Companion.crush`; al que lo tala, no) y
@@ -1168,6 +1188,12 @@ No pasa de `MAX_SETTLERS`. Se guardan como cualquier colono.
 `villager_distance` (200 m) en `settlement_settings`.
 
 ## Comprobaciones
+
+`tests/world/test_ground_path.tscn` comprueba los recorridos parciales, el paso por una puerta
+de un metro, la entrega dentro de una casa, la elección de otro cofre cuando no hay paso, el rodeo
+por la calzada terminada y la entrada a un almacén girado de 12 m con muros de un bloque.
+En un recinto de 100 × 40 m, el leñador y el cantero salen por un portón, parten un tronco y un
+fragmento de roca y vuelven con la carga. También prueban un postigo y el cambio de ruta al tapiarlo.
 
 `tests/world/test_settlers.tscn` (sin ventana, acelerada ×8, sobre un suelo llano de física y un jugador
 de pega): la cuña y la fila mientras el jugador anda (detrás, en su hueco, sin pisarse, parados con él

@@ -204,8 +204,11 @@ func _depositing(delta: float) -> Array:
 		else:
 			w.block("SETTLER_CHEST_FULL_SHORT")
 		return still()
-	if walk(chest.global_position, SettlerWork.DEPOSIT_REACH, delta, chest) == Walk.GOING:
-		return [heading, SettlerWork.WALK_SPEED]
+	match walk(chest.global_position, SettlerWork.DEPOSIT_REACH, delta, chest):
+		Walk.GOING:
+			return [heading, SettlerWork.WALK_SPEED]
+		Walk.GAVE_UP:
+			return still()
 	# Lo que este cofre no admita se queda en el morral: el paso siguiente busca otro con sitio.
 	for id: StringName in _haul.keys():
 		var item := ItemCatalog.get_item(id)

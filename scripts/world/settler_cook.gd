@@ -79,15 +79,23 @@ func step(delta: float) -> Array:
 			if not is_instance_valid(_chest) or not _chest.is_inside_tree():
 				_phase = Phase.SEEK
 				return still()
-			if walk(_chest.global_position, SettlerWork.DEPOSIT_REACH, delta, _chest) == Walk.GOING:
-				return [heading, SettlerWork.WALK_SPEED]
+			match walk(_chest.global_position, SettlerWork.DEPOSIT_REACH, delta, _chest):
+				Walk.GOING:
+					return [heading, SettlerWork.WALK_SPEED]
+				Walk.GAVE_UP:
+					_phase = Phase.SEEK
+					return still()
 			_at_chest(_chest, fire)
 			_phase = Phase.SEEK
 			_think_left = 0.0
 			return still()
 		Phase.FIRE:
-			if walk(fire.global_position, FIRE_REACH, delta, fire) == Walk.GOING:
-				return [heading, SettlerWork.WALK_SPEED]
+			match walk(fire.global_position, FIRE_REACH, delta, fire):
+				Walk.GOING:
+					return [heading, SettlerWork.WALK_SPEED]
+				Walk.GAVE_UP:
+					_phase = Phase.SEEK
+					return still()
 			c._face(fire.global_position - c.global_position, delta)
 			_at_fire(fire)
 			_phase = Phase.SEEK
@@ -356,7 +364,7 @@ func _fire() -> Campfire:
 	var best_d := Companion.BASE_RADIUS
 	for node in c.get_tree().get_nodes_in_group(Campfire.GROUP):
 		var fire := node as Campfire
-		if fire == null or not fire.is_inside_tree() or fire.is_queued_for_deletion():
+		if fire == null or not fire.is_inside_tree() or fire.is_queued_for_deletion() or not w.can_visit(fire):
 			continue
 		var d := fire.global_position.distance_to(home)
 		if d < best_d:

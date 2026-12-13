@@ -413,7 +413,7 @@ func _seek_tools() -> bool:
 			return false
 		_bow_check = SettlerWork._now() + BOW_RECHECK
 		var where := SettlerTools.find_bow(SettlerTools.chests(_c.get_tree(), home, SettlerWork.CHEST_REACH,
-			_c.global_position), _c)
+			_c.global_position).filter(_w.can_visit), _c)
 		if where == null:
 			return false
 		if _w._away:
@@ -424,7 +424,7 @@ func _seek_tools() -> bool:
 	if not home.is_finite():
 		return false
 	var chests := SettlerTools.chests(_c.get_tree(), home, SettlerWork.CHEST_REACH, _c.global_position)
-	var chest := SettlerTools.find(chests, missing[0])
+	var chest := SettlerTools.find(chests.filter(_w.can_visit), missing[0])
 	if chest != null:
 		if _w._away:
 			SettlerTools.swap(_c, chest, missing, _keep(), bow)

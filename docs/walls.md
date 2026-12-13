@@ -134,6 +134,17 @@ la columna de al lado. Es parte del blueprint del lienzo (`_column_cells`).
 el lienzo si cae en lo que puede abarcar (`run_extent`) más de `COLUMN_OVERLAP`; contra una torre o a
 inglete, además, se recorta como siempre.
 
+## El paso de los colonos
+
+Cuando una muralla se interpone entre el colono y un recurso o cofre, `WallRoute` usa el trazado
+para buscar un recorrido en planta. Las esquinas dejan margen para el grueso del muro y las torres.
+Cada portón o postigo construido aporta dos puntos, uno a cada lado. Se comprueba que cabe el cuerpo
+por el hueco, descontando las hojas que se abren. Las puertas de las torres quedan fuera del cálculo.
+
+El colono camina entre esos puntos con `Companion.steer` y `GroundPath`, como en el resto del
+poblado. El portón se cruza por el centro de las dos hojas y al cerrarlo se comprueba todo el ancho
+del paso. Ver [Colonos](villagers.md).
+
 ## Abrir el terreno y levantar las obras
 
 Las franjas y las explanadas son calzadas con `wall_id`. Se abren a pico como cualquier calzada y se

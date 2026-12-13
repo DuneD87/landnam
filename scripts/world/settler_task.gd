@@ -92,12 +92,21 @@ func flat_to(dest: Vector3) -> float:
 ## Anda hacia [dest] (mundo) hasta quedar a [reach] m en el plano; deja en heading hacia dónde. [key]
 ## dice a qué va: si en SettlerWork.GIVE_UP s no se acerca, lo da por imposible.
 func walk(dest: Vector3, reach: float, delta: float, key: Object) -> Walk:
-	if flat_to(dest) <= reach:
+	# Para un punto de trabajo (obra, campo, orilla...) basta llegar al sitio. Para usar
+	# algo hace falta alcanzarlo también desde la última casilla del camino.
+	var target: Node3D
+	if key is Storage or key is WaterTrough or key is Campfire or key is Workstation or key is NPCController:
+		target = key as Node3D
+	if flat_to(dest) <= reach and (target == null or GroundPath.accessible(c, c.global_position, dest, c.up_direction, target)):
 		w._approach_for = null
 		return Walk.THERE
-	heading = c.steer(dest, reach * 0.8, delta)
+	heading = c.steer(dest, reach * 0.8, delta, false, target, true)
 	if not w._approaching(key, c.steer_remaining(dest), delta):
 		w._approach_for = null
+		if target != null:
+			w.skip_access(target)
+		else:
+			c._path_dest = Vector3.INF
 		return Walk.GAVE_UP
 	return Walk.GOING
 
@@ -116,7 +125,7 @@ func chests(id: StringName = &"", marked_first := false) -> Array[Storage]:
 	for node in c.get_tree().get_nodes_in_group(Storage.GROUP):
 		var chest := node as Storage
 		if chest == null or not chest.is_inside_tree() or chest.is_queued_for_deletion() \
-				or chest.global_position.distance_to(home) > reach:
+				or chest.global_position.distance_to(home) > reach or not w.can_visit(chest):
 			continue
 		if id == &"" or chest.accepts_job(id):
 			out.append(chest)
@@ -133,7 +142,7 @@ func feeders() -> Array[Storage]:
 	var home := w.home()
 	if not home.is_finite():
 		return []
-	return Storage.feeders(c.get_tree(), home, w.chest_reach(), c.global_position)
+	return Storage.feeders(c.get_tree(), home, w.chest_reach(), c.global_position).filter(w.can_visit)
 
 
 ## Dónde dejar [data] que trae a la base: sin cocinero (has_cook), lo que se come va al comedero con

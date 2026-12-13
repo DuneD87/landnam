@@ -203,8 +203,11 @@ func _going_back(delta: float) -> Array:
 		_returning = false
 		return still()
 	_returning = true
-	if walk(chest.global_position, SettlerWork.DEPOSIT_REACH, delta, chest) == Walk.GOING:
-		return [heading, SettlerWork.WALK_SPEED]
+	match walk(chest.global_position, SettlerWork.DEPOSIT_REACH, delta, chest):
+		Walk.GOING:
+			return [heading, SettlerWork.WALK_SPEED]
+		Walk.GAVE_UP:
+			return still()
 	w._store(chest)
 	_returning = false
 	return still()

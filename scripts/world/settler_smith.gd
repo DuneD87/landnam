@@ -138,7 +138,7 @@ func _find_station(id: StringName, home: Vector3) -> Node3D:
 	for node in c.get_tree().get_nodes_in_group(Workstation.GROUP):
 		var station := node as Workstation
 		if station == null or station.item_id != id or not SettlerWork._valid(station) \
-				or station.global_position.distance_to(home) > SettlerWork.CHEST_REACH:
+				or station.global_position.distance_to(home) > SettlerWork.CHEST_REACH or not w.can_visit(station):
 			continue
 		var d := station.global_position.distance_to(c.global_position)
 		if d < best_d:
@@ -239,6 +239,7 @@ func _store(delta: float) -> Array:
 	var home := w.home()
 	var target: Array[Storage] = SettlerTools.chests(c.get_tree(), home, SettlerWork.CHEST_REACH, c.global_position) \
 		if home.is_finite() else ([] as Array[Storage])
+	target = target.filter(w.can_visit)
 	if target.is_empty() or result == null:
 		_phase = Phase.SEEK
 		return still()
@@ -246,6 +247,8 @@ func _store(delta: float) -> Array:
 	match walk(chest.global_position, REACH, delta, chest):
 		Walk.GOING:
 			return [heading, SettlerWork.WALK_SPEED]
+		Walk.GAVE_UP:
+			return still()
 	var stored := move(c.pack, chest.inventory, result, carried(result))
 	if stored > 0:
 		_made += 1

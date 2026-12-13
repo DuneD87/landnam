@@ -185,9 +185,12 @@ func _fetching(delta: float) -> Array:
 	if not is_instance_valid(_chest) or not _chest.is_inside_tree():
 		_phase = Phase.SEEK
 		return still()
-	# Si no llega al cofre (atascado), coge igual: que no se quede parado.
-	if walk(_chest.global_position, SettlerWork.DEPOSIT_REACH, delta, _chest) == Walk.GOING:
-		return [heading, SettlerWork.WALK_SPEED]
+	match walk(_chest.global_position, SettlerWork.DEPOSIT_REACH, delta, _chest):
+		Walk.GOING:
+			return [heading, SettlerWork.WALK_SPEED]
+		Walk.GAVE_UP:
+			_phase = Phase.SEEK
+			return still()
 	_load(_chest.inventory)
 	_phase = Phase.HAUL if _carrying_for(_site) > 0 else Phase.SEEK
 	if _phase == Phase.SEEK:
@@ -215,14 +218,25 @@ func _load(from: Inventory) -> void:
 
 
 func _hauling(delta: float) -> Array:
-	# Si no llega a ningún lado de la obra, lo deja igual, como en el cofre.
-	if _reach_site(delta) == Walk.GOING:
-		return [heading, SettlerWork.WALK_SPEED]
+	match _reach_site(delta):
+		Walk.GOING:
+			return [heading, SettlerWork.WALK_SPEED]
+		Walk.GAVE_UP:
+			_hauls.erase(c.get_instance_id())
+			_skip_site()
+			return still()
 	_site.deposit(c.pack)
 	_hauls.erase(c.get_instance_id())
 	_phase = Phase.SEEK
 	_wait_left = 0.0
 	return still()
+
+
+func _skip_site() -> void:
+	_skip[_site.get_instance_id()] = SettlerWork._now() + SettlerWork.SKIP_TIME
+	_site = null
+	# Cuando vuelva a ella, con los lados de nuevo por probar.
+	_spot_site = null
 
 
 ## Como el jugador: desde el suelo junto a la obra, martillazo tras martillazo, sin importar a qué
@@ -232,10 +246,7 @@ func _hammering(delta: float, hammer: ItemData) -> Array:
 	if state == Walk.GOING:
 		return [heading, SettlerWork.WALK_SPEED]
 	if state == Walk.GAVE_UP:
-		_skip[_site.get_instance_id()] = SettlerWork._now() + SettlerWork.SKIP_TIME
-		_site = null
-		# Cuando vuelva a ella, con los lados de nuevo por probar.
-		_spot_site = null
+		_skip_site()
 		return still()
 	var to := _site.get_center() - c.global_position
 	c._face(to, delta)
@@ -307,8 +318,12 @@ func _returning(delta: float) -> Array:
 		_phase = Phase.SEEK
 		return still()
 	_phase = Phase.RETURN
-	if walk(chest.global_position, SettlerWork.DEPOSIT_REACH, delta, chest) == Walk.GOING:
-		return [heading, SettlerWork.WALK_SPEED]
+	match walk(chest.global_position, SettlerWork.DEPOSIT_REACH, delta, chest):
+		Walk.GOING:
+			return [heading, SettlerWork.WALK_SPEED]
+		Walk.GAVE_UP:
+			_phase = Phase.SEEK
+			return still()
 	w._store(chest)
 	_phase = Phase.SEEK
 	return still()

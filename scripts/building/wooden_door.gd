@@ -24,6 +24,8 @@ const MAX_DROP := 16
 
 var cell := 1.0
 var hinge := 1
+## Una de las dos hojas de un portón de WallDesign.
+var paired := false
 ## El acabado de la madera (DoorMesh.make): "" la de siempre, DoorMesh.WEATHERED la curtida.
 var finish := &""
 ## Hacia dónde está abierta: +1 hacia delante (+Z), -1 hacia atrás y 0 cerrada.
@@ -49,6 +51,7 @@ func _ready() -> void:
 ## {"cell": lado de la celda de su grid, "width" y "height": sus medidas en celdas (DoorDesign),
 ## "hinge": ±1, "open": -1, 0 o +1 y, si lo lleva, "finish" (DoorMesh.make)}. Lo de un colocable guardado sale ya en su sitio, sin el giro.
 func restore_prop_state(state: Dictionary) -> void:
+	paired = str(state.get("gate", "")) != ""
 	var new_cell := float(state.get("cell", cell))
 	var new_hinge := -1 if int(state.get("hinge", hinge)) < 0 else 1
 	var new_cells := DoorDesign.cells(DoorDesign.normalize(state, item_id))
@@ -155,6 +158,19 @@ func _grid() -> GridBase:
 static func door_of(id: StringName) -> DoorTrait:
 	var item := ItemCatalog.get_item(id)
 	return item.get_trait(DoorTrait) as DoorTrait if item != null else null
+
+
+## Marco del hueco en mundo, incluso mientras la hoja se mueve con su ancla.
+func closed_frame() -> Transform3D:
+	return global_transform * swing(_amount).affine_inverse()
+
+
+## El centro del paso completo. Las dos hojas comparten el canto opuesto a las bisagras.
+func passage_frame() -> Transform3D:
+	var frame := closed_frame()
+	if paired:
+		frame.origin -= frame.basis.x * (hinge * _cells.x * cell * 0.5)
+	return frame
 
 
 ## La caja con la que choca cerrada una hoja de [cells] (las tablas, sin los travesaños), en el marco

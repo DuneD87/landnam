@@ -27,6 +27,7 @@ enum Mode {FOLLOW, WAIT, LEAVE, SETTLE}
 enum Chore {STAND, WALK, SIT, SLEEP}
 
 const GROUP := &"companion"
+const WallRoute := preload("res://scripts/world/wall_route.gd")
 ## Siguiendo: se para a STOP m del jugador y echa a andar a más de START; a más de JOG_FROM m trota y
 ## a más de RUN_FROM corre, cada vez más deprisa hasta la carrera (SPRINT_FROM m). Por pasos y no
 ## subiendo poco a poco: cada animación casa con su velocidad (a ritmo 1, Villager.*_CLIP_SPEED).
@@ -128,7 +129,7 @@ const HEAL_REMEDY := 40.0
 ## base.
 const BASE_RADIUS := 40.0
 ## Comer y beber (SettlerMeals.trip): llega al comedero o al bebedero a menos de MEAL_REACH m, se rinde a
-## los MEAL_GIVE_UP s (y come o bebe donde esté) y se queda MEAL_TIME s de pie junto a él.
+## los MEAL_GIVE_UP s y se queda MEAL_TIME s de pie junto a él.
 const MEAL_REACH := 1.3
 const MEAL_GIVE_UP := 60.0
 const MEAL_TIME := 6.0
@@ -140,6 +141,8 @@ const DEFEND := 25.0
 ## delante a las alturas de WALL_LOOK_HEIGHTS (rodillas y cabeza). Abre las puertas cerradas a menos de
 ## DOOR_OPEN m por las que pasa y las cierra al quedar a más de DOOR_CLOSE m.
 const WAYPOINT := 0.6
+## Para entrar centrado en el postigo de un metro.
+const WALL_WAYPOINT := 0.22
 const WALL_LOOK_HEIGHTS: Array[float] = [0.4, 1.5]
 const DOOR_OPEN := 1.6
 const DOOR_CLOSE := 2.5
@@ -387,6 +390,12 @@ var _sleep_routine: SleepRoutine
 var _bed_fit_left := 0.0
 ## Las puertas que ha abierto yendo por un camino (steer).
 var _opened_doors: Array[WoodenDoor] = []
+var _door_check := 0
+## El viaje completo se conserva aunque GroundPath tenga que rodear algo entre dos puntos.
+var _wall_route := PackedVector3Array()
+var _wall_dest := Vector3.INF
+var _wall_step := 0
+var _wall_retried := false
 ## A la orden: la fiera se la ha marcado el jugador (order_attack), y lo que le queda de retirada (s).
 var _ordered := false
 var _retreat_left := 0.0
@@ -1338,6 +1347,9 @@ func _step(delta: float) -> void:
 		return
 	var up := (global_position - _terrain.global_position).normalized()
 	up_direction = up
+	# Aunque ya haya llegado a su destino, vuelve a mirar si terminó de pasar el siguiente.
+	if not _opened_doors.is_empty() and Engine.get_physics_frames() % 12 == 0:
+		_close_doors()
 	if _sink_left > 0.0:
 		_sink(up, delta)
 		return
@@ -1523,6 +1535,9 @@ func _step(delta: float) -> void:
 	# A bordo no se baja solo: se para donde se acaba la cubierta.
 	if speed > 0.0 and _off_deck(heading):
 		heading = Vector3.ZERO
+		speed = 0.0
+	# Si espera turno para buscar camino o no hay paso, tampoco camina en el sitio ni salta.
+	if heading == Vector3.ZERO:
 		speed = 0.0
 	_moving = speed > 0.0
 	_move(heading, speed, up, delta)
@@ -1846,8 +1861,7 @@ func _fight(up: Vector3, delta: float) -> Array:
 	if distance > BOW_MIN and _can_shoot():
 		# Muy lejos o sin verla, se acerca; si no, quieto, la encara y tensa.
 		if distance > BOW_RANGE or not _clear_shot():
-			var near := steer(_target.global_position, BOW_RANGE * 0.6, delta, true)
-			return [near if near != Vector3.ZERO else toward, RUN_SPEED]
+			return [_pursue(BOW_RANGE * 0.6, toward, delta), RUN_SPEED]
 		_face(toward, delta)
 		_pause_left -= delta
 		if _pause_left <= 0.0 and toward != Vector3.ZERO and _forward.angle_to(toward) < deg_to_rad(20.0):
@@ -1860,14 +1874,28 @@ func _fight(up: Vector3, delta: float) -> Array:
 	var reach := _reach_to(_target)
 	if distance > reach:
 		# En línea recta y, si algo se lo impide, por un camino (steer).
-		var heading := steer(_target.global_position, reach * 0.8, delta, true)
-		return [heading if heading != Vector3.ZERO else toward,
+		return [_pursue(reach * 0.8, toward, delta),
 			remap(clampf(distance, reach, SPRINT_FROM), reach, SPRINT_FROM, RUN_SPEED, SPRINT_SPEED)]
 	_face(toward, delta)
 	_pause_left -= delta
 	if _pause_left <= 0.0 and toward != Vector3.ZERO and _forward.angle_to(toward) < deg_to_rad(40.0):
 		_swing()
 	return [Vector3.ZERO, 0.0]
+
+
+## Al localizar una presa de camino a su zona sigue necesitando el portón. Si no
+## consigue acercarse, el oficio la descartará al volver de la persecución.
+func _pursue(reach: float, toward: Vector3, delta: float) -> Vector3:
+	var dest := _target.global_position
+	if work.task is SettlerHunt and (work.task as SettlerHunt)._prey == _target:
+		var heading := steer(dest, reach, delta, true, _target)
+		if not work._approaching(_target, steer_remaining(dest), delta):
+			_target = null
+			_ordered = false
+			return Vector3.ZERO
+		return heading
+	var direct := steer(dest, reach, delta, true)
+	return direct if direct != Vector3.ZERO else toward
 
 
 ## Lo que hay del centro de él al de [creature] cuando la alcanza: los dos cuerpos, el brazo y el arma.
@@ -2368,7 +2396,7 @@ func _live(delta: float) -> Array:
 
 
 ## Un paso hacia el comedero o el bebedero (SettlerMeals.trip): [hacia dónde, a qué velocidad], o []
-## si ya no va. Al llegar (o si en MEAL_GIVE_UP s no llega) come o bebe allí y se queda un rato de pie,
+## si ya no va. Al llegar come o bebe allí y se queda un rato de pie,
 ## de cara a él.
 func _go_eat(delta: float) -> Array:
 	var at := meals.trip
@@ -2383,8 +2411,13 @@ func _go_eat(delta: float) -> Array:
 		_chore_left = 0.0
 	_meal_time += delta
 	var to := (at.global_position - global_position).slide(up_direction)
-	if to.length() > MEAL_REACH and _meal_time < MEAL_GIVE_UP:
-		return [steer(at.global_position, MEAL_REACH * 0.8, delta), WALK_SPEED]
+	if to.length() > MEAL_REACH or not GroundPath.accessible(self, global_position, at.global_position, up_direction, at):
+		if _meal_time < MEAL_GIVE_UP:
+			return [steer(at.global_position, MEAL_REACH * 0.8, delta, false, at), WALK_SPEED]
+		work.skip_access(at)
+		meals.trip = null
+		_meal_time = 0.0
+		return []
 	_meal_time = 0.0
 	_face(to, delta)
 	meals.arrive()
@@ -2513,16 +2546,61 @@ func _leave_base() -> void:
 # --- Trabajo (SettlerWork) -----------------------------------------------------------------------
 
 
+## Para los viajes de trabajo que cruzan una muralla calcula los pasos una vez por
+## destino. El buscador local solo tiene que llegar al siguiente, aunque quede a más de 35 m.
+func steer(dest: Vector3, reach: float, delta: float, moving := false,
+		target: Node3D = null, work_trip := false) -> Vector3:
+	if (target == null and not work_trip) or _swimming:
+		_wall_dest = Vector3.INF
+		_wall_route.clear()
+		return super.steer(dest, reach, delta, moving, target, work_trip)
+	var local := _terrain.to_local(dest)
+	var target_id := _steer_key(target, work_trip)
+	var slack := _steer_slack(dest, moving)
+	if not _wall_dest.is_finite() or _wall_dest.distance_to(local) > slack \
+			or _path_target != target_id or not _path_dest.is_finite():
+		_wall_dest = local
+		_wall_retried = false
+		_wall_step = 0
+		_wall_route.clear()
+		if get_tree().has_group(Wall.GROUP):
+			_wall_route = WallRoute.new().find(_terrain, _terrain.to_local(global_position), local)
+	elif _path_failed and not _wall_retried and _wall_step < _wall_route.size():
+		# Si cerraron el paso durante el viaje, prueba otro una sola vez. No reiniciar
+		# el plazo en cada búsqueda local si sigue atrapado en el mismo sitio.
+		_wall_retried = true
+		var alternate := WallRoute.new().find(_terrain, _terrain.to_local(global_position), local)
+		if not alternate.is_empty() and alternate != _wall_route.slice(_wall_step):
+			_wall_route = alternate
+			_wall_step = 0
+			_path_dest = Vector3.INF
+			work._approach_for = null
+	while _wall_step < _wall_route.size():
+		var next := _terrain.to_global(_wall_route[_wall_step])
+		var distance := (next - global_position).slide(up_direction).length()
+		if distance > WALL_WAYPOINT:
+			if distance < WallDesign.THICKNESS.y + DOOR_OPEN + WallRoute.MARGIN and _path.is_empty():
+				_steer_path(next)
+			return super.steer(next, WALL_WAYPOINT, delta, false, target, work_trip)
+		_wall_step += 1
+		_path_dest = Vector3.INF
+	return super.steer(dest, reach, delta, moving, target, work_trip)
+
+
 ## Lo que le queda hasta [dest] (m): por el camino, si va por uno; si no, en línea recta.
 func steer_remaining(dest: Vector3) -> float:
 	var up := up_direction
-	if _path.is_empty() or _path_index >= _path.size():
+	if _wall_step >= _wall_route.size() and _path_index >= _path.size():
 		return (dest - global_position).slide(up).length()
 	var from_local := _terrain.global_transform
 	var total := 0.0
 	var last := global_position
 	for i in range(_path_index, _path.size()):
 		var point := from_local * _path[i]
+		total += (point - last).slide(up).length()
+		last = point
+	for i in range(_wall_step, _wall_route.size()):
+		var point := from_local * _wall_route[i]
 		total += (point - last).slide(up).length()
 		last = point
 	return total + (dest - last).slide(up).length()
@@ -2535,15 +2613,17 @@ func _open_doors(next: Vector3) -> void:
 		if door == null or door.open_side != 0 or door.global_position.distance_to(global_position) > DOOR_OPEN + 1.5:
 			continue
 		var size := GroundPath.door_size(door)
-		# En planta: el pie de la puerta (su centro) a la altura de sus pies. Medido en 3D desde media
-		# altura de la hoja, una puerta de una celda de ancho nunca quedaba «en el camino» (1 m por encima
-		# del camino ya pasa de size.x * 0.5 + 0.4) y no la abría: se quedaba empujándola.
-		var up := up_direction
-		var foot := door.global_position
-		var middle := foot + up * (global_position - foot).dot(up)
-		var flat_next := next - up * (next - global_position).dot(up)
-		var on_way := Geometry3D.get_closest_point_to_segment(middle, global_position, flat_next).distance_to(middle)
-		if on_way < size.x * 0.5 + 0.4 and middle.distance_to(global_position) < DOOR_OPEN + size.x * 0.5:
+		var frame := door.closed_frame()
+		if frame.basis.y.dot(up_direction) < 0.9 or size.y < Villager.BODY_HEIGHT:
+			continue
+		# Cruzar el plano del hueco, no solo pasar cerca por la calle o por otra planta.
+		var local := frame.affine_inverse()
+		var a := local * global_position
+		var b := local * next
+		if absf(a.y) > 0.9 or absf(a.z) > DOOR_OPEN + size.x * 0.5 or absf(a.z - b.z) < 0.01:
+			continue
+		var t := a.z / (a.z - b.z)
+		if t >= 0.0 and (t <= 1.0 or absf(b.z) < GroundPath.CELL) and absf(lerpf(a.x, b.x, t)) <= size.x * 0.5 + 0.01:
 			door.toggle(global_position)
 			if not _opened_doors.has(door):
 				_opened_doors.append(door)
@@ -2555,7 +2635,22 @@ func _close_doors() -> void:
 		var door := _opened_doors[i]
 		if not is_instance_valid(door):
 			_opened_doors.remove_at(i)
-		elif door.global_position.distance_to(global_position) > DOOR_CLOSE:
+			continue
+		var frame := door.passage_frame()
+		if frame.origin.distance_to(global_position) > DOOR_CLOSE:
+			var half := GroundPath.door_size(door).x * (1.0 if door.paired else 0.5)
+			var side := frame.basis.x * half
+			var occupied := false
+			for node in get_tree().get_nodes_in_group(GROUP):
+				if node == self:
+					continue
+				var feet := (node as Node3D).global_position
+				var threshold := Geometry3D.get_closest_point_to_segment(feet, frame.origin - side, frame.origin + side)
+				if feet.distance_to(threshold) < DOOR_OPEN:
+					occupied = true
+					break
+			if occupied:
+				continue
 			if door.open_side != 0:
 				door.toggle(global_position)
 			_opened_doors.remove_at(i)
@@ -3185,13 +3280,12 @@ func _swim_changed(on: bool) -> void:
 		work.interrupt()
 
 
-## Cierra las puertas que ha dejado atrás y abre la que tiene delante en el camino.
-func _steer_begin() -> void:
-	_close_doors()
-
-
+## Abre la puerta que tiene delante en el camino.
 func _steer_path(point: Vector3) -> void:
-	_open_doors(point)
+	var frame := Engine.get_physics_frames()
+	if frame >= _door_check:
+		_door_check = frame + 3
+		_open_doors(point)
 
 
 ## Cada uno del grupo prueba primero un ángulo distinto: no aparecen todos en el mismo sitio.

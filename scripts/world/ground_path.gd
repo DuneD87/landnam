@@ -14,6 +14,7 @@ class_name GroundPath extends RefCounted
 ## Después se acorta: de cada punto, al más lejano que se ve en línea recta por la rejilla.
 
 const CELL := 0.5
+const ROAD_BIN := 6.0
 const MAX_NODES := 1500
 const MAX_RANGE := 35.0
 const RADIUS := 0.3
@@ -38,7 +39,11 @@ var _ax := Vector3.RIGHT
 var _az := Vector3.BACK
 ## Casilla -> su suelo (mundo) o null (no se pisa).
 var _ground := {}
-var _doors: Array[WoodenDoor] = []
+## El coste de pisar una calzada terminada. Solo se mira una vez por casilla descubierta.
+var _roads: Array = []
+var _paved := {}
+var _road_bins := {}
+var _offset := Vector3.ZERO
 ## Por qué no se pisan las casillas, de la última búsqueda (para depurar): sin suelo, escalón, choca.
 static var last_stats := {}
 var _stats := {"expanded": 0, "no_ground": 0, "step": 0, "blocked": 0, "blockers": {}, "partial": false}
@@ -48,12 +53,29 @@ var _query := PhysicsShapeQueryParameters3D.new()
 
 ## El camino (puntos en el suelo, mundo) de [from] hasta llegar a menos de [reach] m (en el plano) de
 ## [to], para [body] (que no cuenta como obstáculo), con [up] el del planeta. [] si no lo hay.
-static func find(body: CollisionObject3D, from: Vector3, to: Vector3, up: Vector3, reach: float) -> PackedVector3Array:
+static func find(body: CollisionObject3D, from: Vector3, to: Vector3, up: Vector3, reach: float,
+		target: Node3D = null, work_trip := false) -> PackedVector3Array:
 	var path := GroundPath.new()
-	return path._search(body, from, to, up, reach)
+	return path._search(body, from, to, up, reach, target, work_trip)
 
 
-func _search(body: CollisionObject3D, from: Vector3, to: Vector3, up: Vector3, reach: float) -> PackedVector3Array:
+## A mano desde [feet]: no basta con estar cerca en planta (pared, hoja cerrada u otro piso).
+## El primer impacto puede ser el propio objeto o el ancla física de un colocable.
+static func accessible(body: CollisionObject3D, feet: Vector3, to: Vector3, up: Vector3, target: Node3D) -> bool:
+	var rise := (to - feet).dot(up)
+	if absf(rise) > HEIGHT:
+		return false
+	var end := to + up * 0.45 if rise < 0.3 else to
+	var ray := PhysicsRayQueryParameters3D.create(feet + up * 1.15, end, PhysicsLayers.WORLD, [body.get_rid()])
+	var hit := body.get_world_3d().direct_space_state.intersect_ray(ray)
+	if hit.is_empty():
+		return true
+	var obstacle := hit.collider as Node
+	return obstacle == target or obstacle == target.get_parent() or (obstacle != null and target.is_ancestor_of(obstacle))
+
+
+func _search(body: CollisionObject3D, from: Vector3, to: Vector3, up: Vector3, reach: float,
+		target: Node3D, work_trip: bool) -> PackedVector3Array:
 	_space = body.get_world_3d().direct_space_state
 	_exclude = [body.get_rid()]
 	_origin = from
@@ -66,40 +88,58 @@ func _search(body: CollisionObject3D, from: Vector3, to: Vector3, up: Vector3, r
 	_query.shape = _capsule
 	_query.collision_mask = PhysicsLayers.WORLD
 	_query.collide_with_areas = false
+	var entrance := _prepare_doors(body, from, to, target)
 	_query.exclude = _exclude
-	for node in body.get_tree().get_nodes_in_group(WoodenDoor.GROUP):
-		var door := node as WoodenDoor
-		if door != null and door.global_position.distance_to(from) < MAX_RANGE + 5.0:
-			_doors.append(door)
+	if target != null or work_trip:
+		_offset = SettlementStreets._offset()
+		_roads = SettlementStreets.finished_roads_near(from + _offset, MAX_RANGE)
 	# Se sale del suelo que tiene debajo (en el aire, saltando o cayendo, no de sus pies), aunque ahí no
 	# quepa (rozando una pared): es para salir de ahí.
 	var start := Vector2i.ZERO
 	var below := _space.intersect_ray(PhysicsRayQueryParameters3D.create(from + _up * 0.3, from - _up * (DROP + 2.0),
 		PhysicsLayers.WORLD, _exclude))
 	_ground[start] = below.position as Vector3 if not below.is_empty() else from
-	var goal_flat := Vector2((to - from).dot(_ax), (to - from).dot(_az))
+	var goal_flat := Vector2((to - _origin).dot(_ax), (to - _origin).dot(_az))
+	# Es solo una pista para ordenar la búsqueda. Cada casilla sigue necesitando suelo
+	# y espacio, y el único destino válido sigue siendo el objeto al alcance de la mano.
+	var guide := goal_flat
+	if entrance.is_finite() and not accessible(body, from, to, _up, target):
+		guide = Vector2((entrance - _origin).dot(_ax), (entrance - _origin).dot(_az))
+	var extra := guide.distance_to(goal_flat)
 	var came := {}
+	var closed := {}
 	var cost := {start: 0.0}
 	var heap: Array = []
 	_push(heap, goal_flat.length(), start)
 	var expanded := 0
 	var found := Vector2i(-99999, 0)
 	var best := start
-	var best_left := goal_flat.length()
+	var initial := toward.length()
+	var best_left := initial
 	while not heap.is_empty() and expanded < MAX_NODES:
 		var cell: Vector2i = _pop(heap)
+		# El mismo punto puede seguir en el montículo con su coste anterior.
+		if closed.has(cell):
+			continue
+		closed[cell] = true
 		expanded += 1
 		_stats.expanded = expanded
-		var left := (Vector2(cell) * CELL).distance_to(goal_flat)
-		if left <= reach:
+		var left := ((_ground[cell] as Vector3) - to).slide(_up).length()
+		if extra > 0.0 and (Vector2(cell) * CELL).distance_to(guide) <= CELL:
+			guide = goal_flat
+			extra = 0.0
+		if left <= reach and (target == null or accessible(body, _ground[cell], to, _up, target)):
 			found = cell
 			break
 		if left < best_left:
 			best_left = left
 			best = cell
+			# Si es imposible llegar de una vez, basta con despejar el primer obstáculo.
+			if initial > MAX_RANGE + reach and initial - left >= MAX_RANGE * 0.5:
+				break
 		for step in NEIGHBORS:
 			var next := cell + step
-			if Vector2(next).length() * CELL > MAX_RANGE:
+			if closed.has(next) or next.length_squared() > (MAX_RANGE / CELL) ** 2:
 				continue
 			if not _walkable(next, cell):
 				continue
@@ -107,18 +147,22 @@ func _search(body: CollisionObject3D, from: Vector3, to: Vector3, up: Vector3, r
 			if step.x != 0 and step.y != 0 and (not _walkable(Vector2i(cell.x + step.x, cell.y), cell)
 					or not _walkable(Vector2i(cell.x, cell.y + step.y), cell)):
 				continue
-			var g: float = cost[cell] + (1.4142 if step.x != 0 and step.y != 0 else 1.0)
+			var stride := 1.4142 if step.x != 0 and step.y != 0 else 1.0
+			if _paved.has(next):
+				stride /= Road.PATH_PACE
+			var g: float = cost[cell] + stride
 			var fall := ((_ground[cell] as Vector3) - (_ground[next] as Vector3)).dot(_up)
 			if fall > STEP:
 				g += (fall - STEP) * DROP_COST
 			if g < float(cost.get(next, INF)):
 				cost[next] = g
 				came[next] = cell
-				_push(heap, g + (Vector2(next) * CELL).distance_to(goal_flat) / CELL, next)
+				var estimate := (Vector2(next) * CELL).distance_to(guide) + extra
+				_push(heap, g + estimate / CELL, next)
 	_stats.partial = found.x == -99999
 	last_stats = _stats
 	if found.x == -99999:
-		if goal_flat.length() - best_left < PARTIAL_GAIN:
+		if initial - best_left < PARTIAL_GAIN:
 			return PackedVector3Array()
 		found = best
 	var cells: Array[Vector2i] = [found]
@@ -128,11 +172,56 @@ func _search(body: CollisionObject3D, from: Vector3, to: Vector3, up: Vector3, r
 	return _shorten(cells)
 
 
+func _prepare_doors(body: CollisionObject3D, from: Vector3, to: Vector3, target: Node3D) -> Vector3:
+	# La rejilla no siempre tiene una fila que quepa en una puerta de un metro. Oriéntala con
+	# la entrada más próxima a uno de los extremos y haz pasar una fila por su centro.
+	var closest := INF
+	var via := Vector3.INF
+	var best_trip := INF
+	var entrance := Transform3D.IDENTITY
+	for node in body.get_tree().get_nodes_in_group(WoodenDoor.GROUP):
+		var door := node as WoodenDoor
+		if door == null or door.global_position.distance_squared_to(from) > (MAX_RANGE + 5.0) ** 2:
+			continue
+		var frame := door.closed_frame()
+		var size := door_size(door)
+		if frame.basis.y.dot(_up) < 0.9 or size.y < HEIGHT or size.x < RADIUS * 2.0:
+			continue
+		# Ignorar solo la hoja que se puede abrir. El marco y lo que haya detrás sí estorban.
+		var leaf := door.get_parent() as CollisionObject3D
+		if leaf != null and door.open_side == 0:
+			_exclude.append(leaf.get_rid())
+		# Desde fuera de un almacén, la casilla más cercana suele quedar contra la
+		# pared trasera. Una puerta desde la que se ve el destino guía el rodeo.
+		var trip := frame.origin.distance_to(from) + frame.origin.distance_to(to)
+		if target != null and trip < best_trip and frame.origin.distance_to(to) < MAX_RANGE * 0.5 \
+				and absf((frame.origin - to).dot(_up)) < HEIGHT:
+			var eye := frame.origin + _up * 1.15
+			var ray := PhysicsRayQueryParameters3D.create(eye, to + _up * 1.15, PhysicsLayers.WORLD, _exclude)
+			if _space.intersect_ray(ray).is_empty():
+				best_trip = trip
+				via = frame.origin
+				entrance = frame
+		var d := minf(frame.origin.distance_squared_to(from), frame.origin.distance_squared_to(to))
+		if not via.is_finite() and d < closest:
+			closest = d
+			entrance = frame
+	if via.is_finite() or closest < INF:
+		_ax = entrance.basis.x.slide(_up).normalized()
+		_az = _up.cross(_ax).normalized()
+		var across := (entrance.origin - from).dot(_ax)
+		_origin += _ax * (across - roundf(across / CELL) * CELL)
+	return via
+
+
 ## Si se pisa [cell] viniendo de [parent] (ya pisable): suelo a un escalón y sitio para el cuerpo.
 func _walkable(cell: Vector2i, parent: Vector2i) -> bool:
 	if not _ground.has(cell):
 		_ground[cell] = _floor_at(cell, _ground[parent])
-	return _ground[cell] != null
+	if _ground[cell] == null:
+		return false
+	var rise := ((_ground[cell] as Vector3) - (_ground[parent] as Vector3)).dot(_up)
+	return rise <= STEP and rise >= -DROP
 
 
 ## El suelo de [cell] buscado desde la altura de [from] (mundo), o null si no hay o no cabe.
@@ -152,13 +241,13 @@ func _floor_at(cell: Vector2i, from: Variant) -> Variant:
 	if rise > STEP or rise < -DROP:
 		_stats.step += 1
 		return null
-	if _in_doorway(ground):
-		return ground
 	var y := _up
 	var x := y.cross(_ax).normalized()
 	_query.transform = Transform3D(Basis(x, y, x.cross(y)), ground + _up * (0.3 + _capsule.height * 0.5))
 	var hits := _space.intersect_shape(_query, 1)
 	if hits.is_empty():
+		if not _roads.is_empty() and _on_road(ground + _offset):
+			_paved[cell] = true
 		return ground
 	_stats.blocked += 1
 	var name := str((hits[0].collider as Object).get_class()) + ":" + str((hits[0].collider as Node).name) \
@@ -167,14 +256,18 @@ func _floor_at(cell: Vector2i, from: Variant) -> Variant:
 	return null
 
 
-## Si [point] (mundo) está en el hueco de una puerta cerrada.
-func _in_doorway(point: Vector3) -> bool:
-	for door in _doors:
-		if not is_instance_valid(door) or door.open_side != 0:
-			continue
-		var local := door.global_transform.affine_inverse() * point
-		var size := door_size(door)
-		if absf(local.x) < size.x * 0.5 and absf(local.z) < 0.6 and local.y > -0.6 and local.y < size.y:
+## Filtra los tramos una vez por cubo de 6 m, solo donde llega la búsqueda.
+func _on_road(point: Vector3) -> bool:
+	var bin := Vector3i((point / ROAD_BIN).floor())
+	if not _road_bins.has(bin):
+		var center := (Vector3(bin) + Vector3.ONE * 0.5) * ROAD_BIN
+		var near: Array = []
+		for seg: Array in _roads:
+			if SettlementStreets._edge(center, seg) <= ROAD_BIN * sqrt(3.0) * 0.5:
+				near.append(seg)
+		_road_bins[bin] = near
+	for seg: Array in _road_bins[bin]:
+		if SettlementStreets._edge(point, seg) < 0.0:
 			return true
 	return false
 
@@ -191,6 +284,12 @@ func _shorten(cells: Array[Vector2i]) -> PackedVector3Array:
 	out.append(_ground[cells[0]])
 	while i < cells.size() - 1:
 		var j := cells.size() - 1
+		# Conserva la entrada y la salida de la calzada elegida por A*.
+		if not _paved.is_empty():
+			for k in range(i + 1, j):
+				if _paved.has(cells[k]) and (not _paved.has(cells[k - 1]) or not _paved.has(cells[k + 1])):
+					j = k
+					break
 		while j > i + 1 and not _clear(cells[i], cells[j]):
 			j -= 1
 		i = j
@@ -208,8 +307,17 @@ func _clear(a: Vector2i, b: Vector2i) -> bool:
 			continue
 		if not _walkable(cell, previous):
 			return false
+		var step := cell - previous
+		if step.x != 0 and step.y != 0 and (not _walkable(Vector2i(cell.x, previous.y), previous)
+				or not _walkable(Vector2i(previous.x, cell.y), previous)):
+			return false
 		previous = cell
-	return true
+	# También ha de caber entre las muestras, sobre todo al doblar una esquina o cruzar una jamba.
+	_query.transform.origin = (_ground[a] as Vector3) + _up * (0.3 + _capsule.height * 0.5)
+	_query.motion = (_ground[b] as Vector3) - (_ground[a] as Vector3)
+	var clear := _space.cast_motion(_query)[0] >= 1.0
+	_query.motion = Vector3.ZERO
+	return clear
 
 
 # --- Montículo (f mínima arriba) ------------------------------------------------------------------

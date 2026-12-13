@@ -106,7 +106,7 @@ func tick(delta: float, near := false) -> void:
 	_notices()
 
 
-## Ha llegado a [trip] (o no llega): come o bebe allí y mira si le falta ir a otro.
+## Ha llegado a [trip]: come o bebe allí y mira si le falta ir a otro.
 func arrive() -> void:
 	var at := trip
 	trip = null
@@ -205,11 +205,11 @@ func _pack_meal() -> ItemData:
 func _next_trip() -> Node3D:
 	if fed < EAT_BELOW:
 		for feeder in _feeders():
-			if best_food(feeder.inventory) != null:
+			if _c.work.can_visit(feeder) and best_food(feeder.inventory) != null:
 				return feeder
 	if watered < DRINK_BELOW:
 		for trough in _troughs():
-			if trough.water > 0:
+			if _c.work.can_visit(trough) and trough.water > 0:
 				return trough
 	return null
 

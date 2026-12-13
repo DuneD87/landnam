@@ -7,7 +7,7 @@ extends CharacterBody3D
 ##
 ## Las medidas que dependen del cuerpo son variables (las de "Medidas", abajo) que cada uno pone a las
 ## suyas al crearse; lo que cada uno hace a su manera, funciones que cambia (las de "Lo de cada uno", al
-## final: _steer_begin, _swim_changed, _jump_speed...).
+## final: _steer_path, _swim_changed, _jump_speed...).
 
 ## En el suelo empuja hacia él a STICK m/s: sin eso, contra una pared de una construcción deja el suelo
 ## un tick sí y otro no.
@@ -131,6 +131,10 @@ var _released: DynamicGridBody
 var _path := PackedVector3Array()
 var _path_index := 0
 var _path_dest := Vector3.INF
+var _path_target := 0
+var _path_failed := false
+## Reparte las búsquedas de trabajo entre fotogramas si varios colonos llegan a la vez.
+static var _work_search_frame := -1
 var _steer_best := INF
 var _steer_left := REPATH
 var _path_tries := 0
@@ -385,39 +389,60 @@ func _sea_below() -> bool:
 
 # --- Caminos --------------------------------------------------------------------------------------
 
+## Tanto el recorrido largo como el local toleran pequeños cambios de rumbo de la presa.
+func _steer_slack(dest: Vector3, moving: bool) -> float:
+	return maxf(2.0, global_position.distance_to(dest) * 0.3) if moving else 1.0
+
+
+## El destino puede ser un objeto, una posición de trabajo sin objeto (zona, orilla...)
+## o un desplazamiento corriente. Cambiar de uno a otro invalida el camino anterior.
+static func _steer_key(target: Node3D, work_trip: bool) -> int:
+	return target.get_instance_id() if target != null else (-1 if work_trip else 0)
+
+
 ## Hacia dónde andar para llegar a menos de [reach] m (en el plano) de [dest] (mundo): en línea recta y,
 ## si así no se acerca, por un camino (GroundPath). Con [moving], [dest] se mueve (el jugador, una fiera):
 ## no se mide si se acerca (yendo detrás no se acerca aunque ande bien) sino si anda lo que quiere
 ## (_stuck, de _unstick) o tiene una pared delante; y si se mueve, sigue con el camino que llevaba (lo saca
 ## de detrás de la pared) y luego va derecho. Nadando, siempre derecho.
-func steer(dest: Vector3, reach: float, delta: float, moving := false) -> Vector3:
+func steer(dest: Vector3, reach: float, delta: float, moving := false,
+		target: Node3D = null, work_trip := false) -> Vector3:
 	var to_local := _terrain.global_transform.affine_inverse()
 	var from_local := _terrain.global_transform
 	var dest_local := to_local * dest
-	var slack := maxf(2.0, (dest - global_position).length() * 0.3) if moving else 1.0
-	if not _path_dest.is_finite() or _path_dest.distance_to(dest_local) > slack:
-		if not moving or not _path_dest.is_finite():
+	var slack := _steer_slack(dest, moving)
+	var target_id := _steer_key(target, work_trip)
+	var working := target_id != 0
+	if _path_target != target_id or not _path_dest.is_finite() or _path_dest.distance_to(dest_local) > slack:
+		_path_failed = false
+		_look_left = 0.0
+		if not moving or not _path_dest.is_finite() or _path_target != target_id:
 			_path = PackedVector3Array()
+		_path_target = target_id
 		_path_dest = dest_local
 		_path_tries = 0
 		_steer_best = INF
 		_steer_left = REPATH
-	_steer_begin()
 	if _swimming:
 		_path = PackedVector3Array()
 		return _tangent(dest - global_position)
 	var up := up_direction
 	# El punto al que va: el siguiente del camino o, sin camino, el destino.
 	var aim := dest
+	# Al doblar esquinas, 60 cm de holgura bastan para cortar la esquina y engancharse.
+	var tolerance := minf(_waypoint, 0.16) if working else _waypoint
 	while _path_index < _path.size():
 		var point := from_local * _path[_path_index]
-		if (point - global_position).slide(up).length() > _waypoint:
+		if (point - global_position).slide(up).length() > tolerance:
 			aim = point
 			break
 		_path_index += 1
 		_steer_best = INF
 		_steer_left = REPATH
 	if _path_index >= _path.size():
+		if not _path.is_empty() and working:
+			_path_tries = 0
+			_look_left = 0.0
 		_path = PackedVector3Array()
 		_path_index = 0
 	var distance := (aim - global_position).slide(up).length()
@@ -445,20 +470,29 @@ func steer(dest: Vector3, reach: float, delta: float, moving := false) -> Vector
 		_look_left -= delta
 		if _look_left <= 0.0:
 			_look_left = LOOK_EVERY
-			if _blocked_ahead(aim, distance, up):
+			if (target != null and distance <= reach) or _blocked_ahead(aim, distance, up):
 				_steer_left = 0.0
 	if _steer_left <= 0.0 and _path_tries < PATH_TRIES:
+		if working:
+			var frame := Engine.get_physics_frames()
+			if frame == _work_search_frame:
+				return Vector3.ZERO
+			_work_search_frame = frame
 		_path_tries += 1
 		_steer_left = REPATH * 2.0
 		_steer_best = INF
 		_search_cool = REPATH
-		var found := GroundPath.find(self, global_position, dest, up, reach)
+		var found := GroundPath.find(self, global_position, dest, up, reach, target, work_trip)
 		_path = PackedVector3Array()
 		for point in found:
 			_path.append(to_local * point)
 		_path_index = 1 if _path.size() > 1 else 0
+		_path_failed = working and found.is_empty()
+	if _path_failed and working:
+		return Vector3.ZERO
 	if not _path.is_empty():
-		_steer_path(from_local * _path[_path_index])
+		aim = from_local * _path[_path_index]
+		_steer_path(aim)
 		_ledge_drop = GroundPath.DROP + 0.2
 	return _tangent(aim - global_position)
 
@@ -641,11 +675,6 @@ func _may_jump_to_player() -> bool:
 
 ## Empieza o deja de nadar (ya puesto _swimming): lo que tenga que cortar.
 func _swim_changed(_on: bool) -> void:
-	pass
-
-
-## Cada paso de steer, antes de mirar el camino.
-func _steer_begin() -> void:
 	pass
 
 

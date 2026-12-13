@@ -81,6 +81,15 @@ static func set_roads(segments: Array) -> void:
 	_upload()
 
 
+## Solo las calzadas terminadas en el radio de búsqueda de GroundPath (coordenadas canónicas).
+static func finished_roads_near(p: Vector3, radius: float) -> Array:
+	var result: Array = []
+	for seg: Array in _roads:
+		if float(seg[3]) >= 1.0 and _edge(p, seg) <= radius:
+			result.append(seg)
+	return result
+
+
 ## Metros de [p] (canónica) al borde de la calle o la calzada terminada más cercana: negativo dentro,
 ## INF lejos de todas. Lo mismo que settlement_street_edge del shader, sin el ruido del borde.
 static func edge_at(p: Vector3) -> float:

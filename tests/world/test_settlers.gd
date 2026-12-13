@@ -1694,12 +1694,19 @@ func _check_hunt_bow() -> void:
 	deer.perception.set_physics_process(false)
 	deer.global_position = Vector3(18.0, 0.05, 2.0)
 	c.work.duties.set_only(SettlerDuties.make(SettlerWork.Job.HUNT, 0, _local(Vector3(12.0, 0.0, 2.0)), 30.0))
-	await _wait(10.0)
+	# Mide la distancia en el primer disparo. A los 10 s la presa puede haber desaparecido.
+	var distance := 0.0
+	for i in ceili(10.0 * Engine.physics_ticks_per_second / Engine.time_scale):
+		await get_tree().physics_frame
+		if not is_instance_valid(deer):
+			break
+		if c.pack.get_item_count(arrow) < 10:
+			distance = c.global_position.distance_to(deer.global_position)
+			break
 	var shot := 10 - c.pack.get_item_count(arrow)
 	check(c.work.status != SettlerWork.Status.BLOCKED and shot > 0,
 		"caza con el arco: %d flechas tiradas (%s)" % [shot, c.work.describe()])
-	check(c.global_position.distance_to(deer.global_position) > Companion.BOW_MIN,
-		"desde lejos (a %.1f m)" % c.global_position.distance_to(deer.global_position))
+	check(distance > Companion.BOW_MIN, "desde lejos (a %.1f m)" % distance)
 	if is_instance_valid(deer):
 		deer.queue_free()
 	# Otro cazador, con lanza y sin arco: del cofre de herramientas coge el arco y flechas.
