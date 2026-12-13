@@ -121,6 +121,7 @@ func _on_block_removed_hook(_info: Dictionary) -> void:
 func _make_block_wrapper(grid_pos: Vector3i, block_data: BlockData, rotation_basis: Basis, local_xform: Transform3D,
 		material_id: String = "") -> CollisionShape3D:
 	var shape: Shape3D = block_data.collision_shape.duplicate()
+	shape.margin = COLLISION_MARGIN
 	var collider := CollisionShape3D.new()
 	collider.name = "Block_%s_%s" % [grid_id, grid_pos]
 

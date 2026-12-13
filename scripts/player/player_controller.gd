@@ -2760,7 +2760,9 @@ func update_normal_movement(delta: float) -> void:
 	var pre_slide_velocity := velocity
 	move_and_slide()
 
-	if is_on_floor() and not movement.is_swimming:
+	# Un escalón empezado se acaba de subir aunque al alzarse ya no pise el suelo: cortado a medias,
+	# el cuerpo volvía a caer y lo intentaba otra vez (saltitos).
+	if (is_on_floor() or step_up.is_stepping()) and not movement.is_swimming:
 		step_up.try_step_up(delta, gravity_direction, pre_slide_velocity)
 
 	_update_platform_tracking(delta)

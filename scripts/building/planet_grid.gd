@@ -262,6 +262,7 @@ func _create_block_node(grid_pos: Vector3i, block_data: BlockData, rotation_basi
 
 	var collider := CollisionShape3D.new()
 	var shape: Shape3D = block_data.collision_shape.duplicate()
+	shape.margin = COLLISION_MARGIN
 
 	if shape is BoxShape3D:
 		shape.size = shape.size * cell_size

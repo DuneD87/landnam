@@ -173,6 +173,13 @@ func place_block(grid_pos: Vector3i, block_data: BlockData, rotation_basis: Basi
 	return true
 
 
+## Margen de las formas de colisión de los bloques. Jolt usa el margen como radio de redondeo de
+## aristas y vértices (4 cm por defecto): entre dos bloques vecinos quedaba un surco, y el canto
+## redondeado del siguiente se le presentaba al jugador más empinado que floor_max_angle. Subiendo
+## una rampa de 45° se atascaba en cada junta y StepUpSystem lo levantaba a saltos.
+const COLLISION_MARGIN := 0.0
+
+
 ## La malla refleja el eje local antes de girar. La física necesita la misma reflexión en
 ## los puntos convexos: una escala negativa del CollisionShape3D no sirve en Jolt.
 static func _apply_collision_mirror(node: Node3D, mirror_data: Dictionary) -> void:
@@ -619,6 +626,7 @@ func _install_chunk(chunk: Vector3i, mesh: ArrayMesh, boxes: Array[Dictionary]) 
 		else:
 			collider = CollisionShape3D.new()
 			collider.shape = BoxShape3D.new()
+			collider.shape.margin = COLLISION_MARGIN
 			collider.set_meta("grid_id", grid_id)
 			parent.add_child(collider)
 
