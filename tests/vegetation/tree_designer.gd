@@ -85,7 +85,7 @@ func _design(scene_name: String) -> void:
 	add_child(tree)
 	var t0 := Time.get_ticks_usec()
 	Presets.configure(tree, scene_name)
-	var lods: Array = tree.bake_lods()
+	var lods: Array = TreeCrownShading.bake_lods(tree, scene_name)
 	var line := "%s: %.0f ms" % [scene_name, (Time.get_ticks_usec() - t0) / 1000.0]
 	for lod in lods:
 		line += "  %d" % _triangles(lod)

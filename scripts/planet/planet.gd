@@ -1001,7 +1001,7 @@ func _build_tree_packed_scene(scene_instantiated: Node, tree3d) -> Dictionary:
 	var lod_meshes: Array = []
 	var combined_mesh: ArrayMesh
 	if tree3d is Tree3D:
-		lod_meshes = tree3d.bake_lods()
+		lod_meshes = TreeCrownShading.bake_lods(tree3d, scene_instantiated.scene_file_path.get_file().get_basename())
 		combined_mesh = lod_meshes[0]
 	else:
 		combined_mesh = ArrayMesh.new()

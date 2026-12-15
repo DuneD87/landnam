@@ -37,7 +37,7 @@ func _run() -> void:
 		if tree == null:
 			root.free()
 			continue
-		var lods: Array = tree.bake_lods()
+		var lods: Array = TreeCrownShading.bake_lods(tree, scene_name)
 		_check_lods(scene_name, lods)
 		_check(TreeOctaImpostor.has_atlases(scene_name), scene_name + ": atlas de impostor horneados")
 		if TreeOctaImpostor.has_atlases(scene_name):

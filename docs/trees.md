@@ -33,6 +33,33 @@ Datos horneados por vértice (los leen `tree_bark`, `tree_foliage` y `tree_wind`
 | UV2.x | (altura / altura del árbol)² | igual |
 | UV2.y | nivel / 2 | posición a lo largo de la tarjeta |
 
+## Sombreado por matas
+
+`TreeCrownShading` (`scripts/planet/tree_crown_shading.gd`) retoca las mallas que devuelve
+`bake_lods()` antes de usarlas: en el juego (`planet.gd`), en el horneado de impostores, en
+`tree_designer` y en `test_trees`. No cambia vértices ni formato: el coste en GPU es el mismo.
+El código del generador Branching no está en `~/ProceduralPlanetItems` (solo el `.so`), por eso
+es un postproceso en GDScript.
+
+- **Matas**: k-medias (semilla fija) de los centros de las tarjetas del LOD0, con la vertical
+  estirada (`flatten`) para que las coníferas salgan por pisos. La normal de cada tarjeta se
+  mezcla (`normal`, 0,6) con la del campo de metabolas de las matas: cada mata tiene su cara al
+  sol y su panza en sombra, en vez de iluminarse la copa entera como una bola. Gira las normales
+  20-35° de media.
+- **Oclusión**: densidad de hoja del LOD0 en una rejilla (16 celdas en el eje mayor), barrida
+  desde 13 direcciones del cielo sin contar la celda propia (con ella, la punta densa de la
+  picea salía oscura). La oclusión nueva de cada LOD conserva la distribución de la original
+  (misma media: el tono y el relevo al impostor no cambian) ensanchada por `ao_contrast` (1,5) y
+  repartida según esa visibilidad. Por LOD y no una tabla común: el LOD2 salía más claro.
+  Las ramas (no el tronco) toman parte (`wood_ao`).
+- Matas y rejilla salen del LOD0 y valen para todos los LODs. Parámetros por especie en
+  `TreeCrownShading.SPECIES` (picea 22 matas y `flatten` 1,9, pino 14 y 1,5, abedul 14 y 1,2,
+  frondosas 10 y 1,0).
+- Coste de carga: ~110-140 ms por variante (~1,7 s las 14). Cambiar parámetros obliga a
+  rehornear los impostores, como los presets.
+- Medido con `tree_quality_preview --capture` antes y después: brillo medio de las vistas entre
+  −1,3 % y −0,2 % (atardecer −3,6 %, escena muy oscura).
+
 ## Presets y herramientas
 
 Los parámetros de cada especie y variante están en `tools/vegetation/tree_presets.gd`.

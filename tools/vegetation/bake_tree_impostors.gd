@@ -26,7 +26,7 @@ func _ready() -> void:
 		for child in root.get_children():
 			if child is Tree3D:
 				tree = child
-		var lod0: Mesh = tree.bake_lods()[0]
+		var lod0: Mesh = TreeCrownShading.bake_lods(tree, scene_name)[0]
 		# Los caducos llevan además el atlas sin hoja del invierno.
 		var variants := [false, true] if Presets.is_deciduous(scene_name) else [false]
 		for bare in variants:
