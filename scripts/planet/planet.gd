@@ -757,7 +757,7 @@ func _register_tree_item(i: int, item: Dictionary, shared_data: Dictionary, gene
 			var material = lm[0].surface_get_material(s)
 			if material is ShaderMaterial and material.shader.resource_path.ends_with("tree_foliage.gdshader"):
 				foliage = material
-		impostor = TreeOctaImpostor.build_mesh(lm[0], scene_name, foliage)
+		impostor = TreeOctaImpostor.build_mesh(lm[TreeOctaImpostor.SOURCE_LOD], scene_name, foliage)
 	var far_bands: int = SettingsManager.forest_far_bands(int(item.tree_lods.get("far_bands", 2)))
 	var fade: Dictionary = TreeDetailRenderer.impostor_fade()
 	if far_bands > 0:
@@ -819,8 +819,9 @@ func _register_far_tree_item(i: int, item: Dictionary, shared_data: Dictionary,
 		generator_config: Dictionary, graph_functions: Array, impostor: Mesh, band: int, far_band: int, density_factor: float) -> void:
 	var handoff: Vector2 = _tree_band_reach(far_band - 1)
 	var reach: Vector2 = _tree_band_reach(far_band)
+	# Sin paralaje de profundidad: a esta distancia cada árbol son pocos píxeles.
 	var fade := {"fade_in_start": handoff.x, "fade_in_end": handoff.y,
-		"fade_out_start": reach.x, "fade_out_end": reach.y}
+		"fade_out_start": reach.x, "fade_out_end": reach.y, "depth_parallax": false}
 	var data: Dictionary = shared_data.duplicate()
 	data.lod_meshes = _tree_band_meshes([impostor, impostor, impostor, impostor], fade, 0.0)
 	data.lod_ratios = [0.997, 0.998, 0.999, 1.0]

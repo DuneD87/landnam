@@ -213,10 +213,32 @@ no se distingue. Llevar también el LOD1 al impostor solo ahorraba ~0,1 ms más.
 `TreeOctaImpostor` (`scripts/planet/tree_octa_impostor.gd`): 8×8 vistas del hemisferio
 superior de 192 px (horneadas a 384 px) en dos atlas por árbol,
 `textures/planet/vegetation/tree/impostors/<escena>_albedo.png` (color, cobertura) y
-`_normal.png` (normal de copa octaédrica en RG, oclusión en B; importado sin compresión de
-normal map). El shader `tree_octa_impostor` orienta un quad hacia la cámara (hacia la luz en
+`_normal.png` (normal de copa octaédrica en RG, oclusión en B, profundidad en A; importado sin
+compresión de normal map y sin `fix_alpha_border`, que reescribía el color donde la profundidad
+es 0). El shader `tree_octa_impostor` orienta un quad hacia la cámara (hacia la luz en
 el pase de sombras), mezcla las cuatro vistas vecinas y se ilumina con el sol real con el
 mismo modelo que el follaje, así que el bosque lejano cambia con la hora como el cercano.
+
+### Horneado desde el LOD2 y profundidad
+
+- Se hornea el **LOD2** (`TreeOctaImpostor.SOURCE_LOD`), la malla a la que releva a 150 m, no
+  el LOD0. Las tarjetas del LOD2 son más grandes y miran más hacia fuera: con el LOD0 el
+  impostor salía un 11-14 % más estrecho y con ~20 % menos de copa, y la copa encogía al
+  cruzar el relevo. Ahora el ancho queda entre +0 y +5 %.
+- **Profundidad** (A del atlas de normales): 0,5 es el plano del centro y 1 un radio hacia la
+  vista; fuera de la silueta vale 0,5. Cada vista se lee donde el rayo de la cámara cruza su
+  plano, corregido con la profundidad del punto (paralaje): las cuatro vistas coinciden en vez
+  de superponerse desplazadas. La profundidad se lee una sola vez, en la vista que más pesa
+  (en las cuatro costaba +22 % en el bosque visto desde arriba). Las bandas lejanas la apagan
+  (`depth_parallax`).
+- `LIGHT_VERTEX` lleva la luz y la sombra al punto de la copa en el rayo, no al quad. El quad
+  visible está adelantado 0,25 radios y el de sombra pasa por el centro: mirando hacia el sol,
+  el impostor entero quedaba a la sombra de su propio quad. Con el sol de frente el pino pasó
+  de −7 a −1 niveles de brillo respecto a su LOD2.
+- Coste (RX 9070, `--perf` en megaciclos con el reloj leído en cada fotograma, 2 rondas
+  alternas): +0,04-0,06 Mc en las tres vistas, unas +0,02 ms.
+- Queda: el manzano sale como impostor ~10 % más claro que su LOD2 (sus huecos y tarjetas
+  interiores muy oscuros se promedian en el atlas).
 
 ### Color y detalle de las copas
 

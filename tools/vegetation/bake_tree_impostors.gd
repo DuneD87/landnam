@@ -1,7 +1,7 @@
 extends Node
 
 ## Hornea los atlas de impostor octaédrico de los árboles Branching a partir de sus escenas
-## (LOD0 con los materiales de juego). Necesita renderer: no usar --headless.
+## (TreeOctaImpostor.SOURCE_LOD con los materiales de juego). Necesita renderer: no usar --headless.
 ##   godot --path . res://tools/vegetation/bake_tree_impostors.tscn [-- --only=olive_01]
 ## Rehornear tras cambiar los presets o las texturas de un árbol. Los caducos hornean también
 ## el atlas sin hoja (<escena>_bare_*.png).
@@ -26,11 +26,11 @@ func _ready() -> void:
 		for child in root.get_children():
 			if child is Tree3D:
 				tree = child
-		var lod0: Mesh = TreeCrownShading.bake_lods(tree, scene_name)[0]
+		var source: Mesh = TreeCrownShading.bake_lods(tree, scene_name)[TreeOctaImpostor.SOURCE_LOD]
 		# Los caducos llevan además el atlas sin hoja del invierno.
 		var variants := [false, true] if Presets.is_deciduous(scene_name) else [false]
 		for bare in variants:
-			var atlases: Dictionary = await TreeOctaImpostor.bake(lod0, self, bare)
+			var atlases: Dictionary = await TreeOctaImpostor.bake(source, self, bare)
 			var paths := TreeOctaImpostor.atlas_paths(scene_name, bare)
 			atlases.albedo.save_png(paths[0])
 			atlases.normal.save_png(paths[1])

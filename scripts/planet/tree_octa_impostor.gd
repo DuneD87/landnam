@@ -3,15 +3,21 @@ extends RefCounted
 
 ## Impostores octaédricos de los árboles Branching.
 ##
-## El horneado (bake) fotografía el LOD0 desde FRAMES×FRAMES direcciones del hemisferio
+## El horneado (bake) fotografía el LOD2 (SOURCE_LOD) desde FRAMES×FRAMES direcciones del hemisferio
 ## superior en dos atlas: color con cobertura, y normal de copa (octaédrica, RG) con la
-## oclusión (B). Los árboles caducos llevan otro par horneado sin hoja (_bare), que el impostor
+## oclusión (B) y la profundidad (A: 0,5 = plano del centro, 1 = un radio hacia la vista; la
+## usa el impostor para casar las vistas y para iluminar la copa en su sitio). Los árboles caducos llevan otro par horneado sin hoja (_bare), que el impostor
 ## mezcla con el normal según la estación (shaders/lib/season.gdshaderinc).
 ## Lo lanza tools/vegetation/bake_tree_impostors.gd y los atlas se guardan
 ## junto a las texturas de árbol: hornear 64 vistas en cada arranque tardaría segundos.
 ## En juego, build_mesh() crea el quad y el material de tree_octa_impostor.gdshader.
 ## La codificación es la de shaders/lib/octahedral.gdshaderinc.
 
+## LOD que se hornea: el del relevo (TreeDetailRenderer pasa del LOD2 al impostor). Con el
+## LOD0 el impostor salía un 11-14 % más estrecho y con un 13-27 % menos de copa que el LOD2
+## (sus tarjetas son más grandes y miran más hacia fuera): la copa encogía al cruzar los 150 m.
+## Horneado y juego deben usar este mismo LOD (bounds() fija el quad).
+const SOURCE_LOD := 2
 const FRAMES := 8
 const FRAME_PX := 192
 const BAKE_SUPERSAMPLE := 2
@@ -69,9 +75,9 @@ static func frame_basis(d: Vector3) -> Basis:
 	return Basis(right, up, d)
 
 
-static func build_mesh(lod0: Mesh, scene_name: String, foliage_material: ShaderMaterial) -> ArrayMesh:
+static func build_mesh(source: Mesh, scene_name: String, foliage_material: ShaderMaterial) -> ArrayMesh:
 	var paths := atlas_paths(scene_name)
-	var b := bounds(lod0)
+	var b := bounds(source)
 	var material := ShaderMaterial.new()
 	material.shader = IMPOSTOR_SHADER
 	material.set_shader_parameter("leaf_clusters", LEAF_CLUSTERS)
@@ -108,7 +114,7 @@ static func build_mesh(lod0: Mesh, scene_name: String, foliage_material: ShaderM
 	return mesh
 
 
-## Hornea los dos atlas de `mesh` (LOD0 con sus materiales de juego). `host` debe estar en
+## Hornea los dos atlas de `mesh` (SOURCE_LOD con sus materiales de juego). `host` debe estar en
 ## el árbol de escena. `bare`: sin la hoja de las tarjetas (atlas de invierno de los caducos).
 ## Devuelve {"albedo": Image, "normal": Image}.
 static func bake(mesh: Mesh, host: Node, bare: bool = false) -> Dictionary:
@@ -154,10 +160,11 @@ static func bake(mesh: Mesh, host: Node, bare: bool = false) -> Dictionary:
 	viewports[0].add_child(root)
 
 	var result := {}
-	for mode in 2:
+	for mode in 3:
 		for s in mesh.get_surface_count():
 			var material: ShaderMaterial = bake_materials[s]
 			material.set_shader_parameter("mode", mode)
+			material.set_shader_parameter("bake_radius", radius)
 			inst.set_surface_override_material(s, material)
 		for vp in viewports:
 			vp.render_target_update_mode = SubViewport.UPDATE_ONCE
@@ -171,9 +178,21 @@ static func bake(mesh: Mesh, host: Node, bare: bool = false) -> Dictionary:
 			img.resize(FRAME_PX, FRAME_PX, Image.INTERPOLATE_LANCZOS)
 			atlas.blit_rect(img, Rect2i(0, 0, FRAME_PX, FRAME_PX),
 				Vector2i((k % FRAMES) * FRAME_PX, (k / FRAMES) * FRAME_PX))
-		result["albedo" if mode == 0 else "normal"] = atlas
+		result[["albedo", "normal", "depth"][mode]] = atlas
 	for vp in viewports:
 		vp.queue_free()
+	# La profundidad (mode 2, en R) va al alfa del atlas de normales, que no se usaba. Fuera de la
+	# silueta vale 0,5 (el plano del centro): el impostor lee la profundidad antes de saber si el
+	# rayo toca la copa, y con 0 los rayos del borde se desplazaban hacia dentro (silueta inflada).
+	var normal_data: PackedByteArray = result.normal.get_data()
+	var depth_data: PackedByteArray = result.depth.get_data()
+	var albedo_data: PackedByteArray = result.albedo.get_data()
+	for i in range(0, normal_data.size(), 4):
+		var coverage := albedo_data[i + 3] / 255.0
+		normal_data[i + 3] = int(round(lerpf(128.0, depth_data[i], coverage)))
+	result.normal = Image.create_from_data(result.normal.get_width(), result.normal.get_height(), false,
+		Image.FORMAT_RGBA8, normal_data)
+	result.erase("depth")
 	return result
 
 

@@ -5,6 +5,10 @@
 //  vistas horneadas más cercanas a la dirección de observación. Se ilumina con el sol real
 //  a partir de la normal de copa horneada, con el mismo modelo que el follaje: el bosque
 //  lejano se dora, se oscurece y hace sombra igual que el cercano.
+//  Profundidad (alfa del atlas de normales): cada vista se lee donde el rayo de la cámara cruza
+//  su plano, corregido con la profundidad horneada (paralaje), así las cuatro vistas coinciden
+//  en vez de superponerse desplazadas; y la luz y la sombra se evalúan en ese punto de la copa
+//  (LIGHT_VERTEX), no en el quad.
 //  Atlas: tools/vegetation/bake_tree_impostors.gd. Malla y parámetros:
 //  scripts/planet/tree_octa_impostor.gd.
 // =============================================================================
@@ -61,15 +65,22 @@ uniform float shadow_retreat : hint_range(0.0, 1.0, 0.01) = 0.0;
 // visible: desde el LOD2 la sombra del árbol la proyecta este quad, visto desde la luz, en
 // vez de la geometría (el LOD2 no proyecta; sus ~4.000 árboles eran 12 M de primitivas y
 // ~1 ms en las cascadas). 0/0 = la misma entrada que el impostor visible.
+// Paralaje con la profundidad horneada (nitidez al mezclar vistas). Las bandas lejanas (5 y 6,
+// Planet._register_far_tree_item) la apagan: allí cada árbol son pocos píxeles. LIGHT_VERTEX
+// sigue en todas: sin él el tono cambiaría en el relevo de bandas.
+uniform bool depth_parallax = true;
 uniform float shadow_fade_in_start = 0.0;
 uniform float shadow_fade_in_end = 0.0;
 
 varying vec2 v_band;
 varying vec4 v_tint;
-varying vec2 v_uv0;
-varying vec2 v_uv1;
-varying vec2 v_uv2;
-varying vec2 v_uv3;
+// UV de cada vista donde el rayo cruza su plano (profundidad 0,5) y su desplazamiento por
+// unidad de profundidad codificada (constante en el quad). Empaquetadas de dos en dos: cada
+// varying ocupa un hueco aunque sea vec2, y el máximo es 32.
+varying vec4 v_uv01;
+varying vec4 v_uv23;
+varying flat vec4 v_slope01;
+varying flat vec4 v_slope23;
 varying flat vec4 v_cells01;
 varying flat vec4 v_cells23;
 varying flat vec4 v_weights;
@@ -85,12 +96,22 @@ varying vec3 v_basis_x;
 varying vec3 v_basis_y;
 varying vec3 v_basis_z;
 
-vec2 frame_uv(vec2 cell, vec3 offset) {
-	vec3 d = hemi_oct_decode(cell / float(frames - 1));
+// Rayo de vista (dirección -view, desde el punto `rel` del quad relativo al centro) en la vista
+// `cell`: uv donde cruza el plano de la vista (por el centro) y cuánto se desplaza esa uv por
+// unidad de profundidad codificada (0,5 por radio). La vista horneada es ortográfica a lo largo
+// de su eje di: un punto de la copa a altura h sobre el plano cae en la uv de su proyección.
+vec2 frame_ray(vec2 cell, vec3 rel, vec3 view, out vec2 slope) {
+	vec3 di = hemi_oct_decode(cell / float(frames - 1));
 	vec3 right;
 	vec3 up;
-	oct_frame_basis(d, right, up);
-	return vec2(dot(offset, right), -dot(offset, up)) / (2.0 * radius) + 0.5;
+	oct_frame_basis(di, right, up);
+	float k = max(dot(view, di), 0.25);
+	vec2 a = vec2(dot(rel, right), -dot(rel, up));
+	vec2 along = vec2(dot(view, right), -dot(view, up));
+	// Punto del rayo rel - view * t: altura dot(rel, di) - t * k sobre el plano de la vista.
+	float t_plane = dot(rel, di) / k;
+	slope = along / k;
+	return (a - along * t_plane) / (2.0 * radius) + 0.5;
 }
 
 void vertex() {
@@ -157,10 +178,15 @@ void vertex() {
 		// El patrón se ancla al quad y varía por pie, nunca a la pantalla.
 		UV = UV * 4.0 + vec2(seed, hue);
 	}
-	v_uv0 = frame_uv(v_cells01.xy, offset);
-	v_uv1 = frame_uv(v_cells01.zw, offset);
-	v_uv2 = frame_uv(v_cells23.xy, offset);
-	v_uv3 = frame_uv(v_cells23.zw, offset);
+	vec3 rel = VERTEX - center;
+	vec2 s0;
+	vec2 s1;
+	vec2 s2;
+	vec2 s3;
+	v_uv01 = vec4(frame_ray(v_cells01.xy, rel, d, s0), frame_ray(v_cells01.zw, rel, d, s1));
+	v_uv23 = vec4(frame_ray(v_cells23.xy, rel, d, s2), frame_ray(v_cells23.zw, rel, d, s3));
+	v_slope01 = vec4(s0, s1);
+	v_slope23 = vec4(s2, s3);
 
 	vertex_position_global = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	planet_normal = normalize(vertex_position_global - planet_position);
@@ -172,22 +198,29 @@ void vertex() {
 
 // season: 0 = sin estaciones (solo el atlas con hoja), 1 = mezcla por manchas, 2 = solo el atlas
 // sin hoja. leaf_stage acumula (etapa de otoño, peso) de los píxeles de hoja.
-void sample_frame(vec2 cell, vec2 uv, float weight, int season, vec2 state, inout vec4 color,
-		inout vec4 normal_ao, inout vec2 leaf_stage) {
-	if (weight <= 0.0 || any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) {
+// parallax: desplazamiento de la uv por la profundidad del punto de la copa (frame_ray × la
+// profundidad leída en la vista dominante); vec2(0) = sin paralaje (sombras).
+// depth acumula la profundidad codificada del punto leído, ponderada como el color.
+void sample_frame(vec2 cell, vec2 uv, vec2 parallax, float weight, int season, vec2 state, inout vec4 color,
+		inout vec4 normal_ao, inout vec2 leaf_stage, inout float depth) {
+	if (weight <= 0.0) {
+		return;
+	}
+	uv += parallax;
+	if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) {
 		return;
 	}
 	vec2 atlas_uv = (cell + uv) / float(frames);
 	vec4 c;
-	vec3 n;
+	vec4 n;
 	float leaf = 0.0;
 	float stage = 0.0;
 	if (season == 2) {
 		c = texture(bare_albedo_atlas, atlas_uv);
-		n = texture(bare_normal_atlas, atlas_uv).rgb;
+		n = texture(bare_normal_atlas, atlas_uv);
 	} else {
 		c = texture(albedo_atlas, atlas_uv);
-		n = texture(normal_atlas, atlas_uv).rgb;
+		n = texture(normal_atlas, atlas_uv);
 		if (season == 1) {
 			// Las tarjetas son manchas de ruido en la vista, del tamaño de un ramillete.
 			float noise = climate_value_noise(vec3(uv * SEASON_IMPOSTOR_CELLS, dot(cell, vec2(1.0, 8.0)) * 3.7));
@@ -195,7 +228,7 @@ void sample_frame(vec2 cell, vec2 uv, float weight, int season, vec2 state, inou
 			leaf = season_leaf_mask(c.rgb, leaf_mask_edges);
 			if (leaf > 0.5 && card.x < 0.5) {
 				c = texture(bare_albedo_atlas, atlas_uv);
-				n = texture(bare_normal_atlas, atlas_uv).rgb;
+				n = texture(bare_normal_atlas, atlas_uv);
 				leaf = 0.0;
 			}
 			stage = card.y;
@@ -208,6 +241,7 @@ void sample_frame(vec2 cell, vec2 uv, float weight, int season, vec2 state, inou
 	// extremos opuestos del atlas RG. Mezclar direcciones en espacio local.
 	normal_ao += vec4(oct_normal_decode(n.xy), n.z) * w;
 	leaf_stage += vec2(stage, 1.0) * leaf * w;
+	depth += n.w * w;
 }
 
 void fragment() {
@@ -217,6 +251,7 @@ void fragment() {
 	vec4 color = vec4(0.0);
 	vec4 normal_ao = vec4(0.0);
 	vec2 leaf_stage = vec2(0.0);
+	float depth = 0.0;
 	vec2 state = v_snow_climate.zw;
 	int season = 0;
 	float cover = 1.0;
@@ -229,17 +264,31 @@ void fragment() {
 		// por fragmento eran ~1,6 ms de GPU en un bosque (miles de quads recortados por alfa en
 		// las cascadas), sin diferencia visible en la sombra.
 		vec2 cell = v_cells01.xy;
-		vec2 uv = v_uv0;
+		vec2 uv = v_uv01.xy;
 		float best = v_weights.x;
-		if (v_weights.y > best) { best = v_weights.y; cell = v_cells01.zw; uv = v_uv1; }
-		if (v_weights.z > best) { best = v_weights.z; cell = v_cells23.xy; uv = v_uv2; }
-		if (v_weights.w > best) { cell = v_cells23.zw; uv = v_uv3; }
-		sample_frame(cell, uv, 1.0, season, state, color, normal_ao, leaf_stage);
+		if (v_weights.y > best) { best = v_weights.y; cell = v_cells01.zw; uv = v_uv01.zw; }
+		if (v_weights.z > best) { best = v_weights.z; cell = v_cells23.xy; uv = v_uv23.xy; }
+		if (v_weights.w > best) { cell = v_cells23.zw; uv = v_uv23.zw; }
+		sample_frame(cell, uv, vec2(0.0), 1.0, season, state, color, normal_ao, leaf_stage, depth);
 	} else {
-		sample_frame(v_cells01.xy, v_uv0, v_weights.x, season, state, color, normal_ao, leaf_stage);
-		sample_frame(v_cells01.zw, v_uv1, v_weights.y, season, state, color, normal_ao, leaf_stage);
-		sample_frame(v_cells23.xy, v_uv2, v_weights.z, season, state, color, normal_ao, leaf_stage);
-		sample_frame(v_cells23.zw, v_uv3, v_weights.w, season, state, color, normal_ao, leaf_stage);
+		// La profundidad del punto de la copa se lee una vez, en la vista que más pesa y donde el
+		// rayo cruza su plano. Vale para las cuatro: las vecinas están a menos de ~25°. Leerla en
+		// cada vista costaba +22 % en el bosque visto desde arriba (casi todo impostores).
+		vec2 cell = v_cells01.xy;
+		vec2 uv = v_uv01.xy;
+		float best = v_weights.x;
+		if (v_weights.y > best) { best = v_weights.y; cell = v_cells01.zw; uv = v_uv01.zw; }
+		if (v_weights.z > best) { best = v_weights.z; cell = v_cells23.xy; uv = v_uv23.xy; }
+		if (v_weights.w > best) { cell = v_cells23.zw; uv = v_uv23.zw; }
+		float h = 0.0;
+		if (depth_parallax) {
+			vec2 guess_uv = (cell + clamp(uv, vec2(0.0), vec2(1.0))) / float(frames);
+			h = (season == 2 ? texture(bare_normal_atlas, guess_uv).a : texture(normal_atlas, guess_uv).a) - 0.5;
+		}
+		sample_frame(v_cells01.xy, v_uv01.xy, v_slope01.xy * h, v_weights.x, season, state, color, normal_ao, leaf_stage, depth);
+		sample_frame(v_cells01.zw, v_uv01.zw, v_slope01.zw * h, v_weights.y, season, state, color, normal_ao, leaf_stage, depth);
+		sample_frame(v_cells23.xy, v_uv23.xy, v_slope23.xy * h, v_weights.z, season, state, color, normal_ao, leaf_stage, depth);
+		sample_frame(v_cells23.zw, v_uv23.zw, v_slope23.zw * h, v_weights.w, season, state, color, normal_ao, leaf_stage, depth);
 	}
 	// Dos vistas no siempre coinciden en las ramas finas. Compensar la
 	// cobertura perdida al mezclarlas, sobre todo en el atlas sin hojas.
@@ -259,6 +308,12 @@ void fragment() {
 	}
 	color.rgb /= color.a;
 	float crown_ao = normal_ao.w / color.a;
+	if (!IN_SHADOW_PASS) {
+		// Punto de la copa en el rayo: el quad está adelantado 0,25 radios; la profundidad
+		// codificada 0,5 es el plano del centro y cada 0,5 un radio hacia la vista.
+		float behind_quad = radius * (0.25 - (depth / color.a - 0.5) * 2.0);
+		LIGHT_VERTEX = VERTEX + normalize(VERTEX) * behind_quad * length(v_basis_x);
+	}
 	vec3 n_object = dot(normal_ao.xyz, normal_ao.xyz) > 0.000001
 		? normalize(normal_ao.xyz) : vec3(0.0, 1.0, 0.0);
 	NORMAL = normalize(mat3(v_basis_x, v_basis_y, v_basis_z) * n_object);
