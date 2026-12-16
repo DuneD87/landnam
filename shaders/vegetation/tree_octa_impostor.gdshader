@@ -86,8 +86,9 @@ varying vec4 v_uv01;
 varying vec4 v_uv23;
 varying flat vec4 v_slope01;
 varying flat vec4 v_slope23;
-varying flat vec4 v_cells01;
-varying flat vec4 v_cells23;
+// Las cuatro vistas son vecinas. Basta transmitir la celda de origen del grupo
+// o la única celda elegida para proyectar la sombra.
+varying flat vec2 v_cell;
 varying flat vec4 v_weights;
 // Oclusión, nieve y máscara de hojas para la luz difusa del interior.
 varying vec3 v_ao_snow_leaf;
@@ -177,28 +178,30 @@ void vertex() {
 		vec2 grid = hemi_oct_encode(d) * float(frames - 1);
 		vec2 cell0 = clamp(floor(grid), vec2(0.0), vec2(float(frames - 2)));
 		vec2 f = clamp(grid - cell0, 0.0, 1.0);
-		v_cells01 = vec4(cell0, cell0 + vec2(1.0, 0.0));
-		v_cells23 = vec4(cell0 + vec2(0.0, 1.0), cell0 + vec2(1.0, 1.0));
-		v_weights = vec4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
-		// Dar prioridad a la vista más frontal sin saltar al pasar de una a otra.
-		// La sombra ya escoge una sola vista.
-		if (!IN_SHADOW_PASS) {
+		vec3 rel = VERTEX - center;
+		vec2 s0;
+		if (IN_SHADOW_PASS) {
+			// El peso bilineal máximo elige en cada eje la celda más cercana.
+			// En empate conservar la primera, igual que al comparar los cuatro pesos.
+			v_cell = cell0 + vec2(greaterThan(f, vec2(0.5)));
+			v_uv01.xy = frame_ray(v_cell, rel, d, s0);
+		} else {
+			v_cell = cell0;
 			// El peso cae a cero antes del borde para omitir lecturas marginales.
-			vec4 w = max(v_weights - 0.055, vec4(0.0));
+			vec4 w = vec4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
+			w = max(w - 0.055, vec4(0.0));
 			v_weights = w * (0.25 + w);
 			v_weights /= dot(v_weights, vec4(1.0));
 			// El patrón se ancla al quad y varía por pie, nunca a la pantalla.
 			UV = UV * 4.0 + vec2(seed, hue);
+			vec2 s1;
+			vec2 s2;
+			vec2 s3;
+			v_uv01 = vec4(frame_ray(cell0, rel, d, s0), frame_ray(cell0 + vec2(1.0, 0.0), rel, d, s1));
+			v_uv23 = vec4(frame_ray(cell0 + vec2(0.0, 1.0), rel, d, s2), frame_ray(cell0 + vec2(1.0), rel, d, s3));
+			v_slope01 = vec4(s0, s1);
+			v_slope23 = vec4(s2, s3);
 		}
-		vec3 rel = VERTEX - center;
-		vec2 s0;
-		vec2 s1;
-		vec2 s2;
-		vec2 s3;
-		v_uv01 = vec4(frame_ray(v_cells01.xy, rel, d, s0), frame_ray(v_cells01.zw, rel, d, s1));
-		v_uv23 = vec4(frame_ray(v_cells23.xy, rel, d, s2), frame_ray(v_cells23.zw, rel, d, s3));
-		v_slope01 = vec4(s0, s1);
-		v_slope23 = vec4(s2, s3);
 
 		vertex_position_global = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 		planet_normal = normalize(vertex_position_global - planet_position);
@@ -276,32 +279,26 @@ void fragment() {
 		// En la sombra basta la silueta del frame que más pesa. Las cuatro lecturas del atlas
 		// por fragmento eran ~1,6 ms de GPU en un bosque (miles de quads recortados por alfa en
 		// las cascadas), sin diferencia visible en la sombra.
-		vec2 cell = v_cells01.xy;
-		vec2 uv = v_uv01.xy;
-		float best = v_weights.x;
-		if (v_weights.y > best) { best = v_weights.y; cell = v_cells01.zw; uv = v_uv01.zw; }
-		if (v_weights.z > best) { best = v_weights.z; cell = v_cells23.xy; uv = v_uv23.xy; }
-		if (v_weights.w > best) { cell = v_cells23.zw; uv = v_uv23.zw; }
-		sample_frame(cell, uv, vec2(0.0), 1.0, season, state, color, normal_ao, leaf_stage, depth);
+		sample_frame(v_cell, v_uv01.xy, vec2(0.0), 1.0, season, state, color, normal_ao, leaf_stage, depth);
 	} else {
 		// La profundidad del punto de la copa se lee una vez, en la vista que más pesa y donde el
 		// rayo cruza su plano. Vale para las cuatro: las vecinas están a menos de ~25°. Leerla en
 		// cada vista costaba +22 % en el bosque visto desde arriba (casi todo impostores).
-		vec2 cell = v_cells01.xy;
+		vec2 cell = v_cell;
 		vec2 uv = v_uv01.xy;
 		float best = v_weights.x;
-		if (v_weights.y > best) { best = v_weights.y; cell = v_cells01.zw; uv = v_uv01.zw; }
-		if (v_weights.z > best) { best = v_weights.z; cell = v_cells23.xy; uv = v_uv23.xy; }
-		if (v_weights.w > best) { cell = v_cells23.zw; uv = v_uv23.zw; }
+		if (v_weights.y > best) { best = v_weights.y; cell = v_cell + vec2(1.0, 0.0); uv = v_uv01.zw; }
+		if (v_weights.z > best) { best = v_weights.z; cell = v_cell + vec2(0.0, 1.0); uv = v_uv23.xy; }
+		if (v_weights.w > best) { cell = v_cell + vec2(1.0); uv = v_uv23.zw; }
 		float h = 0.0;
 		if (depth_parallax) {
 			vec2 guess_uv = (cell + clamp(uv, vec2(0.0), vec2(1.0))) / float(frames);
 			h = (season == 2 ? texture(bare_normal_atlas, guess_uv).a : texture(normal_atlas, guess_uv).a) - 0.5;
 		}
-		sample_frame(v_cells01.xy, v_uv01.xy, v_slope01.xy * h, v_weights.x, season, state, color, normal_ao, leaf_stage, depth);
-		sample_frame(v_cells01.zw, v_uv01.zw, v_slope01.zw * h, v_weights.y, season, state, color, normal_ao, leaf_stage, depth);
-		sample_frame(v_cells23.xy, v_uv23.xy, v_slope23.xy * h, v_weights.z, season, state, color, normal_ao, leaf_stage, depth);
-		sample_frame(v_cells23.zw, v_uv23.zw, v_slope23.zw * h, v_weights.w, season, state, color, normal_ao, leaf_stage, depth);
+		sample_frame(v_cell, v_uv01.xy, v_slope01.xy * h, v_weights.x, season, state, color, normal_ao, leaf_stage, depth);
+		sample_frame(v_cell + vec2(1.0, 0.0), v_uv01.zw, v_slope01.zw * h, v_weights.y, season, state, color, normal_ao, leaf_stage, depth);
+		sample_frame(v_cell + vec2(0.0, 1.0), v_uv23.xy, v_slope23.xy * h, v_weights.z, season, state, color, normal_ao, leaf_stage, depth);
+		sample_frame(v_cell + vec2(1.0), v_uv23.zw, v_slope23.zw * h, v_weights.w, season, state, color, normal_ao, leaf_stage, depth);
 	}
 	// Dos vistas no siempre coinciden en las ramas finas. Compensar la
 	// cobertura perdida al mezclarlas, sobre todo en el atlas sin hojas.

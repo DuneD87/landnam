@@ -110,7 +110,8 @@ var _depth_buffer: VoxelBuffer = null
 var _ground_generator: VoxelGeneratorGraph = null
 var _ground_buffer: VoxelBuffer = null
 
-func _build_generator(generator_config: Dictionary, graph_functions: Array, lod_index: int = 0) -> VoxelInstanceGenerator:
+func _build_generator(generator_config: Dictionary, graph_functions: Array, lod_index: int = 0,
+		graph_cache: Dictionary = {}) -> VoxelInstanceGenerator:
 	var generator : VoxelInstanceGenerator = VoxelInstanceGenerator.new()
 
 	# El modo llega como string del JSON y se resuelve contra el enum real del módulo, así
@@ -179,6 +180,43 @@ func _build_generator(generator_config: Dictionary, graph_functions: Array, lod_
 			generator.noise_threshold = float(noise_config.threshold)
 		if noise_config.has("falloff"):
 			generator.noise_falloff = float(noise_config.falloff)
+
+	# La altura, la semilla y el ajuste al SDF son propios de cada item. El grafo de
+	# densidad es común a todas las variantes del mismo generador y banda de siembra.
+	# La caché solo vive durante esta carga del planeta. Asignar noise_graph de nuevo
+	# recompilaría el grafo y volvería a procesar todas las imágenes de los claros.
+	var patch_noise := generator.noise != null and generator.noise_threshold != 0.0
+	var key := [generator_config.get("name", ""), lod_index]
+	var graph: VoxelGraphFunction = graph_cache.get(key)
+	if graph == null:
+		graph = _build_density_graph(generator_config, graph_functions, lod_index, patch_noise)
+		generator.noise_graph = graph
+		if graph != null and generator.has_method("set_precompiled_noise_graph"):
+			graph_cache[key] = graph
+	else:
+		generator.call("set_precompiled_noise_graph", graph)
+	if graph != null:
+		if patch_noise:
+			generator.noise = null
+			generator.noise_threshold = 0.0
+			generator.noise_falloff = 0.0
+		if not _trail_field.is_empty() and not generator_config.has("trail_clearance") \
+				and bool(generator_config.get("trail_filter", true)):
+			generator.voxel_texture_filter_enabled = true
+			generator.voxel_texture_filter_array = PackedInt32Array([TrailGenerator.OPEN_LAYER])
+			generator.voxel_texture_filter_threshold = 0.5
+
+		var noise_id = graph.find_node_by_name(&"Noise_01")
+		if noise_id:
+			if graph.get_node_type_id(noise_id) != VoxelGraphFunction.NODE_FAST_NOISE_3D:
+				push_error("El nodo 'Noise_01' no es de tipo FastNoise3D")
+				return
+
+	return generator
+
+
+func _build_density_graph(generator_config: Dictionary, graph_functions: Array, lod_index: int,
+		patch_noise: bool) -> VoxelGraphFunction:
 	var noise_graph: VoxelGraphFunction = null
 	if generator_config.has("noise_graph"):
 		for graph_func in graph_functions:
@@ -192,11 +230,8 @@ func _build_generator(generator_config: Dictionary, graph_functions: Array, lod_
 	# Con noise_threshold puesto, el módulo deja de aplicar el noise_graph (y el propio ruido): la
 	# máscara de bioma no filtraba nada y la hierba y los árboles del bioma verde salían en el
 	# desierto y en la nieve. Esas manchas se evalúan entonces dentro del grafo.
-	if noise_graph != null and generator.noise != null and generator.noise_threshold != 0.0:
+	if noise_graph != null and patch_noise:
 		noise_graph = _with_patch_noise(noise_graph, generator_config.noise)
-		generator.noise = null
-		generator.noise_threshold = 0.0
-		generator.noise_falloff = 0.0
 	# Banda del campo de frío: "climate": {"min": 41, "max": 53, "soft": 1.5} (grados, ver
 	# ClimateField). Sin "min" o "max" ese lado queda abierto: el bioma verde lleva solo "max" y se
 	# para donde empieza la taiga.
@@ -216,10 +251,6 @@ func _build_generator(generator_config: Dictionary, graph_functions: Array, lod_
 				# Y el claro de los poblados (SettlementField), en el mismo grafo y con las mismas bandas.
 				if not _settlement_field.is_empty() and bool(generator_config.get("settlement_clearance", true)):
 					noise_graph = SettlementField.clear_vegetation(noise_graph, _settlement_field.clear, radius)
-		elif bool(generator_config.get("trail_filter", true)):
-			generator.voxel_texture_filter_enabled = true
-			generator.voxel_texture_filter_array = PackedInt32Array([TrailGenerator.OPEN_LAYER])
-			generator.voxel_texture_filter_threshold = 0.5
 	# Probabilidad de quedarse con cada instancia: "chance": 0.2. Por área (EMIT_FROM_FACES), el módulo
 	# no sortea: suma el área de los triángulos de cada bloque de malla y pone una instancia cada
 	# 1/density m², con la cuenta a cero en cada bloque; una densidad por debajo de 1 / (área del
@@ -228,18 +259,8 @@ func _build_generator(generator_config: Dictionary, graph_functions: Array, lod_
 	# multiplica la salida por √chance.
 	if noise_graph != null and generator_config.has("chance"):
 		noise_graph = _with_chance(noise_graph, float(generator_config.chance))
-	# Se asigna ya terminado: el módulo compila el grafo al asignarlo y no ve cambios posteriores.
-	generator.noise_graph = noise_graph
+	return noise_graph
 
-	var graph_function = generator.noise_graph
-	if graph_function:
-		var noise_id = graph_function.find_node_by_name(&"Noise_01")
-		if noise_id:
-			if graph_function.get_node_type_id(noise_id) != VoxelGraphFunction.NODE_FAST_NOISE_3D:
-				push_error("El nodo 'Noise_01' no es de tipo FastNoise3D")
-				return
-
-	return generator
 
 func _build_tree_collision(trunk_inst: MeshInstance3D, radius: float) -> CollisionShape3D:
 
@@ -585,8 +606,10 @@ func _load_vegetation() -> void:
 	# (fire-and-forget): la vegetación se registra en los primeros frames sin bloquear la
 	# carga del planeta. Los items sin impostor (rocas, arbustos, grass) no suspenden.
 	var generator_cache := {}
+	var tree_graph_cache := {}
 	for i in definition.vegetation.items.size():
-		await _load_vegetation_item(i, definition.vegetation.items[i], generators, graph_functions, generator_cache)
+		await _load_vegetation_item(i, definition.vegetation.items[i], generators, graph_functions,
+			generator_cache, tree_graph_cache)
 	_register_far_tree_items()
 	rock_mining.prepare()
 	_setup_marine_view()
@@ -621,7 +644,8 @@ func _setup_marine_view() -> void:
 		_marine_view.setup(voxel_instancer.get_parent() as Node3D, radius - water_radius, wanted)
 
 
-func _load_vegetation_item(i: int, item, generators, graph_functions, generator_cache: Dictionary = {}) -> void:
+func _load_vegetation_item(i: int, item, generators, graph_functions, generator_cache: Dictionary = {},
+		tree_graph_cache: Dictionary = {}) -> void:
 	var generator_names: Array = []
 	if item.generator is Array:
 		generator_names = item.generator
@@ -698,7 +722,7 @@ func _load_vegetation_item(i: int, item, generators, graph_functions, generator_
 			continue
 
 		if item.has("tree_lods"):
-			_register_tree_item(i, item, shared_data, generator_config, graph_functions)
+			_register_tree_item(i, item, shared_data, generator_config, graph_functions, tree_graph_cache)
 			continue
 
 		for lod_index in lod_indices:
@@ -744,7 +768,7 @@ func _load_vegetation_item(i: int, item, generators, graph_functions, generator_
 ## item (su semilla lleva el id), así que en el relevo unos árboles se cambiaban por otros.
 ## La distancia de colisión (por chunk) debe cubrir el último fundido del detalle.
 func _register_tree_item(i: int, item: Dictionary, shared_data: Dictionary, generator_config: Dictionary,
-		graph_functions: Array) -> void:
+		graph_functions: Array, graph_cache: Dictionary) -> void:
 	var lm: Array = shared_data.lod_meshes
 	if lm.size() != 4:
 		push_error("Árbol sin cuatro LODs: " + str(item.scene))
@@ -769,7 +793,7 @@ func _register_tree_item(i: int, item: Dictionary, shared_data: Dictionary, gene
 	data.lod_meshes = _tree_band_meshes([impostor, impostor, impostor, impostor], fade, wind_speed)
 	data.tree_fade_end = handoff.y
 	data.effective_mesh = null
-	var generator := _build_generator(generator_config, graph_functions, band)
+	var generator := _build_generator(generator_config, graph_functions, band, graph_cache)
 	_apply_item_height(generator, item, shared_data)
 	_use_tree_lattice(generator, item, generator_config)
 	var library_id: int = _next_library_id
@@ -778,7 +802,7 @@ func _register_tree_item(i: int, item: Dictionary, shared_data: Dictionary, gene
 	var far_density: Array = item.tree_lods.get("far_density", FAR_TREE_DENSITY)
 	for k in far_bands:
 		_far_tree_items.append(_register_far_tree_item.bind(i, item, shared_data, generator_config,
-			graph_functions, impostor, band, band + k + 1, float(far_density[mini(k, far_density.size() - 1)])))
+			graph_functions, graph_cache, impostor, band, band + k + 1, float(far_density[mini(k, far_density.size() - 1)])))
 
 	var detail: Array = []
 	for lod in 3:
@@ -867,7 +891,8 @@ func _set_tree_block_range(item, band: int, fade_end: float, generator: VoxelIns
 ## Impostores sin cuerpos ni tala. Entran donde sale la banda anterior y se desvanecen
 ## antes del borde escalonado de sus propios bloques.
 func _register_far_tree_item(i: int, item: Dictionary, shared_data: Dictionary,
-		generator_config: Dictionary, graph_functions: Array, impostor: Mesh, band: int, far_band: int, density_factor: float) -> void:
+		generator_config: Dictionary, graph_functions: Array, graph_cache: Dictionary,
+		impostor: Mesh, band: int, far_band: int, density_factor: float) -> void:
 	var handoff: Vector2 = _tree_band_reach(far_band - 1)
 	var reach: Vector2 = _tree_band_reach(far_band)
 	# La primera banda lejana empieza donde la banda 4 todavía se ve grande (285-325 m con sus
@@ -894,7 +919,7 @@ func _register_far_tree_item(i: int, item: Dictionary, shared_data: Dictionary,
 	far_item.cast_shadow = first_far and item.get("cast_shadow", true)
 	# La banda de dibujo cambia, la de siembra no. De lo contrario el límite de LOD de los
 	# claros de sendas y poblados deja pasar árboles lejanos que desaparecen al acercarse.
-	var generator := _build_generator(generator_config, graph_functions, band)
+	var generator := _build_generator(generator_config, graph_functions, band, graph_cache)
 	_apply_item_height(generator, item, shared_data)
 	# La malla de cada banda se separa del SDF el doble que la anterior: la búsqueda de la
 	# superficie crece igual o los árboles lejanos flotaban sobre las lomas.
@@ -1816,9 +1841,8 @@ static func _graph_op(graph: VoxelGraphFunction, type: int, a: int, b = null, a_
 ## varios generadores comparten el mismo recurso y aquí se le escriben parámetros: sin duplicar, el
 ## parcheo se propagaría al recurso cacheado por el ResourceLoader.
 ##
-## Una copia por generador, aunque el grafo sea el mismo: compartida, asignarla a un generador nuevo
-## espera a los hilos que ya generan instancias con ella, y en el arranque (con el terreno cargando
-## alrededor del spawn) eso multiplicaba por tres el coste total.
+## Una copia por compilación. Asignar otra vez el mismo recurso a noise_graph recompila y espera
+## a los hilos que ya lo usan. Los árboles reutilizan el programa con set_precompiled_noise_graph.
 ##
 ## Y con el aplanado de los poblados, si lo lleva (la vegetación de cuevas mide su profundidad contra la
 ## superficie: sin él, donde el aplanado rebaja el suelo, lo leía como cueva y salían setas fuera).

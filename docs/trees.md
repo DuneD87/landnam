@@ -312,6 +312,32 @@ sigue usando una sola vista y prescinde de la máscara de pinceladas.
 
 ## Coste medido
 
+### Optimización de carga e impostores (16 de diciembre de 2026)
+
+En `cave_test_02` los 60 generadores de árboles usan siete grafos de densidad.
+`Planet` conserva el grafo por nombre de generador y banda de siembra durante una
+carga. El fork voxel (`66993f27`) lo comparte con `set_precompiled_noise_graph`.
+Cada item conserva su propio generador con su semilla, escala y ajuste al SDF.
+Con motores anteriores se sigue compilando por item. Preparar los 60 generadores en
+la misma partida costó 20,13 s sin caché y 2,40 y 2,33 s con ella. Estos tiempos
+cubren solo la construcción de los generadores. Coincidieron las 36.564 posiciones
+de las tres bandas muestreadas en un radio de 700 m en la ladera.
+
+El shader transmite una sola celda del atlas y reconstruye las tres vecinas en
+el fragmento. Para las sombras elige la vista de mayor peso en el vértice y solo
+calcula las coordenadas de esa vista. Conserva las cuatro vistas para el color.
+Comparación alternando los dos shaders en la misma partida con la RX 9070, 1920 × 1080
+a escala 0,65. Mediana de tres series de 200 fotogramas por vista y versión.
+
+| Vista | Antes (Mc) | Después (Mc) | Variación |
+|---|---:|---:|---:|
+| Ladera | 7,953 | 7,732 | −2,8 % |
+| Bosque | 9,987 | 9,711 | −2,8 % |
+| Alto | 9,873 | 9,634 | −2,4 % |
+
+Se repitieron los 781 fotogramas sobre la cresta y el valle y el vuelo a 45 m/s.
+Las nueve muestras de bloques dieron cero árboles ocultos dentro de su tramo.
+
 ### Vuelo en cave_test_02 (16 de diciembre de 2026)
 
 Godot 4.6 Forward+, RX 9070, 1920 × 1080 con escala 0,65. Se comparó `ed9ed2ca`

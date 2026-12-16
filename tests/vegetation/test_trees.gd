@@ -49,7 +49,7 @@ func _run() -> void:
 			scene_name + ": cilindro de colisión del tronco")
 		root.free()
 
-	await _check_registration(tree_items, vegetation.generators)
+	await _check_registration(tree_items, vegetation.generators, vegetation.hemisphere_graph_function)
 	print("TREE TESTS: %d failures" % _failures)
 	get_tree().quit(1 if _failures > 0 else 0)
 
@@ -127,7 +127,7 @@ func _check_vertex_data(scene_name: String, mesh: Mesh) -> void:
 	_check(outward > verts.size() * 0.85, scene_name + ": normales de copa hacia fuera (%d %%)" % (100 * outward / maxi(verts.size(), 1)))
 
 
-func _check_registration(tree_items: Array, generators: Array) -> void:
+func _check_registration(tree_items: Array, generators: Array, graphs: Array) -> void:
 	var terrain := VoxelLodTerrain.new()
 	terrain.streaming_system = VoxelLodTerrain.STREAMING_SYSTEM_CLIPBOX
 	terrain.mesh_block_size = 32
@@ -136,7 +136,7 @@ func _check_registration(tree_items: Array, generators: Array) -> void:
 	planet.radius = 30000.0
 	var item: Dictionary = tree_items[0].duplicate(true)
 	item.generator = [item.generator[0]]
-	await planet._load_vegetation_item(0, item, generators, [])
+	await planet._load_vegetation_item(0, item, generators, graphs)
 	# Item principal (banda 4: impostor, cuerpos y detalle, mismas posiciones cerca y lejos) e
 	# items de impostores lejanos (bandas 5 y 6), registrados al final: no desplazan los ids.
 	_check(planet._next_library_id == 1, "Los impostores lejanos se registran después del resto")
@@ -156,6 +156,14 @@ func _check_registration(tree_items: Array, generators: Array) -> void:
 		far.get_mesh(0).surface_get_material(0).get_shader_parameter("fade_in_end"))
 	_check(near_out.y > near_out.x and near_out.is_equal_approx(far_in), "Los impostores lejanos entran donde salen los de la banda 4")
 	var farther = planet.voxel_instancer.library.get_item(far_id + 1)
+	if band.generator.has_method("set_precompiled_noise_graph"):
+		_check(band.generator.noise_graph != null and band.generator.noise_graph == far.generator.noise_graph
+			and band.generator.noise_graph == farther.generator.noise_graph,
+			"Las tres bandas reutilizan el grafo de densidad compilado")
+		_check(band.generator != far.generator and far.generator != farther.generator
+			and band.generator != farther.generator, "Los ajustes del generador siguen separados por banda")
+		_check(far.generator.noise == null and far.generator.noise_threshold == 0.0,
+			"El parcheo del pino solo se aplica dentro del grafo")
 	_check(is_equal_approx(near_out.y, 768.0 - 256.0 * sqrt(3.0)), "Relevo de la banda 4 a 325 m")
 	_check(band.get_mesh(0).surface_get_array_len(0) == 4 and band.get_mesh(0).surface_get_array_index_len(0) == 6,
 		"El impostor comparte las cuatro esquinas del quad")
