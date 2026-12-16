@@ -240,6 +240,11 @@ func _check_registration(tree_items: Array, generators: Array, graphs: Array) ->
 			material.get_shader_parameter("fade_in_end") if lod > 0 else 0.0)
 		var fade_out := Vector2(material.get_shader_parameter("fade_out_start"), material.get_shader_parameter("fade_out_end"))
 		_check(lod == 0 or fade_in.is_equal_approx(previous_out), "LOD%d entra donde sale el LOD%d" % [lod, lod - 1])
+		_check(fade_out.x > fade_in.y and fade_out.y > fade_out.x,
+			"LOD%d tiene un fundido progresivo sin solaparse con el siguiente relevo" % lod)
+		_check(renderer._lod_ranges[2 * lod] <= maxf(0.0, fade_in.x - TreeDetailRenderer.MARGIN)
+			and renderer._lod_ranges[2 * lod + 1] >= fade_out.y + TreeDetailRenderer.MARGIN,
+			"Las celdas del LOD%d cubren el fundido completo con margen para el vuelo" % lod)
 		previous_out = fade_out
 	var imp_in := Vector2(impostor_material.get_shader_parameter("fade_in_start"), impostor_material.get_shader_parameter("fade_in_end"))
 	_check(imp_in.is_equal_approx(previous_out), "El impostor entra donde sale el LOD2")

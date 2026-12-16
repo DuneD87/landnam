@@ -18,8 +18,9 @@ extends Node3D
 ## milisegundos por barrido en un bosque denso.
 
 ## [inicio, fin] del fundido de salida de LOD0, LOD1 y LOD2 (el impostor entra en el último).
-## Tramos cortos: sin TAA el tramado se ve como un punteado mientras dura.
-const LOD_FADES := [Vector2(28.0, 32.0), Vector2(55.0, 59.0), Vector2(140.0, 155.0)]
+## A 45 m/s, los relevos de 4 m duraban apenas 5 fotogramas a 60 Hz. Se amplían
+## alrededor de los mismos centros para que la copa y su sombra cambien poco a poco.
+const LOD_FADES := [Vector2(25.0, 35.0), Vector2(51.0, 63.0), Vector2(132.0, 163.0)]
 ## Margen de pertenencia: cuánto puede moverse la cámara entre dos repartos.
 const MARGIN := 4.0
 const REFRESH_MOVE := 3.0

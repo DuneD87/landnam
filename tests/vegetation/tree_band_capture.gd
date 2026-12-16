@@ -59,6 +59,15 @@ func _ready() -> void:
 	GameManager.player.velocity = Vector3.ZERO
 	GameManager.player.free_flight_controller.orientation = Quaternion(Basis.looking_at(VIEWS.ladera[1], VIEWS.ladera[2]))
 	await _frames(100)
+	# El terreno puede seguir en cola al terminar el temporizador de carga. Medir solo
+	# con el bosque de esta partida ya presente en las tres bandas.
+	var deadline := Time.get_ticks_msec() + 90000
+	while not _forest_ready(inst):
+		if Time.get_ticks_msec() > deadline:
+			push_error("No se cargaron las tres bandas del bosque de cave_test_02")
+			get_tree().quit(1)
+			return
+		await get_tree().create_timer(1.0).timeout
 	var camera_mount := _camera.transform
 	get_tree().paused = true
 	_camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -96,6 +105,18 @@ func _ready() -> void:
 		if "--live" in args:
 			await _ridge(inst, true)
 	get_tree().quit(1 if hidden > 0 else 0)
+
+
+func _forest_ready(inst: VoxelInstancer) -> bool:
+	var ready_bands := {}
+	var lattice := ClassDB.class_get_integer_constant("VoxelInstanceGenerator", "EMIT_FROM_SURFACE_LATTICE")
+	for id in inst.library.get_all_item_ids():
+		var item = inst.library.get_item(id)
+		if item.generator == null or item.generator.emit_mode != lattice or ready_bands.has(item.lod_index):
+			continue
+		if not inst.get_instance_transforms_in_sphere(id, _camera.global_position, 700.0).is_empty():
+			ready_bands[item.lod_index] = true
+	return ready_bands.has_all([4, 5, 6])
 
 
 func _collect(inst: VoxelInstancer) -> void:

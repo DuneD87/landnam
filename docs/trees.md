@@ -122,10 +122,10 @@ desde la cámara hasta la base del árbol.
 
 | Distancia al árbol | Malla | Fundido |
 |---|---|---|
-| < 30 m | LOD0 | 28-32 m |
-| 30-57 m | LOD1 | 55-59 m |
-| 57-150 m | LOD2 | 140-155 m |
-| 150-305 m | impostor de la banda 4 | 285-325 m |
+| < 30 m | LOD0 | 25-35 m |
+| 30-57 m | LOD1 | 51-63 m |
+| 57-147,5 m | LOD2 | 132-163 m |
+| 147,5-305 m | impostor de la banda 4 | 285-325 m |
 | 305-629 m | impostor de la banda 5 | 609-649 m |
 | 629-1.278 m | impostor de la banda 6 | 1.258-1.298 m |
 
@@ -134,6 +134,24 @@ Cada relevo es un tramado complementario sobre **el mismo árbol** (`tree_band_f
 solapes. Antes había una banda cercana aparte y el instancer genera posiciones distintas
 en cada item (su semilla lleva el id), así que en el relevo unos árboles se desvanecían y
 aparecían otros; además el LOD se elegía por centro de bloque.
+
+`TreeDetailRenderer.LOD_FADES` mantiene los centros de los tres relevos en 30, 57 y
+147,5 m. Al avanzar directamente hacia el tronco a 45 m/s, los fundidos duran 0,22,
+0,27 y 0,69 s (unos 13, 16 y 41 fotogramas a 60 Hz). Antes duraban unos 5, 5 y 20
+fotogramas. Las celdas, el tronco, las hojas y la entrada de la sombra del impostor
+usan los mismos límites. Al ensanchar el tramo se dibujan ambas mallas durante más
+tiempo y el tramado puede apreciarse de cerca.
+
+En una prueba con el pino y el manzano de la primera variante, se mantuvieron fijos
+el encuadre y el viento y se desplazó el fundido en pasos de 0,75 m. En capturas de
+640 × 480, el pico de píxeles que cambiaron más de 12 niveles de luminancia entre
+dos fotogramas bajó un 58 % en LOD0 → LOD1, un 65 % en LOD1 → LOD2 y un 49–50 %
+en LOD2 → impostor. Este ensayo aísla el cambio de malla del movimiento de cámara.
+
+Con la RX 9070 y la sonda de `cave_test_02` descrita abajo, la mediana de GPU del
+fotograma completo pasó de 7,804 a 7,846 Mc en la ladera, de 9,667 a 9,837 Mc en el
+bosque y de 9,626 a 9,788 Mc desde arriba. Coincidieron las 36.564 posiciones del
+muestreo de la ladera. Las bandas lejanas mantienen su fundido de 40 m.
 
 `TreeDetailRenderer` indexa los cuerpos en `TreeInstanceIndex` (C++, extensión Tree3D).
 Al cambiar los cuerpos o desplazarse la cámara 3 m, reparte los árboles cercanos en MultiMesh
@@ -234,7 +252,7 @@ sombra de la copa.
 En el pase de sombras se descarta una fracción de tarjetas (70 % se quedan cerca, 25 % desde
 100 m) y las ramas secundarias a más de 12 m (`tree_shadow_skip`).
 
-Desde el LOD2 (55-59 m) la sombra la proyecta el impostor, un quad visto desde la luz, y la
+Desde el LOD2 (51-63 m) la sombra la proyecta el impostor, un quad visto desde la luz, y la
 geometría del LOD2 no proyecta (`TreeDetailRenderer.SHADOW_LODS`, `shadow_fade_in_*` del
 impostor, con el mismo tramado con que sale la sombra del LOD1). Sus ~4.400 árboles eran
 12 M de primitivas en las cascadas y ~0,6 ms de GPU; en la misma vista elevada con sol bajo
@@ -427,7 +445,8 @@ timeout 420 /home/drive/godot-build/godot/bin/godot.linuxbsd.editor.x86_64 \
   res://tests/vegetation/tree_band_capture.tscn -- --flight --ridge --live
 ```
 
-La sonda toma tres vistas fijas, fuerza ambos extremos de cada relevo con la cámara
+La sonda espera a que las tres bandas tengan árboles a menos de 700 m. Toma tres
+vistas fijas, fuerza ambos extremos de cada relevo con la cámara
 inmóvil y guarda las capturas y `trees.csv`. Si encuentra el reloj de la GPU imprime
 `BENCH`. Las opciones de recorrido se pueden combinar o quitar.
 
