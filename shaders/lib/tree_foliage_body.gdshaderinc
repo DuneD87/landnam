@@ -66,44 +66,46 @@ varying vec3 v_season;
 varying vec2 v_blossom;
 
 void vertex() {
-	vec3 relative_base = tree_relative_base(MODEL_MATRIX, planet_position, fell_base);
-	vec3 up = tree_up(relative_base);
-	float seed = tree_seed(relative_base, 17u);
-	v_band = tree_band_fades(MODEL_MATRIX[3].xyz, MAIN_CAM_INV_VIEW_MATRIX);
-	VERTEX += tree_wind_offset_scaled(VERTEX, NORMAL, COLOR, UV2, MODEL_MATRIX, up, seed, TIME, fell_sway);
-	// Fuera de su banda el árbol se colapsa: triángulos degenerados, sin rasterizar nada.
+	// Las celdas incluyen los extremos de la dispersión. Saltar viento y clima
+	// para las copas ya fuera de su intervalo.
 	float camera_distance = distance(MODEL_MATRIX[3].xyz, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
+	v_band = tree_band_fades(camera_distance, tree_lod_phase(MODEL_MATRIX));
 	if (min(v_band.x, v_band.y) <= 0.0 || (IN_SHADOW_PASS && tree_shadow_skip(COLOR, UV2, camera_distance))) {
 		VERTEX = vec3(0.0);
-	}
+	} else {
+		vec3 relative_base = tree_relative_base(MODEL_MATRIX, planet_position, fell_base);
+		vec3 up = tree_up(relative_base);
+		float seed = tree_seed(relative_base, 17u);
+		VERTEX += tree_wind_offset_scaled(VERTEX, NORMAL, COLOR, UV2, MODEL_MATRIX, up, seed, TIME, fell_sway);
 
-	vertex_position_global = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	planet_normal = normalize(vertex_position_global - planet_position);
+		vertex_position_global = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+		planet_normal = normalize(vertex_position_global - planet_position);
 
-	v_ao = mix(1.0, COLOR.r, ao_strength);
-	// El aleatorio de cada tarjeta da un solo tono a todo el ramillete.
-	v_leaf_tone = tree_leaf_palette(NORMAL.y, COLOR.r, (COLOR.a - 0.45) * 0.85);
-	v_snow_cover = 0.0;
-	v_glacier = 0.0;
-	if (!IN_SHADOW_PASS) {
-		float cold = climate_snow_coldness(relative_base);
-		v_snow_cover = climate_snow_cover(cold);
-		v_glacier = climate_glacier(cold);
-	}
-	float hue = tree_seed(relative_base, 53u);
-	v_tint = mix(variation_cool_tint, variation_warm_tint, hue)
-		* (1.0 + (seed - 0.5) * 2.0 * tint_variation);
-	// También en el pase de sombras: la hoja caída deja pasar el sol.
-	v_season = vec3(1.0, 0.0, 0.0);
-	v_blossom = vec2(0.0);
-	if (deciduous) {
-		vec2 state = season_leaf_state(relative_base, (tree_seed(relative_base, 71u) - 0.5) * SEASON_TREE_JITTER,
-			spring_shift);
-		float card = clamp(COLOR.a / 0.9, 0.0, 0.999);
-		v_season = season_card(state, card);
-		v_ao = mix(v_ao, 1.0, (1.0 - season_leaf_cover(state)) * SEASON_BARE_AO_LIFT);
-		if (blossom_color.a > 0.0) {
-			v_blossom = vec2(season_blossom(state.x), fract(card * 3.7) * 0.7);
+		v_ao = mix(1.0, COLOR.r, ao_strength);
+		// El aleatorio de cada tarjeta da un solo tono a todo el ramillete.
+		v_leaf_tone = tree_leaf_palette(NORMAL.y, COLOR.r, (COLOR.a - 0.45) * 0.85);
+		v_snow_cover = 0.0;
+		v_glacier = 0.0;
+		if (!IN_SHADOW_PASS) {
+			float cold = climate_snow_coldness(relative_base);
+			v_snow_cover = climate_snow_cover(cold);
+			v_glacier = climate_glacier(cold);
+		}
+		float hue = tree_seed(relative_base, 53u);
+		v_tint = mix(variation_cool_tint, variation_warm_tint, hue)
+			* (1.0 + (seed - 0.5) * 2.0 * tint_variation);
+		// También en el pase de sombras: la hoja caída deja pasar el sol.
+		v_season = vec3(1.0, 0.0, 0.0);
+		v_blossom = vec2(0.0);
+		if (deciduous) {
+			vec2 state = season_leaf_state(relative_base, (tree_seed(relative_base, 71u) - 0.5) * SEASON_TREE_JITTER,
+				spring_shift);
+			float card = clamp(COLOR.a / 0.9, 0.0, 0.999);
+			v_season = season_card(state, card);
+			v_ao = mix(v_ao, 1.0, (1.0 - season_leaf_cover(state)) * SEASON_BARE_AO_LIFT);
+			if (blossom_color.a > 0.0) {
+				v_blossom = vec2(season_blossom(state.x), fract(card * 3.7) * 0.7);
+			}
 		}
 	}
 }

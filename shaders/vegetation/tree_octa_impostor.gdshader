@@ -71,6 +71,7 @@ uniform float shadow_retreat : hint_range(0.0, 1.0, 0.01) = 0.0;
 uniform bool depth_parallax = true;
 uniform float shadow_fade_in_start = 0.0;
 uniform float shadow_fade_in_end = 0.0;
+uniform float shadow_fade_in_spread = 0.0;
 // Salida de la sombra (distancia a la cámara), con tramado. La banda 5 recoge la sombra donde la
 // deja la banda 4 y la apaga poco a poco: sin ella, en el relevo 4 → 5 se cortaban de golpe la
 // sombra en el suelo y la de las copas, y se veía el anillo. 0/0 = la del fundido de la banda.
@@ -121,14 +122,14 @@ vec2 frame_ray(vec2 cell, vec3 rel, vec3 view, out vec2 slope) {
 }
 
 void vertex() {
-	v_band = tree_band_fades(MODEL_MATRIX[3].xyz, MAIN_CAM_INV_VIEW_MATRIX);
+	float camera_distance = distance(MODEL_MATRIX[3].xyz, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
+	float phase = tree_lod_phase(MODEL_MATRIX);
+	v_band = tree_band_fades(camera_distance, phase);
 	if (IN_SHADOW_PASS && shadow_fade_in_end > shadow_fade_in_start) {
-		float d = distance(MODEL_MATRIX[3].xyz, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
-		v_band.x = smoothstep(shadow_fade_in_start, shadow_fade_in_end, d);
+		v_band.x = smoothstep(shadow_fade_in_start, shadow_fade_in_end, camera_distance - phase * shadow_fade_in_spread);
 	}
 	if (IN_SHADOW_PASS && shadow_fade_out_end > shadow_fade_out_start) {
-		float d = distance(MODEL_MATRIX[3].xyz, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
-		v_band.y = min(v_band.y, 1.0 - smoothstep(shadow_fade_out_start, shadow_fade_out_end, d));
+		v_band.y = min(v_band.y, 1.0 - smoothstep(shadow_fade_out_start, shadow_fade_out_end, camera_distance - phase * fade_out_spread));
 	}
 
 	// Los bloques cubren el relevo hasta su última esquina. Evitar el cálculo de clima,

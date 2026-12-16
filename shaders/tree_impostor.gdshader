@@ -35,7 +35,9 @@ varying vec3 light_rgb;
 varying vec2 v_band;
 
 void vertex() {
-	v_band = tree_band_fades(MODEL_MATRIX[3].xyz, MAIN_CAM_INV_VIEW_MATRIX);
+	float d = distance(MODEL_MATRIX[3].xyz, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
+	float phase = tree_lod_phase(MODEL_MATRIX);
+	v_band = tree_band_fades(d, phase);
 	if (min(v_band.x, v_band.y) <= 0.0) {
 		VERTEX = vec3(0.0);
 	}

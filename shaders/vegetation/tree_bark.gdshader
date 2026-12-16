@@ -46,42 +46,44 @@ varying float v_snow_facing;
 void vertex() {
 	// Talado: la madera de debajo del corte se aplasta contra él (es la que queda en el tocón).
 	VERTEX.y = max(VERTEX.y, fell_cut_height);
-	vec3 relative_base = tree_relative_base(MODEL_MATRIX, planet_position, fell_base);
-	vec3 up = tree_up(relative_base);
-	float seed = tree_seed(relative_base, 17u);
-	v_band = tree_band_fades(MODEL_MATRIX[3].xyz, MAIN_CAM_INV_VIEW_MATRIX);
-	VERTEX += tree_wind_offset_scaled(VERTEX, NORMAL, COLOR, UV2, MODEL_MATRIX, up, seed, TIME, fell_sway);
-	// Fuera de su banda el árbol se colapsa: triángulos degenerados, sin rasterizar nada.
+	// Las celdas incluyen los extremos de la dispersión. Saltar viento y clima
+	// para las copas ya fuera de su intervalo.
 	float camera_distance = distance(MODEL_MATRIX[3].xyz, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
+	v_band = tree_band_fades(camera_distance, tree_lod_phase(MODEL_MATRIX));
 	if (min(v_band.x, v_band.y) <= 0.0 || (IN_SHADOW_PASS && tree_shadow_skip(COLOR, UV2, camera_distance))) {
 		VERTEX = vec3(0.0);
-	}
+	} else {
+		vec3 relative_base = tree_relative_base(MODEL_MATRIX, planet_position, fell_base);
+		vec3 up = tree_up(relative_base);
+		float seed = tree_seed(relative_base, 17u);
+		VERTEX += tree_wind_offset_scaled(VERTEX, NORMAL, COLOR, UV2, MODEL_MATRIX, up, seed, TIME, fell_sway);
 
-	vertex_position_global = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	planet_normal = normalize(vertex_position_global - planet_position);
+		vertex_position_global = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+		planet_normal = normalize(vertex_position_global - planet_position);
 
-	vec3 world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	float facing_sky = smoothstep(0.15, 0.85, dot(world_normal, up));
-	float base = 1.0 - smoothstep(0.0, 1.4, VERTEX.y * length(MODEL_MATRIX[1].xyz));
-	v_moss = clamp(facing_sky * 0.8 + base * 0.7, 0.0, 1.0) * moss_amount;
-	v_ao = mix(1.0, COLOR.r, ao_strength);
-	if (deciduous) {
-		float bare = 1.0 - season_leaf_cover(season_leaf_state(relative_base, (tree_seed(relative_base, 71u) - 0.5) * SEASON_TREE_JITTER, 0.0));
-		v_ao = mix(v_ao, 1.0, bare * SEASON_BARE_AO_LIFT * smoothstep(0.02, 0.1, UV2.x));
+		vec3 world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+		float facing_sky = smoothstep(0.15, 0.85, dot(world_normal, up));
+		float base = 1.0 - smoothstep(0.0, 1.4, VERTEX.y * length(MODEL_MATRIX[1].xyz));
+		v_moss = clamp(facing_sky * 0.8 + base * 0.7, 0.0, 1.0) * moss_amount;
+		v_ao = mix(1.0, COLOR.r, ao_strength);
+		if (deciduous) {
+			float bare = 1.0 - season_leaf_cover(season_leaf_state(relative_base, (tree_seed(relative_base, 71u) - 0.5) * SEASON_TREE_JITTER, 0.0));
+			v_ao = mix(v_ao, 1.0, bare * SEASON_BARE_AO_LIFT * smoothstep(0.02, 0.1, UV2.x));
+		}
+		// Un frío por árbol (en su base): la corteza, la copa y el impostor nievan igual.
+		v_snow_cover = 0.0;
+		v_glacier = 0.0;
+		v_snow_facing = 0.0;
+		if (!IN_SHADOW_PASS) {
+			float cold = climate_snow_coldness(relative_base);
+			v_snow_cover = climate_snow_cover(cold);
+			v_glacier = climate_glacier(cold);
+			v_snow_facing = dot(world_normal, up) + base * 0.9;
+		}
+		float seed2 = tree_seed(relative_base, 91u);
+		v_tint = vec3(1.0 + (seed - 0.5) * 2.0 * tint_variation)
+			* mix(vec3(0.96, 1.0, 1.04), vec3(1.04, 1.0, 0.95), seed2);
 	}
-	// Un frío por árbol (en su base): la corteza, la copa y el impostor nievan igual.
-	v_snow_cover = 0.0;
-	v_glacier = 0.0;
-	v_snow_facing = 0.0;
-	if (!IN_SHADOW_PASS) {
-		float cold = climate_snow_coldness(relative_base);
-		v_snow_cover = climate_snow_cover(cold);
-		v_glacier = climate_glacier(cold);
-		v_snow_facing = dot(world_normal, up) + base * 0.9;
-	}
-	float seed2 = tree_seed(relative_base, 91u);
-	v_tint = vec3(1.0 + (seed - 0.5) * 2.0 * tint_variation)
-		* mix(vec3(0.96, 1.0, 1.04), vec3(1.04, 1.0, 0.95), seed2);
 }
 
 void fragment() {

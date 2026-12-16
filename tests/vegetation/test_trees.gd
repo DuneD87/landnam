@@ -167,9 +167,14 @@ func _check_registration(tree_items: Array, generators: Array, graphs: Array) ->
 	_check(is_equal_approx(near_out.y, 768.0 - 256.0 * sqrt(3.0)), "Relevo de la banda 4 a 325 m")
 	_check(band.get_mesh(0).surface_get_array_len(0) == 4 and band.get_mesh(0).surface_get_array_index_len(0) == 6,
 		"El impostor comparte las cuatro esquinas del quad")
+	var last_spread: float = TreeDetailRenderer.LOD_SPREAD[2]
 	for other in [band, far, farther]:
 		var mat: ShaderMaterial = other.get_mesh(0).surface_get_material(0)
-		var required: float = mat.get_shader_parameter("fade_out_end")
+		_check(is_equal_approx(mat.get_shader_parameter("fade_in_spread"), last_spread),
+			"La banda %d recibe el desplazamiento del relevo anterior" % other.lod_index)
+		last_spread = mat.get_shader_parameter("fade_out_spread")
+		_check(last_spread > 0.0, "La banda %d escalona su salida por árbol" % other.lod_index)
+		var required: float = mat.get_shader_parameter("fade_out_end") + last_spread
 		var scale: int = 1 << other.lod_index
 		var distance := terrain.lod_distance + terrain.secondary_lod_distance * scale
 		if "mesh_lod_range_from_bounds" in other:
@@ -209,7 +214,7 @@ func _check_registration(tree_items: Array, generators: Array, graphs: Array) ->
 		"Las instancias se ajustan al SDF del generador (la malla de LOD 4 se separa del suelo)")
 	_check(not band.collision_shapes.is_empty() and planet.planet_item_packed_scenes.has(0),
 		"Colisión y tala en el item del árbol")
-	_check(band.collision_distance >= TreeDetailRenderer.LOD_FADES[2].y,
+	_check(band.collision_distance >= planet.tree_detail_renderer._lod_ranges[-1],
 		"La colisión (cuerpos) cubre el último fundido del detalle")
 	var mesh_height: float = planet.tree_detail_renderer.lod_meshes(0)[0].get_aabb().end.y
 	var heights: Array = item.height_m
@@ -234,23 +239,37 @@ func _check_registration(tree_items: Array, generators: Array, graphs: Array) ->
 	# Fundidos encadenados sobre el mismo árbol: cada LOD entra donde sale el anterior y el
 	# impostor donde sale el LOD2.
 	var previous_out := Vector2.ZERO
+	var previous_spread := 0.0
 	for lod in 3:
 		var material: ShaderMaterial = detail[lod].surface_get_material(1)
 		var fade_in := Vector2(material.get_shader_parameter("fade_in_start") if lod > 0 else 0.0,
 			material.get_shader_parameter("fade_in_end") if lod > 0 else 0.0)
 		var fade_out := Vector2(material.get_shader_parameter("fade_out_start"), material.get_shader_parameter("fade_out_end"))
 		_check(lod == 0 or fade_in.is_equal_approx(previous_out), "LOD%d entra donde sale el LOD%d" % [lod, lod - 1])
-		_check(fade_out.x > fade_in.y and fade_out.y > fade_out.x,
+		var spread: float = material.get_shader_parameter("fade_out_spread")
+		var bark: ShaderMaterial = detail[lod].surface_get_material(0)
+		_check(spread > 0.0 and is_equal_approx(spread, bark.get_shader_parameter("fade_out_spread")),
+			"Tronco y hojas del LOD%d salen juntos" % lod)
+		_check(lod == 0 or (is_equal_approx(material.get_shader_parameter("fade_in_spread"), previous_spread)
+			and is_equal_approx(bark.get_shader_parameter("fade_in_spread"), previous_spread)),
+			"LOD%d entra con el mismo desplazamiento que el anterior" % lod)
+		# Ambos tramos se desplazan con la misma fase. Comprobar la separación mínima
+		# para un mismo árbol en los dos extremos (-1 y +1).
+		_check(fade_out.x - fade_in.y > absf(spread - previous_spread) and fade_out.y > fade_out.x,
 			"LOD%d tiene un fundido progresivo sin solaparse con el siguiente relevo" % lod)
-		_check(renderer._lod_ranges[2 * lod] <= maxf(0.0, fade_in.x - TreeDetailRenderer.MARGIN)
-			and renderer._lod_ranges[2 * lod + 1] >= fade_out.y + TreeDetailRenderer.MARGIN,
+		_check(renderer._lod_ranges[2 * lod] <= maxf(0.0, fade_in.x - previous_spread - TreeDetailRenderer.MARGIN)
+			and renderer._lod_ranges[2 * lod + 1] >= fade_out.y + spread + TreeDetailRenderer.MARGIN,
 			"Las celdas del LOD%d cubren el fundido completo con margen para el vuelo" % lod)
 		previous_out = fade_out
+		previous_spread = spread
 	var imp_in := Vector2(impostor_material.get_shader_parameter("fade_in_start"), impostor_material.get_shader_parameter("fade_in_end"))
-	_check(imp_in.is_equal_approx(previous_out), "El impostor entra donde sale el LOD2")
+	_check(imp_in.is_equal_approx(previous_out)
+		and is_equal_approx(previous_spread, impostor_material.get_shader_parameter("fade_in_spread")), "El impostor entra donde sale el LOD2")
 	# La sombra del impostor entra donde sale la del último LOD que proyecta (los siguientes no
 	# proyectan): ni hueco ni doble sombra en el relevo.
 	var last_shadow: ShaderMaterial = detail[TreeDetailRenderer.SHADOW_LODS - 1].surface_get_material(1)
+	_check(is_equal_approx(impostor_material.get_shader_parameter("shadow_fade_in_spread"),
+		last_shadow.get_shader_parameter("fade_out_spread")), "La sombra del impostor respeta el desplazamiento del árbol")
 	var imp_shadow_in := Vector2(impostor_material.get_shader_parameter("shadow_fade_in_start"),
 		impostor_material.get_shader_parameter("shadow_fade_in_end"))
 	_check(imp_shadow_in.is_equal_approx(Vector2(last_shadow.get_shader_parameter("fade_out_start"),

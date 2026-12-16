@@ -93,6 +93,8 @@ func _ready() -> void:
 			for repeat in 3:
 				await _measure(label)
 	var args := OS.get_cmdline_user_args()
+	if "--rings" in args:
+		await _rings()
 	if "--flight" in args:
 		await _flight()
 	var hidden := 0
@@ -178,6 +180,26 @@ func _measure(label: String) -> void:
 	print("BENCH %s %.3f Mc" % [label, samples[100]])
 
 
+## Mismo encuadre y misma duración de fundido. Desplazar solo el relevo LOD2 →
+## impostor un metro por captura, primero sin dispersión y luego con la del juego.
+func _rings() -> void:
+	_camera.global_transform = Transform3D(Basis.looking_at(VIEWS.ladera[1], VIEWS.ladera[2]), VIEWS.ladera[0])
+	_detail.refresh(_camera.global_position)
+	var mat: ShaderMaterial = _materials[2][0]
+	var a: float = mat.get_shader_parameter("fade_out_start")
+	var b: float = mat.get_shader_parameter("fade_out_end")
+	var spread: float = mat.get_shader_parameter("fade_out_spread")
+	for offset in [0.0, spread]:
+		for m in _materials[2]:
+			m.set_shader_parameter("fade_out_spread", offset)
+		for m in _materials[4]:
+			m.set_shader_parameter("fade_in_spread", offset)
+		for k in range(-10, 11):
+			_set_fade(2, 4, a + k, b + k)
+			await _shot("phase_%d_%02d" % [offset, k + 10])
+	_set_fade(2, 4, a, b)
+
+
 func _flight() -> void:
 	# Paso fijo de 0,75 m (45 m/s a 60 Hz), sin que el coste de descargar la imagen altere la ruta.
 	_camera.global_basis = Basis.looking_at(VIEWS.ladera[1], VIEWS.ladera[2])
@@ -246,7 +268,9 @@ func _check_blocks(inst: VoxelInstancer, terrain: VoxelLodTerrain, step: int) ->
 		var size: int = terrain.mesh_block_size << item.lod_index
 		var mat: ShaderMaterial = item.get_mesh(0).surface_get_material(0)
 		var reach: float = mat.get_shader_parameter("fade_out_end")
+		reach += float(mat.get_shader_parameter("fade_out_spread"))
 		var inner: float = mat.get_shader_parameter("fade_in_start")
+		inner -= float(mat.get_shader_parameter("fade_in_spread"))
 		var cells := ceili(reach / size)
 		for x in range(-cells, cells + 1):
 			for y in range(-cells, cells + 1):

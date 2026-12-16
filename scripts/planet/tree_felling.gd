@@ -340,10 +340,8 @@ func _build_species(id: int) -> Dictionary:
 	if branching:
 		# Los mismos LODs del bosque, con sus fundidos: el árbol que cae se ve igual de lejos.
 		meshes = detail
-		var fades: Array = TreeDetailRenderer.LOD_FADES
 		for lod in detail.size():
-			var begin: float = 0.0 if lod == 0 else fades[lod - 1].x - TreeDetailRenderer.MARGIN
-			ranges.append(Vector2(begin, fades[lod].y + TreeDetailRenderer.MARGIN))
+			ranges.append(TreeDetailRenderer.lod_range(lod))
 	else:
 		var mesh := item.get_mesh(0)
 		if mesh == null:

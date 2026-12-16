@@ -120,14 +120,22 @@ está a menos de `collision_distance_m` (200 m). `TreeDetailRenderer` dibuja la 
 con la transformación exacta de cada `VoxelInstancerRigidBody`. Las distancias se miden
 desde la cámara hasta la base del árbol.
 
-| Distancia al árbol | Malla | Fundido |
-|---|---|---|
-| < 30 m | LOD0 | 25-35 m |
-| 30-57 m | LOD1 | 51-63 m |
-| 57-147,5 m | LOD2 | 132-163 m |
-| 147,5-305 m | impostor de la banda 4 | 285-325 m |
-| 305-629 m | impostor de la banda 5 | 609-649 m |
-| 629-1.278 m | impostor de la banda 6 | 1.258-1.298 m |
+| Malla que sale | Fundido nominal | Desplazamiento por árbol | Intervalo total |
+|---|---:|---:|---:|
+| LOD0 | 25–35 m | ±6 m | 19–41 m |
+| LOD1 | 51–63 m | ±11 m | 40–74 m |
+| LOD2 | 132–163 m | ±26 m | 106–189 m |
+| Impostor de la banda 4 | 285–325 m | ±32 m | 252–357 m |
+| Impostor de la banda 5 | 609–649 m | ±65 m | 544–714 m |
+| Impostor de la banda 6 | 1.258–1.298 m | ±130 m | 1.129–1.428 m |
+
+El **intervalo total** abarca los cambios de todos los árboles. Cada copa conserva
+la duración del fundido nominal. Antes, al volar, los árboles a la misma distancia
+cambiaban a la vez y se veían círculos en expansión. Ahora `tree_lod_phase` calcula
+un valor entre −1 y 1 con el giro y la escala de la instancia. Se conserva al mover
+el origen flotante o reconstruir un MultiMesh. El tronco, las hojas, el impostor y
+la sombra usan ese mismo valor. Se multiplica por `TreeDetailRenderer.LOD_SPREAD`
+o por el 10 % del extremo nominal de la banda lejana (`Planet.FAR_TREE_SPREAD`).
 
 Cada relevo es un tramado complementario sobre **el mismo árbol** (`tree_band_fades` /
 `tree_band_discard`): el que sale y el que entra se reparten los píxeles, sin huecos ni
@@ -135,15 +143,15 @@ solapes. Antes había una banda cercana aparte y el instancer genera posiciones 
 en cada item (su semilla lleva el id), así que en el relevo unos árboles se desvanecían y
 aparecían otros; además el LOD se elegía por centro de bloque.
 
-`TreeDetailRenderer.LOD_FADES` mantiene los centros de los tres relevos en 30, 57 y
+`TreeDetailRenderer.LOD_FADES` sitúa los centros nominales de los tres relevos en 30, 57 y
 147,5 m. Al avanzar directamente hacia el tronco a 45 m/s, los fundidos duran 0,22,
 0,27 y 0,69 s (unos 13, 16 y 41 fotogramas a 60 Hz). Antes duraban unos 5, 5 y 20
 fotogramas. Las celdas, el tronco, las hojas y la entrada de la sombra del impostor
 usan los mismos límites. Al ensanchar el tramo se dibujan ambas mallas durante más
 tiempo y el tramado puede apreciarse de cerca.
 
-En una prueba con el pino y el manzano de la primera variante, se mantuvieron fijos
-el encuadre y el viento y se desplazó el fundido en pasos de 0,75 m. En capturas de
+La primera prueba comparó el pino y el manzano antes de escalonar los cambios.
+Se mantuvieron fijos el encuadre y el viento y se desplazó el fundido en pasos de 0,75 m. En capturas de
 640 × 480, el pico de píxeles que cambiaron más de 12 niveles de luminancia entre
 dos fotogramas bajó un 58 % en LOD0 → LOD1, un 65 % en LOD1 → LOD2 y un 49–50 %
 en LOD2 → impostor. Este ensayo aísla el cambio de malla del movimiento de cámara.
@@ -153,9 +161,27 @@ fotograma completo pasó de 7,804 a 7,846 Mc en la ladera, de 9,667 a 9,837 Mc e
 bosque y de 9,626 a 9,788 Mc desde arriba. Coincidieron las 36.564 posiciones del
 muestreo de la ladera. Las bandas lejanas mantienen su fundido de 40 m.
 
+Al escalonar los cambios se repitió la prueba con las mismas 36.564 posiciones.
+En la ladera había 924 árboles de la banda 4 entre 106 y 189 m. Se calculó en cada
+uno la variación de `smoothstep` entre su distancia −0,5 m y +0,5 m y se sumó por
+franjas de 4 m con origen en 147,5 m. La franja más cargada pasó del 19,6 % al
+10,1 % del cambio total de LOD2 a impostor. Esa medida indica cuánto se concentra
+el cambio en un radio. En las capturas con cámara fija (`--rings`), el pico total
+de píxeles que variaron más de 12 niveles quedó parecido (42.119 y 42.375).
+
+En la RX 9070 las medianas de GPU pasaron de 7,846 a 8,082 Mc en la ladera
+(+3,0 %), de 9,837 a 10,307 Mc en el bosque (+4,8 %) y de 9,788 a 9,971 Mc desde
+arriba (+1,9 %). En el vuelo de 780 m, las nueve comprobaciones con el intervalo
+ampliado dieron cero árboles en bloques ocultos. A 45 m/s con límite de 100 FPS
+se registraron 1.723 fotogramas frente a 1.684 antes. El límite impide deducir
+de este último dato el coste de GPU.
+
 `TreeDetailRenderer` indexa los cuerpos en `TreeInstanceIndex` (C++, extensión Tree3D).
 Al cambiar los cuerpos o desplazarse la cámara 3 m, reparte los árboles cercanos en MultiMesh
-por celda y LOD, con 4 m de margen. Las celdas miden 64 m en LOD0 y LOD1, y 128 m en LOD2.
+por celda y LOD. `lod_range` cubre el intervalo total más 4 m de margen. El LOD2
+llega así a 193 m, dentro de los 200 m de los cuerpos. El shader descarta la geometría
+fuera de su intervalo individual antes de calcular el viento y el clima.
+Las celdas miden 64 m en LOD0 y LOD1, y 128 m en LOD2.
 Solo se suben las celdas que cambian. A baja velocidad se reparten entre los fotogramas
 siguientes con un presupuesto de 0,35 ms por fotograma. Si la cámara puede agotar el margen
 antes de terminar la subida, se sube todo en el mismo fotograma.
@@ -176,7 +202,7 @@ otros tamaños a medio camino entre dos árboles durante un fotograma.
 ### Relevos en vuelo
 
 Las bandas 5 y 6 añaden impostores sin colisión ni tala. `_tree_band_reach` reserva
-los últimos 40 m para el fundido. Con bloques de 512 m en la banda 4, su extremo se
+40 m para el fundido nominal. Con bloques de 512 m en la banda 4, su extremo se
 calcula como 48 × 16 − 512 × √3 / 2 = 324,6 m. La última banda también se desvanece
 cuando se reduce la opción de distancia del bosque.
 
@@ -191,7 +217,7 @@ En los cuatro casos apareció una zona entera de bosque de un fotograma al sigui
 
 `Planet._set_tree_block_range` usa `mesh_lod_range_from_bounds` del fork voxel. El
 motor mide hasta el punto más cercano de la caja del bloque. El alcance en metros
-cubre el final del fundido, el desplazamiento del ajuste a la superficie y 8 m para
+cubre el fundido más tardío de la banda, el ajuste a la superficie y 8 m para
 el barrido del instancer. Los cuatro slots usan el mismo impostor y ratio 1. Con
 motores anteriores se suma media diagonal para medir desde el centro. Si el ratio
 necesario supera el máximo de 2 se deja el corte al shader. El quad comparte sus
@@ -252,8 +278,8 @@ sombra de la copa.
 En el pase de sombras se descarta una fracción de tarjetas (70 % se quedan cerca, 25 % desde
 100 m) y las ramas secundarias a más de 12 m (`tree_shadow_skip`).
 
-Desde el LOD2 (51-63 m) la sombra la proyecta el impostor, un quad visto desde la luz, y la
-geometría del LOD2 no proyecta (`TreeDetailRenderer.SHADOW_LODS`, `shadow_fade_in_*` del
+En el relevo de 51–63 m (±11 m) el impostor recoge la sombra con un quad visto desde la luz.
+La geometría del LOD2 no proyecta (`TreeDetailRenderer.SHADOW_LODS`, `shadow_fade_in_*` del
 impostor, con el mismo tramado con que sale la sombra del LOD1). Sus ~4.400 árboles eran
 12 M de primitivas en las cascadas y ~0,6 ms de GPU; en la misma vista elevada con sol bajo
 no se distingue. Llevar también el LOD1 al impostor solo ahorraba ~0,1 ms más.
@@ -442,18 +468,25 @@ raíz del proyecto, ejecutar lo siguiente y conservar `build/tree_bands/` entre 
 ```bash
 timeout 420 /home/drive/godot-build/godot/bin/godot.linuxbsd.editor.x86_64 \
   --path . --audio-driver Dummy --windowed --resolution 1920x1080 --max-fps 100 \
-  res://tests/vegetation/tree_band_capture.tscn -- --flight --ridge --live
+  res://tests/vegetation/tree_band_capture.tscn -- --load=cave_test_02 --flight --ridge --live
 ```
+
+La opción `--load=cave_test_02` precarga el terreno correcto aunque se haya jugado a
+otra partida. Cargar una partida cambia la selección de «Continuar». Para evitarlo,
+usar una copia aislada de los datos de usuario con `XDG_DATA_HOME`.
 
 La sonda espera a que las tres bandas tengan árboles a menos de 700 m. Toma tres
 vistas fijas, fuerza ambos extremos de cada relevo con la cámara
 inmóvil y guarda las capturas y `trees.csv`. Si encuentra el reloj de la GPU imprime
 `BENCH`. Las opciones de recorrido se pueden combinar o quitar.
 
+- `--rings` mantiene la cámara fija en la ladera y desplaza el relevo LOD2 → impostor
+  de −10 a +10 m en pasos de 1 m. Guarda 21 imágenes con radio común y otras 21
+  con el desplazamiento de cada árbol en `phase_*_*.png`.
 - `--flight` atraviesa el relevo de la ladera con pasos de 0,75 m y el mundo en pausa.
 - `--ridge` recorre 780 m de cresta y valle con el juego en marcha y guarda un fotograma
   por metro. Cada 90 m consulta `debug_get_block_infos` en coordenadas del instancer.
-  Cuenta los árboles con `mesh_lod == 4` y la base dentro del intervalo de la banda, en
+  Cuenta los árboles con `mesh_lod == 4` y la base dentro del intervalo total de la banda, en
   todas las direcciones. Si encuentra alguno o la muestra está vacía, termina con error.
 - `--live` vuela a 45 m/s en tiempo real por la misma ruta sin descargar imágenes.
 

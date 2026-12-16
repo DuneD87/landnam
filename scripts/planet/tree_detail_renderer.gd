@@ -21,6 +21,9 @@ extends Node3D
 ## A 45 m/s, los relevos de 4 m duraban apenas 5 fotogramas a 60 Hz. Se amplían
 ## alrededor de los mismos centros para que la copa y su sombra cambien poco a poco.
 const LOD_FADES := [Vector2(25.0, 35.0), Vector2(51.0, 63.0), Vector2(132.0, 163.0)]
+## Desplazamiento máximo del tramo por árbol, en metros. Las celdas cubren los dos
+## extremos. Con el margen, el detalle sigue dentro de los 200 m de los cuerpos.
+const LOD_SPREAD := [6.0, 11.0, 26.0]
 ## Margen de pertenencia: cuánto puede moverse la cámara entre dos repartos.
 const MARGIN := 4.0
 const REFRESH_MOVE := 3.0
@@ -85,18 +88,29 @@ func _init(p_instancer: VoxelInstancer) -> void:
 	_index.cell_size = CELL_SIZE
 	_index.lod_cell_scales = PackedInt32Array(LOD_CELL_SCALES)
 	for lod in 3:
-		_lod_ranges.append(0.0 if lod == 0 else LOD_FADES[lod - 1].x - MARGIN)
-		_lod_ranges.append(LOD_FADES[lod].y + MARGIN)
+		var limits := lod_range(lod)
+		_lod_ranges.append(limits.x)
+		_lod_ranges.append(limits.y)
 	instancer.child_entered_tree.connect(_on_instancer_child_entered)
 	instancer.child_exiting_tree.connect(_on_instancer_child_exiting)
 
 
+## Intervalo que debe estar disponible para todos los árboles, también los talados.
+static func lod_range(lod: int) -> Vector2:
+	var begin := 0.0
+	if lod > 0:
+		begin = LOD_FADES[lod - 1].x - LOD_SPREAD[lod - 1] - MARGIN
+	return Vector2(begin, LOD_FADES[lod].y + LOD_SPREAD[lod] + MARGIN)
+
+
 ## Fundido de un LOD de geometría: sale en su tramo y entra en el del LOD anterior.
 static func lod_fade(lod: int) -> Dictionary:
-	var fade := {"fade_out_start": LOD_FADES[lod].x, "fade_out_end": LOD_FADES[lod].y}
+	var fade := {"fade_out_start": LOD_FADES[lod].x, "fade_out_end": LOD_FADES[lod].y,
+		"fade_out_spread": LOD_SPREAD[lod]}
 	if lod > 0:
 		fade["fade_in_start"] = LOD_FADES[lod - 1].x
 		fade["fade_in_end"] = LOD_FADES[lod - 1].y
+		fade["fade_in_spread"] = LOD_SPREAD[lod - 1]
 	return fade
 
 
@@ -104,6 +118,8 @@ static func lod_fade(lod: int) -> Dictionary:
 ## donde deja de proyectarla la geometría (ver SHADOW_LODS).
 static func impostor_fade() -> Dictionary:
 	return {"fade_in_start": LOD_FADES[2].x, "fade_in_end": LOD_FADES[2].y,
+		"fade_in_spread": LOD_SPREAD[2],
+		"shadow_fade_in_spread": LOD_SPREAD[SHADOW_LODS - 1],
 		"shadow_fade_in_start": LOD_FADES[SHADOW_LODS - 1].x,
 		"shadow_fade_in_end": LOD_FADES[SHADOW_LODS - 1].y}
 
@@ -184,7 +200,7 @@ func refresh(eye: Vector3, immediate: bool = true) -> void:
 
 	# Solo llegan las celdas que cambian (y las que se vacían, con el buffer vacío).
 	var t1 := Time.get_ticks_usec()
-	var changes: Array = _index.collect_changes(eye, LOD_FADES[2].y + MARGIN, _lod_ranges)
+	var changes: Array = _index.collect_changes(eye, _lod_ranges[-1], _lod_ranges)
 	last_collect_usec = Time.get_ticks_usec() - t1
 	last_changed_cells = changes.size()
 	_uploads.append_array(changes)

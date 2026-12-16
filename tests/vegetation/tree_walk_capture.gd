@@ -227,7 +227,7 @@ func _diagnose() -> String:
 					(_last_body_pos[id] as Vector3).distance_to(body.global_position),
 					str(body.get("freeze")), str(body.get("freeze_mode"))]
 	_last_body_pos = now
-	var reach: float = TreeDetailRenderer.LOD_FADES[2].y + TreeDetailRenderer.MARGIN
+	var reach: float = detail._lod_ranges[-1]
 	var tb := Time.get_ticks_usec()
 	var all: Array = detail._index.collect(eye, reach, detail._lod_ranges)
 	var bench_ms := (Time.get_ticks_usec() - tb) / 1000.0
@@ -560,12 +560,12 @@ func pingpong_f(value: float, length: float) -> float:
 	return length - absf(fmod(value, 2.0 * length) - length)
 
 
-## Árboles con cuerpo a menos de 150 m que ningún MultiMesh del detalle dibuja a su distancia:
-## el fundido del shader solo deja ver cada LOD en su tramo (LOD_FADES) y el impostor entra a
-## partir de LOD_FADES[2].x, así que un árbol en la celda de otro LOD es un hueco en pantalla.
+## Árboles sin geometría visible antes de entrar su impostor. Reproducir
+## tree_lod_phase de tree_wind.gdshaderinc con la base del cuerpo.
 func _tree_holes(planet: Planet, eye: Vector3) -> int:
 	var detail := planet.tree_detail_renderer
 	var fades: Array = TreeDetailRenderer.LOD_FADES
+	var spread: Array = TreeDetailRenderer.LOD_SPREAD
 	var lods_at := {}
 	for cells in detail._items.values():
 		for slot in cells.cells:
@@ -583,13 +583,16 @@ func _tree_holes(planet: Planet, eye: Vector3) -> int:
 		if body == null or detail.lod_meshes(body.get_library_item_id()).size() != 3:
 			continue
 		var d := body.global_position.distance_to(eye)
-		if d >= fades[2].x:
+		var basis := body.global_basis
+		var x := basis.x.dot(Vector3(17.23, 31.71, 11.39)) + basis.z.dot(Vector3(7.23, 5.67, 23.41))
+		var phase := 4.0 * absf(x - floorf(x) - 0.5) - 1.0
+		if d >= fades[2].x + phase * spread[2]:
 			continue
 		var mask := int(lods_at.get(Vector3i((body.global_position * 10.0).round()), 0))
 		var shown := false
 		for lod in 3:
-			var start: float = 0.0 if lod == 0 else fades[lod - 1].x
-			if mask & (1 << lod) and d > start and d < fades[lod].y:
+			var start: float = 0.0 if lod == 0 else fades[lod - 1].x + phase * spread[lod - 1]
+			if mask & (1 << lod) and d > start and d < fades[lod].y + phase * spread[lod]:
 				shown = true
 		if not shown:
 			count += 1

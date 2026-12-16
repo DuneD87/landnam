@@ -789,9 +789,10 @@ func _register_tree_item(i: int, item: Dictionary, shared_data: Dictionary, gene
 	var handoff := _tree_band_reach(band)
 	fade["fade_out_start"] = handoff.x
 	fade["fade_out_end"] = handoff.y
+	fade["fade_out_spread"] = handoff.y * FAR_TREE_SPREAD
 	var data: Dictionary = shared_data.duplicate()
 	data.lod_meshes = _tree_band_meshes([impostor, impostor, impostor, impostor], fade, wind_speed)
-	data.tree_fade_end = handoff.y
+	data.tree_fade_end = handoff.y + fade.fade_out_spread
 	data.effective_mesh = null
 	var generator := _build_generator(generator_config, graph_functions, band, graph_cache)
 	_apply_item_height(generator, item, shared_data)
@@ -852,6 +853,9 @@ func _register_far_tree_items() -> void:
 ## Densidad de cada banda de impostores lejanos respecto a la del bosque (la última se repite).
 const FAR_TREE_DENSITY := [1.0, 1.0]
 
+## Dispersión de los relevos y del límite exterior, como fracción del alcance de cada banda.
+const FAR_TREE_SPREAD := 0.1
+
 ## Sombra de la primera banda lejana: empieza a apagarse en x (m, o 50 m después del relevo si
 ## queda más lejos) y tarda y metros en desaparecer.
 const FAR_SHADOW_FADE := Vector2(500.0, 150.0)
@@ -902,14 +906,16 @@ func _register_far_tree_item(i: int, item: Dictionary, shared_data: Dictionary,
 	# ni lo otro: a esa distancia cada árbol son pocos píxeles.
 	var first_far: bool = far_band == band + 1
 	var fade := {"fade_in_start": handoff.x, "fade_in_end": handoff.y,
-		"fade_out_start": reach.x, "fade_out_end": reach.y, "depth_parallax": first_far}
+		"fade_in_spread": handoff.y * FAR_TREE_SPREAD,
+		"fade_out_start": reach.x, "fade_out_end": reach.y,
+		"fade_out_spread": reach.y * FAR_TREE_SPREAD, "depth_parallax": first_far}
 	if first_far:
 		var shadow_start: float = maxf(FAR_SHADOW_FADE.x, handoff.y + 50.0)
 		fade["shadow_fade_out_start"] = shadow_start
 		fade["shadow_fade_out_end"] = shadow_start + FAR_SHADOW_FADE.y
 	var data: Dictionary = shared_data.duplicate()
 	data.lod_meshes = _tree_band_meshes([impostor, impostor, impostor, impostor], fade, 0.0)
-	data.tree_fade_end = reach.y
+	data.tree_fade_end = reach.y + fade.fade_out_spread
 	data.effective_mesh = null
 	data.collision_shapes = []
 	data.perch_data = {}

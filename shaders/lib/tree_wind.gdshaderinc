@@ -120,14 +120,24 @@ bool tree_shadow_skip(vec4 color, vec2 uv2, float camera_distance) {
 // como la hierba). 0/0 desactiva cada lado.
 uniform float fade_in_start = 0.0;
 uniform float fade_in_end = 0.0;
+uniform float fade_in_spread = 0.0;
 uniform float fade_out_start = 0.0;
 uniform float fade_out_end = 0.0;
+uniform float fade_out_spread = 0.0;
+
+// El giro y la escala aleatorios de la rejilla se conservan al cambiar de malla,
+// celda y origen flotante. La onda triangular evita saltos por redondeo al cruzar
+// un entero. El mismo valor [-1, 1] desplaza ambos lados del relevo y su sombra.
+float tree_lod_phase(mat4 model) {
+	float x = dot(model[0].xyz, vec3(17.23, 31.71, 11.39))
+		+ dot(model[2].xyz, vec3(7.23, 5.67, 23.41));
+	return 4.0 * abs(fract(x) - 0.5) - 1.0;
+}
 
 // x: fundido de entrada, y: de salida (1 = visible). Por árbol, desde su base.
-vec2 tree_band_fades(vec3 base_world, mat4 main_cam_inv_view) {
-	float d = distance(base_world, main_cam_inv_view[3].xyz);
-	float fade_out = fade_out_end > fade_out_start ? 1.0 - smoothstep(fade_out_start, fade_out_end, d) : 1.0;
-	float fade_in = fade_in_end > fade_in_start ? smoothstep(fade_in_start, fade_in_end, d) : 1.0;
+vec2 tree_band_fades(float d, float phase) {
+	float fade_out = fade_out_end > fade_out_start ? 1.0 - smoothstep(fade_out_start, fade_out_end, d - phase * fade_out_spread) : 1.0;
+	float fade_in = fade_in_end > fade_in_start ? smoothstep(fade_in_start, fade_in_end, d - phase * fade_in_spread) : 1.0;
 	return vec2(fade_in, fade_out);
 }
 
