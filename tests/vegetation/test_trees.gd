@@ -1,7 +1,7 @@
 extends Node
 
 ## Árboles Branching: mallas por LOD, datos por vértice para viento/sombras/luz, atlas de
-## impostor y registro en dos bandas del instancer.
+## impostor y registro en tres bandas del instancer.
 ##   godot --headless --path . res://tests/vegetation/test_trees.tscn
 
 ## Presupuesto de triángulos por LOD (el pino, la especie más cargada, ronda 10,4k en LOD0).
@@ -129,6 +129,9 @@ func _check_vertex_data(scene_name: String, mesh: Mesh) -> void:
 
 func _check_registration(tree_items: Array, generators: Array) -> void:
 	var terrain := VoxelLodTerrain.new()
+	terrain.streaming_system = VoxelLodTerrain.STREAMING_SYSTEM_CLIPBOX
+	terrain.mesh_block_size = 32
+	terrain.secondary_lod_distance = 28.0
 	var planet := Planet.new(terrain)
 	planet.radius = 30000.0
 	var item: Dictionary = tree_items[0].duplicate(true)
@@ -145,15 +148,47 @@ func _check_registration(tree_items: Array, generators: Array) -> void:
 	var band = planet.voxel_instancer.library.get_item(0)
 	_check(band.lod_index == 4, "Banda lejana 4")
 	var far = planet.voxel_instancer.library.get_item(far_id)
-	_check(far.lod_index == 5 and far.collision_shapes.is_empty() and not planet.planet_item_packed_scenes.has(far_id)
-		and far.cast_shadow == RenderingServer.SHADOW_CASTING_SETTING_OFF,
-		"Impostores lejanos en la banda 5, sin cuerpos, tala ni sombra")
+	_check(far.lod_index == 5 and far.collision_shapes.is_empty() and not planet.planet_item_packed_scenes.has(far_id),
+		"Impostores lejanos en la banda 5, sin cuerpos ni tala")
 	var near_out := Vector2(band.get_mesh(0).surface_get_material(0).get_shader_parameter("fade_out_start"),
 		band.get_mesh(0).surface_get_material(0).get_shader_parameter("fade_out_end"))
 	var far_in := Vector2(far.get_mesh(0).surface_get_material(0).get_shader_parameter("fade_in_start"),
 		far.get_mesh(0).surface_get_material(0).get_shader_parameter("fade_in_end"))
 	_check(near_out.y > near_out.x and near_out.is_equal_approx(far_in), "Los impostores lejanos entran donde salen los de la banda 4")
 	var farther = planet.voxel_instancer.library.get_item(far_id + 1)
+	_check(is_equal_approx(near_out.y, 768.0 - 256.0 * sqrt(3.0)), "Relevo de la banda 4 a 325 m")
+	_check(band.get_mesh(0).surface_get_array_len(0) == 4 and band.get_mesh(0).surface_get_array_index_len(0) == 6,
+		"El impostor comparte las cuatro esquinas del quad")
+	for other in [band, far, farther]:
+		var mat: ShaderMaterial = other.get_mesh(0).surface_get_material(0)
+		var required: float = mat.get_shader_parameter("fade_out_end")
+		var scale: int = 1 << other.lod_index
+		var distance := terrain.lod_distance + terrain.secondary_lod_distance * scale
+		if "mesh_lod_range_from_bounds" in other:
+			distance = other.get("mesh_lod_range_from_bounds")
+		else:
+			required += terrain.mesh_block_size * scale * sqrt(3.0) * 0.5
+		_check(other.hide_beyond_max_lod and distance * other.mesh_lod3_distance_ratio >= required,
+			"La banda %d cubre hasta la última esquina del bloque durante el fundido" % other.lod_index)
+	var far_material: ShaderMaterial = far.get_mesh(0).surface_get_material(0)
+	var shadow_end = far_material.get_shader_parameter("shadow_fade_out_end")
+	var shadows := RenderingServer.SHADOW_CASTING_SETTING_OFF
+	if shadow_end != null and shadow_end > 0.0:
+		shadows = band.cast_shadow
+		var shadow_start: float = far_material.get_shader_parameter("shadow_fade_out_start")
+		_check(shadow_end > shadow_start and shadow_start >= far_in.y, "La sombra se apaga después del relevo")
+	_check(far.cast_shadow == shadows and farther.cast_shadow == RenderingServer.SHADOW_CASTING_SETTING_OFF,
+		"Solo la banda con fundido de sombra puede prolongar la sombra de la banda 4")
+	if ClassDB.class_has_integer_constant("VoxelInstanceGenerator", "EMIT_FROM_SURFACE_LATTICE"):
+		for other in [band, far, farther]:
+			var step: float = 2.0 * other.generator.snap_to_generator_sdf_search_distance \
+				/ (other.generator.snap_to_generator_sdf_sample_count - 1)
+			_check(is_equal_approx(step, Planet.TREE_SDF_STEP), "Las bandas muestrean los mismos radios del SDF")
+			_check(other.generator.lattice_seed == band.generator.lattice_seed
+				and other.generator.density == band.generator.density
+				and other.generator.max_slope_degrees == band.generator.max_slope_degrees
+				and other.generator.snap_to_generator_sdf_enabled,
+				"Las bandas comparten rejilla y filtro de pendiente sobre el SDF")
 	var far_out := Vector2(far.get_mesh(0).surface_get_material(0).get_shader_parameter("fade_out_start"),
 		far.get_mesh(0).surface_get_material(0).get_shader_parameter("fade_out_end"))
 	var farther_in := Vector2(farther.get_mesh(0).surface_get_material(0).get_shader_parameter("fade_in_start"),

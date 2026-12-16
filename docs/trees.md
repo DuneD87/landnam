@@ -114,20 +114,20 @@ Las palmeras tienen sus propios materiales de hojas.
 ## LODs y relevo al impostor
 
 `"tree_lods": {}` en el item activa `Planet._register_tree_item`. Cada árbol se registra
-**una sola vez**, en la banda 4 del instancer, con el impostor octaédrico, la colisión, la
-tala y los posaderos. El instancer crea un `VoxelInstancerRigidBody` por árbol a menos de
-`collision_distance_m` (160 m) con el transform exacto de la instancia, y
-`TreeDetailRenderer` (`scripts/planet/tree_detail_renderer.gd`) dibuja la geometría en esas
-mismas posiciones. El instancer crea cuerpos en todo bloque cuyo punto más cercano esté a
-menos de `collision_distance_m` (200 m), así que todos los árboles hasta el relevo tienen
-cuerpo y geometría:
+con un item principal en la banda 4 del instancer, con el impostor octaédrico, la colisión, la
+tala y los posaderos. El instancer crea los cuerpos de los bloques cuyo punto más cercano
+está a menos de `collision_distance_m` (200 m). `TreeDetailRenderer` dibuja la geometría
+con la transformación exacta de cada `VoxelInstancerRigidBody`. Las distancias se miden
+desde la cámara hasta la base del árbol.
 
 | Distancia al árbol | Malla | Fundido |
 |---|---|---|
 | < 30 m | LOD0 | 28-32 m |
 | 30-57 m | LOD1 | 55-59 m |
 | 57-150 m | LOD2 | 140-155 m |
-| > 150 m | impostor | hasta ~768 m |
+| 150-305 m | impostor de la banda 4 | 285-325 m |
+| 305-629 m | impostor de la banda 5 | 609-649 m |
+| 629-1.278 m | impostor de la banda 6 | 1.258-1.298 m |
 
 Cada relevo es un tramado complementario sobre **el mismo árbol** (`tree_band_fades` /
 `tree_band_discard`): el que sale y el que entra se reparten los píxeles, sin huecos ni
@@ -146,56 +146,69 @@ Al vaciarse una celda se libera su buffer y el nodo queda disponible para otra c
 misma especie y LOD. Así conserva la malla, los materiales y las sombras de ese nivel. El número
 de nodos queda limitado por el máximo de celdas simultáneas de cada grupo a lo largo del viaje.
 
-Ajuste al suelo: las instancias salen sobre la malla del LOD 4, que cerca de la cámara se
-separa del terreno que se dibuja (LOD 0) entre −1,6 y +1,6 m. Los generadores de árboles
-activan `snap_to_generator_sdf` (`"snap_to_sdf"` en el JSON, 4 m de búsqueda): medido en el
-bosque, la base queda entre −0,6 y −0,05 m (los 0,4 m de hundimiento previstos).
+La malla del LOD 4 se separa del terreno cercano (LOD 0) hasta 1,6 m en el bosque.
+Los generadores de árboles activan `snap_to_generator_sdf` (`"snap_to_sdf"` en el JSON)
+para ajustar las bases al suelo antes de aplicar el hundimiento del tronco.
 
 El renderizador tiene la interpolación física desactivada (el proyecto la activa): un
 MultiMesh interpolado mezcla cada instancia con la del mismo índice en el buffer anterior y,
 al rehacer una celda, cada índice pasa a ser otro árbol. Se veía como parpadeo: árboles de
 otros tamaños a medio camino entre dos árboles durante un fotograma.
 
-Más allá, items solo de impostores en las bandas 5 y 6 (`_register_far_tree_item`, sin
-colisión, tala ni sombra) llevan el bosque hasta ~2,2 km. La banda 4 oculta bloques de 256 m
-enteros por la distancia a su centro (su borde era escalonado entre ~550 y ~950 m), así que
-cada banda se desvanece árbol a árbol antes de que le falte ningún bloque
-(`_tree_band_reach`: alcance menos media diagonal del bloque) y la siguiente entra en el mismo
-tramo con el tramado complementario: 506-546 m (4 → 5), 1.053-1.093 m (5 → 6) y final en
-2.145-2.185 m, con borde redondo.
+### Relevos en vuelo
 
-Las tres bandas dibujan **los mismos árboles** (`Planet._use_tree_lattice`): el generador usa
-`EMIT_FROM_SURFACE_LATTICE`, un modo del fork del módulo (rama `mejoras-landnam`), con la misma
-`lattice_seed` (escena + generador) y la misma densidad en las tres. Las posiciones salen de una
-rejilla fija con ruido sobre una esfera-cubo centrada en el planeta, no de la malla de cada LOD, y
-el filtro de ruido, el giro y la escala de cada árbol salen de su punto. Antes cada banda sembraba
-al azar sobre los triángulos de su propia malla: en los relevos de ~500 m y ~1,1 km solo
-coincidía el 4,5 % de los árboles y el resto se desvanecía para aparecer en otro sitio. Medido
-con la sonda de anillos (`get_instance_transforms_in_sphere`, árbol a < 3 m con la misma escala):
-99,5 % a 525 m y 100 % a 1.073 m. Solo varía la altura, que cada banda saca de su malla y corrige
-el ajuste al SDF.
+Las bandas 5 y 6 añaden impostores sin colisión ni tala. `_tree_band_reach` reserva
+los últimos 40 m para el fundido. Con bloques de 512 m en la banda 4, su extremo se
+calcula como 48 × 16 − 512 × √3 / 2 = 324,6 m. La última banda también se desvanece
+cuando se reduce la opción de distancia del bosque.
 
-- Sembrar así cuesta ~20-30 µs por bloque y especie (5-10 µs la siembra antigua), en los hilos
-  de generación; el ajuste al SDF de esos árboles cuesta del orden de milisegundos.
-- `far_density` < 1 cambia la rejilla de esa banda y ya no repite los árboles (avisa).
-- Cambiar a este modo movió una vez todos los árboles del mundo: en partidas guardadas, los
-  talados (guardados por bloque) pueden reaparecer y faltar otros.
-- Junto a las 12 aristas de la esfera-cubo y en árboles justo en el límite del filtro de
-  pendiente (cada LOD la mide con su malla) puede haber alguna discrepancia suelta.
+El alcance de diseño de 768 m y el corte del instancer eran distintos. Con Clipbox y
+detalle medio, el motor usa `lod_distance + secondary_lod_distance × 2^banda`, es decir,
+496, 944 y 1.840 m al **centro** del bloque. El ratio 1 con `hide_beyond_max_lod`
+ocultaba a la vez los cuatro slots de malla de todos los árboles de ese bloque. Los
+datos seguían presentes en `get_instance_transforms_in_sphere`. En el vuelo sobre
+`cave_test_02` el centro del bloque (19, 14, −17) cruzó los 944 m en la banda 5.
+Los de (39, 28, −34), (38, 28, −34) y (39, 27, −34) cruzaron los 496 m en la banda 4.
+En los cuatro casos apareció una zona entera de bosque de un fotograma al siguiente.
+
+`Planet._set_tree_block_range` usa `mesh_lod_range_from_bounds` del fork voxel. El
+motor mide hasta el punto más cercano de la caja del bloque. El alcance en metros
+cubre el final del fundido, el desplazamiento del ajuste a la superficie y 8 m para
+el barrido del instancer. Los cuatro slots usan el mismo impostor y ratio 1. Con
+motores anteriores se suma media diagonal para medir desde el centro. Si el ratio
+necesario supera el máximo de 2 se deja el corte al shader. El quad comparte sus
+cuatro vértices y el shader omite clima, vistas y paralaje fuera de la banda.
+
+`Planet._use_tree_lattice` usa `EMIT_FROM_SURFACE_LATTICE` del fork `mejoras-landnam`.
+La semilla de la escena y el generador y la densidad determinan los puntos de una rejilla
+sobre la esfera. Los filtros, el giro y la escala usan aleatorios por punto. La rejilla
+por sí sola fija la dirección del tronco, pero cada malla corta el rayo a una altura y
+con una normal distintas. En laderas, el filtro de superficie descartaba puntos antes
+de ajustar la altura y el umbral de pendiente aceptaba árboles distintos a cada lado.
+
+Con `snap_to_sdf` el módulo ajusta el punto sobre el rayo radial **antes** de evaluar
+el grafo de densidad. Las muestras están ancladas a radios múltiplos de 4 m. La búsqueda
+de 4, 8 y 16 m se amplía a 6, 10 y 18 m para cubrir el redondeo, con 4, 6 y 10 muestras.
+Para los candidatos que pasan el filtro, el módulo estima la pendiente del SDF con
+cuatro muestras en tetraedro, a la misma escala en todas las bandas. El trabajo ocurre en los hilos de generación de bloques. Los impostores usan
+la banda de siembra del árbol principal al construir el grafo, incluidos los claros
+de sendas y poblados. El LOD de dibujo y el alcance de búsqueda del SDF sí varían.
+
+- Con `far_density < 1` cambia la rejilla y se pierde la correspondencia.
+- Los bloques modificados de partidas anteriores pueden conservar la distribución previa.
+  Al regenerar un bloque, algunos árboles cambian de sitio o pasan el filtro de otra forma.
+- Pueden quedar diferencias junto a las aristas de la esfera-cubo, en superficies con
+  varios cruces del rayo, fuera del alcance de búsqueda o cerca de un umbral de filtrado.
 - Sin el modo (motor sin el fork) se usa la siembra de antes.
 
-- La búsqueda de `snap_to_sdf` se dobla en cada banda: su malla se separa el doble del SDF.
-- Se registran después de toda la vegetación (`_register_far_tree_items`). Intercalados
+- Los items lejanos se registran después de toda la vegetación (`_register_far_tree_items`). Intercalados
   desplazaban los ids de los items siguientes, y con ellos las posiciones de todos los
   árboles; con ids fuera de la secuencia (10000+) el instancer no generaba ninguno.
 - `"tree_lods": {"far_bands": N, "far_density": [..]}`: número de bandas lejanas (2 por
   defecto, 0 las quita) y densidad de cada una respecto al bosque (con menos densidad los
   árboles crecen para cubrir lo mismo).
-- Coste: ~0,7 ms de GPU con la banda 6 a 2560×1440 (unos 5 fps quieto, 1-3 en movimiento);
-  la banda 4 deja de proyectar sombra desde 546 m. La caja de la banda 6 llega hasta la
-  cámara: ~390.000 instancias, casi todas colapsadas fuera de su tramo.
-- El bosque solo crece hasta 125 m de altura (`max_height` de `tree_generator_green`): las
-  laderas altas lejanas quedan sin árboles.
+- El límite de 125 m de `tree_generator_green` solo se aplica al bosque templado.
+  La taiga tiene su propio límite de 650 m.
 
 Un solo item por árbol en la banda 4 no es "solo lejos": el instancer genera sus instancias
 en los bloques de LOD 4, que llegan hasta la cámara, así que los mismos árboles existen en
@@ -248,8 +261,8 @@ mismo modelo que el follaje, así que el bosque lejano cambia con la hora como e
   vista; fuera de la silueta vale 0,5. Cada vista se lee donde el rayo de la cámara cruza su
   plano, corregido con la profundidad del punto (paralaje): las cuatro vistas coinciden en vez
   de superponerse desplazadas. La profundidad se lee una sola vez, en la vista que más pesa
-  (en las cuatro costaba +22 % en el bosque visto desde arriba). Las bandas lejanas la apagan
-  (`depth_parallax`).
+  (en las cuatro costaba +22 % en el bosque visto desde arriba). El parámetro
+  `depth_parallax` permite desactivarla en las bandas lejanas.
 - `LIGHT_VERTEX` lleva la luz y la sombra al punto de la copa en el rayo, no al quad. El quad
   visible está adelantado 0,25 radios y el de sombra pasa por el centro: mirando hacia el sol,
   el impostor entero quedaba a la sombra de su propio quad. Con el sol de frente el pino pasó
@@ -299,6 +312,53 @@ sigue usando una sola vista y prescinde de la máscara de pinceladas.
 
 ## Coste medido
 
+### Vuelo en cave_test_02 (16 de diciembre de 2026)
+
+Godot 4.6 Forward+, RX 9070, 1920 × 1080 con escala 0,65. Se comparó `ed9ed2ca`
+y el módulo `9165f023` con el ajuste de siembra `6f7f6e89` y de bloques `f6135127`.
+Ambas pruebas conservaban el cambio local de sombra y paralaje de la banda 5.
+Cada valor es la mediana de tres medianas de 200 fotogramas con la cámara fija,
+tras 35 de calentamiento por serie. Megaciclos por fotograma del viewport completo,
+`ms GPU × MHz / 1000`, leyendo `freq1_input` de la GPU por fotograma. Para esta
+comparación se excluyó la repetición que coincidió con el enlazado LTO del editor.
+
+| Vista | Antes (Mc) | Después (Mc) | Variación |
+|---|---:|---:|---:|
+| Ladera | 7,831 | 7,985 | +2,0 % |
+| Bosque | 9,961 | 10,079 | +1,2 % |
+| Alto | 9,926 | 9,863 | −0,6 % |
+
+Ampliar el corte por centro en media diagonal costaba 8,200 Mc en la ladera.
+La prueba de GPU en pausa no mide el trabajo adicional de CPU al generar bloques.
+
+En la ladera se buscaron parejas de la misma semilla a menos de 3 m sobre la esfera.
+En el relevo 4 → 5 quedaron sin pareja 93 de 606 árboles antes y 0 de 570 después.
+En sentido inverso quedó 1 de 571, fuera de pantalla. En el 5 → 6 se pasó de
+332 de 1.439 a 0 de 1.239. Forzando cada extremo del fundido en el mismo encuadre,
+el mayor cambio absoluto de luminancia media en cuadros de 30 × 30 píxeles bajó
+de 38,69 a 1,65 sobre 255 en el 4 → 5 de la ladera y de 37,47 a 1,62 en el 5 → 6
+del bosque. El de LOD2 → impostor en la ladera se mantuvo en 8,8.
+
+En 781 fotogramas de vuelo se comprobaron los bloques cada 90 m. Antes se hallaron
+entre 3.633 y 8.947 árboles dentro de su tramo en bloques ocultos por muestra,
+contando todas las direcciones. Después fueron cero en las nueve muestras. Para
+aislar el corte se repitió la ruta con la siembra ya alineada y la cámara en la
+misma posición. En las zonas afectadas se contaron cuadros de 24 × 24 píxeles
+con más de 8 niveles de cambio de luminancia media entre fotogramas de 960 × 540.
+
+| Avance en la toma alineada | Zona (coordenadas en píxeles) | Corte por centro | Corte por caja |
+|---|---|---:|---:|
+| 319 → 320 m | y de 120 a 335 | 24 | 0 |
+| 477 → 478 m | y de 120 a 335 | 12 | 0 |
+| 527 → 528 m | x ≥ 480, y de 336 a 527 | 58 | 0 |
+| 587 → 588 m | x < 384, y de 336 a 527 | 35 | 2 |
+
+Los dos cuadros del último tramo también cambian en los fotogramas anterior y
+posterior. El punto de partida de la cámara puede variar unos metros al cargar.
+En el vuelo original los mismos cruces fueron a los 314, 472, 522 y 585 m.
+
+### Mediciones anteriores
+
 GPU, RTX 4080 SUPER, Godot 4.6 Forward+.
 
 Moviéndose por el juego, 2560×1440, mismo recorrido en la versión anterior a los árboles
@@ -332,9 +392,29 @@ tarjetas, no en los píxeles.
 
 ## Pruebas
 
+Para repetir la prueba de `cave_test_02` con el editor del fork y **ventana**, desde la
+raíz del proyecto, ejecutar lo siguiente y conservar `build/tree_bands/` entre variantes.
+
+```bash
+timeout 420 /home/drive/godot-build/godot/bin/godot.linuxbsd.editor.x86_64 \
+  --path . --audio-driver Dummy --windowed --resolution 1920x1080 --max-fps 100 \
+  res://tests/vegetation/tree_band_capture.tscn -- --flight --ridge --live
+```
+
+La sonda toma tres vistas fijas, fuerza ambos extremos de cada relevo con la cámara
+inmóvil y guarda las capturas y `trees.csv`. Si encuentra el reloj de la GPU imprime
+`BENCH`. Las opciones de recorrido se pueden combinar o quitar.
+
+- `--flight` atraviesa el relevo de la ladera con pasos de 0,75 m y el mundo en pausa.
+- `--ridge` recorre 780 m de cresta y valle con el juego en marcha y guarda un fotograma
+  por metro. Cada 90 m consulta `debug_get_block_infos` en coordenadas del instancer.
+  Cuenta los árboles con `mesh_lod == 4` y la base dentro del intervalo de la banda, en
+  todas las direcciones. Si encuentra alguno o la muestra está vacía, termina con error.
+- `--live` vuela a 45 m/s en tiempo real por la misma ruta sin descargar imágenes.
+
 `tests/vegetation/test_trees.tscn` (headless): forma, presupuesto de triángulos por LOD,
-silueta estable, datos por vértice, normales de copa, atlas presentes, registro en una sola
-banda y fundidos encadenados LOD0 → LOD1 → LOD2 → impostor. Capturas de comparación:
+silueta estable, datos por vértice, normales de copa, atlas presentes, registro en tres
+bandas y fundidos encadenados LOD0 → LOD1 → LOD2 → impostor. Capturas de comparación:
 `tree_quality_preview.tscn` (`--capture`, `--lineup` con figura de 1,8 m, `--relay` con el
 LOD2 junto al impostor a 110 m y un recorrido cruzando el relevo) en `build/tree_quality/`.
 

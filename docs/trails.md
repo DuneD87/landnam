@@ -140,8 +140,8 @@ sin destellos.
   libre. No cuesta nada al cargar.
 - **Lo que lleva `"trail_clearance"` en su generador (los árboles, LOD 4):** en una malla de 16 m el
   filtro no ve una senda de 4 m. Su grafo de densidad se multiplica por `trail_clearance.tres`: 0
-  hasta esos metros del eje y 1 a uno más. Cuesta ~0,14 s por generador al cargar (24 en la Tierra). Las bandas
-  lejanas de impostores (más allá de `clearance_max_lod`) no se apartan.
+  hasta esos metros del eje y 1 a uno más. Las bandas lejanas de impostores usan la banda de
+  siembra del árbol (4) al comprobar `clearance_max_lod`, para mantener el claro en cada relevo.
 - **`"trail_filter": false`:** lo que no es de superficie (las cuevas). Lo que no tiene grafo de
   densidad (el fondo del mar) no se filtra.
 

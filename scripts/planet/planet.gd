@@ -206,8 +206,8 @@ func _build_generator(generator_config: Dictionary, graph_functions: Array, lod_
 			float(band.get("max", 200.0)), float(band.get("soft", 1.5)))
 	# Sendas (TrailGenerator): lo que brota en una malla fina deja libre la senda con el filtro por
 	# textura, que no cuesta nada al cargar; lo de LOD grueso (los árboles) lleva "trail_clearance"
-	# (m al eje) y se aparta en su grafo, que lee las imágenes de las sendas y cuesta compilarlo. Las
-	# bandas lejanas de impostores no se apartan. "trail_filter": false para lo que no es de superficie.
+	# (m al eje) y se aparta en su grafo, que lee las imágenes de las sendas y cuesta compilarlo.
+	# Los impostores repiten el filtro del árbol. "trail_filter": false para lo que no es de superficie.
 	if noise_graph != null and not _trail_field.is_empty():
 		if generator_config.has("trail_clearance"):
 			if lod_index <= int(definition.trail_settings.get("clearance_max_lod", 4)):
@@ -429,7 +429,9 @@ func _register_multi_mesh_item(i: int, item, shared_data: Dictionary, generator:
 		# calibrar la semántica real del módulo sin la conversión desde metros.
 		var band_ratios: Array = shared_data.get("lod_ratios", [])
 		var raw_ratios: Array = item.get("mesh_lod_ratios", [])
-		if band_ratios.size() == 4:
+		if shared_data.has("tree_fade_end"):
+			_set_tree_block_range(multi_mesh_item, lod_index, shared_data.tree_fade_end, generator)
+		elif band_ratios.size() == 4:
 			_set_mesh_lod_ratios(multi_mesh_item, band_ratios)
 			multi_mesh_item.hide_beyond_max_lod = true
 		elif raw_ratios.size() == 4:
@@ -736,8 +738,8 @@ func _load_vegetation_item(i: int, item, generators, graph_functions, generator_
 ## cercano, con el LOD elegido por la distancia real de cada árbol y fundidos por árbol
 ## (TreeDetailRenderer.LOD_FADES, impostor más allá).
 ## Más allá del alcance de la banda 4, items solo de impostores en las bandas siguientes (sin
-## colisión ni sombra) siguen el bosque: "far_bands" en tree_lods (por defecto 2: bandas 5 y
-## 6, hasta ~2,2 km; 0 = sin ellos).
+## colisión) prolongan el bosque. "far_bands" en tree_lods activa por defecto las bandas 5 y
+## 6 (hasta ~1,3 km con bloques de 512 m en la banda 4). Con 0 se desactivan.
 ## Antes había una banda cercana aparte: el instancer genera posiciones distintas en cada
 ## item (su semilla lleva el id), así que en el relevo unos árboles se cambiaban por otros.
 ## La distancia de colisión (por chunk) debe cubrir el último fundido del detalle.
@@ -760,13 +762,12 @@ func _register_tree_item(i: int, item: Dictionary, shared_data: Dictionary, gene
 		impostor = TreeOctaImpostor.build_mesh(lm[TreeOctaImpostor.SOURCE_LOD], scene_name, foliage)
 	var far_bands: int = SettingsManager.forest_far_bands(int(item.tree_lods.get("far_bands", 2)))
 	var fade: Dictionary = TreeDetailRenderer.impostor_fade()
-	if far_bands > 0:
-		var handoff: Vector2 = _tree_band_reach(band)
-		fade["fade_out_start"] = handoff.x
-		fade["fade_out_end"] = handoff.y
+	var handoff := _tree_band_reach(band)
+	fade["fade_out_start"] = handoff.x
+	fade["fade_out_end"] = handoff.y
 	var data: Dictionary = shared_data.duplicate()
 	data.lod_meshes = _tree_band_meshes([impostor, impostor, impostor, impostor], fade, wind_speed)
-	data.lod_ratios = [0.997, 0.998, 0.999, 1.0]
+	data.tree_fade_end = handoff.y
 	data.effective_mesh = null
 	var generator := _build_generator(generator_config, graph_functions, band)
 	_apply_item_height(generator, item, shared_data)
@@ -788,11 +789,15 @@ func _register_tree_item(i: int, item: Dictionary, shared_data: Dictionary, gene
 	tree_detail_renderer.register_item(library_id, detail)
 
 
+## Paso radial de la rejilla del SDF. Las tres bandas deben probar las mismas alturas.
+const TREE_SDF_STEP := 4.0
+
+
 ## Árboles en las tres bandas con la misma siembra: EMIT_FROM_SURFACE_LATTICE (fork del módulo,
 ## rama mejoras-landnam) saca las posiciones de una rejilla fija sobre la esfera, no de la malla
 ## de cada LOD, y los aleatorios de cada árbol (filtros, giro, escala) de su punto. Con la misma
 ## semilla y densidad, las bandas 4, 5 y 6 dibujan los mismos árboles: antes cada banda sembraba
-## al azar sobre su malla y en los relevos de ~500 m y ~1,1 km unos árboles se desvanecían y
+## al azar sobre su malla y en los relevos entre bandas unos árboles se desvanecían y
 ## aparecían otros en otro sitio. La semilla sale de la escena y del generador: estable aunque
 ## cambie el orden de los items. Sin el modo (motor sin el fork) se queda la siembra de antes.
 func _use_tree_lattice(generator: VoxelInstanceGenerator, item: Dictionary, generator_config: Dictionary) -> void:
@@ -801,6 +806,13 @@ func _use_tree_lattice(generator: VoxelInstanceGenerator, item: Dictionary, gene
 	generator.emit_mode = ClassDB.class_get_integer_constant("VoxelInstanceGenerator", "EMIT_FROM_SURFACE_LATTICE")
 	generator.set("lattice_seed", hash([str(item.scene), str(generator_config.name)]) & 0x7fffffff)
 	generator.set("lattice_radius", radius)
+	if generator.snap_to_generator_sdf_enabled:
+		# El módulo redondea la primera muestra al múltiplo del paso más próximo. Un
+		# intervalo extra cubre el desplazamiento de hasta medio paso en cada extremo.
+		var reach := generator.snap_to_generator_sdf_search_distance
+		var intervals := ceili(2.0 * reach / TREE_SDF_STEP) + 1
+		generator.snap_to_generator_sdf_search_distance = 0.5 * intervals * TREE_SDF_STEP
+		generator.snap_to_generator_sdf_sample_count = intervals + 1
 
 
 ## Registra los items de impostores lejanos después de toda la vegetación. La semilla del
@@ -817,20 +829,39 @@ func _register_far_tree_items() -> void:
 const FAR_TREE_DENSITY := [1.0, 1.0]
 
 
-## Tramo [inicio, fin] en que un item de árboles de la banda `band` se desvanece árbol a
-## árbol: termina antes de que pueda faltar un bloque. hide_beyond_max_lod oculta bloques
-## enteros por la distancia a su centro, así que el borde real del item es escalonado entre
-## alcance - media diagonal del bloque y alcance + media diagonal.
+## Alcance de diseño de los árboles. El borde visible termina media diagonal antes para
+## cubrir incluso un árbol situado en la esquina del bloque más cercana a la cámara.
 func _tree_band_reach(band: int) -> Vector2:
-	var end: float = _get_lod_view_distance(band) - float(_instancer_block_size(band)) * sqrt(3.0) * 0.5
+	var end := voxel_terrain.lod_distance * (1 << band) - _instancer_block_size(band) * sqrt(3.0) * 0.5
 	return Vector2(end - 40.0, end)
 
 
-## Impostores de la banda `far_band`: mismos generador y malla que el item principal, sin
-## colisión, tala ni sombra. Entra donde sale la banda anterior y sale en su alcance, donde
-## entra la siguiente (la última deja así un borde redondo, sin los escalones de sus bloques). Sus árboles están en otras posiciones (la semilla lleva el id del item),
-## pero el relevo más cercano es a ~500 m, donde cada árbol son unos pocos píxeles, y con el
-## mismo tramado complementario que los LODs cercanos.
+## Los cuatro slots dibujan el mismo impostor. Mantener el bloque mientras algún árbol
+## pueda seguir en el fundido. Reservar el desplazamiento del ajuste al SDF y otros 8 m
+## para el barrido de bloques del instancer al volar.
+func _set_tree_block_range(item, band: int, fade_end: float, generator: VoxelInstanceGenerator) -> void:
+	var reach := fade_end + 8.0
+	if generator.snap_to_generator_sdf_enabled:
+		reach += generator.snap_to_generator_sdf_search_distance + TREE_SDF_STEP * 0.5
+	if "mesh_lod_range_from_bounds" in item:
+		item.set("mesh_lod_range_from_bounds", reach)
+		_set_mesh_lod_ratios(item, [1.0, 1.0, 1.0, 1.0])
+		item.hide_beyond_max_lod = true
+		return
+
+	# Motores anteriores miden desde el centro. VoxelLodTerrain::get_lod_distances
+	# usa 496 m en banda 4 con detalle medio, frente a los 768 m de diseño.
+	var base := voxel_terrain.lod_distance
+	if voxel_terrain.streaming_system == VoxelLodTerrain.STREAMING_SYSTEM_CLIPBOX:
+		base += voxel_terrain.secondary_lod_distance * (1 << band)
+	var ratio := (reach + _instancer_block_size(band) * sqrt(3.0) * 0.5) / base
+	item.hide_beyond_max_lod = ratio <= 2.0
+	ratio = minf(2.0, ratio)
+	_set_mesh_lod_ratios(item, [ratio, ratio, ratio, ratio])
+
+
+## Impostores sin cuerpos ni tala. Entran donde sale la banda anterior y se desvanecen
+## antes del borde escalonado de sus propios bloques.
 func _register_far_tree_item(i: int, item: Dictionary, shared_data: Dictionary,
 		generator_config: Dictionary, graph_functions: Array, impostor: Mesh, band: int, far_band: int, density_factor: float) -> void:
 	var handoff: Vector2 = _tree_band_reach(far_band - 1)
@@ -840,7 +871,7 @@ func _register_far_tree_item(i: int, item: Dictionary, shared_data: Dictionary,
 		"fade_out_start": reach.x, "fade_out_end": reach.y, "depth_parallax": false}
 	var data: Dictionary = shared_data.duplicate()
 	data.lod_meshes = _tree_band_meshes([impostor, impostor, impostor, impostor], fade, 0.0)
-	data.lod_ratios = [0.997, 0.998, 0.999, 1.0]
+	data.tree_fade_end = reach.y
 	data.effective_mesh = null
 	data.collision_shapes = []
 	data.perch_data = {}
@@ -848,13 +879,15 @@ func _register_far_tree_item(i: int, item: Dictionary, shared_data: Dictionary,
 	far_item.erase("collision_distance_m")
 	far_item.instance_as_scene = false
 	far_item.cast_shadow = false
-	var generator := _build_generator(generator_config, graph_functions, far_band)
+	# La banda de dibujo cambia, la de siembra no. De lo contrario el límite de LOD de los
+	# claros de sendas y poblados deja pasar árboles lejanos que desaparecen al acercarse.
+	var generator := _build_generator(generator_config, graph_functions, band)
 	_apply_item_height(generator, item, shared_data)
-	_use_tree_lattice(generator, item, generator_config)
 	# La malla de cada banda se separa del SDF el doble que la anterior: la búsqueda de la
 	# superficie crece igual o los árboles lejanos flotaban sobre las lomas.
 	if generator.snap_to_generator_sdf_enabled:
 		generator.snap_to_generator_sdf_search_distance *= float(1 << (far_band - band))
+	_use_tree_lattice(generator, item, generator_config)
 	# Menos árboles y más grandes, con la misma cobertura (densidad x escala²): la caja de la
 	# banda llega hasta la cámara y la mayoría de sus instancias quedan colapsadas fuera de su
 	# tramo, pero cuestan igual en la GPU.

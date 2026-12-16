@@ -107,6 +107,7 @@ static func build_mesh(source: Mesh, scene_name: String, foliage_material: Shade
 		st.set_normal(Vector3.UP)
 		st.add_vertex(b.center)
 	st.set_material(material)
+	st.index()  # Cuatro esquinas por impostor en vez de seis vértices.
 	var mesh := st.commit()
 	# El quad se mueve en el vertex shader: el AABB debe cubrir la esfera entera.
 	var r: float = b.radius * 1.5

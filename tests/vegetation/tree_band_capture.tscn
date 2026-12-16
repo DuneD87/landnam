@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/vegetation/tree_band_capture.gd" id="1"]
+
+[node name="TreeBandCapture" type="Node"]
+script = ExtResource("1")

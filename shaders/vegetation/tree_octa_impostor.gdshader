@@ -115,85 +115,89 @@ vec2 frame_ray(vec2 cell, vec3 rel, vec3 view, out vec2 slope) {
 }
 
 void vertex() {
-	vec3 relative_base = MODEL_MATRIX[3].xyz - planet_position;
-	float seed = tree_seed(relative_base, 17u);
-	float hue = tree_seed(relative_base, 53u);
-	vec3 tint = mix(variation_cool_tint, variation_warm_tint, hue) * (1.0 + (seed - 0.5) * 2.0 * tint_variation);
-	v_snow_climate = vec4(0.0, 0.0, 2.0, 0.0);
-	if (!IN_SHADOW_PASS) {
-		float cold = climate_snow_coldness(relative_base);
-		v_snow_climate.xy = vec2(climate_snow_cover(cold), climate_glacier(cold));
-	}
-	if (deciduous) {
-		v_snow_climate.zw = season_leaf_state(relative_base, (tree_seed(relative_base, 71u) - 0.5) * SEASON_TREE_JITTER,
-			spring_shift);
-	}
 	v_band = tree_band_fades(MODEL_MATRIX[3].xyz, MAIN_CAM_INV_VIEW_MATRIX);
 	if (IN_SHADOW_PASS && shadow_fade_in_end > shadow_fade_in_start) {
 		float d = distance(MODEL_MATRIX[3].xyz, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
 		v_band.x = smoothstep(shadow_fade_in_start, shadow_fade_in_end, d);
 	}
 
-	// Dirección hacia el observador en espacio del objeto, desde el centro de la copa.
-	mat3 basis = mat3(MODEL_MATRIX);
-	vec3 center_world = (MODEL_MATRIX * vec4(center, 1.0)).xyz;
-	vec3 to_viewer = IN_SHADOW_PASS ? -CAMERA_DIRECTION_WORLD : CAMERA_POSITION_WORLD - center_world;
-	vec3 local = vec3(dot(basis[0], to_viewer) / dot(basis[0], basis[0]),
-		dot(basis[1], to_viewer) / dot(basis[1], basis[1]),
-		dot(basis[2], to_viewer) / dot(basis[2], basis[2]));
-	vec3 d = normalize(local);
-	d.y = max(d.y, 0.0);
-	d = normalize(d + vec3(0.0, 0.0001, 0.0));
-
-	vec3 right;
-	vec3 up;
-	oct_frame_basis(d, right, up);
-	vec2 corner = vec2(UV.x * 2.0 - 1.0, 1.0 - UV.y * 2.0);
-	vec3 offset = (right * corner.x + up * corner.y) * radius;
-	// Adelantado hacia el observador: el quad pasa por el centro de la copa y, visto desde
-	// arriba, el terreno recortaba la parte baja del árbol.
-	// En el pase de sombras el quad mira a la luz (ver shadow_retreat).
-	VERTEX = center + offset + d * (radius * (IN_SHADOW_PASS ? -shadow_retreat : 0.25));
-	NORMAL = d;
+	// Los bloques cubren el relevo hasta su última esquina. Evitar el cálculo de clima,
+	// vistas y paralaje de las demás instancias, también en las cascadas de sombra.
 	if (min(v_band.x, v_band.y) <= 0.0) {
 		VERTEX = vec3(0.0);
-	}
+	} else {
+		vec3 relative_base = MODEL_MATRIX[3].xyz - planet_position;
+		float seed = tree_seed(relative_base, 17u);
+		float hue = tree_seed(relative_base, 53u);
+		vec3 tint = mix(variation_cool_tint, variation_warm_tint, hue) * (1.0 + (seed - 0.5) * 2.0 * tint_variation);
+		v_snow_climate = vec4(0.0, 0.0, 2.0, 0.0);
+		if (!IN_SHADOW_PASS) {
+			float cold = climate_snow_coldness(relative_base);
+			v_snow_climate.xy = vec2(climate_snow_cover(cold), climate_glacier(cold));
+		}
+		if (deciduous) {
+			v_snow_climate.zw = season_leaf_state(relative_base, (tree_seed(relative_base, 71u) - 0.5) * SEASON_TREE_JITTER,
+				spring_shift);
+		}
 
-	// Desde arriba el azimut del quad cambia muy deprisa. Amortiguar el trazo
-	// antes de que oct_frame_basis cambie de eje de referencia.
-	v_tint = vec4(tint, 1.0 - smoothstep(0.85, 0.998, d.y));
-	vec2 grid = hemi_oct_encode(d) * float(frames - 1);
-	vec2 cell0 = clamp(floor(grid), vec2(0.0), vec2(float(frames - 2)));
-	vec2 f = clamp(grid - cell0, 0.0, 1.0);
-	v_cells01 = vec4(cell0, cell0 + vec2(1.0, 0.0));
-	v_cells23 = vec4(cell0 + vec2(0.0, 1.0), cell0 + vec2(1.0, 1.0));
-	v_weights = vec4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
-	// Dar prioridad a la vista más frontal sin saltar al pasar de una a otra.
-	// La sombra ya escoge una sola vista.
-	if (!IN_SHADOW_PASS) {
-		// El peso cae a cero antes del borde para omitir lecturas marginales.
-		vec4 w = max(v_weights - 0.055, vec4(0.0));
-		v_weights = w * (0.25 + w);
-		v_weights /= dot(v_weights, vec4(1.0));
-		// El patrón se ancla al quad y varía por pie, nunca a la pantalla.
-		UV = UV * 4.0 + vec2(seed, hue);
-	}
-	vec3 rel = VERTEX - center;
-	vec2 s0;
-	vec2 s1;
-	vec2 s2;
-	vec2 s3;
-	v_uv01 = vec4(frame_ray(v_cells01.xy, rel, d, s0), frame_ray(v_cells01.zw, rel, d, s1));
-	v_uv23 = vec4(frame_ray(v_cells23.xy, rel, d, s2), frame_ray(v_cells23.zw, rel, d, s3));
-	v_slope01 = vec4(s0, s1);
-	v_slope23 = vec4(s2, s3);
+		// Dirección hacia el observador en espacio del objeto, desde el centro de la copa.
+		mat3 basis = mat3(MODEL_MATRIX);
+		vec3 center_world = (MODEL_MATRIX * vec4(center, 1.0)).xyz;
+		vec3 to_viewer = IN_SHADOW_PASS ? -CAMERA_DIRECTION_WORLD : CAMERA_POSITION_WORLD - center_world;
+		vec3 local = vec3(dot(basis[0], to_viewer) / dot(basis[0], basis[0]),
+			dot(basis[1], to_viewer) / dot(basis[1], basis[1]),
+			dot(basis[2], to_viewer) / dot(basis[2], basis[2]));
+		vec3 d = normalize(local);
+		d.y = max(d.y, 0.0);
+		d = normalize(d + vec3(0.0, 0.0001, 0.0));
 
-	vertex_position_global = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	planet_normal = normalize(vertex_position_global - planet_position);
-	mat3 model_view = mat3(MODELVIEW_MATRIX);
-	v_basis_x = model_view[0];
-	v_basis_y = model_view[1];
-	v_basis_z = model_view[2];
+		vec3 right;
+		vec3 up;
+		oct_frame_basis(d, right, up);
+		vec2 corner = vec2(UV.x * 2.0 - 1.0, 1.0 - UV.y * 2.0);
+		vec3 offset = (right * corner.x + up * corner.y) * radius;
+		// Adelantado hacia el observador: el quad pasa por el centro de la copa y, visto desde
+		// arriba, el terreno recortaba la parte baja del árbol.
+		// En el pase de sombras el quad mira a la luz (ver shadow_retreat).
+		VERTEX = center + offset + d * (radius * (IN_SHADOW_PASS ? -shadow_retreat : 0.25));
+		NORMAL = d;
+
+		// Desde arriba el azimut del quad cambia muy deprisa. Amortiguar el trazo
+		// antes de que oct_frame_basis cambie de eje de referencia.
+		v_tint = vec4(tint, 1.0 - smoothstep(0.85, 0.998, d.y));
+		vec2 grid = hemi_oct_encode(d) * float(frames - 1);
+		vec2 cell0 = clamp(floor(grid), vec2(0.0), vec2(float(frames - 2)));
+		vec2 f = clamp(grid - cell0, 0.0, 1.0);
+		v_cells01 = vec4(cell0, cell0 + vec2(1.0, 0.0));
+		v_cells23 = vec4(cell0 + vec2(0.0, 1.0), cell0 + vec2(1.0, 1.0));
+		v_weights = vec4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
+		// Dar prioridad a la vista más frontal sin saltar al pasar de una a otra.
+		// La sombra ya escoge una sola vista.
+		if (!IN_SHADOW_PASS) {
+			// El peso cae a cero antes del borde para omitir lecturas marginales.
+			vec4 w = max(v_weights - 0.055, vec4(0.0));
+			v_weights = w * (0.25 + w);
+			v_weights /= dot(v_weights, vec4(1.0));
+			// El patrón se ancla al quad y varía por pie, nunca a la pantalla.
+			UV = UV * 4.0 + vec2(seed, hue);
+		}
+		vec3 rel = VERTEX - center;
+		vec2 s0;
+		vec2 s1;
+		vec2 s2;
+		vec2 s3;
+		v_uv01 = vec4(frame_ray(v_cells01.xy, rel, d, s0), frame_ray(v_cells01.zw, rel, d, s1));
+		v_uv23 = vec4(frame_ray(v_cells23.xy, rel, d, s2), frame_ray(v_cells23.zw, rel, d, s3));
+		v_slope01 = vec4(s0, s1);
+		v_slope23 = vec4(s2, s3);
+
+		vertex_position_global = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+		planet_normal = normalize(vertex_position_global - planet_position);
+		mat3 model_view = mat3(MODELVIEW_MATRIX);
+		v_basis_x = model_view[0];
+		v_basis_y = model_view[1];
+		v_basis_z = model_view[2];
+	}
 }
 
 // season: 0 = sin estaciones (solo el atlas con hoja), 1 = mezcla por manchas, 2 = solo el atlas
