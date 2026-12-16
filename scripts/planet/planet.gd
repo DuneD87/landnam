@@ -770,6 +770,7 @@ func _register_tree_item(i: int, item: Dictionary, shared_data: Dictionary, gene
 	data.effective_mesh = null
 	var generator := _build_generator(generator_config, graph_functions, band)
 	_apply_item_height(generator, item, shared_data)
+	_use_tree_lattice(generator, item, generator_config)
 	var library_id: int = _next_library_id
 	_register_multi_mesh_item(i, item, data, generator, band)
 
@@ -785,6 +786,21 @@ func _register_tree_item(i: int, item: Dictionary, shared_data: Dictionary, gene
 		tree_detail_renderer = TreeDetailRenderer.new(voxel_instancer)
 		voxel_terrain.add_child(tree_detail_renderer)
 	tree_detail_renderer.register_item(library_id, detail)
+
+
+## Árboles en las tres bandas con la misma siembra: EMIT_FROM_SURFACE_LATTICE (fork del módulo,
+## rama mejoras-landnam) saca las posiciones de una rejilla fija sobre la esfera, no de la malla
+## de cada LOD, y los aleatorios de cada árbol (filtros, giro, escala) de su punto. Con la misma
+## semilla y densidad, las bandas 4, 5 y 6 dibujan los mismos árboles: antes cada banda sembraba
+## al azar sobre su malla y en los relevos de ~500 m y ~1,1 km unos árboles se desvanecían y
+## aparecían otros en otro sitio. La semilla sale de la escena y del generador: estable aunque
+## cambie el orden de los items. Sin el modo (motor sin el fork) se queda la siembra de antes.
+func _use_tree_lattice(generator: VoxelInstanceGenerator, item: Dictionary, generator_config: Dictionary) -> void:
+	if not ClassDB.class_has_integer_constant("VoxelInstanceGenerator", "EMIT_FROM_SURFACE_LATTICE"):
+		return
+	generator.emit_mode = ClassDB.class_get_integer_constant("VoxelInstanceGenerator", "EMIT_FROM_SURFACE_LATTICE")
+	generator.set("lattice_seed", hash([str(item.scene), str(generator_config.name)]) & 0x7fffffff)
+	generator.set("lattice_radius", radius)
 
 
 ## Registra los items de impostores lejanos después de toda la vegetación. La semilla del
@@ -834,6 +850,7 @@ func _register_far_tree_item(i: int, item: Dictionary, shared_data: Dictionary,
 	far_item.cast_shadow = false
 	var generator := _build_generator(generator_config, graph_functions, far_band)
 	_apply_item_height(generator, item, shared_data)
+	_use_tree_lattice(generator, item, generator_config)
 	# La malla de cada banda se separa del SDF el doble que la anterior: la búsqueda de la
 	# superficie crece igual o los árboles lejanos flotaban sobre las lomas.
 	if generator.snap_to_generator_sdf_enabled:
@@ -844,6 +861,8 @@ func _register_far_tree_item(i: int, item: Dictionary, shared_data: Dictionary,
 	if density_factor <= 0.0:
 		generator.density = 0.0
 	elif density_factor < 1.0:
+		# Con otra densidad la rejilla es otra: esta banda ya no repite los árboles de la anterior.
+		push_warning("far_density < 1: la banda %d no repite los árboles de la anterior" % far_band)
 		generator.density *= density_factor
 		generator.min_scale /= sqrt(density_factor)
 		generator.max_scale /= sqrt(density_factor)

@@ -162,8 +162,27 @@ enteros por la distancia a su centro (su borde era escalonado entre ~550 y ~950 
 cada banda se desvanece árbol a árbol antes de que le falte ningún bloque
 (`_tree_band_reach`: alcance menos media diagonal del bloque) y la siguiente entra en el mismo
 tramo con el tramado complementario: 506-546 m (4 → 5), 1.053-1.093 m (5 → 6) y final en
-2.145-2.185 m, con borde redondo. Sus árboles están en otras posiciones (la semilla lleva el
-id del item), pero a 500 m cada árbol son unos pocos píxeles.
+2.145-2.185 m, con borde redondo.
+
+Las tres bandas dibujan **los mismos árboles** (`Planet._use_tree_lattice`): el generador usa
+`EMIT_FROM_SURFACE_LATTICE`, un modo del fork del módulo (rama `mejoras-landnam`), con la misma
+`lattice_seed` (escena + generador) y la misma densidad en las tres. Las posiciones salen de una
+rejilla fija con ruido sobre una esfera-cubo centrada en el planeta, no de la malla de cada LOD, y
+el filtro de ruido, el giro y la escala de cada árbol salen de su punto. Antes cada banda sembraba
+al azar sobre los triángulos de su propia malla: en los relevos de ~500 m y ~1,1 km solo
+coincidía el 4,5 % de los árboles y el resto se desvanecía para aparecer en otro sitio. Medido
+con la sonda de anillos (`get_instance_transforms_in_sphere`, árbol a < 3 m con la misma escala):
+99,5 % a 525 m y 100 % a 1.073 m. Solo varía la altura, que cada banda saca de su malla y corrige
+el ajuste al SDF.
+
+- Sembrar así cuesta ~20-30 µs por bloque y especie (5-10 µs la siembra antigua), en los hilos
+  de generación; el ajuste al SDF de esos árboles cuesta del orden de milisegundos.
+- `far_density` < 1 cambia la rejilla de esa banda y ya no repite los árboles (avisa).
+- Cambiar a este modo movió una vez todos los árboles del mundo: en partidas guardadas, los
+  talados (guardados por bloque) pueden reaparecer y faltar otros.
+- Junto a las 12 aristas de la esfera-cubo y en árboles justo en el límite del filtro de
+  pendiente (cada LOD la mide con su malla) puede haber alguna discrepancia suelta.
+- Sin el modo (motor sin el fork) se usa la siembra de antes.
 
 - La búsqueda de `snap_to_sdf` se dobla en cada banda: su malla se separa el doble del SDF.
 - Se registran después de toda la vegetación (`_register_far_tree_items`). Intercalados
