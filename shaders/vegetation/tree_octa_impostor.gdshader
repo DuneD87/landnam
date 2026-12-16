@@ -65,12 +65,17 @@ uniform float shadow_retreat : hint_range(0.0, 1.0, 0.01) = 0.0;
 // visible: desde el LOD2 la sombra del árbol la proyecta este quad, visto desde la luz, en
 // vez de la geometría (el LOD2 no proyecta; sus ~4.000 árboles eran 12 M de primitivas y
 // ~1 ms en las cascadas). 0/0 = la misma entrada que el impostor visible.
-// Paralaje con la profundidad horneada (nitidez al mezclar vistas). Las bandas lejanas (5 y 6,
-// Planet._register_far_tree_item) la apagan: allí cada árbol son pocos píxeles. LIGHT_VERTEX
+// Paralaje con la profundidad horneada (nitidez al mezclar vistas). La banda 6
+// (Planet._register_far_tree_item) la apaga: allí cada árbol son pocos píxeles. LIGHT_VERTEX
 // sigue en todas: sin él el tono cambiaría en el relevo de bandas.
 uniform bool depth_parallax = true;
 uniform float shadow_fade_in_start = 0.0;
 uniform float shadow_fade_in_end = 0.0;
+// Salida de la sombra (distancia a la cámara), con tramado. La banda 5 recoge la sombra donde la
+// deja la banda 4 y la apaga poco a poco: sin ella, en el relevo 4 → 5 se cortaban de golpe la
+// sombra en el suelo y la de las copas, y se veía el anillo. 0/0 = la del fundido de la banda.
+uniform float shadow_fade_out_start = 0.0;
+uniform float shadow_fade_out_end = 0.0;
 
 varying vec2 v_band;
 varying vec4 v_tint;
@@ -119,6 +124,10 @@ void vertex() {
 	if (IN_SHADOW_PASS && shadow_fade_in_end > shadow_fade_in_start) {
 		float d = distance(MODEL_MATRIX[3].xyz, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
 		v_band.x = smoothstep(shadow_fade_in_start, shadow_fade_in_end, d);
+	}
+	if (IN_SHADOW_PASS && shadow_fade_out_end > shadow_fade_out_start) {
+		float d = distance(MODEL_MATRIX[3].xyz, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
+		v_band.y = min(v_band.y, 1.0 - smoothstep(shadow_fade_out_start, shadow_fade_out_end, d));
 	}
 
 	// Los bloques cubren el relevo hasta su última esquina. Evitar el cálculo de clima,

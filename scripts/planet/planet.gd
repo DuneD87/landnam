@@ -828,6 +828,10 @@ func _register_far_tree_items() -> void:
 ## Densidad de cada banda de impostores lejanos respecto a la del bosque (la última se repite).
 const FAR_TREE_DENSITY := [1.0, 1.0]
 
+## Sombra de la primera banda lejana: empieza a apagarse en x (m, o 50 m después del relevo si
+## queda más lejos) y tarda y metros en desaparecer.
+const FAR_SHADOW_FADE := Vector2(500.0, 150.0)
+
 
 ## Alcance de diseño de los árboles. El borde visible termina media diagonal antes para
 ## cubrir incluso un árbol situado en la esquina del bloque más cercana a la cámara.
@@ -866,9 +870,18 @@ func _register_far_tree_item(i: int, item: Dictionary, shared_data: Dictionary,
 		generator_config: Dictionary, graph_functions: Array, impostor: Mesh, band: int, far_band: int, density_factor: float) -> void:
 	var handoff: Vector2 = _tree_band_reach(far_band - 1)
 	var reach: Vector2 = _tree_band_reach(far_band)
-	# Sin paralaje de profundidad: a esta distancia cada árbol son pocos píxeles.
+	# La primera banda lejana empieza donde la banda 4 todavía se ve grande (285-325 m con sus
+	# bloques de 512 m): conserva la paralaje y la sombra, que recoge del relevo con el mismo
+	# tramado y apaga poco a poco (FAR_SHADOW_FADE). Sin ella, en el relevo se cortaban la sombra
+	# en el suelo y la de las copas y se veía un anillo más claro. La siguiente banda, ni lo uno
+	# ni lo otro: a esa distancia cada árbol son pocos píxeles.
+	var first_far: bool = far_band == band + 1
 	var fade := {"fade_in_start": handoff.x, "fade_in_end": handoff.y,
-		"fade_out_start": reach.x, "fade_out_end": reach.y, "depth_parallax": false}
+		"fade_out_start": reach.x, "fade_out_end": reach.y, "depth_parallax": first_far}
+	if first_far:
+		var shadow_start: float = maxf(FAR_SHADOW_FADE.x, handoff.y + 50.0)
+		fade["shadow_fade_out_start"] = shadow_start
+		fade["shadow_fade_out_end"] = shadow_start + FAR_SHADOW_FADE.y
 	var data: Dictionary = shared_data.duplicate()
 	data.lod_meshes = _tree_band_meshes([impostor, impostor, impostor, impostor], fade, 0.0)
 	data.tree_fade_end = reach.y
@@ -878,7 +891,7 @@ func _register_far_tree_item(i: int, item: Dictionary, shared_data: Dictionary,
 	var far_item: Dictionary = item.duplicate()
 	far_item.erase("collision_distance_m")
 	far_item.instance_as_scene = false
-	far_item.cast_shadow = false
+	far_item.cast_shadow = first_far and item.get("cast_shadow", true)
 	# La banda de dibujo cambia, la de siembra no. De lo contrario el límite de LOD de los
 	# claros de sendas y poblados deja pasar árboles lejanos que desaparecen al acercarse.
 	var generator := _build_generator(generator_config, graph_functions, band)
