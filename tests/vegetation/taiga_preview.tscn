@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://d16y652hvg4nf"]
+
+[ext_resource type="Script" uid="uid://qeaqiooek0yu" path="res://tests/vegetation/tree_quality_preview.gd" id="1"]
+
+[node name="TaigaPreview" type="Node3D" unique_id=1918681142]
+script = ExtResource("1")
