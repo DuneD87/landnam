@@ -18,10 +18,10 @@ const NO_GO_ANGLE := PI / 4.0
 const ROW_SPEED := 3.5
 const BACK_SPEED := 1.6
 ## Aceleración del remo (m/s²) con remeros de sobra para el casco.
-const ROW_ACCELERATION := 1.1
+const ROW_ACCELERATION := 3.3
 ## Lo que empuja cada remero (N): con pocos para un casco pesado la arrancada es menor (rower_share).
 ## Dos mueven a tope una barca de ~1,5 t; un casco de 18 t pide unos 25.
-const ROWER_FORCE := 800.0
+const ROWER_FORCE := 2400.0
 ## Margen de velocidad (m/s) en el que el empuje se suaviza antes de llegar al tope.
 const ROW_EASE := 0.5
 

@@ -71,7 +71,7 @@ bancadas libres del barco del jugador: primero las de remo y las más cercanas (
   a 36 cm por delante de las caderas para dejar sitio a las muñecas al recoger. Las caderas se
   apoyan tras aplicar las proporciones del cuerpo y las piernas conservan su orientación sentada.
 - **Empuje.** La marcha de remo lleva el barco a 3,5 m/s (ciando, 1,6) con una aceleración de hasta
-  1,1 m/s². Cada remero aporta 800 N (`BoatSailing.ROWER_FORCE`): dos mueven a tope una barca de
+  3,3 m/s². Cada remero aporta 2400 N (`BoatSailing.ROWER_FORCE`): dos mueven a tope una barca de
   ~1,5 t, y un casco de 18 t pide unos 25; con menos, arranca más despacio y se queda en la
   velocidad en la que el agua lo frena. Sin remeros la marcha se puede poner, pero no empuja y el
   indicador dice «Sin remeros a los remos»; remando dice cuántos remos hay.
