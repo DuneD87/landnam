@@ -608,6 +608,62 @@ godot --path . --script res://tools/combat/bake_weapons.gd -- --only=stone_hamme
 godot --headless --path . --import
 ```
 
+## Mallado de los chunks
+
+Una grid guarda sus bloques en chunks de 16³ celdas (`GridBase.CHUNK_SHIFT`), cada uno con su
+`MeshInstance3D` y sus cajas de colisión fusionadas.
+
+**Al editar** (poner, quitar, martillazos de una obra, impactos), la colisión del chunk se rehace en el
+acto y la malla se hace en el `WorkerThreadPool` (`ChunkMeshJobs`, `scripts/building/chunk_mesh_jobs.gd`):
+
+- Las peticiones de un fotograma se juntan y se lanzan al acabarlo. Las mallas de un mismo lote se ponen
+  a la vez, uno o dos fotogramas después. Así, una construcción que pasa de una grid a otra no parpadea.
+- El hilo trabaja sobre una copia superficial de `GridBase._blocks`. Los diccionarios de cada bloque se
+  comparten con él, así que **no se modifican en el sitio**: quien cambia un bloque pone uno nuevo
+  (`damage_sphere`, `repair_block`, `remove_block`, `GridManager._migrate_cell_to_dynamic`).
+- Un resultado se descarta si el chunk se ha vuelto a pedir o a mallar después (`_mesh_serial`) o si la
+  grid se ha vaciado (`_mesh_epoch`).
+- Quien necesita las mallas ya llama a `ChunkMeshJobs.flush()`: las miniaturas lo hacen a través de
+  `get_chunk_mesh_instances` y el desvanecido de un pedazo, en `fade_out`.
+- Cargar una partida, las ediciones masivas (`end_bulk_edit`), `rebuild_mesh` y las casas de los poblados
+  siguen mallando en el acto. `GridBase.async_meshing = false` lo hace todo en el acto (sondas A/B).
+
+**El mallador** (`ChunkMeshBuilder`) escribe en `MeshBuffers` (`scripts/building/mesh_buffers.gd`):
+
+- Arrays empaquetados con quads indexados.
+- La tangente sale del eje U de la UV planar, sin `generate_tangents`, que se llevaba casi el 40 % del
+  tiempo. El signo de la bitangente está comprobado contra mikktspace.
+- Los emisores siguen aceptando un `SurfaceTool`, para los iconos, el fantasma y el poblado lejano.
+- Los tejados de paja y las celdas del casco se emiten desde su geometría ya girada
+  (`ThatchRoofMesh.prepared`, `NavalHullMesh.prepared`), cacheada por pieza, giro y reflejo y
+  compartida entre hilos con un mutex.
+
+**Caras tapadas entre piezas** (`ChunkMeshBuilder.cull_hidden_seams`):
+
+- **Casco.** Las caras de corte entre dos celdas del casco son la sección del sólido en la pared que
+  comparten. Cada celda tiene una firma de los polígonos de cada lado: con la vecina que pone la misma
+  en la pared común, se quitan las dos y la malla sigue cerrada. Era el 70 % de los triángulos de un
+  barco.
+- **Paja.** Las tapas de un faldón o una cumbrera se quitan contra la misma pieza con el mismo giro, y
+  contra un cubo opaco si el triángulo cabe en la cara (el perfil asoma por encima de la celda).
+
+Medido sobre la partida `cave_test` (11.735 bloques en 46 grids estáticas y 10 dinámicas), sin ventana:
+
+| | Antes | Ahora |
+|---|---|---|
+| Quitar o poner un bloque en un chunk de tejados, hilo principal | 12-27 ms | ~2 ms (la malla, 9-14 ms en un hilo) |
+| Mallar todas las grids, caché caliente | 609 ms | 244 ms |
+| Peor chunk (casco de barco) | 108 ms | 31 ms |
+| Triángulos de todas las grids | 171.802 | 107.468 |
+
+Sondas, en `build/ab/` (sin ventana, `godot --headless --path . res://build/ab/<sonda>.tscn -- <ranura>`):
+
+- `mesh_equiv_probe`: malla cada chunk por los dos caminos, compara vértice a vértice con la ocultación
+  apagada y mide.
+- `build_cost_probe`: alta, mallado, cajas, guardado y el coste de una edición en el acto frente al
+  asíncrono.
+- `mesh_type_probe`: coste por tipo de bloque.
+
 ## Comprobaciones
 
 ```sh

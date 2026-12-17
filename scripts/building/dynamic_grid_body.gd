@@ -895,6 +895,8 @@ func fade_out() -> void:
 	if get_block_count() == 0:
 		_remove_from_world()
 		return
+	# Un pedazo recién partido puede tener aún la malla en un hilo: sin ella no se desvanecería.
+	ChunkMeshJobs.flush()
 	_fade_meshes = find_children("*", "GeometryInstance3D", true, false)
 	var tween := create_tween()
 	tween.tween_method(_set_fade, 0.0, 1.0, DEBRIS_FADE_TIME)

@@ -102,6 +102,10 @@ func _get_collision_parent() -> Node3D:
 	return _body
 
 
+func _mesh_parent_alive() -> bool:
+	return _body != null and is_instance_valid(_body) and not _body.is_queued_for_deletion()
+
+
 func _create_block_node(grid_pos: Vector3i, block_data: BlockData, rotation_basis: Basis, world_transform: Transform3D) -> Node3D:
 	var local_xform := _body.global_transform.affine_inverse() * world_transform
 	var wrapper := _make_block_wrapper(grid_pos, block_data, rotation_basis, local_xform)

@@ -60,7 +60,7 @@ static func volume_factor(ridge: bool = false) -> float:
 	return absf(area) * 0.5
 
 
-static func emit(st: SurfaceTool, ridge: bool, offset: Vector3, rot: Basis,
+static func emit(st, ridge: bool, offset: Vector3, rot: Basis,
 	size: float, flip: bool = false) -> void:
 	var outline := profile(ridge)
 	for i in outline.size():
@@ -81,13 +81,117 @@ static func emit(st: SurfaceTool, ridge: bool, offset: Vector3, rot: Basis,
 			offset, rot, size, flip)
 
 
-static func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3,
+## Triángulos ya girados de cada pieza (6 y 7, faldón y cumbrera; HIP_IDS), en unidades de celda y por
+## giro y reflejo, para MeshBuffers: [a, b, c, n, u, v] por triángulo en orden de dibujo, con la UV
+## planar uv = (p · u, p · v). Cada malla de un tejado los recalculaba triángulo a triángulo. Los
+## comparten los hilos que mallan chunks, de ahí el mutex.
+static var _prepared := {}
+static var _prepared_mutex := Mutex.new()
+const PREPARED_LIMIT := 4096
+
+
+## {tris: PackedVector3Array (6 por triángulo), sides: PackedInt32Array (la cara de la celda, índice de
+## ChunkMeshBuilder.FACE_DIRS en el marco LOCAL, en la que cae el triángulo, o -1), inside:
+## PackedByteArray (1 si además cabe en el cuadrado de esa cara: un cubo vecino lo tapa entero)}.
+static func prepared(id: int, rot: Basis, flip: bool) -> Dictionary:
+	var key := [id, rot, flip]
+	# Todo bajo el mutex: piece_triangles rellena _pieces la primera vez, y dos hilos a la vez lo
+	# romperían. Solo se calcula una vez por pieza y giro.
+	_prepared_mutex.lock()
+	var hit: Variant = _prepared.get(key)
+	if hit != null:
+		_prepared_mutex.unlock()
+		return hit
+	var tris := PackedVector3Array()
+	var sides := PackedInt32Array()
+	var inside := PackedByteArray()
+	var center := Vector3.ONE * 0.5
+	for t in _local_triangles(id):
+		var a := t[0]
+		var b := t[1]
+		var c := t[2]
+		var local_normal := (b - a).cross(c - a).normalized()
+		var local_u := ChunkMeshBuilder.uv_tangent(local_normal)
+		var pa := rot * (a - center) + center
+		var pb := rot * (b - center) + center
+		var pc := rot * (c - center) + center
+		if flip:
+			tris.append(pa)
+			tris.append(pb)
+			tris.append(pc)
+		else:
+			tris.append(pa)
+			tris.append(pc)
+			tris.append(pb)
+		tris.append((rot * local_normal).normalized())
+		tris.append(rot * local_u)
+		tris.append(rot * local_u.cross(local_normal))
+		var side := ChunkMeshBuilder.cell_side(a, b, c)
+		sides.append(side)
+		inside.append(1 if side >= 0 and ChunkMeshBuilder.within_cell(a, b, c) else 0)
+	var result := {"tris": tris, "sides": sides, "inside": inside}
+	if _prepared.size() >= PREPARED_LIMIT:
+		_prepared.clear()
+	_prepared[key] = result
+	_prepared_mutex.unlock()
+	return result
+
+
+## Los triángulos sin girar de una pieza, en el orden y con el giro con que los emite emit/emit_piece.
+static func _local_triangles(id: int) -> Array[PackedVector3Array]:
+	if id in HIP_IDS:
+		return piece_triangles(id)
+	var out: Array[PackedVector3Array] = []
+	var outline := profile(id == 7)
+	for i in outline.size():
+		var a := outline[i]
+		var b := outline[(i + 1) % outline.size()]
+		var qa := Vector3(0, a.y, a.x)
+		var qb := Vector3(1, a.y, a.x)
+		var qc := Vector3(1, b.y, b.x)
+		var qd := Vector3(0, b.y, b.x)
+		out.append(PackedVector3Array([qa, qb, qc]))
+		out.append(PackedVector3Array([qa, qc, qd]))
+	var indices := Geometry2D.triangulate_polygon(outline)
+	for i in range(0, indices.size(), 3):
+		var a := outline[indices[i]]
+		var b := outline[indices[i + 1]]
+		var c := outline[indices[i + 2]]
+		out.append(PackedVector3Array([Vector3(0, a.y, a.x), Vector3(0, b.y, b.x), Vector3(0, c.y, c.x)]))
+		out.append(PackedVector3Array([Vector3(1, c.y, c.x), Vector3(1, b.y, b.x), Vector3(1, a.y, a.x)]))
+	return out
+
+
+## Emite la pieza [id] ya preparada en MeshBuffers. Se quitan los triángulos de las caras de la celda
+## (bits por índice local de FACE_DIRS) de [same_mask], donde la vecina es una pieza idéntica y los
+## tapa enteros, y los de [solid_mask] que caben en el cuadrado de la cara, donde hay un cubo opaco.
+static func emit_prepared(st: MeshBuffers, id: int, offset: Vector3, rot: Basis, size: float, flip: bool,
+		solid_mask: int = 0, same_mask: int = 0) -> bool:
+	var prep := prepared(id, rot, flip)
+	var tris: PackedVector3Array = prep.tris
+	var sides: PackedInt32Array = prep.sides
+	var inside: PackedByteArray = prep.inside
+	var emitted := false
+	for i in sides.size():
+		var side := sides[i]
+		if side >= 0:
+			var bit := 1 << side
+			if same_mask & bit or (solid_mask & bit and inside[i] == 1):
+				continue
+		var k := i * 6
+		st.triangle(tris[k] * size + offset, tris[k + 1] * size + offset, tris[k + 2] * size + offset,
+			tris[k + 3], tris[k + 4], tris[k + 5])
+		emitted = true
+	return emitted
+
+
+static func _quad(st, a: Vector3, b: Vector3, c: Vector3, d: Vector3,
 	offset: Vector3, rot: Basis, size: float, flip: bool) -> void:
 	_triangle(st, a, b, c, offset, rot, size, flip)
 	_triangle(st, a, c, d, offset, rot, size, flip)
 
 
-static func _triangle(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3,
+static func _triangle(st, a: Vector3, b: Vector3, c: Vector3,
 	offset: Vector3, rot: Basis, size: float, flip: bool) -> void:
 	var local_normal := (b - a).cross(c - a).normalized()
 	var normal := (rot * local_normal).normalized()
@@ -97,6 +201,15 @@ static func _triangle(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3,
 	var u := rot * local_u
 	var v := rot * local_u.cross(local_normal)
 	var center := Vector3.ONE * size * 0.5
+	if st is MeshBuffers:
+		var pa := rot * (a * size - center) + center + offset
+		var pb := rot * (b * size - center) + center + offset
+		var pc := rot * (c * size - center) + center + offset
+		if flip:
+			(st as MeshBuffers).triangle(pa, pb, pc, normal, u, v)
+		else:
+			(st as MeshBuffers).triangle(pa, pc, pb, normal, u, v)
+		return
 	var vertices := [a, b, c] if flip else [a, c, b]
 	for p: Vector3 in vertices:
 		var position := rot * (p * size - center) + center + offset
@@ -178,7 +291,7 @@ static func piece_volume(id: int) -> float:
 	return absf(volume) / 6.0
 
 
-static func emit_piece(st: SurfaceTool, id: int, offset: Vector3, rot: Basis, size: float,
+static func emit_piece(st, id: int, offset: Vector3, rot: Basis, size: float,
 		flip: bool = false) -> void:
 	for t in piece_triangles(id):
 		_triangle(st, t[0], t[1], t[2], offset, rot, size, flip)

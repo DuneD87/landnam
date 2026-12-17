@@ -1,7 +1,7 @@
 class_name ChunkMeshBuilder
 extends RefCounted
 
-## Construye la mesh combinada de una grid de bloques con SurfaceTool, agrupando por material y
+## Construye la mesh combinada de una grid de bloques con MeshBuffers, agrupando por material y
 ## emitiendo la geometría de cada tipo de bloque, incluidos paneles y tejados de paja.
 
 enum Face { FRONT, BACK, RIGHT, LEFT, TOP, BOTTOM }
@@ -14,7 +14,11 @@ const FACE_DIRS: Array[Vector3i] = [
 	Vector3i( 0,  1,  0),
 	Vector3i( 0, -1,  0),
 ]
+## Eje de cada cara de FACE_DIRS.
+const FACE_AXIS: Array[int] = [2, 2, 0, 0, 1, 1]
 const SOLID_BLOCK_IDS: Array[int] = [0, 10]
+## Distancia (en celdas) a la que un punto cuenta como apoyado en una cara de la celda.
+const SIDE_EPS := 0.0005
 
 ## Escalones de daño visibles. La malla solo se reconstruye cuando un bloque cambia de escalón, así
 ## que el tinte tiene que ser función del ESCALÓN y no de la vida continua: si no, el color que se
@@ -28,6 +32,14 @@ const DAMAGE_TINT := Color(0.30, 0.26, 0.24)
 ## opacidad de un ShaderMaterial (el cristal) no se puede leer del recurso y el culling depende
 ## de ella. Un id que no esté aquí se juzga por su BaseMaterial3D, y si tampoco, es opaco.
 static var translucent_material_ids: Dictionary = {}
+
+## Solo para comparar (build/ab/mesh_equiv_probe.tscn): malla con SurfaceTool y generate_tangents,
+## como antes de MeshBuffers.
+static var legacy_surface_tool := false
+## Quitar las caras que se tapan entre piezas: las de corte entre dos celdas del casco (iguales en las
+## dos) y las tapas de la paja contra otra pieza igual o contra un cubo. A false, la malla de MeshBuffers
+## es la misma que la de SurfaceTool (la sonda de equivalencia la compara así).
+static var cull_hidden_seams := true
 
 
 ## Escalón de daño de una vida normalizada. Intacto = DAMAGE_STEPS.
@@ -52,7 +64,7 @@ static func build_mesh(blocks: Dictionary, cell_size: float, _grid_transform: Tr
 	return commit_surfaces(prepare_surfaces(blocks, cell_size, _opaque_materials(materials), subset), materials)
 
 
-## Solo geometría local. Cada tarea tiene sus propios SurfaceTool y recibe la opacidad ya
+## Solo geometría local. Cada tarea tiene sus propios MeshBuffers y recibe la opacidad ya
 ## resuelta para no consultar los materiales ni tocar el servidor de render desde el hilo.
 static func prepare_surfaces(blocks: Dictionary, cell_size: float, opaque: Dictionary, subset: Dictionary) -> Dictionary:
 	var source: Dictionary = subset if not subset.is_empty() else blocks
@@ -71,12 +83,20 @@ static func prepare_surfaces(blocks: Dictionary, cell_size: float, opaque: Dicti
 	for group_id: String in groups:
 		var mat_id := group_id.trim_suffix("|naval")
 		var naval := group_id.ends_with("|naval")
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var legacy := legacy_surface_tool
+		var st: Variant
+		if legacy:
+			st = SurfaceTool.new()
+			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			if naval:
+				st.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
+		else:
+			st = MeshBuffers.new()
+			st.use_uv2 = naval
+			st.use_custom = naval
 		var emitted := false
 		var inside_memo := {}
-		if naval:
-			st.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
+		var prep_memo := {}
 
 		for grid_pos: Vector3i in groups[group_id]:
 			var info: Dictionary = blocks[grid_pos]
@@ -87,7 +107,10 @@ static func prepare_surfaces(blocks: Dictionary, cell_size: float, opaque: Dicti
 
 			# SurfaceTool arrastra el último atributo puesto a todos los vértices siguientes, así
 			# que basta fijar el tinte una vez por bloque, antes de emitir su geometría.
-			st.set_color(damage_tint(info.get("hp", 1.0)))
+			if legacy:
+				st.set_color(damage_tint(info.get("hp", 1.0)))
+			else:
+				st.color = damage_tint(info.get("hp", 1.0))
 			# La tablazón naval corre a lo largo de la eslora de su pieza (+Z a proa antes de girarla),
 			# también en los cubos macizos, que no giran su geometría pero guardan el giro de la pieza.
 			# El sentido no cuenta: una proa girada 180° tiene que seguir las tablas del tramo de al lado.
@@ -96,8 +119,13 @@ static func prepare_surfaces(blocks: Dictionary, cell_size: float, opaque: Dicti
 				var keel := rot * Vector3.BACK
 				if keel.x < -0.01 or (absf(keel.x) <= 0.01 and keel.z < 0.0):
 					keel = -keel
-				st.set_uv2(Vector2(keel.x, keel.z))
-				st.set_custom(0, NavalHullMesh.surface_custom(blocks, grid_pos, cell_size, inside_memo))
+				var custom := NavalHullMesh.surface_custom(blocks, grid_pos, cell_size, inside_memo)
+				if legacy:
+					st.set_uv2(Vector2(keel.x, keel.z))
+					st.set_custom(0, custom)
+				else:
+					st.uv2 = Vector2(keel.x, keel.z)
+					st.custom = custom
 
 			if _is_solid(block_id):
 				# Un cubo macizo ocupa siempre su celda. Girar sus esquinas alrededor
@@ -113,10 +141,24 @@ static func prepare_surfaces(blocks: Dictionary, cell_size: float, opaque: Dicti
 					ms[m_axis] = -1.0
 					actual_rot = rot * Basis.from_scale(ms)
 					actual_flip = true
-				var hidden := _hidden_local_faces(blocks, grid_pos, actual_rot, mat_id, opaque)
 				if block_id == NavalHullMesh.PARTIAL_ID:
-					NavalHullMesh.emit(st, info.get("naval_shape", {}), offset, actual_rot, cell_size, actual_flip)
+					if legacy:
+						NavalHullMesh.emit(st, info.get("naval_shape", {}), offset, actual_rot, cell_size, actual_flip)
+					else:
+						var prep := NavalHullMesh.prepared(info.get("naval_shape", {}), actual_rot, actual_flip)
+						prep_memo[grid_pos] = prep
+						var cull := _naval_seams(blocks, grid_pos, prep, mat_id, opaque, prep_memo) \
+							if cull_hidden_seams else 0
+						NavalHullMesh.emit_prepared(st, prep, offset, cell_size, cull)
 					emitted = true
+					continue
+				var hidden := _hidden_local_faces(blocks, grid_pos, actual_rot, mat_id, opaque)
+				if not legacy and (block_id == 6 or block_id == 7 or block_id in ThatchRoofMesh.HIP_IDS):
+					var solid := _hidden_mask(hidden) if cull_hidden_seams else 0
+					var same := _same_thatch_sides(blocks, grid_pos, info, actual_rot, mat_id, opaque) \
+						if cull_hidden_seams and block_id <= 7 else 0
+					emitted = ThatchRoofMesh.emit_prepared(st, block_id, offset, actual_rot, cell_size,
+						actual_flip, solid, same) or emitted
 				else:
 					emitted = _emit_from_block_type(st, block_id, offset, actual_rot, cell_size, actual_flip, hidden, mat_id) or emitted
 
@@ -125,7 +167,10 @@ static func prepare_surfaces(blocks: Dictionary, cell_size: float, opaque: Dicti
 		if not emitted:
 			continue
 
-		st.generate_tangents()
+		if legacy:
+			st.generate_tangents()
+		elif (st as MeshBuffers).is_empty():
+			continue
 		surfaces[group_id] = st
 	return surfaces
 
@@ -135,7 +180,8 @@ static func commit_surfaces(surfaces: Dictionary, materials: Dictionary) -> Arra
 	var mesh := ArrayMesh.new()
 	for group_id: String in surfaces:
 		var mat_id := group_id.trim_suffix("|naval")
-		var st: SurfaceTool = surfaces[group_id]
+		# MeshBuffers, o SurfaceTool con legacy_surface_tool: los dos se añaden con commit(mesh).
+		var st: Variant = surfaces[group_id]
 		var surface_idx := mesh.get_surface_count()
 		st.commit(mesh)
 
@@ -145,6 +191,105 @@ static func commit_surfaces(surfaces: Dictionary, materials: Dictionary) -> Arra
 			mesh.surface_set_material(surface_idx, materials[mat_id])
 
 	return mesh
+
+
+## Giro con el que se malla un bloque: el suyo, con la reflexión del espejo si la tiene.
+static func _actual_rotation(info: Dictionary) -> Basis:
+	var rot: Basis = info.get("rotation_basis", Basis.IDENTITY)
+	if info.get("mirrored", false):
+		var ms := Vector3.ONE
+		ms[int(info.get("mirror_axis", 0))] = -1.0
+		rot = rot * Basis.from_scale(ms)
+	return rot
+
+
+## Si un vecino de material [neighbor_mat] tapa a uno de [mat_id], como en _neighbor_occludes.
+static func _material_hides(neighbor_mat: String, mat_id: String, opaque: Dictionary) -> bool:
+	return opaque.get(neighbor_mat, true) or neighbor_mat == mat_id
+
+
+## Bits (índices de FACE_DIRS) de las caras tapadas de _hidden_local_faces.
+static func _hidden_mask(hidden: Dictionary) -> int:
+	var mask := 0
+	for i in FACE_DIRS.size():
+		if hidden.get(FACE_DIRS[i], false):
+			mask |= 1 << i
+	return mask
+
+
+## Lados ±X locales de un faldón o una cumbrera de paja con, al lado, la misma pieza igual de girada:
+## sus tapas coinciden y no se ven. Bits por índice local de FACE_DIRS.
+static func _same_thatch_sides(blocks: Dictionary, grid_pos: Vector3i, info: Dictionary, rot: Basis,
+		mat_id: String, opaque: Dictionary) -> int:
+	var mask := 0
+	for i: int in [2, 3]:
+		var dir := Vector3i((rot * Vector3(FACE_DIRS[i])).round())
+		var other: Variant = blocks.get(grid_pos + dir)
+		if other == null or int(other["block_id"]) != int(info["block_id"]):
+			continue
+		if other.get("rotation_basis", Basis.IDENTITY) != info.get("rotation_basis", Basis.IDENTITY) \
+				or other.get("mirrored", false) != info.get("mirrored", false) \
+				or int(other.get("mirror_axis", -1)) != int(info.get("mirror_axis", -1)):
+			continue
+		if _material_hides(other.get("material_id", ""), mat_id, opaque):
+			mask |= 1 << i
+	return mask
+
+
+## Lados (bits por índice de FACE_DIRS, en la grid) de una celda del casco cuyas caras tapa el vecino:
+## una celda del casco que pone el mismo polígono en la pared que comparten. Se quitan las dos caras, así
+## que la malla sigue cerrada.
+static func _naval_seams(blocks: Dictionary, grid_pos: Vector3i, prep: Dictionary, mat_id: String,
+		opaque: Dictionary, memo: Dictionary) -> int:
+	var sig: PackedStringArray = prep.sig
+	var mask := 0
+	for side in 6:
+		if sig[side] == "":
+			continue
+		var neighbor_pos := grid_pos + FACE_DIRS[side]
+		var other: Variant = blocks.get(neighbor_pos)
+		# Contra un cubo no se quita: el cubo conserva su cara (solo mira vecinos macizos) y la malla
+		# dejaría de ser cerrada a cambio de un puñado de triángulos.
+		if other == null or int(other["block_id"]) != NavalHullMesh.PARTIAL_ID \
+				or not _material_hides(other.get("material_id", ""), mat_id, opaque):
+			continue
+		var other_prep: Dictionary = memo.get(neighbor_pos, {})
+		if other_prep.is_empty():
+			other_prep = NavalHullMesh.prepared(other.get("naval_shape", {}), _actual_rotation(other),
+				other.get("mirrored", false))
+			memo[neighbor_pos] = other_prep
+		if (other_prep.sig as PackedStringArray)[side ^ 1] == sig[side]:
+			mask |= 1 << side
+	return mask
+
+
+## Índice de FACE_DIRS de la cara de la celda unidad en la que caen los tres puntos, o -1.
+static func cell_side(a: Vector3, b: Vector3, c: Vector3) -> int:
+	return polygon_side(PackedVector3Array([a, b, c]))
+
+
+static func polygon_side(points: PackedVector3Array) -> int:
+	for axis in 3:
+		var lo := true
+		var hi := true
+		for p in points:
+			lo = lo and absf(p[axis]) <= SIDE_EPS
+			hi = hi and absf(p[axis] - 1.0) <= SIDE_EPS
+		if lo or hi:
+			match axis:
+				0: return 2 if hi else 3
+				1: return 4 if hi else 5
+				_: return 0 if hi else 1
+	return -1
+
+
+## Si los tres puntos caben en la celda unidad (y así un cubo vecino tapa entero lo que caiga en su cara).
+static func within_cell(a: Vector3, b: Vector3, c: Vector3) -> bool:
+	for p in [a, b, c]:
+		for axis in 3:
+			if p[axis] < -SIDE_EPS or p[axis] > 1.0 + SIDE_EPS:
+				return false
+	return true
 
 
 ## Caras de la celda tapadas por el vecino, en el marco LOCAL del bloque (la rotación se aplica a
@@ -160,7 +305,7 @@ static func _hidden_local_faces(blocks: Dictionary, grid_pos: Vector3i, rot: Bas
 
 
 ## Devuelve si el bloque ha llegado a emitir alguna cara.
-static func _emit_from_block_type(st: SurfaceTool, block_id: int, offset: Vector3, rot: Basis, size: float, flip: bool, hidden: Dictionary, mat_id: String = "") -> bool:
+static func _emit_from_block_type(st, block_id: int, offset: Vector3, rot: Basis, size: float, flip: bool, hidden: Dictionary, mat_id: String = "") -> bool:
 	match block_id:
 		1:  _emit_slope(st, offset, rot, size, flip, hidden)
 		2:  _emit_corner(st, offset, rot, size, flip, hidden)
@@ -190,7 +335,7 @@ static func _emit_from_block_type(st: SurfaceTool, block_id: int, offset: Vector
 	# Rampas y esquinas siempre conservan su cara diagonal, que ningún vecino puede tapar.
 	return true
 
-static func _emit_inv_corner(st: SurfaceTool, offset: Vector3, rot: Basis, size: float, flip: bool, hidden: Dictionary = {}) -> void:
+static func _emit_inv_corner(st, offset: Vector3, rot: Basis, size: float, flip: bool, hidden: Dictionary = {}) -> void:
 	var h := size
 	var c := Vector3(h * 0.5, h * 0.5, h * 0.5)
 
@@ -219,7 +364,7 @@ static func _emit_inv_corner(st: SurfaceTool, offset: Vector3, rot: Basis, size:
 	_add_triangle(st, v0, v5, v7, flip)  # la cara diagonal, nunca tapada
 
 static func _emit_cube(
-	st: SurfaceTool,
+	st,
 	grid_pos: Vector3i,
 	offset: Vector3,
 	size: float,
@@ -264,7 +409,7 @@ static func _emit_cube(
 
 ## Caja [box] (dos esquinas en fracciones de celda, BlockMeshGenerator) girada [rot] en el centro de la
 ## celda. Las caras que caen en el borde de la celda se quitan si su vecino las tapa, como las del cubo.
-static func _emit_box(st: SurfaceTool, offset: Vector3, rot: Basis, size: float, flip: bool,
+static func _emit_box(st, offset: Vector3, rot: Basis, size: float, flip: bool,
 		box: Array, hidden: Dictionary = {}) -> bool:
 	var lo: Vector3 = box[0]
 	var hi: Vector3 = box[1]
@@ -292,7 +437,7 @@ static func _emit_box(st: SurfaceTool, offset: Vector3, rot: Basis, size: float,
 
 
 ## Riostra (BlockMeshGenerator.brace_points): prisma de base romboidal pegado a la cara -Z.
-static func _emit_brace(st: SurfaceTool, offset: Vector3, rot: Basis, size: float, flip: bool,
+static func _emit_brace(st, offset: Vector3, rot: Basis, size: float, flip: bool,
 		hidden: Dictionary = {}) -> bool:
 	var c := Vector3.ONE * size * 0.5
 	var p := BlockMeshGenerator.brace_points()
@@ -315,7 +460,7 @@ static func _emit_brace(st: SurfaceTool, offset: Vector3, rot: Basis, size: floa
 ## coincidan con las del panel inclinado, que por ser un plano a 45° solo puede ir de esquina a
 ## esquina. Las dos caras se emiten con giro opuesto en vez de quitar el culling en el material,
 ## que la forma la comparten materiales opacos. Cada lado se quita si su vecino lo tapa.
-static func _emit_pane(st: SurfaceTool, offset: Vector3, rot: Basis, size: float, flip: bool, hidden: Dictionary = {}, inset: float = BlockMeshGenerator.PANE_INSET) -> bool:
+static func _emit_pane(st, offset: Vector3, rot: Basis, size: float, flip: bool, hidden: Dictionary = {}, inset: float = BlockMeshGenerator.PANE_INSET) -> bool:
 	var h := size
 	var c := Vector3(h * 0.5, h * 0.5, h * 0.5)
 	var z := size * inset
@@ -337,7 +482,7 @@ static func _emit_pane(st: SurfaceTool, offset: Vector3, rot: Basis, size: float
 
 ## Lámina en el plano de la cara inclinada de la rampa, para cerrar techos y proas. Sus dos caras
 ## no se cullean nunca: la diagonal solo toca la celda por dos aristas y nadie puede taparla.
-static func _emit_pane_slope(st: SurfaceTool, offset: Vector3, rot: Basis, size: float, flip: bool) -> void:
+static func _emit_pane_slope(st, offset: Vector3, rot: Basis, size: float, flip: bool) -> void:
 	var h := size
 	var c := Vector3(h * 0.5, h * 0.5, h * 0.5)
 
@@ -352,7 +497,7 @@ static func _emit_pane_slope(st: SurfaceTool, offset: Vector3, rot: Basis, size:
 
 ## Panel con grosor en vez de una cuña que ocupe todo el fondo de la celda. Las UV de cada
 ## cara se proyectan en metros como en los muros, de modo que los troncos siguen horizontales.
-static func _emit_pane_triangle(st: SurfaceTool, offset: Vector3, rot: Basis, size: float, flip: bool, inset: float = 0.0) -> void:
+static func _emit_pane_triangle(st, offset: Vector3, rot: Basis, size: float, flip: bool, inset: float = 0.0) -> void:
 	var points := BlockMeshGenerator.pane_triangle_vertices(size)
 	var center := Vector3.ONE * size * 0.5
 	for i in points.size():
@@ -366,7 +511,7 @@ static func _emit_pane_triangle(st: SurfaceTool, offset: Vector3, rot: Basis, si
 	_add_quad(st, points[2], points[0], points[3], points[5], flip)
 
 
-static func _emit_slope(st: SurfaceTool, offset: Vector3, rot: Basis, size: float, flip: bool, hidden: Dictionary = {}) -> void:
+static func _emit_slope(st, offset: Vector3, rot: Basis, size: float, flip: bool, hidden: Dictionary = {}) -> void:
 	var h := size
 	var c := Vector3(h * 0.5, h * 0.5, h * 0.5)
 
@@ -388,7 +533,7 @@ static func _emit_slope(st: SurfaceTool, offset: Vector3, rot: Basis, size: floa
 		_add_triangle(st, v1, v2, v5, flip)
 
 
-static func _emit_corner(st: SurfaceTool, offset: Vector3, rot: Basis, size: float, flip: bool, hidden: Dictionary = {}) -> void:
+static func _emit_corner(st, offset: Vector3, rot: Basis, size: float, flip: bool, hidden: Dictionary = {}) -> void:
 	var h := size
 	var c := Vector3(h * 0.5, h * 0.5, h * 0.5)
 
@@ -409,7 +554,7 @@ static func _emit_corner(st: SurfaceTool, offset: Vector3, rot: Basis, size: flo
 	_add_triangle(st, v4, v2, v3, flip)
 
 
-static func _emit_cube_no_cull(st: SurfaceTool, offset: Vector3, rot: Basis, size: float, flip: bool) -> void:
+static func _emit_cube_no_cull(st, offset: Vector3, rot: Basis, size: float, flip: bool) -> void:
 	var h := size
 	var v0 := rot * Vector3(0, 0, h) + offset
 	var v1 := rot * Vector3(h, 0, h) + offset
@@ -446,7 +591,12 @@ static func planar_uv(p: Vector3, u: Vector3, normal: Vector3) -> Vector2:
 	return Vector2(p.dot(u), p.dot(u.cross(normal)))
 
 
-static func _add_quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, flip: bool = false) -> void:
+static func _add_quad(st, a: Vector3, b: Vector3, c: Vector3, d: Vector3, flip: bool = false) -> void:
+	if st is MeshBuffers:
+		var n := ((d - a).cross(b - a) if flip else (b - a).cross(d - a)).normalized()
+		var tu := uv_tangent(n)
+		(st as MeshBuffers).quad(a, b, c, d, n, tu, tu.cross(n), flip)
+		return
 	if flip:
 		var normal := (d - a).cross(b - a).normalized()
 		var u := uv_tangent(normal)
@@ -473,7 +623,17 @@ static func _add_quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Ve
 		st.set_uv(planar_uv(c, u, normal)); st.add_vertex(c)
 
 
-static func _add_triangle(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, flip: bool = false) -> void:
+static func _add_triangle(st, a: Vector3, b: Vector3, c: Vector3, flip: bool = false) -> void:
+	if st is MeshBuffers:
+		if flip:
+			var nf := (c - a).cross(b - a).normalized()
+			var uf := uv_tangent(nf)
+			(st as MeshBuffers).triangle(a, b, c, nf, uf, uf.cross(nf))
+		else:
+			var n := (b - a).cross(c - a).normalized()
+			var tu := uv_tangent(n)
+			(st as MeshBuffers).triangle(a, c, b, n, tu, tu.cross(n))
+		return
 	if flip:
 		var normal := (c - a).cross(b - a).normalized()
 		var u := uv_tangent(normal)

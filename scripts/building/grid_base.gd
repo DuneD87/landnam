@@ -36,6 +36,15 @@ var _suppress_rebuild: bool = false
 var _batch_depth: int = 0
 var _dirty_chunks: Dictionary = {}
 
+## Al editar, la malla de los chunks se hace en un hilo (ChunkMeshJobs) y llega uno o dos fotogramas
+## después; la colisión se rehace en el acto. A false, todo en el acto (sondas A/B).
+static var async_meshing := true
+## Sube cada vez que se pide o se pone la malla de un chunk: el resultado de un hilo solo se pone si
+## sigue siendo el último pedido.
+var _mesh_serial: Dictionary = {}
+## Sube al vaciar la grid: lo que estuviera en vuelo se descarta.
+var _mesh_epoch: int = 0
+
 ## Sube en cada alta o baja de bloque. Los análisis que corren en worker guardan el valor al
 ## lanzarse y lo comparan al aplicar: si cambió, el resultado es viejo. Comparar unos enteros en
 ## lugar de revisar celda a celda, que a 18.000 bloques se come el frame del corte.
@@ -205,7 +214,8 @@ func remove_block(grid_pos: Vector3i) -> Dictionary:
 	if not _blocks.has(grid_pos):
 		return {}
 
-	var info: Dictionary = _blocks[grid_pos]
+	# Copia: el diccionario del bloque puede estar leyéndolo un hilo de mallado (ChunkMeshJobs).
+	var info: Dictionary = _blocks[grid_pos].duplicate()
 	var node: Node3D = info["node"]
 	if node and is_instance_valid(node):
 		node.queue_free()
@@ -438,13 +448,13 @@ func end_bulk_edit(now: bool = true) -> Array:
 	var chunks := _resync_chunks()
 	if now:
 		for chunk: Vector3i in chunks:
-			_rebuild_chunk(chunk)
+			_rebuild_chunk_now(chunk)
 	return chunks
 
 
 ## Reconstruye la malla y la colisión de un chunk (de los que devuelve end_bulk_edit(false)).
 func rebuild_chunk(chunk: Vector3i) -> void:
-	_rebuild_chunk(chunk)
+	_rebuild_chunk_now(chunk)
 
 
 ## Alta inicial de una grid vacía mediante place_block. Esa ruta ya mantuvo el índice,
@@ -553,7 +563,7 @@ func _request_rebuild(grid_pos: Vector3i) -> void:
 ## Rebuild completo: resincroniza chunks, volumen y masa desde _blocks y reconstruye todos.
 func rebuild_mesh() -> void:
 	for chunk: Vector3i in _resync_chunks():
-		_rebuild_chunk(chunk)
+		_rebuild_chunk_now(chunk)
 
 
 ## Resincroniza chunks, volumen y masa desde _blocks y quita las mallas de los chunks vacíos. Devuelve
@@ -574,10 +584,29 @@ func _resync_chunks() -> Array:
 	for chunk: Vector3i in _chunk_meshes.keys():
 		if not _chunk_blocks.has(chunk):
 			_free_chunk_mesh(chunk)
+	# Un chunk con colisión pero aún sin su primera malla (en un hilo, ChunkMeshJobs).
+	for chunk: Vector3i in _chunk_colliders.keys():
+		if not _chunk_blocks.has(chunk):
+			_free_chunk_mesh(chunk)
 	return _chunk_blocks.keys()
 
 
+## Tras editar: la colisión en el acto y la malla en un hilo (ChunkMeshJobs).
 func _rebuild_chunk(chunk: Vector3i) -> void:
+	if not async_meshing:
+		_rebuild_chunk_now(chunk)
+		return
+	var positions: Dictionary = _chunk_blocks.get(chunk, {})
+	if positions.is_empty():
+		_chunk_blocks.erase(chunk)
+		_free_chunk_colliders(chunk)
+	else:
+		_install_colliders(chunk, chunk_boxes(_blocks, positions))
+	ChunkMeshJobs.request(self, chunk)
+
+
+## Malla y colisión en el acto: cargar, ediciones masivas, las casas de los poblados.
+func _rebuild_chunk_now(chunk: Vector3i) -> void:
 	var positions: Dictionary = _chunk_blocks.get(chunk, {})
 	if positions.is_empty():
 		_chunk_blocks.erase(chunk)
@@ -586,6 +615,34 @@ func _rebuild_chunk(chunk: Vector3i) -> void:
 
 	var mesh := ChunkMeshBuilder.build_mesh(_blocks, cell_size, _get_mesh_local_transform(), mesh_materials, positions)
 	_install_chunk(chunk, mesh, chunk_boxes(_blocks, positions))
+
+
+## La malla de un chunk cuya colisión ya está puesta, en el acto (ChunkMeshJobs sin árbol de escena).
+func _rebuild_chunk_mesh_now(chunk: Vector3i) -> void:
+	var positions: Dictionary = _chunk_blocks.get(chunk, {})
+	if positions.is_empty():
+		_next_mesh_serial(chunk)
+		_free_chunk_mesh_node(chunk)
+		return
+	_next_mesh_serial(chunk)
+	_set_chunk_mesh(chunk, ChunkMeshBuilder.build_mesh(_blocks, cell_size, _get_mesh_local_transform(),
+		mesh_materials, positions))
+
+
+func _next_mesh_serial(chunk: Vector3i) -> int:
+	var serial := int(_mesh_serial.get(chunk, 0)) + 1
+	_mesh_serial[chunk] = serial
+	return serial
+
+
+## Si una malla pedida con [serial] en [epoch] sigue siendo la que toca, y hay dónde ponerla.
+func _mesh_is_current(chunk: Vector3i, serial: int, epoch: int) -> bool:
+	return epoch == _mesh_epoch and int(_mesh_serial.get(chunk, 0)) == serial and _mesh_parent_alive()
+
+
+## Si el nodo del que cuelgan las mallas sigue vivo (el cuerpo de una grid dinámica puede haberse ido).
+func _mesh_parent_alive() -> bool:
+	return true
 
 
 ## Al preparar en otro hilo, la flotabilidad se resuelve antes en el hilo principal.
@@ -609,9 +666,19 @@ static func chunk_boxes(blocks: Dictionary, positions: Dictionary, buoyancy: Var
 ## Reutiliza las formas de colisión existentes al editar. Crear y quitar cada forma del
 ## cuerpo en el servidor de física suponía la mayor parte del coste de un impacto.
 func _install_chunk(chunk: Vector3i, mesh: ArrayMesh, boxes: Array[Dictionary]) -> void:
+	# Lo que hubiera en vuelo para este chunk ya es viejo.
+	_next_mesh_serial(chunk)
+	_set_chunk_mesh(chunk, mesh)
+	_install_colliders(chunk, boxes)
+
+
+func _set_chunk_mesh(chunk: Vector3i, mesh: ArrayMesh) -> void:
 	var instance := _ensure_chunk_mesh_node(chunk)
 	instance.mesh = mesh
 	instance.material_override = null
+
+
+func _install_colliders(chunk: Vector3i, boxes: Array[Dictionary]) -> void:
 	var parent := _get_collision_parent()
 	if boxes.is_empty() or not parent:
 		_free_chunk_colliders(chunk)
@@ -668,11 +735,16 @@ func _ensure_chunk_mesh_node(chunk: Vector3i) -> MeshInstance3D:
 
 
 func _free_chunk_mesh(chunk: Vector3i) -> void:
+	_next_mesh_serial(chunk)
+	_free_chunk_mesh_node(chunk)
+	_free_chunk_colliders(chunk)
+
+
+func _free_chunk_mesh_node(chunk: Vector3i) -> void:
 	var instance: MeshInstance3D = _chunk_meshes.get(chunk, null)
 	if instance and is_instance_valid(instance):
 		instance.queue_free()
 	_chunk_meshes.erase(chunk)
-	_free_chunk_colliders(chunk)
 
 
 func has_block(grid_pos: Vector3i) -> bool:
@@ -690,6 +762,8 @@ func get_all_blocks() -> Dictionary:
 
 ## Los MeshInstance3D de sus chunks (las miniaturas de los blueprints los copian tal cual).
 func get_chunk_mesh_instances() -> Array[MeshInstance3D]:
+	# Las mallas que estén haciéndose en un hilo, ya.
+	ChunkMeshJobs.flush()
 	var out: Array[MeshInstance3D] = []
 	for instance: MeshInstance3D in _chunk_meshes.values():
 		if is_instance_valid(instance) and instance.mesh:
@@ -791,7 +865,10 @@ func damage_sphere(world_center: Vector3, energy: float, radius_meters: float = 
 		var new_hp := hp - spend / maxf(full, 0.001)
 
 		if new_hp > 0.001:
+			# Un bloque nuevo y no el mismo tocado: un hilo de mallado puede estar leyéndolo.
+			info = info.duplicate()
 			info["hp"] = new_hp
+			_blocks[cell] = info
 			damaged += 1
 			# Reconstruir solo al cambiar de escalón: si no, cada roce repinta el chunk entero.
 			if ChunkMeshBuilder.damage_step(new_hp) != ChunkMeshBuilder.damage_step(hp):
@@ -818,7 +895,9 @@ func repair_block(grid_pos: Vector3i) -> bool:
 	var hp: float = info.get("hp", 1.0)
 	if hp >= 1.0:
 		return false
+	info = info.duplicate()
 	info.erase("hp")
+	_blocks[grid_pos] = info
 	if ChunkMeshBuilder.damage_step(hp) != ChunkMeshBuilder.damage_step(1.0):
 		_request_rebuild(grid_pos)
 	return true
@@ -850,6 +929,11 @@ func clear() -> void:
 
 	for chunk: Vector3i in _chunk_meshes.keys():
 		_free_chunk_mesh(chunk)
+	# Colisiones de chunks que aún esperaban su primera malla.
+	for chunk: Vector3i in _chunk_colliders.keys():
+		_free_chunk_colliders(chunk)
+	_mesh_epoch += 1
+	ChunkMeshJobs.forget(self)
 	_chunk_blocks.clear()
 	_dirty_chunks.clear()
 	_batch_depth = 0

@@ -89,7 +89,7 @@ func _check_mesh_volume(blocks: Dictionary, expected: float) -> void:
 	var volume := 0.0
 	var valid := true
 	for surface in mesh.get_surface_count():
-		var arrays := mesh.surface_get_arrays(surface)
+		var arrays := MeshBuffers.deindexed(mesh.surface_get_arrays(surface))
 		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 		for i in range(0, vertices.size(), 3):

@@ -103,7 +103,7 @@ func _check_geometry() -> void:
 		var icon := block.mesh.surface_get_arrays(0)
 		var blocks := {Vector3i.ZERO: {"block_id": id, "material_id": "wood" if id == BlockDatabase.BLOCK_PANE_TRIANGLE_ID else "thatch"}}
 		var mesh := ChunkMeshBuilder.build_mesh(blocks, 1.0, Transform3D.IDENTITY)
-		var arrays := mesh.surface_get_arrays(0)
+		var arrays := MeshBuffers.deindexed(mesh.surface_get_arrays(0))
 		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 		var same_shape := vertices.size() == (icon[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
@@ -137,7 +137,7 @@ func _check_gable_fit() -> void:
 	for cell: Vector3i in blocks:
 		if blocks[cell]["material_id"] == "thatch":
 			roof[cell] = blocks[cell]
-	var roof_arrays := ChunkMeshBuilder.build_mesh(roof, 1.0, Transform3D.IDENTITY).surface_get_arrays(0)
+	var roof_arrays := MeshBuffers.deindexed(ChunkMeshBuilder.build_mesh(roof, 1.0, Transform3D.IDENTITY).surface_get_arrays(0))
 	var coplanar := true
 	var fit := true
 	var seams := true
@@ -196,7 +196,7 @@ func _check_panels_against_solids() -> void:
 
 
 func _block_arrays(cell: Vector3i, info: Dictionary) -> Array:
-	return ChunkMeshBuilder.build_mesh({cell: info}, 1.0, Transform3D.IDENTITY).surface_get_arrays(0)
+	return MeshBuffers.deindexed(ChunkMeshBuilder.build_mesh({cell: info}, 1.0, Transform3D.IDENTITY).surface_get_arrays(0))
 
 
 func _roof_bottom(arrays: Array, point: Vector3) -> float:

@@ -274,7 +274,7 @@ static func _shape_points(info: Dictionary) -> PackedStringArray:
 	return result
 
 
-static func emit(st: SurfaceTool, shape: Dictionary, offset: Vector3, rotation: Basis, size: float, flip: bool) -> void:
+static func emit(st, shape: Dictionary, offset: Vector3, rotation: Basis, size: float, flip: bool) -> void:
 	var center := Vector3.ONE * 0.5
 	for face: Array in shape.get("faces", []):
 		var polygon := PackedVector3Array()
@@ -289,11 +289,119 @@ static func emit(st: SurfaceTool, shape: Dictionary, offset: Vector3, rotation: 
 				continue
 			normal = (rotation * normal.normalized()).normalized()
 			var tangent := ChunkMeshBuilder.uv_tangent(normal)
+			if st is MeshBuffers:
+				var pa := (rotation * (a - center) + center) * size + offset
+				var pb := (rotation * (b - center) + center) * size + offset
+				var pc := (rotation * (c - center) + center) * size + offset
+				if flip:
+					(st as MeshBuffers).triangle(pa, pb, pc, normal, tangent, tangent.cross(normal))
+				else:
+					(st as MeshBuffers).triangle(pa, pc, pb, normal, tangent, tangent.cross(normal))
+				continue
 			for point: Vector3 in [a, b, c] if flip else [a, c, b]:
 				var position := (rotation * (point - center) + center) * size + offset
 				st.set_normal(normal)
 				st.set_uv(ChunkMeshBuilder.planar_uv(position, tangent, normal))
 				st.add_vertex(position)
+
+
+## Caras ya giradas de cada forma de celda, por forma, giro y reflejo, para MeshBuffers. Las caras de
+## corte entre dos celdas del casco están repetidas en las dos (son la sección del sólido en esa pared)
+## y eran el 70 % de los triángulos de un barco: con la firma de cada lado se reconoce la vecina que
+## pone el mismo polígono y se quitan las dos. Lo comparten los hilos que mallan chunks.
+static var _prepared := {}
+static var _prepared_mutex := Mutex.new()
+const PREPARED_LIMIT := 8192
+
+
+## {tris: PackedVector3Array ([a, b, c, n, u, v] por triángulo, en unidades de celda y orden de dibujo),
+## sides: PackedInt32Array (la cara de la celda en la que cae su polígono, índice de
+## ChunkMeshBuilder.FACE_DIRS en el marco de la GRID, o -1), sig: PackedStringArray (por lado, los
+## polígonos que caen en él, en coordenadas del plano: dos celdas con la misma firma en la pared que
+## comparten la tapan entera las dos)}.
+static func prepared(shape: Dictionary, rotation: Basis, flip: bool) -> Dictionary:
+	var faces: Array = shape.get("faces", [])
+	var key := [faces, rotation, flip]
+	_prepared_mutex.lock()
+	var hit: Variant = _prepared.get(key)
+	_prepared_mutex.unlock()
+	if hit != null:
+		return hit
+	var center := Vector3.ONE * 0.5
+	var tris := PackedVector3Array()
+	var sides := PackedInt32Array()
+	var side_polys: Array[PackedStringArray] = []
+	for i in 6:
+		side_polys.append(PackedStringArray())
+	for face: Array in faces:
+		var polygon := PackedVector3Array()
+		var turned := PackedVector3Array()
+		for i in range(0, face.size(), 3):
+			var p := Vector3(face[i], face[i + 1], face[i + 2])
+			polygon.append(p)
+			turned.append(rotation * (p - center) + center)
+		var side := ChunkMeshBuilder.polygon_side(turned)
+		var emitted := false
+		for j in range(1, polygon.size() - 1):
+			var a := polygon[0]
+			var b := polygon[j]
+			var c := polygon[j + 1]
+			var normal := (b - a).cross(c - a)
+			if normal.length_squared() < EPS * EPS:
+				continue
+			normal = (rotation * normal.normalized()).normalized()
+			var tangent := ChunkMeshBuilder.uv_tangent(normal)
+			tris.append(turned[0])
+			if flip:
+				tris.append(turned[j])
+				tris.append(turned[j + 1])
+			else:
+				tris.append(turned[j + 1])
+				tris.append(turned[j])
+			tris.append(normal)
+			tris.append(tangent)
+			tris.append(tangent.cross(normal))
+			sides.append(side)
+			emitted = true
+		if side >= 0 and emitted:
+			side_polys[side].append(_plane_key(turned, side))
+	var sig := PackedStringArray()
+	for polys in side_polys:
+		polys.sort()
+		sig.append("|".join(polys))
+	var result := {"tris": tris, "sides": sides, "sig": sig}
+	_prepared_mutex.lock()
+	if _prepared.size() >= PREPARED_LIMIT:
+		_prepared.clear()
+	_prepared[key] = result
+	_prepared_mutex.unlock()
+	return result
+
+
+## Un polígono de la pared [side] en las dos coordenadas del plano, a 0,1 mm y sin orden: el de la vecina
+## lo recorre al revés.
+static func _plane_key(points: PackedVector3Array, side: int) -> String:
+	var axis := ChunkMeshBuilder.FACE_AXIS[side]
+	var keys := PackedStringArray()
+	for p in points:
+		keys.append("%d,%d" % [roundi(p[(axis + 1) % 3] * 10000.0), roundi(p[(axis + 2) % 3] * 10000.0)])
+	keys.sort()
+	return ";".join(keys)
+
+
+## Emite una celda ya preparada en MeshBuffers, sin los triángulos de los lados de [cull_mask] (bits por
+## índice de FACE_DIRS en el marco de la grid).
+static func emit_prepared(st: MeshBuffers, prep: Dictionary, offset: Vector3, size: float,
+		cull_mask: int = 0) -> void:
+	var tris: PackedVector3Array = prep.tris
+	var sides: PackedInt32Array = prep.sides
+	for i in sides.size():
+		var side := sides[i]
+		if side >= 0 and cull_mask & (1 << side):
+			continue
+		var k := i * 6
+		st.triangle(tris[k] * size + offset, tris[k + 1] * size + offset, tris[k + 2] * size + offset,
+			tris[k + 3], tris[k + 4], tris[k + 5])
 
 
 ## Datos de superficie de una celda del casco para naval_planks.gdshader (CUSTOM0): r = bits de las

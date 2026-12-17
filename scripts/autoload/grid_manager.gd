@@ -556,6 +556,8 @@ func _migrate_cell_to_dynamic(static_grid: PlanetGrid, dyn: DynamicPlanetGrid,
 	var info := static_grid.detach_block(cell)
 	if info.is_empty():
 		return
+	# Copia antes de tocarlo: un hilo de mallado (ChunkMeshJobs) puede estar leyendo el de la estática.
+	info = info.duplicate()
 
 	var old_node: Node3D = info["node"]
 	var local_xform := Transform3D(info["rotation_basis"], Vector3(cell) * static_grid.cell_size)

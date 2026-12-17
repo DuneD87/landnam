@@ -103,7 +103,7 @@ func _check_rotated_floor() -> void:
 
 func _surface_at(mesh: ArrayMesh, point: Vector3, normal: Vector3) -> bool:
 	for surface in mesh.get_surface_count():
-		var vertices: PackedVector3Array = mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
+		var vertices: PackedVector3Array = MeshBuffers.deindexed(mesh.surface_get_arrays(surface))[Mesh.ARRAY_VERTEX]
 		for i in range(0, vertices.size(), 3):
 			if (vertices[i + 2] - vertices[i]).cross(vertices[i + 1] - vertices[i]).dot(normal) <= 0.0:
 				continue
