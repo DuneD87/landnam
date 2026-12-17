@@ -664,12 +664,68 @@ Sondas, en `build/ab/` (sin ventana, `godot --headless --path . res://build/ab/<
   asíncrono.
 - `mesh_type_probe`: coste por tipo de bloque.
 
+### Silueta del relieve
+
+El parallax de los materiales de bloque solo desplaza la textura dentro de la cara: sin más, la arista
+de un muro contra el cielo o el terreno es una recta aunque la cara parezca de piedras. En las mallas
+de chunk, los `ORMMaterial3D` con heightmap por capas pasan a `shaders/building/block_relief.gdshader`
+(`ChunkMeshBuilder.relief_material`, cacheado por material). Si el rayo sale de la cara por una arista
+que da al aire antes de tocar el relieve, el píxel se descarta: la arista se ve mordida como la textura.
+La sombra también: el recorte se hace en las pasadas de sombra (`shadow_silhouette`).
+
+- **Parallax de hondura real.** El de Godot limita el desplazamiento a `heightmap_scale`. Una silueta se
+  ve de canto, y ese tope se escorza a unos píxeles: con él la arista seguía recta (primer intento,
+  2026-12-17). El de relieve recorre `hondura / cos` (con tope en `min_view_cos`) y termina con un
+  refinado binario, que también quita los escalones entre capas de las caras vistas de lado.
+
+- **Datos.** Cada cara lleva en CUSTOM0 sus límites en la UV planar, en metros (u_min, u_max, v_min,
+  v_max), con los lados que no recortan a ±`MeshBuffers.EDGE_OPEN`. CUSTOM1 (RGBA8) lleva por lado
+  cuánto se dobla ahí la superficie, como `cot(ángulo) / BEND_RANGE`: 0 en una esquina de 90°.
+- **Qué arista recorta.** Una alineada con u o v donde, justo pasada la arista y un poco por debajo de la
+  cara, no hay macizo (`MeshBuffers._edge_bounds_quad/_tri`, `_solid_at`). Si lo hay (el muro sigue, o
+  una esquina cóncava), no recorta. El macizo se mide con la forma de verdad en rampas, esquinas, postes
+  y vigas; los demás bloques cuentan como celda llena, y la losa también, por coste.
+  Antes cualquier celda ocupada cerraba la arista. Pero los ingletes de las murallas en ángulo obtuso son
+  una escalera de rampas giradas con la cara diagonal en vertical. Junto a ellas la superficie del cubo
+  cae 45°, y no recortaba: era el "en ángulos de más de 90° no funciona".
+- **Esquinas de 135°.** Ahí el rayo cruza la arista también con las dos caras de frente, y descartar
+  abriría una rendija de cielo en la esquina. El doblez de CUSTOM1 hace que ese lado solo recorte cuando
+  la otra cara da la espalda a la cámara (`silhouette_bounds` en el shader). Con 90° no cambia nada.
+- **Formas que recortan.** Solo las convexas de una pieza (`RELIEF_CLIP_IDS`). La L de viga, la paja y
+  el casco no recortan.
+- **Cuándo actúa.** En una esquina de 90°, un rayo solo cruza una arista cuando la cara vecina está de
+  espaldas; en las más abiertas lo asegura el doblez. Así el recorte solo se ve en siluetas.
+- **Hondura y tope de canto.** La de los recursos (`heightmap_scale / 100 / uv1_scale` metros) se
+  multiplica en las mallas de chunk por `RELIEF_DEPTH_GAIN` (0,8), hasta `RELIEF_MAX_DEPTH` (20 cm): piedra
+  seca 6,4 cm, piedra 5,6, troncos 9,6, sillería 2,8. Mirando de canto, el rayo no pasa de
+  `hondura / RELIEF_MIN_VIEW_COS` (0,65: 1,5 veces). Primero fueron 2,5 y 0,12 (hasta 8 veces): la
+  silueta se mordía más, pero las caras vistas de canto se llenaban de rayas (flancos de piedra estirados
+  hasta 1,6 m). Los valores de ahora los eligió el jugador en el juego con `relief gain` y `relief cos`,
+  que los cambian en caliente. Con ellos el rayo llega poco más lejos que el de Godot, así que la marcha
+  usa las capas del recurso (antes el doble). Los `.tres` no cambian.
+- **Coste.** El rayo se calcula en las pasadas de profundidad y sombra solo donde su alcance máximo sale
+  de la cara. En GPU, frente al material original de Godot, cuesta como mucho 0,4 ms con una muralla
+  llenando la pantalla, y en otras vistas no se distingue del ruido (medido el 2026-12-17 en `cave_test` con
+  una sonda con ventana, en Mciclos). Mallar `cave_test` pasa de 135 a 243 ms (198 con la regla de antes, de celda ocupada), todo
+  en el hilo del mallado; el hilo principal de una edición no cambia. El caso caro es una muralla con
+  muchas rampas: un chunk de 896 bloques pasa de 14 a 31 ms en el hilo. Los casos comunes (celda vacía
+  con esquina de 90°, cubo al lado) van en línea; solo las aristas junto a rampas, esquinas, postes o vigas
+  llaman a `_edge_bend`.
+- **Diagnóstico.** `relief debug` en la consola pinta en rojo donde el rayo puede salir de la cara y en
+  verde lo que se recorta. `relief probe` vuelve a mallar el bloque apuntado y dice, de su cara, qué lados
+  recortan y con qué doblez (también al log, con `[relief probe]`).
+- **Interruptor.** `ChunkMeshBuilder.relief_silhouette = false` lo apaga (`build_cost_probe -- cave_test
+  noedges`).
+- **Fuera del recorte.** Iconos, miniaturas, el guardado y el poblado lejano siguen con el `.tres`
+  original.
+
 ## Comprobaciones
 
 ```sh
 godot --headless --path . res://tests/ui/test_build_hammer.tscn
 godot --headless --path . res://tests/ui/test_blueprints.tscn
 godot --headless --path . --script res://tests/combat/test_stone_tool_meshes.gd
+godot --headless --path . res://tests/building/test_block_relief.tscn
 # Capturas sin partida (abre una ventana): iconos, menús, rueda y panel de colocar
 godot --path . res://tests/ui/build_ui_preview.tscn -- --capture --background
 ```

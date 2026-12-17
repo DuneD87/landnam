@@ -396,6 +396,8 @@ func _register_commands() -> void:
 		func() -> PackedStringArray: return PackedStringArray(["on", "off", "aves", "tierra", "agua"])))
 	_add(ConsoleCommand.new("perf", "perf [on|off]", "CON_HELP_PERF", _cmd_perf))
 	_add(ConsoleCommand.new("grids", "grids", "CON_HELP_GRIDS", _cmd_grids))
+	_add(ConsoleCommand.new("relief", "relief [debug|probe|gain <x>|cos <x>]", "CON_HELP_RELIEF", _cmd_relief, 0,
+		func() -> PackedStringArray: return PackedStringArray(["debug", "probe", "gain", "cos"])))
 	_add(ConsoleCommand.new("scale", "scale [0.25-2.0]", "CON_HELP_SCALE", _cmd_scale))
 	_add(ConsoleCommand.new("terrain", TERRAIN_USAGE, "CON_HELP_TERRAIN", _cmd_terrain))
 	_add(ConsoleCommand.new("spawn", "spawn <animal> [amount] [distance] [variant]", "CON_HELP_SPAWN", _cmd_spawn, 1,
@@ -2031,6 +2033,80 @@ func _cmd_grids(_args: PackedStringArray) -> String:
 	_grid_inspector = GridInspector.new()
 	get_tree().root.add_child(_grid_inspector)
 	return ""
+
+
+## Relieve con recorte de silueta de las construcciones (block_relief.gdshader). Sin argumento cuenta las
+## superficies de las mallas de chunk: con el shader de relieve, con un ORMMaterial3D con heightmap que
+## no pasó a él, y el resto. "debug" alterna el modo que pinta en rojo donde el rayo puede salir de la
+## cara y en verde lo que se recorta.
+func _cmd_relief(args: PackedStringArray) -> String:
+	if not args.is_empty() and args[0].to_lower() == "probe":
+		return _relief_probe()
+	if args.size() >= 1 and args[0].to_lower() in ["gain", "cos"]:
+		if args.size() >= 2 and args[1].is_valid_float():
+			var value := args[1].to_float()
+			if args[0].to_lower() == "gain":
+				ChunkMeshBuilder.tune_relief(value, -1.0)
+			else:
+				ChunkMeshBuilder.tune_relief(-1.0, value)
+		return _paint(COLOR_OK, "relief gain %.2f (tope %.0f cm), cos %.2f (rayo hasta %.1f veces la hondura)" % [
+			ChunkMeshBuilder.relief_gain, ChunkMeshBuilder.RELIEF_MAX_DEPTH * 100.0, ChunkMeshBuilder.relief_min_cos,
+			1.0 / ChunkMeshBuilder.relief_min_cos])
+	if not args.is_empty() and args[0].to_lower() == "debug":
+		var on := ChunkMeshBuilder.toggle_relief_debug()
+		return _paint(COLOR_OK, "relief debug %s (%d materiales)" % ["on" if on else "off",
+			ChunkMeshBuilder.relief_material_count()])
+	var relief := 0
+	var plain := 0
+	var other := 0
+	for grid: GridBase in GridManager._grids.values():
+		if not is_instance_valid(grid):
+			continue
+		for instance: MeshInstance3D in grid._chunk_meshes.values():
+			if not is_instance_valid(instance) or instance.mesh == null:
+				continue
+			for s in instance.mesh.get_surface_count():
+				var mat := instance.mesh.surface_get_material(s)
+				if mat is ShaderMaterial and (mat as ShaderMaterial).shader == ChunkMeshBuilder.RELIEF_SHADER:
+					relief += 1
+				elif mat is BaseMaterial3D and (mat as BaseMaterial3D).heightmap_enabled:
+					plain += 1
+				else:
+					other += 1
+	return _paint(COLOR_INFO, "relief: %d superficies con recorte, %d con heightmap sin recorte, %d otras (recorte %s)" % [
+		relief, plain, other, "on" if ChunkMeshBuilder.relief_silhouette else "off"])
+
+
+## relief probe: la cara de construcción del centro de la pantalla y, por arista, por qué recorta o no.
+func _relief_probe() -> String:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		return _paint(COLOR_ERR, "relief probe: sin cámara")
+	var from := camera.global_position
+	var to := from - camera.global_basis.z * 60.0
+	var space := camera.get_world_3d().direct_space_state
+	var exclude: Array[RID] = []
+	var player := _get_player()
+	if player is CollisionObject3D:
+		exclude.append((player as CollisionObject3D).get_rid())
+	for i in 8:
+		var query := PhysicsRayQueryParameters3D.create(from, to)
+		query.exclude = exclude
+		var hit := space.intersect_ray(query)
+		if hit.is_empty():
+			return _paint(COLOR_MUTED, "relief probe: no apuntas a ninguna construcción")
+		var node := hit.collider as Node
+		var grid_id := ""
+		while node != null and grid_id == "":
+			grid_id = str(node.get_meta("grid_id", ""))
+			node = node.get_parent()
+		var grid := GridManager.get_grid(grid_id) if grid_id != "" else null
+		if grid != null:
+			var report := ChunkMeshBuilder.relief_probe_report(grid, hit.position, hit.normal)
+			print("[relief probe] ", report)
+			return _paint(COLOR_INFO, report)
+		exclude.append(hit.rid)
+	return _paint(COLOR_MUTED, "relief probe: no apuntas a ninguna construcción")
 
 
 func _cmd_derelicts(_args: PackedStringArray) -> String:

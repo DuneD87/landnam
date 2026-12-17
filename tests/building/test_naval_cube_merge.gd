@@ -218,7 +218,8 @@ func _check_same_size(hull: GridBase) -> void:
 		var material_plan := _building._cube_merger.resolve(hull, position, 0.25, material_id)
 		var mesh := ChunkMeshBuilder.build_mesh({Vector3i.ZERO: material_plan["info"]}, 1.0, Transform3D.IDENTITY,
 			{material_id: material.surface_material})
-		check(mesh.surface_get_material(0) == material.surface_material,
+		# El material normal llega a la malla de chunk en su versión de relieve (block_relief.gdshader).
+		check(mesh.surface_get_material(0) == ChunkMeshBuilder.relief_material(material.surface_material),
 			"el cubo fusionado conserva el material normal elegido: " + material_id)
 
 

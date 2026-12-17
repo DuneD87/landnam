@@ -41,6 +41,36 @@ static var legacy_surface_tool := false
 ## es la misma que la de SurfaceTool (la sonda de equivalencia la compara así).
 static var cull_hidden_seams := true
 
+## Clave reservada del diccionario de opacidad (_opaque_materials) con los ids de material cuyo relieve
+## recorta la silueta (block_relief.gdshader). Va ahí para llegar a los hilos del mallado sin tocar
+## los materiales desde ellos.
+const RELIEF_KEY := "@relief"
+## A false, ninguna malla de chunk recorta la silueta del relieve ni lleva los bordes en CUSTOM0: los
+## materiales quedan como sus recursos (comparar coste con build/ab/build_cost_probe).
+static var relief_silhouette := true
+## Formas cuyas aristas pueden recortarse: de una pieza y convexas, de modo que pasada una arista se
+## sale del bloque (MeshBuffers._edge_open). Fuera quedan la L de viga (dos cajas solapadas), la paja
+## y el casco naval, que llevan su propia malla.
+const RELIEF_CLIP_IDS: Array[int] = [0, 1, 2, 3, 4, 5, 8, 10, 11, 12, 13, 14]
+const RELIEF_SHADER := preload("res://shaders/building/block_relief.gdshader")
+## Hondura del relieve en las mallas de chunk frente a la del ORMMaterial3D (heightmap_scale / 100 /
+## uv1_scale metros): con la de los recursos (3,5-12 cm) las juntas son ranuras finas y la silueta casi
+## no se muerde; hacen falta 15-20 cm. Con tope, para que los troncos no se hundan medio metro.
+const RELIEF_DEPTH_GAIN := 0.8
+const RELIEF_MAX_DEPTH := 0.2
+## min_view_cos del shader: mirando de canto, el rayo no pasa de hondura / 0,65 (1,5 veces). Con 0,12
+## (8 veces) y ganancia 2,5 la silueta se mordía más, pero las caras vistas de canto se llenaban de rayas
+## (flancos de piedra estirados); estos dos valores los eligió el jugador en el juego (2026-12-17).
+const RELIEF_MIN_VIEW_COS := 0.65
+## ShaderMaterial de relieve de cada material de bloque, por material de origen (hilo principal).
+static var _relief_materials: Dictionary = {}
+## Modo de depuración del relieve (consola "relief debug"); los materiales nuevos nacen con él.
+static var _relief_debug := false
+## Ajustes en caliente (consola: relief gain / relief cos): hondura por encima de la del recurso y
+## coseno mínimo de la vista (tope del recorrido del rayo mirando de canto, min_view_cos del shader).
+static var relief_gain := RELIEF_DEPTH_GAIN
+static var relief_min_cos := RELIEF_MIN_VIEW_COS
+
 
 ## Escalón de daño de una vida normalizada. Intacto = DAMAGE_STEPS.
 static func damage_step(hp: float) -> int:
@@ -94,6 +124,11 @@ static func prepare_surfaces(blocks: Dictionary, cell_size: float, opaque: Dicti
 			st = MeshBuffers.new()
 			st.use_uv2 = naval
 			st.use_custom = naval
+			if not naval and (opaque.get(RELIEF_KEY, {}) as Dictionary).has(mat_id):
+				st.use_custom = true
+				st.use_edges = true
+				st.edge_blocks = blocks
+				st.edge_cell_size = cell_size
 		var emitted := false
 		var inside_memo := {}
 		var prep_memo := {}
@@ -104,6 +139,9 @@ static func prepare_surfaces(blocks: Dictionary, cell_size: float, opaque: Dicti
 
 			var offset := Vector3(grid_pos) * cell_size
 			var rot: Basis = info.get("rotation_basis", Basis.IDENTITY)
+			if not legacy and (st as MeshBuffers).use_edges:
+				st.edge_cell = grid_pos
+				st.clip_edges = block_id in RELIEF_CLIP_IDS
 
 			# SurfaceTool arrastra el último atributo puesto a todos los vértices siguientes, así
 			# que basta fijar el tinte una vez por bloque, antes de emitir su geometría.
@@ -188,7 +226,10 @@ static func commit_surfaces(surfaces: Dictionary, materials: Dictionary) -> Arra
 		if group_id.ends_with("|naval"):
 			mesh.surface_set_material(surface_idx, NavalHullMesh.WOOD)
 		elif materials.has(mat_id) and materials[mat_id] != null:
-			mesh.surface_set_material(surface_idx, materials[mat_id])
+			var mat: Material = materials[mat_id]
+			if st is MeshBuffers and (st as MeshBuffers).use_edges:
+				mat = relief_material(mat)
+			mesh.surface_set_material(surface_idx, mat)
 
 	return mesh
 
@@ -650,6 +691,85 @@ static func _add_triangle(st, a: Vector3, b: Vector3, c: Vector3, flip: bool = f
 		st.set_uv(planar_uv(b, u, normal)); st.add_vertex(b)
 
 
+## Si [mat] es un material de bloque cuyo relieve puede pasar a block_relief.gdshader: un
+## ORMMaterial3D opaco con parallax por capas y sin nada que ese shader no reproduzca.
+static func supports_relief(mat: Material) -> bool:
+	var orm := mat as ORMMaterial3D
+	return orm != null and orm.heightmap_enabled and orm.heightmap_deep_parallax \
+		and orm.heightmap_texture != null and orm.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED \
+		and not orm.uv1_triplanar and not orm.emission_enabled and not orm.detail_enabled \
+		and not orm.heightmap_flip_texture and not orm.heightmap_flip_tangent \
+		and not orm.heightmap_flip_binormal and orm.uv1_offset == Vector3.ZERO \
+		and orm.cull_mode == BaseMaterial3D.CULL_BACK
+
+
+## El ShaderMaterial de relieve con recorte de silueta de [source] (el mismo parallax que Godot genera
+## para el ORMMaterial3D, más el recorte), o [source] si no se puede. Solo para mallas de chunk con
+## los bordes en CUSTOM0: iconos, miniaturas y el guardado siguen con el recurso original.
+static func relief_material(source: Material) -> Material:
+	if not supports_relief(source):
+		return source
+	var cached: Material = _relief_materials.get(source)
+	if cached != null:
+		return cached
+	var orm := source as ORMMaterial3D
+	var mat := ShaderMaterial.new()
+	mat.resource_name = orm.resource_name + " (relieve)"
+	mat.shader = RELIEF_SHADER
+	mat.set_shader_parameter("albedo", orm.albedo_color)
+	mat.set_shader_parameter("texture_albedo", orm.albedo_texture)
+	mat.set_shader_parameter("vertex_color_albedo", orm.vertex_color_use_as_albedo)
+	mat.set_shader_parameter("texture_orm", orm.orm_texture)
+	mat.set_shader_parameter("normal_enabled", orm.normal_enabled and orm.normal_texture != null)
+	mat.set_shader_parameter("texture_normal", orm.normal_texture)
+	mat.set_shader_parameter("normal_scale", orm.normal_scale)
+	mat.set_shader_parameter("ao_enabled", orm.ao_enabled)
+	mat.set_shader_parameter("ao_light_affect", orm.ao_light_affect)
+	mat.set_shader_parameter("texture_heightmap", orm.heightmap_texture)
+	mat.set_shader_parameter("heightmap_scale", relief_depth_scale(orm))
+	mat.set_shader_parameter("heightmap_min_layers", orm.heightmap_min_layers)
+	mat.set_shader_parameter("heightmap_max_layers", orm.heightmap_max_layers)
+	mat.set_shader_parameter("uv1_scale", Vector2(orm.uv1_scale.x, orm.uv1_scale.y))
+	mat.set_shader_parameter("debug_view", 1 if _relief_debug else 0)
+	mat.set_shader_parameter("min_view_cos", relief_min_cos)
+	_relief_materials[source] = mat
+	return mat
+
+
+## Cambia en caliente la ganancia de hondura y el coseno mínimo de todos los materiales de relieve
+## (consola). Un valor negativo deja el que hay.
+static func tune_relief(gain: float, min_cos: float) -> void:
+	if gain >= 0.0:
+		relief_gain = gain
+	if min_cos >= 0.0:
+		relief_min_cos = clampf(min_cos, 0.01, 1.0)
+	for source: Material in _relief_materials:
+		var mat := _relief_materials[source] as ShaderMaterial
+		mat.set_shader_parameter("heightmap_scale", relief_depth_scale(source as BaseMaterial3D))
+		mat.set_shader_parameter("min_view_cos", relief_min_cos)
+
+
+## Alterna el modo de depuración de block_relief.gdshader en todos los materiales de relieve (consola
+## "relief debug"). Devuelve si queda encendido.
+static func toggle_relief_debug() -> bool:
+	_relief_debug = not _relief_debug
+	for mat: ShaderMaterial in _relief_materials.values():
+		mat.set_shader_parameter("debug_view", 1 if _relief_debug else 0)
+	return _relief_debug
+
+
+static func relief_material_count() -> int:
+	return _relief_materials.size()
+
+
+## heightmap_scale del shader de relieve para [orm]: su hondura por relief_gain (RELIEF_DEPTH_GAIN), hasta
+## RELIEF_MAX_DEPTH metros.
+static func relief_depth_scale(orm: BaseMaterial3D) -> float:
+	var uv_scale := maxf(orm.uv1_scale.x, 0.0001)
+	var meters := minf(orm.heightmap_scale * 0.01 / uv_scale * relief_gain, RELIEF_MAX_DEPTH)
+	return meters * uv_scale * 100.0
+
+
 ## Materiales que tapan lo que tienen detrás. Un material sin entrada, o que no sea BaseMaterial3D,
 ## se da por opaco: es como se comportaba la oclusión antes de que hubiera materiales traslúcidos.
 static func _opaque_materials(materials: Dictionary) -> Dictionary:
@@ -661,6 +781,12 @@ static func _opaque_materials(materials: Dictionary) -> Dictionary:
 	# tenga su material cargado: si no, un cristal sin entrada volvería a contar como opaco.
 	for mat_id: String in translucent_material_ids:
 		out[mat_id] = false
+	var relief: Dictionary = {}
+	if relief_silhouette:
+		for mat_id: String in materials:
+			if materials[mat_id] is Material and supports_relief(materials[mat_id]):
+				relief[mat_id] = true
+	out[RELIEF_KEY] = relief
 	return out
 
 
@@ -687,3 +813,70 @@ static func _neighbor_occludes(blocks: Dictionary, neighbor_pos: Vector3i, mat_i
 
 static func _is_solid(block_id: int) -> bool:
 	return block_id in SOLID_BLOCK_IDS
+
+
+## Diagnóstico de la silueta (consola: relief probe). Para la cara de [grid] que hay en [world_pos] con
+## normal [world_normal]: el bloque, si su material va con el shader de relieve en su chunk, y por cada
+## una de las cuatro aristas de la cara la celda que mira MeshBuffers (la de al lado en la misma capa)
+## y lo que hay en ella. Una arista recorta solo si esa celda está libre.
+static func relief_probe_report(grid: GridBase, world_pos: Vector3, world_normal: Vector3) -> String:
+	var xf := grid.get_grid_world_transform()
+	var cs := grid.cell_size
+	var local := xf.affine_inverse() * world_pos
+	var n_local := (xf.basis.inverse() * world_normal).normalized()
+	var axis := n_local.abs().max_axis_index()
+	var n := Vector3i.ZERO
+	n[axis] = 1 if n_local[axis] > 0.0 else -1
+	var cell := Vector3i(((local - n_local * 0.05 * cs) / cs).floor())
+	var info := grid.get_block(cell)
+	var lines: PackedStringArray = []
+	lines.append("grid %s (%s), celda %s, normal local %s (eje %s)" % [grid.grid_id, grid.get_class(), cell,
+		n_local.snapped(Vector3.ONE * 0.01), n])
+	if info.is_empty():
+		lines.append("  celda vacía: el rayo dio en un collider sin bloque aquí")
+	else:
+		var mat_id: String = info.get("material_id", "")
+		var base: Variant = grid.mesh_materials.get(mat_id)
+		lines.append("  bloque id %d, material '%s', rot %s, clip_ids %s, soporta relieve %s" % [int(info.block_id),
+			mat_id, (info.get("rotation_basis", Basis.IDENTITY) as Basis).get_euler().snapped(Vector3.ONE * 0.01),
+			int(info.block_id) in RELIEF_CLIP_IDS, base is Material and supports_relief(base)])
+	var instance: MeshInstance3D = grid._chunk_meshes.get(GridBase._chunk_of(cell))
+	if instance and is_instance_valid(instance) and instance.mesh:
+		var names: PackedStringArray = []
+		for s in instance.mesh.get_surface_count():
+			var m := instance.mesh.surface_get_material(s)
+			var relief := m is ShaderMaterial and (m as ShaderMaterial).shader == RELIEF_SHADER
+			names.append("%s%s" % [m.resource_name if m else "null", " [R]" if relief else ""])
+		lines.append("  chunk %s: %s" % [GridBase._chunk_of(cell), ", ".join(names)])
+	else:
+		lines.append("  sin malla de chunk para %s" % GridBase._chunk_of(cell))
+	# Lo que el mallador codifica de verdad: se malla solo este bloque y se leen las caras que miran
+	# hacia la normal del impacto.
+	if not info.is_empty():
+		var surfaces := prepare_surfaces(grid._blocks, cs, _opaque_materials(grid.mesh_materials), {cell: true})
+		var names := ["u_min", "u_max", "v_min", "v_max"]
+		for group: String in surfaces:
+			var st: Variant = surfaces[group]
+			if not (st is MeshBuffers) or not (st as MeshBuffers).use_edges:
+				lines.append("  grupo '%s': sin datos de aristas" % group)
+				continue
+			var mb := st as MeshBuffers
+			var seen := {}
+			for k in range(0, mb.indices.size(), 3):
+				var vi := mb.indices[k]
+				if mb.normals[vi].dot(n_local) < 0.95 or seen.has(vi):
+					continue
+				seen[vi] = true
+				var sides: PackedStringArray = []
+				for c in 4:
+					var bound := mb.customs[vi * 4 + c]
+					if absf(bound) >= MeshBuffers.EDGE_OPEN * 0.5:
+						sides.append("%s no" % names[c])
+					else:
+						sides.append("%s RECORTA (doblez cot %.2f)" % [names[c],
+							mb.bends[vi * 4 + c] / 255.0 * MeshBuffers.BEND_RANGE])
+				var line := "  cara n %s: %s" % [mb.normals[vi].snapped(Vector3.ONE * 0.01), ", ".join(sides)]
+				if not seen.has(line):
+					seen[line] = true
+					lines.append(line)
+	return "\n".join(lines)
