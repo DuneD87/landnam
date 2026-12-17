@@ -1,7 +1,7 @@
-[gd_resource type="Resource" script_class="CreatureAttack" format=3]
+[gd_resource type="Resource" script_class="CreatureAttack" format=3 uid="uid://cmp2npg5qn25n"]
 
-[ext_resource type="Script" path="res://scripts/npc/ai/combat/creature_hit.gd" id="1_hit"]
-[ext_resource type="Script" path="res://scripts/npc/ai/combat/creature_attack.gd" id="2_attack"]
+[ext_resource type="Script" uid="uid://buw4tepu2820q" path="res://scripts/npc/ai/combat/creature_hit.gd" id="1_hit"]
+[ext_resource type="Script" uid="uid://dkofwgail74yt" path="res://scripts/npc/ai/combat/creature_attack.gd" id="2_attack"]
 
 [sub_resource type="Resource" id="Resource_hit"]
 script = ExtResource("1_hit")
@@ -21,7 +21,6 @@ id = &"drop"
 anim = &"drop"
 distance = Vector2(0, 0)
 cooldown = 0.0
-max_angle = 180.0
 tell = 0.0
 windup_speed = 1.0
 end = 1.85
@@ -32,5 +31,5 @@ armor = Vector3(0, 0.8, 40)
 follow_ups = Array[StringName]([&"claw_l", &"claw_r"])
 follow_up_chance = 0.6
 follow_up_at = 1.6
-sound = &"wraith_shriek"
 hits = Array[ExtResource("1_hit")]([SubResource("Resource_hit")])
+sound = &"wraith_shriek"
