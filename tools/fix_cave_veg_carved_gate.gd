@@ -25,6 +25,10 @@ const PATH := "res://data/graph_functions/cave_vegetation_field.tres"
 func _initialize() -> void:
 	var g: VoxelGraphFunction = load(PATH)
 	var base := g.find_node_by_name("earth_base")
+	if base <= 0 and g.find_node_by_name("cave_veg_noise_gate") > 0:
+		print("El grafo solo distribuye las manchas. Planet ya filtra por UndergroundDepth.")
+		quit()
+		return
 	var gate := g.find_node_by_name("in_cave_gate")
 	var dist_m := g.find_node_by_name("river_distance_m")
 	var weight := g.find_node_by_name("cave_field_weight")

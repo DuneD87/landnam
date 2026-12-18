@@ -109,6 +109,11 @@ func _run() -> void:
 		await _case("lago", WorldMapData.WaterType.LAKE, false)
 		await _case("charca sin etiqueta", -1, false)
 		await _case("río estrecho", WorldMapData.WaterType.SEA, true)
+		# La misma orilla con el océano 20 m más abajo. Si la caña o los peces
+		# usan el radio oceánico, el anzuelo o la población quedan bajo la roca.
+		host.planet.water_radius += 20.0
+		host.water_sphere.radius -= 20.0
+		await _case("afluente elevado", WorldMapData.WaterType.RIVER, true)
 		rod.hook_chance = chance
 	GameManager.player = null
 	player.planet = null
@@ -188,6 +193,14 @@ func _case(label: String, water_type: int, river: bool) -> void:
 	if river:
 		habitat.rivers = {"radius": RADIUS, "hydro_size": Vector2i(2048, 1024),
 			"seg": PackedFloat32Array([512, 10, 1536, 10, -3, -3, 4, 4])}
+		if host.water_sphere.radius < RADIUS:
+			habitat.rivers.merge({"sea_radius": host.water_sphere.radius, "bank_width": 12.0,
+				"bank_height": 2.8, "carve_range": 190.0, "channel_depth": 3.5,
+				"dist": Image.create(8, 4, false, Image.FORMAT_R8),
+				"bed": Image.create(8, 4, false, Image.FORMAT_RF)})
+			habitat.rivers.dist.fill(Color.WHITE)
+			habitat.rivers.bed.fill(Color(20.0, 0, 0))
+			host.planet._river_field = habitat.rivers
 	await get_tree().create_timer(0.3).timeout
 	var settings := load("res://data/fauna/coastal_fish.tres") as AmbientFaunaProfile
 	var spawner := AmbientFaunaSpawner.new()
@@ -225,7 +238,7 @@ func _case(label: String, water_type: int, river: bool) -> void:
 	for tick in 1800:
 		await get_tree().physics_frame
 		for animal in fish:
-			if animal.active:
+			if animal.active and not animal.dormant:
 				animal._physics_process(1.0 / 60.0)
 		fishing._physics_process(1.0 / 60.0)
 		if fishing.state == PlayerFishing.State.HOOKED:

@@ -20,23 +20,22 @@ vóxeles.
 
 ## Bajadas
 
-Zonas sueltas (`DESC_*`: suma de seis senos 3D, como las bocas, de 1600 m de longitud de onda) donde la galería
-del nivel 1 baja en rampa hasta fundirse con la del 2. Dentro de la zona, `u` va de 0 (borde) a 1 (núcleo).
+La galería del nivel 1 baja en rampa hasta fundirse con la del 2. Dentro de la zona, `u` va de 0
+(borde) a 1 (núcleo). Dos campos de simplex de una octava sobre la esfera sitúan las bocas
+(periodo de 1550 m) y las bajadas (2700 m). `CaveLevels` lee los ruidos del propio grafo para
+que el guardián encuentre la misma galería que talla el terreno. Las constantes y los umbrales
+están en `scripts/planet/cave_levels.gd`. Tras cambiarlos hay que regenerar el grafo con
+`godot --headless --path . -s res://tools/build_terrain_v2.gd -- caves`.
 
 - **Perfil** (`descent_profile`): baja suave hasta el 40 % del desnivel, se **allana en la sala del
   guardián** (`u` 0,3–0,55: radio ×1,6, unos 28 m de ancho y 20 de alto) y vuelve a bajar hasta el nivel 2.
 - **El sello** va en `u` = 0,64, justo pasada la sala, con la galería ya de su tamaño.
-- Medido en una zona de prueba de 10 × 21 km (`build/caves/cave_probe.gd`): una zona por cada ~8 km², y
-  ~40 % de las galerías que entran en una llegan al fondo; las que se dan la vuelta antes se quedan en la
-  sala o un poco más abajo. Pendiente típica de la rampa 20–35°; algún tramo pasa de 50° y se trepa
-  (`docs/climbing.md`).
 - Fuera de las bajadas, entre los dos niveles quedan ~30 m de roca.
 
 ## El mar no entra en las cuevas
 
-El mar es una esfera en todo el planeta: sin más, todo lo que queda por debajo de su radio es agua. Medido
-sobre el mapa de la Tierra, el suelo de ~21 % de las galerías del nivel 1 bajo tierra firme y de ~41 % del
-nivel 2 queda por debajo del mar (la mitad de la tierra está a menos de 152 m sobre él). Por eso
+El mar es una esfera en todo el planeta: sin más, todo lo que queda por debajo de su radio es agua. Las galerías
+pueden quedar por debajo de esa cota incluso en tierra firme. Por eso
 `Planet.is_sea_blocked(pos)` dice dónde no llega el mar: con 4 m o más de roca encima (SDF del terreno sin
 cuevas, `get_ground_sdf`) y la superficie de encima a 1 m o más sobre el mar. Las cuevas bajo el fondo del
 mar siguen inundadas. Va en caché por celdas de 2 m (~6 µs la consulta nueva).

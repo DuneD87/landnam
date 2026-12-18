@@ -320,6 +320,12 @@ func _update_waterline() -> void:
 
 	var center: Vector3 = mat.get_shader_parameter(&"planet_center")
 	var to_cam := cam.global_position - center
+	if underwater != null and planet != null:
+		var river := RiverField.surface_at(planet.get_river_network(), to_cam)
+		underwater.river_radius = river if to_cam.length() <= river + 0.1 else 0.0
+		underwater.river_up = to_cam.normalized()
+		if underwater.river_radius > 0.0:
+			underwater.sea_blocked = false
 	# Por encima de la ola más alta posible la ola no decide nada: basta el nivel del mar bajo la
 	# cámara. El plano tiene que seguirla igualmente, porque uno viejo, por la curvatura, acaba
 	# por encima de ella y la daría por sumergida.

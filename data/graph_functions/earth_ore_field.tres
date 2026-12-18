@@ -1,7 +1,10 @@
 [gd_resource type="VoxelGraphFunction" format=3 uid="uid://b3rp22i5ldnk8"]
 
-[sub_resource type="ZN_FastNoiseLite" id="ZN_FastNoiseLite_qhap6"]
-period = 20.0001
+[sub_resource type="FastNoise2" id="FastNoise2_ore"]
+noise_type = 1
+period = 20.0
+fractal_type = 1
+fractal_octaves = 2
 
 [resource]
 graph_data = {
@@ -15,15 +18,15 @@ graph_data = {
 "10": {
 "auto_connect": true,
 "gui_position": Vector2(200, -120),
-"noise": SubResource("ZN_FastNoiseLite_qhap6"),
-"type": "FastNoise3D",
+"noise": SubResource("FastNoise2_ore"),
+"type": "FastNoise2_3D",
 "x": 0.0,
 "y": 0.0,
 "z": 0.0
 },
 "100": {
 "auto_connect": true,
-"cell_size": 420.0,
+"cell_size": 240.0,
 "gui_position": Vector2(880, 0),
 "jitter": 0.9,
 "name": &"ore_spots_metal",

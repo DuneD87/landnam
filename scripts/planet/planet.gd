@@ -5,6 +5,7 @@ class_name Planet extends Node3D
 ## (VoxelInstancer) con sus colisiones, y parchea el VoxelGraph (radio, ores) desde datos JSON.
 
 const GrassGeometryLods = preload("res://scripts/planet/grass_geometry_lods.gd")
+const CAVE_PLANT_THRESHOLD := 0.30
 var _grass_lod_cache: Dictionary = {}
 ## Campo de ríos para la vegetación, con la distancia reducida. Ver _vegetation_river_field.
 var _vegetation_field: Dictionary = {}
@@ -200,7 +201,14 @@ func _build_generator(generator_config: Dictionary, graph_functions: Array, lod_
 			generator.noise = null
 			generator.noise_threshold = 0.0
 			generator.noise_falloff = 0.0
-		if not _trail_field.is_empty() and not generator_config.has("trail_clearance") \
+		if generator_config.get("underground_only", false):
+			# La malla ya lleva la profundidad del terreno tras ríos, sendas y
+			# poblados. Exigir el nivel 5 de 15 evita interpretar como cueva una
+			# ribera o una cara interpolada justo en la superficie.
+			generator.voxel_texture_filter_enabled = true
+			generator.voxel_texture_filter_array = PackedInt32Array([UndergroundDepth.LAYER])
+			generator.voxel_texture_filter_threshold = CAVE_PLANT_THRESHOLD
+		elif not _trail_field.is_empty() and not generator_config.has("trail_clearance") \
 				and bool(generator_config.get("trail_filter", true)):
 			generator.voxel_texture_filter_enabled = true
 			generator.voxel_texture_filter_array = PackedInt32Array([TrailGenerator.OPEN_LAYER])
@@ -1419,8 +1427,7 @@ func setup_voxel_generator() -> void:
 	_setup_river_water()
 
 
-## Lámina de agua propia de ríos y lagos (RiverWater), colgada del terreno para compartir sus
-## coordenadas. Los ríos ya no se tallan hasta el nivel del mar: el agua va a la altura del cauce.
+## Lámina de agua a la altura de cada cauce.
 func _setup_river_water() -> void:
 	if _river_field.is_empty() or voxel_terrain == null:
 		return
@@ -1586,6 +1593,11 @@ func _setup_rivers(graph_generator: VoxelGeneratorGraph) -> bool:
 		print("[rivers] %d tramos horneados en %.1f s"
 			% [int(field.get("segments", 0)), (Time.get_ticks_msec() - started) / 1000.0])
 
+	# También en una carga de caché. La altura del agua es relativa al radio de referencia.
+	if definition.river_settings.get("water_levels", false):
+		field.sea_radius = sea_level_radius
+	elif definition.river_settings.get("coastal_profile", false):
+		field.sea_height = sea_level_radius - radius
 	_river_field = field
 	return RiverGenerator.apply(graph_generator, field)
 
@@ -1728,12 +1740,13 @@ func _settlements_key() -> String:
 func _trail_cache_key(height_range: float) -> String:
 	var parts := PackedStringArray([
 		"v%d" % TrailField.FILE_VERSION,
+		"rivers%d" % RiverField.FILE_VERSION,
 		"r%.3f" % radius,
 		"w%.3f" % water_radius,
 		"h%.3f" % height_range,
 		JSON.stringify(TrailGenerator.field_settings(definition.trail_settings)),
 		JSON.stringify(definition.river_settings),
-		PlanetWorldMap._resource_fingerprint(definition.terrain_generator_path),
+		PlanetRelief.resource_fingerprint(definition.terrain_generator_path),
 	])
 	return "|".join(parts).sha256_text()
 
@@ -1850,8 +1863,8 @@ static func _graph_op(graph: VoxelGraphFunction, type: int, a: int, b = null, a_
 ## Una copia por compilación. Asignar otra vez el mismo recurso a noise_graph recompila y espera
 ## a los hilos que ya lo usan. Los árboles reutilizan el programa con set_precompiled_noise_graph.
 ##
-## Y con el aplanado de los poblados, si lo lleva (la vegetación de cuevas mide su profundidad contra la
-## superficie: sin él, donde el aplanado rebaja el suelo, lo leía como cueva y salían setas fuera).
+## Aplicar también el aplanado de los poblados a los grafos que reconstruyen la superficie.
+## Las setas y el musgo de cueva leen la profundidad directamente de la malla.
 func _load_vegetation_graph(path: String) -> VoxelGraphFunction:
 	var graph: VoxelGraphFunction = load(path)
 	if graph == null:
@@ -1878,8 +1891,7 @@ func _load_vegetation_graph(path: String) -> VoxelGraphFunction:
 ## El campo de ríos con la imagen de distancias reducida, para los grafos de vegetación. El módulo
 ## procesa la imagen entera cada vez que se asigna el grafo a un generador (~0.44 s a 16384x8192,
 ## ~0.03 s a 4096x2048) y hay unos 60 generadores. La vegetación solo reconstruye la ladera del valle
-## para sus compuertas de profundidad, y esa reconstrucción ya la limita la imagen del lecho, mucho
-## más gruesa: la resolución fina solo le hace falta al tallado del terreno.
+## para sus compuertas de profundidad, y el tallado del terreno usa la resolución fina.
 func _vegetation_river_field() -> Dictionary:
 	if _vegetation_field.is_empty():
 		_vegetation_field = _river_field.duplicate()
@@ -1889,6 +1901,11 @@ func _vegetation_river_field() -> Dictionary:
 			var small: Image = dist.duplicate()
 			small.resize(width, width * dist.get_height() / dist.get_width(), Image.INTERPOLATE_BILINEAR)
 			_vegetation_field.dist = small
+		var bed: Image = _river_field.bed
+		if width > 0 and width < bed.get_width():
+			var levels: Image = bed.duplicate()
+			levels.resize(width, width * bed.get_height() / bed.get_width(), Image.INTERPOLATE_BILINEAR)
+			_vegetation_field.bed = levels
 	return _vegetation_field
 
 
@@ -1901,7 +1918,7 @@ func _river_cache_key(height_range: float) -> String:
 		"w%.3f" % water_radius,
 		"h%.3f" % height_range,
 		JSON.stringify(definition.river_settings),
-		PlanetWorldMap._resource_fingerprint(definition.terrain_generator_path),
+		PlanetRelief.resource_fingerprint(definition.terrain_generator_path),
 	])
 	return "|".join(parts).sha256_text()
 

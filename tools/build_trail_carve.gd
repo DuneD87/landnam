@@ -16,11 +16,9 @@ const CLEARANCE_OUT := "res://data/graph_functions/trail_clearance.tres"
 
 const LAYERS := 2
 const RADIUS := 30000.0
-## Factor de los SdfSphereHeightmap (TrailGenerator.FACTOR). El nodo solo lee la imagen cerca de su
-## propia superficie: si |p| - radio cae fuera de [mín, máx] ± 1,2 · (máx - mín), con mín y máx el
-## rango de la imagen por el factor, devuelve la esfera sin leerla (medido contra el nodo). Con
-## imágenes en [0, 1] y factor 1000 eso es de -1200 a 2200 m: todo el relieve. Un factor del tamaño de
-## la banda (72) dejaba de leer a 86 m de altura. La escala de verdad la pone el nodo de después.
+## Las imágenes neutras del editor usan 1000 para cubrir el relieve. Al enchufar las
+## imágenes reales, TrailGenerator.apply cambia a la vez el factor y la escala inversa
+## para acotar mejor la distancia por bloque en los niveles de detalle lejanos.
 const FACTOR := 1000.0
 const RB := 72.0
 const G0 := 21.1

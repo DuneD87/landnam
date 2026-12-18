@@ -19,17 +19,12 @@ data = {
 }
 
 [sub_resource type="FastNoise2" id="FastNoise2_l0r3j"]
-noise_type = 4
+noise_type = 1
 seed = 1339
 period = 98.76544
 fractal_type = 2
-fractal_octaves = 4
-fractal_lacunarity = 4.5
-fractal_gain = 0.2
-cellular_distance_function = 1
-cellular_return_type = 3
-cellular_index0 = 3
-cellular_index1 = 2
+fractal_lacunarity = 2.4
+fractal_gain = 0.37
 
 [resource]
 graph_data = {
@@ -56,7 +51,7 @@ graph_data = {
 },
 "12": {
 "auto_connect": false,
-"b": 9.984639313565914,
+"b": -9.984639313565914,
 "gui_position": Vector2(-50, 350),
 "name": &"relief_detail_amplitude",
 "type": "Multiply"

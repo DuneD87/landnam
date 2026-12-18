@@ -8,10 +8,8 @@ class_name RiverField extends RefCounted
 ## de mapa tal cual con ese nodo desplaza el contenido hasta 7 grados de latitud, o sea kilómetros.
 ## Aquí se rasteriza directamente en la convención del nodo, así no hace falta re-muestrear después.
 
-## Dos resoluciones a propósito: la DISTANCIA necesita precisión espacial (decide dónde está la
-## orilla del cauce, y su cero interpolado es lo que dibuja el canal), mientras que la COTA del lecho
-## necesita precisión de valor pero varía muy despacio a lo largo del río. Así que la distancia va
-## fina y en 8 bits, y el lecho grueso y en coma flotante.
+## La orilla necesita precisión horizontal. La altura del agua necesita además
+## precisión vertical para conservar desniveles pequeños en una cuenca grande.
 const DIST_FORMAT := Image.FORMAT_R8
 const BED_FORMAT := Image.FORMAT_RF
 
@@ -30,7 +28,9 @@ const FILE_MAGIC := "GVRF"
 ## 7: cota de los lagos (RiverHydrology.extract_lakes), para la lámina de agua.
 ## 8: solo los lagos que toca un cauce.
 ## 9-15: cota del agua sobre el terreno real (RiverLevels) y perfil del tallado v2 con sus ajustes.
-const FILE_VERSION := 15
+## 16-18: altura sobre el mar, drenaje y celdas que cubre la corriente.
+## 19–21: lagunas de cabecera al final de la red, con el centro nivelado.
+const FILE_VERSION := 21
 
 ## Escalares del campo, en el orden en que se serializan.
 const _SCALARS := ["radius", "height_min", "height_span", "carve_range", "bank_slope",
@@ -39,7 +39,7 @@ const _SCALARS := ["radius", "height_min", "height_span", "carve_range", "bank_s
 
 
 ## Guarda el campo horneado junto a su clave de configuración. Sin caché, cada arranque se comería
-## el horneado entero (unos siete segundos en el planeta Tierra).
+## el horneado entero.
 static func save_to(field: Dictionary, path: String, key: String) -> void:
 	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
 	var f := FileAccess.open_compressed(path, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
@@ -67,6 +67,10 @@ static func save_to(field: Dictionary, path: String, key: String) -> void:
 	var seg: PackedFloat32Array = field.seg
 	f.store_32(seg.size())
 	f.store_buffer(seg.to_byte_array())
+	var surface: PackedInt32Array = field.get("surface_cells", PackedInt32Array())
+	f.store_32(surface.size())
+	f.store_buffer(surface.to_byte_array())
+	f.store_32(int(field.get("pool_start", seg.size() / 8)))
 	f.close()
 
 
@@ -97,25 +101,18 @@ static func load_from(path: String, key: String) -> Dictionary:
 	var floats := f.get_32()
 	out.seg = f.get_buffer(floats * 4).to_float32_array()
 	out.segments = out.seg.size() / 8
+	var n_cells := f.get_32()
+	out.surface_cells = f.get_buffer(n_cells * 4).to_int32_array() if n_cells > 0 else PackedInt32Array()
+	out.pool_start = f.get_32()
 	return out
 
 
-## Rasteriza la red. Devuelve { "dist": Image, "bed": Image }.
-##
-## Las dos van INVERTIDAS, con el 0 como valor neutro, y eso no es cosmético: el generador lee como
-## 0 las regiones donde la imagen es localmente constante (medido contra el propio nodo), y "lejos de
-## cualquier río" es exactamente una región constante. Poniendo el neutro en 0, ese fallo de lectura
-## cae justo en "aquí no hay río" en vez de en "cauce en todas partes".
-##
-## dist  -> 1 - distancia_al_borde_del_cauce / alcance_del_valle. Vale 1 dentro del canal y 0 lejos.
-##          El alcance del valle crece con la anchura del río (valley_base + valley_per_width *
-##          semianchura, como mucho carve_range): el grafo lee una distancia "normalizada" en metros de
-##          carve_range, y con ella un arroyo tiene un valle estrecho y un río grande uno ancho.
-## bed   -> (techo_del_rango - cota_del_lecho) / height_span, o sea la profundidad del lecho medida
-##          desde arriba. Vale 0 cuando el lecho está en el techo, que es un lecho por encima del
-##          terreno y por tanto no talla nada.
+## dist guarda 1 - distancia al borde / alcance del valle. Un cero queda
+## fuera del tallado. Con agua propia, bed contiene metros sobre el mar y
+## surface_cells guarda pares de índices (celda de dist, tramo que la cruza).
+## El perfil costero conserva el lecho normalizado desde el techo del rango.
 static func rasterize(net: Dictionary, hydro_size: Vector2i, radius: float,
-		height_min: float, height_span: float, cfg: Dictionary) -> Dictionary:
+		height_min: float, height_span: float, cfg: Dictionary, sea_h: float = 0.0) -> Dictionary:
 	var dist_size: Vector2i = cfg.get("dist_size", Vector2i(4096, 2048))
 	var bed_size: Vector2i = cfg.get("bed_size", Vector2i(2048, 1024))
 	var range_m := float(cfg.get("carve_range", 220.0))
@@ -125,18 +122,25 @@ static func rasterize(net: Dictionary, hydro_size: Vector2i, radius: float,
 	var dist_reach := range_m + float(cfg.get("max_half_width", 60.0))
 
 	var valley := Vector2(float(cfg.get("valley_base", range_m)), float(cfg.get("valley_per_width", 0.0)))
-	var dist_m := _paint(net, hydro_size, dist_size, radius, dist_reach, range_m, false, 0.0, 0.0, valley)
+	var water := bool(cfg.get("water_levels", false))
+	var cells := {}
+	var dist_m := _paint(net, hydro_size, dist_size, radius, dist_reach, range_m, false, 0.0, 0.0, valley,
+		cells, float(cfg.get("bank_width", 6.0)) if water else 0.0)
+	var dist := Image.create_from_data(dist_size.x, dist_size.y, false, Image.FORMAT_RF, dist_m.to_byte_array())
+	dist_m.clear()
+	dist.convert(DIST_FORMAT)
+	var surface := PackedInt32Array()
+	for i: int in cells:
+		surface.append(i)
+		surface.append(cells[i])
 	var bed_m := _paint(net, hydro_size, bed_size, radius, range_m * _BED_MARGIN, range_m,
-		true, height_min, height_span, valley)
+		true, height_min, height_span, valley, {}, 0.0, sea_h, water, float(cfg.get("waterfall_drop", 10.0)))
 
-	var dist_bytes := PackedByteArray()
-	dist_bytes.resize(dist_size.x * dist_size.y)
-	var inv := 1.0 / range_m
-	for i in dist_m.size():
-		dist_bytes[i] = int(clampf(1.0 - dist_m[i] * inv, 0.0, 1.0) * 255.0 + 0.5)
-
+	if water:
+		_drain_grid(bed_m, bed_size, net.seg, hydro_size, int(net.get("pool_start", net.count)))
 	return {
-		"dist": Image.create_from_data(dist_size.x, dist_size.y, false, DIST_FORMAT, dist_bytes),
+		"dist": dist,
+		"surface_cells": surface,
 		"bed": Image.create_from_data(bed_size.x, bed_size.y, false, BED_FORMAT,
 			bed_m.to_byte_array()),
 		"seg": net.seg,
@@ -145,19 +149,16 @@ static func rasterize(net: Dictionary, hydro_size: Vector2i, radius: float,
 	}
 
 
-## Pinta un campo en la convención del nodo. Con want_bed=false devuelve metros hasta el borde del
-## cauce (saturados a 'range_m'); con want_bed=true, la cota normalizada del lecho del cauce más
-## cercano. Es el mismo recorrido geométrico, así que va en una función sola.
+## El mismo recorrido geométrico genera la distancia y la cota del cauce más cercano.
 static func _paint(net: Dictionary, hydro_size: Vector2i, size: Vector2i, radius: float,
 		reach_m: float, range_m: float, want_bed: bool, height_min: float,
-		height_span: float, valley: Vector2) -> PackedFloat32Array:
+		height_span: float, valley: Vector2, cells: Dictionary, bank: float,
+		sea_h: float = 0.0, water: bool = false, fall_drop: float = INF) -> PackedFloat32Array:
 	var w := size.x
 	var h := size.y
 	var out := PackedFloat32Array()
 	out.resize(w * h)
-	# El lecho neutro es 0 (techo del rango); la distancia se acumula en metros y se invierte al
-	# final, así que aquí arranca saturada.
-	out.fill(0.0 if want_bed else range_m)
+	# Cero fuera del valle en ambas imágenes. Se cuantiza a R8 en código nativo.
 
 	var seg: PackedFloat32Array = net.seg
 	var count: int = net.count
@@ -204,6 +205,9 @@ static func _paint(net: Dictionary, hydro_size: Vector2i, size: Vector2i, radius
 		var ab2 := ab.length_squared()
 		var bed0 := seg[o + 4]
 		var bed1 := seg[o + 5]
+		# En un salto natural se conserva una cornisa y una poza en vez de repartir
+		# todo el desnivel en una rampa. La interpolación del mapa cose los dos planos.
+		var fall := bed0 - bed1 >= fall_drop and bed0 - bed1 > 0.25 * sqrt(ab2)
 		var half0 := seg[o + 6]
 		var half1 := seg[o + 7]
 
@@ -262,20 +266,103 @@ static func _paint(net: Dictionary, hydro_size: Vector2i, size: Vector2i, radius
 					if d >= best[i]:
 						continue
 					best[i] = d
-					# Profundidad del lecho medida desde el TECHO del rango: 0 = arriba del todo.
-					# Sin recortar a [0, 1]: la imagen es RF y la cota del agua puede salirse del rango
-					# del mapa de hidrología (ríos de montaña).
-					out[i] = (height_min + height_span - lerpf(bed0, bed1, t)) / height_span
+					if water:
+						var f := smoothstep(0.40, 0.60, t) if fall else t
+						out[i] = maxf(0.0, lerpf(bed0, bed1, f) - sea_h)
+					else:
+						out[i] = (height_min + height_span - lerpf(bed0, bed1, t)) / height_span
 				else:
 					# Distancia al BORDE del cauce, no al eje: así el fondo sale plano y del ancho
 					# que toca sin que el grafo tenga que saber nada de anchuras. Escalada por el
 					# alcance del valle de este río (ver rasterize).
 					var half := lerpf(half0, half1, t)
 					var local_range := clampf(valley.x + valley.y * half, 1.0, range_m)
-					var edge := maxf(d - half, 0.0) * range_m / local_range
-					if edge < out[i]:
-						out[i] = minf(edge, range_m)
+					# En un arroyo la propia rampa ya aporta varios metros de
+					# agua. Acortar el fondo plano, salvo junto a los polos,
+					# donde la proyección separa mucho las filas.
+					if bank > 0.0 and half < 12.0:
+						var shrink := 2.0 * (1.0 - smoothstep(5.0, 12.0, half))
+						half = maxf(2.5, half - shrink * (1.0 - smoothstep(0.72, 0.87, absf(yy))))
+					var edge := maxf(d - half, 0.0) / local_range
+					if 1.0 - edge <= out[i]:
+						continue
+					out[i] = 1.0 - edge
+					# Las cuatro caras que comparten un vértice mojado. Se guarda
+					# también el tramo para orientar el flujo sin buscarlo por frame.
+					if edge * range_m < bank and y > 0 and y < h - 1:
+						var left := row + posmod(xi - 1, w)
+						cells[i] = k
+						cells[i - w] = k
+						cells[left] = k
+						cells[left - w] = k
 	return out
+
+
+## Un afluente alto junto a un cauce bajo puede elevar un vértice compartido y
+## crear una presa al interpolar, aunque los extremos de ambos tramos desciendan.
+## Se recorren las celdas que cruza cada eje. Si las dos aristas de cada eje
+## coordenado bajan en el sentido del flujo, también baja su interpolación bilineal.
+static func _drain_grid(levels: PackedFloat32Array, size: Vector2i, seg: PackedFloat32Array,
+		hs: Vector2i, pool_start: int) -> void:
+	var links := {}
+	for o in range(0, seg.size(), 8):
+		# Cada laguna ocupa dos tramos. Solo el segundo puede caer hacia la salida.
+		var basin := o >= pool_start * 8 and (o - pool_start * 8) % 16 == 0
+		var a := Vector2(seg[o] * size.x / hs.x, node_v(cos(PI * seg[o + 1] / hs.y)) * size.y)
+		var b := Vector2(seg[o + 2] * size.x / hs.x, node_v(cos(PI * seg[o + 3] / hs.y)) * size.y)
+		var delta := b - a
+		var cell := Vector2i(a.floor())
+		var end := Vector2i(b.floor())
+		var step := Vector2i(delta.sign())
+		var tx := (cell.x + int(step.x > 0) - a.x) / delta.x if step.x != 0 else INF
+		var ty := (cell.y + int(step.y > 0) - a.y) / delta.y if step.y != 0 else INF
+		while true:
+			var row := clampi(cell.y, 0, size.y - 2) * size.x
+			var left := row + posmod(cell.x, size.x)
+			var right := row + posmod(cell.x + 1, size.x)
+			var lower := size.x
+			if basin:
+				# Un ciclo iguala las cuatro cotas aunque otro cauce comparta un vértice.
+				_link(links, left, right)
+				_link(links, right, right + lower)
+				_link(links, right + lower, left + lower)
+				_link(links, left + lower, left)
+			elif step.x != 0:
+				var u := left if step.x > 0 else right
+				var v := right if step.x > 0 else left
+				_link(links, u, v)
+				_link(links, u + lower, v + lower)
+			if not basin and step.y != 0:
+				var u := 0 if step.y > 0 else lower
+				_link(links, left + u, left + lower - u)
+				_link(links, right + u, right + lower - u)
+			if cell == end:
+				break
+			if cell.y == end.y or (cell.x != end.x and tx < ty):
+				cell.x += step.x
+				tx += 1.0 / absf(delta.x)
+			else:
+				cell.y += step.y
+				ty += 1.0 / absf(delta.y)
+
+	# Solo se propagan descensos. En un ciclo de celdas comparten el mínimo.
+	var queue := links.keys()
+	var head := 0
+	while head < queue.size():
+		var i: int = queue[head]
+		head += 1
+		for j: int in links[i]:
+			if levels[j] > levels[i]:
+				levels[j] = levels[i]
+				if links.has(j):
+					queue.append(j)
+
+
+static func _link(links: Dictionary, a: int, b: int) -> void:
+	if not links.has(a):
+		links[a] = []
+	if not links[a].has(b):
+		links[a].append(b)
 
 
 ## Dirección de una coordenada de téxel fraccionaria del mapa de hidrología (convención acos, la de
@@ -298,6 +385,36 @@ static func distance_at(rivers: Dictionary, up: Vector3) -> float:
 	if value <= 0.0:
 		return INF
 	return (1.0 - value) * float(rivers.carve_range)
+
+
+## Altura sobre el mar, en metros. Se consulta también en las orillas para
+## reconstruir la superficie hasta que entre en el terreno.
+static func level_at(rivers: Dictionary, up: Vector3) -> float:
+	if not rivers.has("sea_radius"):
+		return 0.0
+	var uv := Vector2(fposmod(0.5 - atan2(up.z, up.x) / TAU, 1.0), node_v(up.y))
+	return sample(rivers.bed, uv)
+
+
+## Radio de la superficie fluvial en coordenadas del planeta, o cero en tierra,
+## en cuevas profundas y donde el agua ya la aporta el océano. Coste constante.
+static func surface_at(rivers: Dictionary, local: Vector3) -> float:
+	if not rivers.has("sea_radius"):
+		return 0.0
+	var up := local.normalized()
+	var edge := distance_at(rivers, up)
+	var bank := float(rivers.bank_width)
+	if edge >= bank:
+		return 0.0
+	var depth := float(rivers.channel_depth)
+	var floor_h := lerpf(-depth, float(rivers.bank_height), smoothstep(0.0, bank, edge))
+	if floor_h > 0.0:
+		return 0.0
+	var level := level_at(rivers, up)
+	var surface := float(rivers.sea_radius) + level
+	if level <= 0.01 or local.length() < surface - depth - 1.5:
+		return 0.0
+	return surface
 
 
 ## Cauce al alcance, medido contra los segmentos originales. Para interacciones de pocos metros
@@ -337,10 +454,10 @@ static func nearby_channel_at(rivers: Dictionary, up: Vector3, reach: float) -> 
 	return channel
 
 
-## [img] (canal rojo) en [uv], bilineal y dando la vuelta en horizontal.
+## Bilineal como SdfSphereHeightmap. El téxel x está en x/ancho, sin desfase de medio téxel.
 static func sample(img: Image, uv: Vector2) -> float:
-	var x := uv.x * img.get_width() - 0.5
-	var y := uv.y * img.get_height() - 0.5
+	var x := uv.x * img.get_width()
+	var y := uv.y * img.get_height()
 	var ix := int(floor(x))
 	var iy := int(floor(y))
 	var a := img.get_pixel(wrapi(ix, 0, img.get_width()), clampi(iy, 0, img.get_height() - 1)).r

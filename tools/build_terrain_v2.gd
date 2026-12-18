@@ -2,17 +2,11 @@ extends SceneTree
 
 ## Construye el SDF del terreno v2 junto al viejo, sin tocarlo:
 ## - data/graph_functions/earth_relief.tres: earth_field = relieve grande horneado (PlanetRelief) +
-##   octavas 3-6 de la montaña en vivo, solo donde hay montaña.
+##   detalle de crestas en vivo, solo donde hay montaña.
 ## - data/graph_functions/cave_field_v2.tres: cave_field con galerías que siguen el relieve y bocas en
 ##   rampa (ver _build_caves).
-## - data/graph_functions/earth_terrain_v2.tres: earth_terrain_terraces con esas dos funciones y el
-##   tallado de ríos v2 (river_carve_v2.tres, de tools/build_river_carve_v2.gd: ejecutarlo antes).
-##   godot --headless --path . -s res://tools/build_terrain_v2.gd   (-- caves: solo las cuevas)
-##
-## Por qué así (medido con build/ab/relief_proto.gd, bloques de superficie 16^3): la base vieja cuesta
-## ~450 us (6 octavas de ruido celular 3D en cada vóxel) y las cuevas otros ~235 us en todo bloque que
-## toque el suelo. El relieve horneado cuesta ~107 us y las octavas finas ~180 más solo en montaña; la
-## puerta de profundidad deja que la poda se salte las cuevas en los bloques de superficie.
+## - data/graph_functions/earth_terrain_v2.tres: earth_terrain_terraces con esas dos funciones.
+##   godot --headless --path . -s res://tools/build_terrain_v2.gd   (-- caves o -- relief)
 
 const BASE := "res://data/graph_functions/earth_terrain_base.tres"
 const CAVE := "res://data/graph_functions/cave_field.tres"
@@ -20,8 +14,6 @@ const MAIN := "res://data/graph_functions/earth_terrain_terraces.tres"
 const OUT_RELIEF := "res://data/graph_functions/earth_relief.tres"
 const OUT_CAVE := "res://data/graph_functions/cave_field_v2.tres"
 const OUT_MAIN := "res://data/graph_functions/earth_terrain_v2.tres"
-const RIVER := "res://data/graph_functions/river_carve.tres"
-const OUT_RIVER := "res://data/graph_functions/river_carve_v2.tres"
 
 
 func _initialize() -> void:
@@ -31,6 +23,9 @@ func _initialize() -> void:
 		quit()
 		return
 	_build_relief()
+	if "relief" in OS.get_cmdline_user_args():
+		quit()
+		return
 	_build_caves()
 	_build_main()
 	quit()
@@ -80,13 +75,16 @@ func _build_relief() -> void:
 	f.set_node_default_input_by_name(mgate, "b", 0.0)
 	f.add_connection(moff, 0, mgate, 0)
 
-	# Octavas 3-6 del mismo ruido de montaña: misma semilla por octava (FastNoise2 suma 1 por octava),
-	# frecuencia de la tercera octava, 4 octavas. Amplitud: la parte de esas octavas en la suma
-	# normalizada de 6, por los 250 m de la montaña.
-	var detail_noise: Resource = mountains.duplicate()
+	# La silueta celular ya está en el mapa. Para la roca cercana, crestas de simplex en
+	# tres escalas (99, 41 y 17 m) con la amplitud que queda tras el horneado.
+	var detail_noise := FastNoise2.new()
+	detail_noise.noise_type = FastNoise2.TYPE_SIMPLEX
 	detail_noise.seed = int(mountains.seed) + PlanetRelief.BAKED_OCTAVES
 	detail_noise.period = float(mountains.period) / pow(float(mountains.fractal_lacunarity), PlanetRelief.BAKED_OCTAVES)
-	detail_noise.fractal_octaves = int(mountains.fractal_octaves) - PlanetRelief.BAKED_OCTAVES
+	detail_noise.fractal_type = FastNoise2.FRACTAL_RIDGED
+	detail_noise.fractal_octaves = 3
+	detail_noise.fractal_lacunarity = 2.4
+	detail_noise.fractal_gain = 0.37
 	var det := f.create_node(VoxelGraphFunction.NODE_FAST_NOISE_2_3D, Vector2(-250, 350))
 	f.set_node_name(det, "relief_detail")
 	f.set_node_param(det, 0, detail_noise)
@@ -95,7 +93,8 @@ func _build_relief() -> void:
 	f.add_connection(z, 0, det, 2)
 	var damp := f.create_node(VoxelGraphFunction.NODE_MULTIPLY, Vector2(-50, 350))
 	f.set_node_name(damp, "relief_detail_amplitude")
-	f.set_node_default_input_by_name(damp, "b", PlanetRelief.detail_amplitude(mountains))
+	# Ridged tiene máximos afilados. En un SDF esos máximos deben restarse para elevar la roca.
+	f.set_node_default_input_by_name(damp, "b", -PlanetRelief.detail_amplitude(mountains))
 	f.add_connection(det, 0, damp, 0)
 	var dm := f.create_node(VoxelGraphFunction.NODE_MULTIPLY, Vector2(150, 250))
 	f.add_connection(damp, 0, dm, 0)
@@ -123,8 +122,7 @@ func _build_relief() -> void:
 ## a ~50 m y el 2 a ~110 m, más ancho. En las zonas de bajada la galería del nivel 1 se hunde en rampa
 ## hasta fundirse con la del 2, con una sala llana a media bajada (la del guardián).
 ##
-## Zonas de boca y de bajada: sumas de senos 3D en direcciones fijas (no ruido: su rango se acota bien
-## por bloque y la poda sabe que fuera de ellas no hay boca).
+## Bocas y bajadas usan simplex en la esfera, con semillas y umbrales independientes.
 const C := preload("res://scripts/planet/cave_levels.gd")
 
 
@@ -144,6 +142,18 @@ func _expr_node(f: VoxelGraphFunction, node_name: String, expr: String, inputs: 
 	for k in inputs.size():
 		f.add_connection(inputs[k][1], 0, n, k)
 	return n
+
+
+func _zone(f: VoxelGraphFunction, zone: String, proj: Array, noise_seed: int, period: float,
+		lo: float, hi: float, pos: Vector2) -> int:
+	var noise := FastNoise2.new()
+	noise.noise_type = FastNoise2.TYPE_SIMPLEX
+	noise.seed = noise_seed
+	noise.period = period
+	var n := _noise_node(f, noise, proj, pos)
+	f.set_node_name(n, zone + "_noise")
+	return _expr_node(f, zone, "clamp((v-%.3f)/%.3f,0,1)" % [lo, hi - lo],
+		[["v", n]], pos + Vector2(180, 0))
 
 
 func _build_caves() -> void:
@@ -202,16 +212,11 @@ func _build_caves() -> void:
 	dn.fractal_octaves = 2
 	var depth_n := _noise_node(f, dn, proj, Vector2(1200, 500))
 	f.set_node_name(depth_n, "cave_depth_noise")
-	var pxyz := [["px", proj[0]], ["py", proj[1]], ["pz", proj[2]]]
-	# Zonas de boca: t -> smoothstep -> m.
-	var mouth := _expr_node(f, "cave_mouth", "clamp((%s-%.3f)/%.3f,0,1)" % [
-		C.waves_expression(C.MOUTH_SEED, C.MOUTH_WAVES, C.MOUTH_WAVELENGTH), C.MOUTH_Q0, C.MOUTH_Q1 - C.MOUTH_Q0],
-		pxyz, Vector2(1200, 700))
-	var sm := _expr_node(f, "", "t*t*(3-2*t)", [["t", mouth]], Vector2(1400, 700))
-	# Zonas de bajada: u (0..1), apagada donde hay boca.
-	var desc := _expr_node(f, "cave_descent", "clamp((%s-%.3f)/%.3f,0,1)" % [
-		C.waves_expression(C.DESC_SEED, C.DESC_WAVES, C.DESC_WAVELENGTH), C.DESC_Q0, C.DESC_Q1 - C.DESC_Q0],
-		pxyz, Vector2(1200, 900))
+	var mouth := _zone(f, "cave_mouth", proj, C.MOUTH_SEED, C.MOUTH_PERIOD,
+		C.MOUTH_Q0, C.MOUTH_Q1, Vector2(1200, 700))
+	var sm := _expr_node(f, "", "t*t*(3-2*t)", [["t", mouth]], Vector2(1550, 700))
+	var desc := _zone(f, "cave_descent", proj, C.DESC_SEED, C.DESC_PERIOD,
+		C.DESC_Q0, C.DESC_Q1, Vector2(1200, 900))
 	# "(1-m)*q" y no "q*(1-m)": el parser del módulo toma "q*(" por una llamada a la función q.
 	var u := _expr_node(f, "cave_descent_u", "(1-m)*q", [["q", desc], ["m", sm]], Vector2(1400, 900))
 	# Perfil de la bajada (CaveLevels.descent_profile) y sala (hall_amount).
@@ -269,7 +274,7 @@ func _build_main() -> void:
 	# Sin uid propio (el original lo tiene; Godot asigna uno nuevo).
 	lines[0] = lines[0].replace(" uid=\"%s\"" % ResourceUID.id_to_text(ResourceLoader.get_resource_uid(MAIN)), "")
 	text = "\n".join(lines)
-	for pair in [[BASE, OUT_RELIEF], [CAVE, OUT_CAVE], [RIVER, OUT_RIVER]]:
+	for pair in [[BASE, OUT_RELIEF], [CAVE, OUT_CAVE]]:
 		var uid := ResourceUID.id_to_text(ResourceLoader.get_resource_uid(pair[0]))
 		text = text.replace("uid=\"%s\" path=\"%s\"" % [uid, pair[0]], "path=\"%s\"" % pair[1])
 		if not ("path=\"%s\"" % pair[1]) in text:

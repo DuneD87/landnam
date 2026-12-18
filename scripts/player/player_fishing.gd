@@ -19,6 +19,7 @@ var _planet_host: Node3D
 var _ocean: OceanSystem
 var _sampler: WaterHeightSampler
 var _sea_radius := 0.0
+var _rivers: Dictionary = {}
 var _charge := 0.0
 var _elapsed := 0.0
 var _scan_left := 0.0
@@ -135,6 +136,7 @@ func _begin_charge() -> void:
 		_sampler.setup(_ocean.quadtree_material as ShaderMaterial,
 			_planet_host.get("world_map") as PlanetWorldMap, _ocean.radius)
 	_sea_radius = core.radius - core.water_radius
+	_rivers = core.get_river_network()
 	_float = FishingFloat.new()
 	_terrain.add_child(_float)
 	_charge = 0.0
@@ -226,6 +228,9 @@ func _update_target() -> void:
 
 func _surface_point(point: Vector3) -> Vector3:
 	var up := (point - _terrain.global_position).normalized()
+	var river := RiverField.surface_at(_rivers, point - _terrain.global_position)
+	if river > 0.0:
+		return _terrain.global_position + up * river
 	var height := 0.0
 	if is_instance_valid(_ocean):
 		var material := _ocean.quadtree_material as ShaderMaterial
@@ -245,8 +250,9 @@ func _water_at(point: Vector3) -> bool:
 	var tool := _terrain.get_voxel_tool() as VoxelToolLodTerrain
 	tool.channel = VoxelBuffer.CHANNEL_SDF
 	# El anzuelo necesita agua hasta su profundidad; los vóxeles sin cargar no son agua.
+	var radius := maxf(_sea_radius, RiverField.surface_at(_rivers, point - _terrain.global_position))
 	for depth in [0.0, FishingFloat.HOOK_DEPTH * 0.5, FishingFloat.HOOK_DEPTH + 0.35]:
-		if not WaterQuery._has_water(_terrain, tool, _terrain.global_position + up * (_sea_radius - depth)):
+		if not WaterQuery._has_water(_terrain, tool, _terrain.global_position + up * (radius - depth)):
 			return false
 	var query := PhysicsRayQueryParameters3D.create(point + up * 0.3,
 		point - up * FishingFloat.HOOK_DEPTH, PhysicsLayers.WORLD)

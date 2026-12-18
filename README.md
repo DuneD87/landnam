@@ -13,6 +13,7 @@ Distribución y ajustes en [docs/gamepad.md](docs/gamepad.md).
 | --- | --- |
 | Planetas | `PlanetLoader` monta terreno, agua, atmósfera, clima y fauna desde `data/planet/*.json`. |
 | Configuración del terreno | `PlanetParser` carga una `PlanetDefinition`: biomas, materiales, vegetación, minerales, ríos y clima. El planeta y sus consumidores comparten este recurso; cada planeta tiene el suyo. |
+| Generación de terreno | `PlanetRelief` prepara el relieve, `RiverHydrology` traza los cauces y `RiverGenerator` los talla. Ver [relieve y ríos](docs/terrain_generation.md) y [cuevas](docs/caves.md). |
 | Vegetación | `Planet` registra los generadores, las bandas de LOD y las colisiones. `VegetationBaker` hornea las tarjetas de hierba y los impostores de árboles. |
 | Jugador | `PlayerController` coordina movimiento, interacción, equipo y construcción; `scripts/player/` contiene sus componentes. |
 | Nivel y atributos | `Progression` da XP por lo que se hace en el mundo y reparte un punto por nivel entre seis atributos; los números, en `data/progression/balance.tres`. Ver `docs/progression.md`. |
@@ -68,6 +69,7 @@ godot --headless --path . res://tests/survival/test_cold_exposure.tscn
 godot --headless --path . res://tests/survival/test_rest.tscn
 godot --headless --path . res://tests/survival/test_waterskins.tscn
 godot --headless --path . res://tests/console/test_toon_command.tscn
+godot --headless --path . -s res://tests/world/test_river_profile.gd
 godot --headless --path . res://tests/world/test_trails.tscn
 godot --headless --path . res://tests/world/test_settlements.tscn
 godot --headless --path . res://tests/world/test_settlers.tscn

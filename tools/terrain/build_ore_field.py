@@ -81,7 +81,7 @@ def build(surface_ores, radius):
     g.add(3, "InputZ", 0, 160)
     g.add(4, "CustomInput", 0, 420, name=_name("planet_sdf"))
     # Deformación común: las manchas no salen redondas.
-    g.add(10, "FastNoise3D", 200, -120, auto_connect=True, noise='SubResource("ZN_FastNoiseLite_qhap6")',
+    g.add(10, "FastNoise2_3D", 200, -120, auto_connect=True, noise='SubResource("FastNoise2_ore")',
           x=0.0, y=0.0, z=0.0)
     g.add(11, "Multiply", 420, -120, b=12.0)
     g.link(10, 11, 0)
@@ -219,7 +219,8 @@ def height_band(ore, radius):
 
 def write_ore_field(g, outputs):
     lines = [f'[gd_resource type="VoxelGraphFunction" format=3 uid="{ORE_FIELD_UID}"]', "",
-             '[sub_resource type="ZN_FastNoiseLite" id="ZN_FastNoiseLite_qhap6"]', "period = 20.0001", "",
+             '[sub_resource type="FastNoise2" id="FastNoise2_ore"]', "noise_type = 1", "period = 20.0",
+             "fractal_type = 1", "fractal_octaves = 2", "",
              "[resource]", "graph_data = {"]
     conns = ", ".join(f"[{a}, {b}, {c}, {d}]" for a, b, c, d in g.connections)
     lines.append(f'"connections": [{conns}],')

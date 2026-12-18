@@ -127,6 +127,17 @@ func _run() -> void:
 		"El cauce real se puede recoger aunque el mapa lo conecte con el océano")
 	check(Access.kind_at(river_bank, terrain, null, rivers, SEA_RADIUS) == &"fresh",
 		"El río permite beber mientras el mapa mundial está pendiente")
+	var elevated := rivers.duplicate()
+	elevated.merge({"sea_radius": SEA_RADIUS, "bank_width": 12.0, "bank_height": 2.8,
+		"channel_depth": 3.5, "bed": Image.create(8, 4, false, Image.FORMAT_RF)})
+	elevated.dist = image.duplicate()
+	elevated.dist.fill(Color.WHITE)
+	elevated.bed.fill(Color(20.0, 0, 0))
+	tool.do_sphere(pool + Vector3.RIGHT * 20.0, 5.0)
+	check(Access.kind_at(pool + Vector3.RIGHT * 21.0, terrain, null, elevated, SEA_RADIUS) == &"fresh",
+		"Se puede beber del arroyo a veinte metros sobre el mar")
+	check(Access.kind_at(pool + Vector3.RIGHT * 25.0, terrain, null, elevated, SEA_RADIUS) == &"",
+		"No se bebe desde el borde alto del salto")
 	var outside := (pool + Vector3.UP * 20.0).normalized()
 	check(RiverField.nearby_channel_at(rivers, outside, Access.RIVER_REACH).is_empty(),
 		"El río no amplía su alcance más allá de seis metros")

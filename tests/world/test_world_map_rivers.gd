@@ -87,6 +87,15 @@ func _type_at(map: WorldMapData, x: int, y: int) -> int:
 func _run() -> void:
 	var rivers := _rivers()
 	var upstream := _dir(170, RIVER_ROW)
+	var high := _map()
+	var branch := _rivers()
+	branch.sea_radius = RADIUS
+	branch.channel_depth = 3.5
+	branch.seg.append_array([210.5, 64.5, 200.5, 64.5, 45.0, 5.0, 5.0, 10.0])
+	var original := high.heights.duplicate()
+	WorldMapBaker.classify_water(high, branch)
+	check(high.is_river_at_dir(_dir(207, RIVER_ROW)), "El mapa identifica el afluente elevado")
+	check(high.heights == original, "El mapa conserva las alturas al etiquetar el afluente")
 
 	var old := _map()
 	WorldMapBaker.classify_water(old)

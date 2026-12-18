@@ -300,8 +300,8 @@ static func extract_channels(sol: Dictionary, size: Vector2i, sea_n: float,
 	var width_min := float(cfg.get("min_half_width", 6.0))
 	var incision := float(cfg.get("channel_incision", 3.0))
 
-	# Hundir el lecho hasta pasar el nivel del mar allí donde la incisión normal no llega. Los planetas
-	# de este proyecto no tienen lámina de agua propia para los ríos: la pone la esfera del océano, que
+	# En el perfil costero se hunde el lecho hasta pasar el nivel del mar. En los planetas
+	# sin lámina de agua propia para los ríos, los llena la esfera del océano, que
 	# inunda cualquier cosa por debajo de su cota. Sin esto las cabeceras quedan como barrancos secos
 	# aunque el cauce siga hasta el mar, porque se quedan cortas por unos pocos metros.
 	#
@@ -378,8 +378,16 @@ static func extract_channels(sol: Dictionary, size: Vector2i, sea_n: float,
 	if channels.is_empty():
 		return {"seg": PackedFloat32Array(), "count": 0, "px": px, "py": py, "channels": channels}
 
-	_smooth_channel_positions(px, py, receiver, is_channel, channels, w, h)
-	_meander(px, py, receiver, is_channel, channels, accum, w, h, radius, cfg)
+	# Afluente principal de cada nodo (el de más caudal), para la tangente de la curva en el nodo.
+	var main_donor := PackedInt32Array()
+	main_donor.resize(n)
+	main_donor.fill(-1)
+	for i in channels:
+		var r := receiver[i]
+		if r >= 0 and is_channel[r] == 1 and (main_donor[r] < 0 or accum[i] > accum[main_donor[r]]):
+			main_donor[r] = i
+	_smooth_channel_positions(px, py, receiver, main_donor, is_channel, channels, w, h)
+	_meander(px, py, receiver, is_channel, channels, accum, filled, height_span, w, h, radius, cfg)
 
 	# Cota del cauce. Con 'channel_breach' las cuencas cerradas se ABREN en vez de rellenarse: el lecho
 	# sigue el terreno cuesta abajo y no vuelve a subir (mínimo con el de sus afluentes, en orden de
@@ -421,14 +429,6 @@ static func extract_channels(sol: Dictionary, size: Vector2i, sea_n: float,
 
 	var seg := PackedFloat32Array()
 	var count := 0
-	# Afluente principal de cada nodo (el de más caudal), para la tangente de la curva en el nodo.
-	var main_donor := PackedInt32Array()
-	main_donor.resize(n)
-	main_donor.fill(-1)
-	for i in channels:
-		var r := receiver[i]
-		if r >= 0 and is_channel[r] == 1 and (main_donor[r] < 0 or accum[i] > accum[main_donor[r]]):
-			main_donor[r] = i
 	# Cada arista se dibuja como una curva Catmull-Rom (afluente principal, nodo, receptor, siguiente)
 	# partida en 'channel_subdivide' tramos: el cauce pasa por los mismos nodos pero sin las esquinas
 	# de 90 m entre aristas rectas. Tangente continua en cada nodo.
@@ -686,23 +686,8 @@ static func _bed(filled_v: float, height_min: float, height_span: float, incisio
 ## Suaviza la posición de los nodos del cauce moviéndolos hacia la media de su receptor y su donante
 ## principal. La topología no cambia (nadie cambia de receptor): solo se quita el serrado del D8.
 static func _smooth_channel_positions(px: PackedFloat32Array, py: PackedFloat32Array,
-		receiver: PackedInt32Array, is_channel: PackedByteArray, channels: PackedInt32Array,
-		w: int, h: int) -> void:
-	# Donante principal de cada celda: el afluente que llega desde más lejos. Con él y el receptor,
-	# cada nodo tiene el tramo de río que lo atraviesa y se puede promediar a lo largo de la corriente.
-	var main_donor := PackedInt32Array()
-	main_donor.resize(px.size())
-	main_donor.fill(-1)
-	var depth := PackedInt32Array()
-	depth.resize(px.size())
-	for i in channels:
-		var r := receiver[i]
-		if r < 0 or is_channel[r] == 0:
-			continue
-		if main_donor[r] < 0 or depth[i] > depth[main_donor[r]]:
-			main_donor[r] = i
-		depth[r] = maxi(depth[r], depth[i] + 1)
-
+		receiver: PackedInt32Array, main_donor: PackedInt32Array, is_channel: PackedByteArray,
+		channels: PackedInt32Array, w: int, h: int) -> void:
 	for _pass in _SMOOTH_PASSES:
 		var nx := px.duplicate()
 		var ny := py.duplicate()
@@ -733,7 +718,7 @@ static func _smooth_channel_positions(px: PackedFloat32Array, py: PackedFloat32A
 ## así un afluente entra en el tronco con la fase que le toca y la confluencia no da un salto.
 static func _meander(px: PackedFloat32Array, py: PackedFloat32Array, receiver: PackedInt32Array,
 		is_channel: PackedByteArray, channels: PackedInt32Array, accum: PackedFloat32Array,
-		w: int, h: int, radius: float, cfg: Dictionary) -> void:
+		filled: PackedFloat32Array, height_span: float, w: int, h: int, radius: float, cfg: Dictionary) -> void:
 	var amp_factor := float(cfg.get("meander_amplitude", 0.0))
 	if amp_factor <= 0.0 or radius <= 0.0:
 		return
@@ -786,7 +771,12 @@ static func _meander(px: PackedFloat32Array, py: PackedFloat32Array, receiver: P
 		# Dos frecuencias inconmensurables desde la misma fase: sigue siendo coherente a lo largo de
 		# la corriente pero no se repite, que es lo que separa un meandro de una onda de sierra.
 		var s := sin(phase[i]) * 0.75 + sin(phase[i] * 0.37) * 0.25
-		var perp := Vector2(-v.y, v.x) / step * (amp_factor * half * s)
+		# En montaña el valle encauza el río. Limitar también la amplitud respecto a
+		# la onda evita que una curva de un tramo ancho vuelva sobre la anterior.
+		var grade := maxf(0.0, filled[i] - filled[r]) * height_span / step
+		var bend := lerpf(1.0, 0.18, smoothstep(0.015, 0.12, grade))
+		var amplitude := minf(amp_factor * half, 0.16 * wave) * bend
+		var perp := Vector2(-v.y, v.x) / step * (amplitude * s)
 		off_x[i] = perp.x / mx[y]
 		off_y[i] = perp.y / my
 

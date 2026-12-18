@@ -253,8 +253,11 @@ func _build_river_cache(field: Dictionary) -> void:
 	_river_max_half = 0.001
 	for k in count:
 		var o := k * 8
-		_river_a.append(RiverField.hydro_dir(seg[o], seg[o + 1], hydro.x, hydro.y) * radius)
-		_river_b.append(RiverField.hydro_dir(seg[o + 2], seg[o + 3], hydro.x, hydro.y) * radius)
+		var a := RiverField.hydro_dir(seg[o], seg[o + 1], hydro.x, hydro.y)
+		var b := RiverField.hydro_dir(seg[o + 2], seg[o + 3], hydro.x, hydro.y)
+		var base := float(field.get("sea_radius", radius))
+		_river_a.append(a * (base + RiverField.level_at(field, a)))
+		_river_b.append(b * (base + RiverField.level_at(field, b)))
 		_river_half.append(Vector2(seg[o + 6], seg[o + 7]))
 		_river_max_half = maxf(_river_max_half, maxf(seg[o + 6], seg[o + 7]))
 	# Celdas del tamaño del radio de descarte: un tramo con algún extremo dentro del radio está

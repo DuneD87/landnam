@@ -2232,6 +2232,9 @@ func _check_needs_swimming(_delta: float):
 	# Con el cuerpo y la cámara por encima de la ola más alta posible no se resuelve la ola: ni se
 	# nada, ni se mojan los pies ni se oye bajo el agua, y no hay corriente que arrastre.
 	var ears := camera.global_position if camera else global_position
+	var rivers: Dictionary = planet.planet.get_river_network()
+	var river := RiverField.surface_at(rivers, to_center)
+	var camera_river := RiverField.surface_at(rivers, ears - planet.global_position)
 	var reach := base_water_radius + water_sampler.max_wave_height()
 	var wave_height := 0.0
 	_water_flow = Vector3.ZERO
@@ -2247,9 +2250,13 @@ func _check_needs_swimming(_delta: float):
 			_water_flow = water_sampler.last_flow
 
 	var water_surface_radius := base_water_radius + wave_height
+	if river > water_surface_radius:
+		water_surface_radius = river
+		body_dry = false
+		_water_flow = Vector3.ZERO
 	_water_surface_radius = water_surface_radius
 	# Banquisa: el hielo del mar apaga el oleaje y SeaIceFloor pone suelo bajo los pies.
-	var on_ice := _follow_sea_ice(base_water_radius)
+	var on_ice := _follow_sea_ice(base_water_radius) and river <= 0.0
 	# Para la muestra del frame siguiente: la profundidad no se sabe hasta tener la superficie.
 	water_sampler.flow_depth = maxf(_water_surface_radius - distance_from_center, 0.0)
 	var mat = planet.water_sphere.mesh_manager.default_material as ShaderMaterial
@@ -2267,11 +2274,10 @@ func _check_needs_swimming(_delta: float):
 		var up := to_center / maxf(distance_from_center, 0.001)
 		movement.water_crossed.emit(absf(movement.velocity.dot(up)), feet_wet)
 
-	# El filtro submarino lo decide la cámara, no el cuerpo: en tercera persona se nada con los
-	# oídos fuera del agua, y el sonido tiene que ir con lo que se ve. El radio de superficie es
-	# el muestreado en el jugador; a la distancia de cámara la diferencia es una ola.
-	AudioManager.set_underwater(not on_ice and not ears_dry \
-		and ears.distance_to(_water_surface_center) <= _water_surface_radius)
+	# En un salto de agua los oídos pueden estar en otro nivel que los pies.
+	var camera_surface := maxf(camera_river, base_water_radius + wave_height)
+	AudioManager.set_underwater(not on_ice and (not ears_dry or camera_river > 0.0) \
+		and ears.distance_to(_water_surface_center) <= camera_surface)
 
 
 ## Nada en el agua de un pozo (Well.swim_surface): la misma superficie esférica que el mar, con el

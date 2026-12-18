@@ -16,9 +16,10 @@ const OPEN_LAYER := 13
 
 const CLEARANCE_GRAPH := "res://data/graph_functions/trail_clearance.tres"
 const SPHERE_NODE := "trail_planet_sdf"
-## Factor de los SdfSphereHeightmap: tiene que ser el de tools/build_trail_carve.gd (ver allí por qué
-## no es la escala de la banda); la escala la pone el nodo trail_scale_* de detrás.
-const FACTOR := 1000.0
+## Al restar la esfera, el análisis de intervalos ensancha la distancia de la compuerta
+## en ~diagonal del bloque × dmax / FACTOR. Con 1000 se activaban las dos capas de
+## sendas incluso lejos de ellas en LOD 6. trail_scale_* deshace el factor al leer.
+const FACTOR := 1.0e6
 ## Claves de trail_settings que solo tocan el grafo (apply, clear_vegetation), la vegetación o el
 ## shader: cambiarlas no pide trazar otra vez la red.
 const LOOK_KEYS := ["half_width", "edge_softness", "width_variation", "edge_noise_period", "dip",

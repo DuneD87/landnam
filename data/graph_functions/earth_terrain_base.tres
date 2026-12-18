@@ -24,10 +24,100 @@ terrace_enabled = true
 terrace_multiplier = 2.0
 terrace_smoothness = 1.0
 
+[sub_resource type="FastNoise2" id="FastNoise2_coastX"]
+noise_type = 1
+seed = 3141
+period = 5400.0
+fractal_type = 1
+fractal_octaves = 2
+fractal_gain = 0.35
+
+[sub_resource type="FastNoise2" id="FastNoise2_coastY"]
+noise_type = 1
+seed = 3142
+period = 5400.0
+fractal_type = 1
+fractal_octaves = 2
+fractal_gain = 0.35
+
+[sub_resource type="FastNoise2" id="FastNoise2_coastZ"]
+noise_type = 1
+seed = 3143
+period = 5400.0
+fractal_type = 1
+fractal_octaves = 2
+fractal_gain = 0.35
+
 [resource]
 graph_data = {
-"connections": [[97, 0, 99, 0], [96, 0, 98, 1], [98, 0, 49, 0], [92, 0, 93, 2], [99, 0, 98, 0], [41, 0, 47, 0], [93, 0, 94, 1], [44, 0, 40, 0], [45, 0, 97, 0], [45, 0, 41, 1], [47, 0, 90, 0], [49, 0, 47, 1], [90, 0, 91, 0], [90, 0, 94, 0], [91, 0, 92, 0], [94, 0, 95, 0], [66, 0, 44, 0], [95, 0, 44, 1]],
+"connections": [[97, 0, 99, 0], [96, 0, 98, 1], [98, 0, 49, 0], [92, 0, 93, 2], [99, 0, 98, 0], [41, 0, 47, 0], [93, 0, 94, 1], [44, 0, 40, 0], [45, 0, 97, 0], [45, 0, 41, 1], [47, 0, 90, 0], [49, 0, 47, 1], [90, 0, 91, 0], [90, 0, 94, 0], [91, 0, 92, 0], [94, 0, 95, 0], [66, 0, 44, 0], [95, 0, 44, 1], [101, 0, 102, 0], [100, 0, 103, 0], [102, 0, 103, 1], [103, 0, 45, 0], [105, 0, 106, 0], [104, 0, 107, 0], [106, 0, 107, 1], [107, 0, 45, 1], [109, 0, 110, 0], [108, 0, 111, 0], [110, 0, 111, 1], [111, 0, 45, 2]],
 "nodes": {
+"100": {
+"auto_connect": false,
+"gui_position": Vector2(-1840, -900),
+"type": "InputX"
+},
+"101": {
+"auto_connect": true,
+"gui_position": Vector2(-1840, -790),
+"noise": SubResource("FastNoise2_coastX"),
+"type": "FastNoise2_3D"
+},
+"102": {
+"auto_connect": false,
+"gui_position": Vector2(-1580, -900),
+"b": 600.0,
+"type": "Multiply"
+},
+"103": {
+"auto_connect": false,
+"gui_position": Vector2(-1310, -900),
+"type": "Add"
+},
+"104": {
+"auto_connect": false,
+"gui_position": Vector2(-1840, -580),
+"type": "InputY"
+},
+"105": {
+"auto_connect": true,
+"gui_position": Vector2(-1840, -470),
+"noise": SubResource("FastNoise2_coastY"),
+"type": "FastNoise2_3D"
+},
+"106": {
+"auto_connect": false,
+"gui_position": Vector2(-1580, -580),
+"b": 600.0,
+"type": "Multiply"
+},
+"107": {
+"auto_connect": false,
+"gui_position": Vector2(-1310, -580),
+"type": "Add"
+},
+"108": {
+"auto_connect": false,
+"gui_position": Vector2(-1840, -260),
+"type": "InputZ"
+},
+"109": {
+"auto_connect": true,
+"gui_position": Vector2(-1840, -150),
+"noise": SubResource("FastNoise2_coastZ"),
+"type": "FastNoise2_3D"
+},
+"110": {
+"auto_connect": false,
+"gui_position": Vector2(-1580, -260),
+"b": 600.0,
+"type": "Multiply"
+},
+"111": {
+"auto_connect": false,
+"gui_position": Vector2(-1310, -260),
+"type": "Add"
+},
 "40": {
 "auto_connect": false,
 "gui_position": Vector2(2400, -440),
@@ -78,7 +168,7 @@ graph_data = {
 },
 "90": {
 "auto_connect": false,
-"b": 40.0,
+"b": -110.0,
 "gui_position": Vector2(950, -180),
 "type": "Subtract"
 },
@@ -95,7 +185,7 @@ graph_data = {
 "type": "Smoothstep"
 },
 "93": {
-"a": 0.35,
+"a": 0.6,
 "auto_connect": false,
 "b": 1.0,
 "gui_position": Vector2(1530, -180),
@@ -108,7 +198,7 @@ graph_data = {
 },
 "95": {
 "auto_connect": false,
-"b": 200.0,
+"b": 50.0,
 "gui_position": Vector2(1910, -300),
 "type": "Add"
 },

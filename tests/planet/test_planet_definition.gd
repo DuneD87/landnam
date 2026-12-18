@@ -32,6 +32,8 @@ func _run() -> void:
 		loader._copy_parsed_data(parser)
 		check(planet.definition == parser.definition, "%s: el cargador comparte la definición" % name)
 		_check_ground(planet, name == "earth")
+		if name == "earth":
+			_check_cave_plants(planet)
 		check(planet.radius == float(json.terrain_settings.radius), "%s: se conserva el radio" % name)
 		var fn := VoxelGraphFunction.new()
 		var sphere := fn.create_node(VoxelGraphFunction.NODE_SDF_SPHERE, Vector2.ZERO)
@@ -74,6 +76,25 @@ func _run() -> void:
 		"Los planetas no comparten arrays o diccionarios por defecto")
 	print("PLANET DEFINITION: %d failures" % failures)
 	get_tree().quit(1 if failures else 0)
+
+
+func _check_cave_plants(planet: Planet) -> void:
+	var vegetation := planet.definition.vegetation
+	var count := 0
+	for cfg in vegetation.generators:
+		if cfg.name not in ["cave_mushroom_generator", "cave_moss_generator"]:
+			continue
+		count += 1
+		for lod in 3:
+			var gen := planet._build_generator(cfg, vegetation.hemisphere_graph_function, lod)
+			check(gen.voxel_texture_filter_enabled and gen.voxel_texture_filter_array ==
+				PackedInt32Array([UndergroundDepth.LAYER]) and
+				is_equal_approx(gen.voxel_texture_filter_threshold, Planet.CAVE_PLANT_THRESHOLD),
+				"%s LOD %d exige roca encima" % [cfg.name, lod])
+			check(gen.noise_graph != null and gen.noise_graph.find_node_by_name(RiverGenerator.DIST_NODE) <= 0
+				and PlanetRelief._wrap(gen.noise_graph).compile().get("success", false),
+				"%s LOD %d distribuye manchas sin reconstruir el valle" % [cfg.name, lod])
+	check(count == 2, "Se prueban setas y musgo")
 
 
 func _check_ground(planet: Planet, caves: bool) -> void:

@@ -2,23 +2,20 @@ class_name PlanetRelief extends RefCounted
 
 ## Relieve grande del terreno v2 (data/graph_functions/earth_relief.tres), horneado en mapas esféricos.
 ##
-## La base vieja (earth_terrain_base.tres) evalúa en cada vóxel los continentes y 6 octavas de ruido
-## celular 3D para las montañas: ~450 us por bloque de superficie de 16^3. Aquí se hornean los
-## continentes, el perfilado de la costa y las BAKED_OCTAVES primeras octavas de montaña (lo que tiene
-## periodo de cientos de metros o más) a una imagen de RELIEF_SIZE, más la máscara de montaña, y el
-## grafo solo lee el mapa y suma en vivo las octavas finas donde hay montaña. Se hornea con el mismo
-## grafo de la base, así que el carácter del terreno es el mismo; no es idéntico porque el ruido se
-## muestrea en la esfera de radio R y no a la altura de cada punto.
+## earth_terrain_base.tres deforma las coordenadas del ruido continental en los tres ejes
+## con simplex de dos escalas y suaviza la franja costera a 50 m bajo el radio nominal.
+## Ese trabajo, las dos primeras octavas celulares y las aristas de montaña se hornean una vez.
+## En vivo solo quedan la lectura del mapa y las crestas de simplex en zonas montañosas.
 ##
-## Horneado ~2 s, guardado en user://maps/<planeta>_relief.bin con una clave que incluye la huella del
-## grafo fuente: tocar la base o estos parámetros lo vuelve a hornear.
+## Se guarda en user://maps/<planeta>_relief.bin con una clave que incluye la huella del
+## grafo fuente. El mapa del mundo y los cauces dependen también de esa huella.
 
 const RELIEF_NODE := "relief_map"
 const MASK_NODE := "relief_mask_map"
 ## Factor de la lectura de la máscara: (esfera - muestra) / F devuelve el valor del píxel con un rango
 ## por bloque casi exacto (la resta de la esfera solo lo ensancha tamaño_del_bloque / F).
 const MASK_FACTOR := 1.0e6
-## Octavas de montaña horneadas; el resto van en vivo en earth_relief.tres (relief_detail).
+## Octavas celulares horneadas. El detalle conserva la amplitud restante de la suma original.
 const BAKED_OCTAVES := 2
 ## Multiplicador de la montaña en la base (nodo Multiply detrás de mountains_masked).
 const MOUNTAIN_AMPLITUDE := 250.0
@@ -26,9 +23,9 @@ const MOUNTAIN_AMPLITUDE := 250.0
 const SOURCE := "res://data/graph_functions/earth_terrain_base.tres"
 const RELIEF_SIZE := Vector2i(8192, 4096)
 const MASK_SIZE := Vector2i(4096, 2048)
-## Alturas horneadas en [-H_RANGE, H_RANGE] m sobre el radio (la base vieja no pasa de ~±900).
+## Alturas horneadas en [-H_RANGE, H_RANGE] m sobre el radio, incluidas las cumbres.
 const H_RANGE := 1500.0
-const FILE_VERSION := 4
+const FILE_VERSION := 5
 
 ## Último relieve preparado por setup(), para enchufarlo también en los grafos de vegetación.
 static var last_data: Dictionary = {}
@@ -117,8 +114,8 @@ const BAKE_ITERATIONS := 2
 
 ## Generador para hornear a radio R: evalúa el relieve reducido (BAKED_OCTAVES) en p, y luego otra vez
 ## en p * (R + h) / R con la altura h estimada, BAKE_ITERATIONS veces. Con e_i = salida de la evaluación
-## i, la altura tras la iteración n es -(e_0 + ... + e_n). Sin 'final' la salida es esa suma (el
-## horneado guarda -sdf = altura); con 'final', la salida de esa función en el punto convergido.
+## i, la altura base tras la iteración n es -(e_0 + ... + e_n). Al hornear las alturas se añaden
+## las aristas a esa base. Para la máscara se evalúa 'final' en el punto convergido.
 static func _iterated(radius: float, final: VoxelGraphFunction) -> VoxelGeneratorGraph:
 	var gen := VoxelGeneratorGraph.new()
 	var m := gen.get_main_function()
@@ -157,9 +154,44 @@ static func _iterated(radius: float, final: VoxelGraphFunction) -> VoxelGenerato
 			m.add_connection(total, 0, add, 0)
 			m.add_connection(f, 0, add, 1)
 			total = add
+	if final == null:
+		total = _with_ridges(m, xyz, total)
 	var o := m.create_node(VoxelGraphFunction.NODE_OUTPUT_SDF, Vector2.ZERO)
 	m.add_connection(total, 0, o, 0)
 	return gen
+
+
+## Las aristas se muestrean una sola vez sobre la esfera nominal. Así, al levantar una
+## cumbre, la siguiente iteración de altura no puede desplazar su cresta hacia un valle.
+static func _with_ridges(m: VoxelGraphFunction, xyz: Array, base: int) -> int:
+	var noise := FastNoise2.new()
+	noise.noise_type = FastNoise2.TYPE_SIMPLEX
+	noise.seed = 856
+	noise.period = 1400.0
+	noise.fractal_type = FastNoise2.FRACTAL_RIDGED
+	noise.fractal_octaves = 3
+	noise.fractal_lacunarity = 2.35
+	noise.fractal_gain = 0.46
+	var ridge := m.create_node(VoxelGraphFunction.NODE_FAST_NOISE_2_3D, Vector2.ZERO)
+	m.set_node_param(ridge, 0, noise)
+	for axis in 3:
+		m.add_connection(xyz[axis], 0, ridge, axis)
+
+	# La altura sobre el mar es 50 - base. Transición desde 75 m hasta 340 m.
+	var weight := m.create_node(VoxelGraphFunction.NODE_SMOOTHSTEP, Vector2.ZERO)
+	m.set_node_param(weight, 0, -25.0)
+	m.set_node_param(weight, 1, -290.0)
+	m.add_connection(base, 0, weight, 0)
+
+	# El término cuadrático acentúa la punta y suaviza el fondo de los valles.
+	# Restar al SDF eleva la superficie. Para n = 1 se añaden hasta 196 m.
+	var peaks := m.create_node(VoxelGraphFunction.NODE_EXPRESSION, Vector2.ZERO)
+	m.set_node_param(peaks, 0, "base - w * n * (140 + 56 * n)")
+	m.set_expression_node_inputs(peaks, PackedStringArray(["base", "w", "n"]))
+	m.add_connection(base, 0, peaks, 0)
+	m.add_connection(weight, 0, peaks, 1)
+	m.add_connection(ridge, 0, peaks, 2)
+	return peaks
 
 
 ## La base con BAKED_OCTAVES octavas de montaña. La normalización de FastNoise2 depende del número de
@@ -212,7 +244,7 @@ static func _downstream(fn: VoxelGraphFunction, node_id: int) -> int:
 
 static func _cache_key(radius: float) -> String:
 	return "v%d|r%.3f|%s|%s|%d|%d|%.1f|%s" % [FILE_VERSION, radius, str(RELIEF_SIZE), str(MASK_SIZE),
-		BAKED_OCTAVES, BAKE_ITERATIONS, H_RANGE, PlanetWorldMap._resource_fingerprint(SOURCE)]
+		BAKED_OCTAVES, BAKE_ITERATIONS, H_RANGE, resource_fingerprint(SOURCE)]
 
 
 static func _load(path: String, key: String) -> Dictionary:
@@ -265,3 +297,43 @@ static func _owner(functions: Array, node_name: String) -> VoxelGraphFunction:
 		if fn.find_node_by_name(node_name) > 0:
 			return fn
 	return null
+
+
+## Ruta y contenido de un recurso y de todo lo que arrastra, en orden estable. Por contenido y no
+## por fecha: un checkout o un guardado sin cambios no tira el caché (y los ~7 s de ríos), y en un
+## build exportado, donde la fecha de lo empaquetado no dice nada, una actualización del terreno sí.
+static func resource_fingerprint(path: String) -> String:
+	var seen := {}
+	var pending: Array[String] = [path]
+	var parts := PackedStringArray()
+	while not pending.is_empty():
+		var p: String = pending.pop_back()
+		if p == "" or seen.has(p):
+			continue
+		seen[p] = true
+		# La base horneada se inyecta al cargar. También determina ríos, sendas y poblados.
+		if p == "res://data/graph_functions/earth_relief.tres":
+			pending.append(SOURCE)
+			parts.append("relief-v%d" % FILE_VERSION)
+		parts.append("%s@%s" % [p, _content_hash(p)])
+		for dep in ResourceLoader.get_dependencies(p):
+			# El formato de cada dependencia varía ("uid::tipo::ruta", "ruta::tipo"...): se busca
+			# el trozo que es una ruta de recurso en vez de asumir una posición.
+			for slice in dep.split("::"):
+				if slice.begins_with("res://"):
+					pending.append(slice)
+	parts.sort()
+	return "|".join(parts)
+
+
+## md5 del fichero. Al exportar, el .tres puede quedar convertido a binario detrás de un .remap y
+## el original no existe en el paquete: entonces se hashea el fichero al que apunta.
+static func _content_hash(path: String) -> String:
+	if FileAccess.file_exists(path):
+		return FileAccess.get_md5(path)
+	var remap := ConfigFile.new()
+	if remap.load(path + ".remap") == OK:
+		var target := str(remap.get_value("remap", "path", ""))
+		if target != "" and FileAccess.file_exists(target):
+			return FileAccess.get_md5(target)
+	return ""

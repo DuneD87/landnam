@@ -379,23 +379,8 @@ static func distance_at(field: Dictionary, up: Vector3, group_name := "terrain")
 	return best
 
 
-## [img] en [uv] como lo lee el nodo: bilineal, con el téxel x en u = x / ancho, dando la vuelta en
-## horizontal (medido contra el propio nodo; RiverField.sample usa el centro del téxel en x + 0,5).
 static func sample(img: Image, uv: Vector2) -> float:
-	var x := uv.x * img.get_width()
-	var y := uv.y * img.get_height()
-	var ix := int(floor(x))
-	var iy := int(floor(y))
-	var fx := x - ix
-	var fy := y - iy
-	var w := img.get_width()
-	var y0 := clampi(iy, 0, img.get_height() - 1)
-	var y1 := clampi(iy + 1, 0, img.get_height() - 1)
-	var a := img.get_pixel(wrapi(ix, 0, w), y0).r
-	var b := img.get_pixel(wrapi(ix + 1, 0, w), y0).r
-	var c := img.get_pixel(wrapi(ix, 0, w), y1).r
-	var d := img.get_pixel(wrapi(ix + 1, 0, w), y1).r
-	return lerpf(lerpf(a, b, fx), lerpf(c, d, fx), fy)
+	return RiverField.sample(img, uv)
 
 
 ## Guarda el campo con su clave de configuración. Las imágenes son casi todo ceros: con zstd, poco.

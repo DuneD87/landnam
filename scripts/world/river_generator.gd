@@ -3,8 +3,8 @@ class_name RiverGenerator extends RefCounted
 ## Enchufa el campo de ríos horneado en un VoxelGeneratorGraph ya cargado: busca los nodos con
 ## nombre de river_carve.tres por todas las subfunciones y les mete las imágenes y los parámetros.
 ##
-## El grafo del terreno lleva la función de tallado siempre puesta, con imágenes neutras que no
-## tallan nada. Aquí solo se sustituyen, así que un planeta sin ríos horneados sigue generando bien.
+## El grafo arranca con imágenes neutras. Al conectar el campo de la Tierra se
+## instala el perfil de valle desde la cota local del agua, también desde caché.
 
 const DIST_NODE := "river_dist_map"
 const BED_NODE := "river_bed_map"
@@ -52,8 +52,7 @@ const DEFAULT_RAIN := [
 
 
 ## Hornea el campo de ríos de un planeta a partir de un generador SIN ríos (o con las imágenes
-## neutras, que es lo mismo). Es la parte cara: unos siete segundos en un planeta de 30 km, así que
-## el llamante debería cachear el resultado con RiverField.save_to.
+## neutras, que es lo mismo). El resultado se guarda con RiverField.save_to.
 ##
 ## Devuelve {} si el planeta no tiene mar (sin nivel base no hay a dónde drenar) o si el generador no
 ## sabe hornear el mapa de alturas.
@@ -83,7 +82,10 @@ static func build_field(generator: VoxelGeneratorGraph, radius: float, sea_level
 			"(%.0f m): el valle acabará en un escalón de %.0f m. Sube bank_slope o carve_range, " +
 			"o baja channel_incision.") % [incision, climb, incision - climb])
 
-	var sol := RiverHydrology.solve(img.get_data().to_float32_array(), size, sea_n, radius, rain,
+	# El módulo muestrea en las esquinas. Tras flip_y, la muestra de (x,y) está en
+	# (x,y+1), mientras que el drenaje y hydro_dir sitúan la celda en (x+½,y+½).
+	var dem := _cell_centers(img.get_data().to_float32_array(), size)
+	var sol := RiverHydrology.solve(dem, size, sea_n, radius, rain,
 		int(cfg.get("dem_smooth_passes", 1)))
 	var net := RiverHydrology.extract_channels(sol, size, sea_n, height_min, height_span, radius,
 		cfg)
@@ -92,9 +94,14 @@ static func build_field(generator: VoxelGeneratorGraph, radius: float, sea_level
 	# seg[4..5] pasan de lecho del mapa de hidrología a cota del agua sobre el terreno real.
 	# Solo con el tallado v2 (agua propia): con el viejo el lecho baja hasta el mar.
 	if bool(cfg.get("water_levels", false)):
+		net.pool_start = net.count
 		net.seg = RiverLevels.resolve(generator, net.seg, size, radius, sea_level_radius - radius, cfg)
+		net.count = net.seg.size() / 8
 
-	var field := RiverField.rasterize(net, size, radius, height_min, height_span, cfg)
+	var field := RiverField.rasterize(net, size, radius, height_min, height_span, cfg, sea_level_radius - radius)
+	if cfg.get("water_levels", false):
+		field.sea_radius = sea_level_radius
+		field.pool_start = net.pool_start
 	if bool(cfg.get("lakes", true)):
 		var lakes := RiverHydrology.extract_lakes(sol, size, sea_n, height_min, height_span,
 			float(cfg.get("lake_min_depth", 1.5)), int(cfg.get("lake_min_cells", 4)), net.channels)
@@ -123,6 +130,18 @@ static func build_field(generator: VoxelGeneratorGraph, radius: float, sea_level
 	field.valley_curve = float(cfg.get("valley_curve", 0.0015))
 	field.fill_slope = float(cfg.get("fill_slope", 1.0))
 	return field
+
+
+static func _cell_centers(src: PackedFloat32Array, size: Vector2i) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(src.size())
+	for y in size.y:
+		var row := y * size.x
+		var north := maxi(0, y - 1) * size.x
+		for x in size.x:
+			var east := (x + 1) % size.x
+			out[row + x] = (src[row + x] + src[row + east] + src[north + x] + src[north + east]) * 0.25
+	return out
 
 
 ## Parchea con el campo horneado cualquier grafo que lleve los nodos con nombre: sirve tanto para el
@@ -167,8 +186,12 @@ static func apply(target, field: Dictionary) -> bool:
 	if bed_fn != null:
 		var bed := bed_fn.find_node_by_name(BED_NODE)
 		bed_fn.set_node_param(bed, _P_IMAGE, field.bed)
-		bed_fn.set_node_param(bed, _P_RADIUS, radius + float(field.height_min) + span)
-		bed_fn.set_node_param(bed, _P_FACTOR, -span)
+		if field.has("sea_radius"):
+			bed_fn.set_node_param(bed, _P_RADIUS, field.sea_radius)
+			bed_fn.set_node_param(bed, _P_FACTOR, 1.0)
+		else:
+			bed_fn.set_node_param(bed, _P_RADIUS, radius + float(field.height_min) + span)
+			bed_fn.set_node_param(bed, _P_FACTOR, -span)
 
 	# El alcance vive en dos sitios: como factor del muestreo de distancia y como término que
 	# reconstruye los metros a partir del valor invertido. Tienen que ser el mismo número.
@@ -239,7 +262,97 @@ static func apply(target, field: Dictionary) -> bool:
 	if sphere_fn != null:
 		sphere_fn.set_node_default_input_by_name(
 			sphere_fn.find_node_by_name(SPHERE_NODE), "radius", radius)
+	if field.has("sea_height") or field.has("sea_radius"):
+		_valley_profile(dist_fn, field)
 	return true
+
+
+## El perfil se mide desde la superficie local del agua. Se usa en el terreno y en las
+## pruebas de superficie de la vegetación. La distancia y la puerta salen de una sola
+## lectura con factor grande, para que el rango por bloque siga siendo estrecho.
+static func _valley_profile(fn: VoxelGraphFunction, field: Dictionary) -> void:
+	var sphere := fn.find_node_by_name(SPHERE_NODE)
+	var dist := fn.find_node_by_name(DIST_NODE)
+	var d := fn.find_node_by_name(RANGE_NODE)
+	var gate := fn.find_node_by_name("river_gate")
+	var carved := fn.find_node_by_name("river_carved_field" if gate > 0 else "river_carved_surface")
+	if carved <= 0 or sphere <= 0 or d <= 0:
+		return
+	var reach := float(field.carve_range)
+	fn.set_node_param(dist, _P_FACTOR, GATE_FACTOR)
+	var meters := fn.find_node_by_name("river_distance_scale")
+	if meters <= 0:
+		meters = fn.create_node(VoxelGraphFunction.NODE_MULTIPLY, Vector2.ZERO)
+		fn.set_node_name(meters, "river_distance_scale")
+		var delta := _replace_input(fn, d, 0, meters)
+		fn.add_connection(delta, 0, meters, 0)
+	fn.set_node_default_input_by_name(meters, "b", reach / GATE_FACTOR)
+
+	# Fondo, ribera y ladera cada vez más empinada. La última franja devuelve el
+	# relieve natural antes de cerrar la puerta, aun si el río atraviesa una cima.
+	var profile := fn.find_node_by_name("river_valley_profile")
+	if profile <= 0:
+		profile = fn.create_node(VoxelGraphFunction.NODE_EXPRESSION, Vector2.ZERO)
+		fn.set_node_name(profile, "river_valley_profile")
+		fn.set_expression_node_inputs(profile, PackedStringArray(["s", "b", "d", "w", "e", "t", "m"]))
+		var bank := fn.create_node(VoxelGraphFunction.NODE_SMOOTHSTEP, Vector2.ZERO)
+		fn.set_node_name(bank, BANK_NODE)
+		var fade := fn.create_node(VoxelGraphFunction.NODE_SMOOTHSTEP, Vector2.ZERO)
+		fn.set_node_name(fade, "river_fade")
+		fn.add_connection(d, 0, bank, 0)
+		fn.add_connection(d, 0, fade, 0)
+		var water := fn.find_node_by_name(BED_NODE) if field.has("sea_radius") else sphere
+		fn.add_connection(water, 0, profile, 0)
+		fn.add_connection(bank, 0, profile, 1)
+		fn.add_connection(d, 0, profile, 2)
+		fn.add_connection(fade, 0, profile, 5)
+		for link in fn.get_connections():
+			if link.dst_node_id == carved and link.dst_port_index == 0:
+				fn.add_connection(link.src_node_id, link.src_port_index, profile, 4)
+		_replace_input(fn, carved, 1, profile)
+		if field.has("sea_radius"):
+			# Apoyar la lámina sobre el fondo incluso en una depresión. La ribera
+			# vuelve a caer hacia fuera y el relleno se desvanece en el estuario.
+			var fill := fn.create_node(VoxelGraphFunction.NODE_EXPRESSION, Vector2.ZERO)
+			fn.set_expression_node_inputs(fill, PackedStringArray(["e", "l", "s", "d", "t"]))
+			fn.set_node_param(fill, 0, "lerp(e,min(e,l-%.4f+0.65*max(0,d-%.4f)),clamp((s-l+%.4f)*0.5,0,1)*(1-t))" % [
+				field.bank_height, field.bank_width, float(field.radius) - float(field.sea_radius)])
+			var original := _replace_input(fn, carved, 0, fill)
+			fn.add_connection(original, 0, fill, 0)
+			fn.add_connection(water, 0, fill, 1)
+			fn.add_connection(sphere, 0, fill, 2)
+			fn.add_connection(d, 0, fill, 3)
+			fn.add_connection(fade, 0, fill, 4)
+		if gate > 0:
+			# Solo el terreno lleva el ruido de la ladera. La vegetación usa la envolvente.
+			var noise: FastNoise2 = fn.get_node_param(fn.find_node_by_name(WALL_NOISE_NODE), 0)
+			noise.fractal_octaves = 2
+			fn.add_connection(fn.find_node_by_name(WALL_AMP_NODE), 0, profile, 3)
+			fn.add_connection(fn.find_node_by_name(WALL_MASK_NODE), 0, profile, 6)
+			_replace_input(fn, gate, 2, dist)
+			_replace_input(fn, gate, 0, carved)
+	var bank_id := fn.find_node_by_name(BANK_NODE)
+	fn.set_node_param(bank_id, 0, 0.0)
+	fn.set_node_param(bank_id, 1, field.bank_width)
+	var fade_id := fn.find_node_by_name("river_fade")
+	fn.set_node_param(fade_id, 0, reach * 0.72)
+	fn.set_node_param(fade_id, 1, reach * 0.98)
+	# El mismo ruido rompe la regularidad de la orilla, limitado al 20 % del calado.
+	var ripple := minf(0.1, 0.2 * float(field.channel_depth) / maxf(absf(field.wall_amplitude), 0.001))
+	var expr := "lerp(s+%.4f-%.4f*b-max(0,d-%.4f)*(%.5f+%.6f*max(0,d-%.4f))+w*lerp(%.5f,1,m),e,t)" % [
+		float(field.channel_depth) - float(field.get("sea_height", 0.0)), float(field.channel_depth) + float(field.bank_height),
+		field.bank_width, field.valley_slope, field.valley_curve, field.bank_width, ripple]
+	fn.set_node_param(profile, 0, expr)
+
+
+## Los nodos de tallado que se sustituyen tienen una sola salida.
+static func _replace_input(fn: VoxelGraphFunction, node: int, port: int, source: int) -> int:
+	for link in fn.get_connections():
+		if link.dst_node_id == node and link.dst_port_index == port:
+			fn.remove_connection(link.src_node_id, link.src_port_index, node, port)
+			fn.add_connection(source, 0, node, port)
+			return link.src_node_id
+	return -1
 
 
 static func _set_b(functions: Array, node_name: String, port: String, value: float) -> void:

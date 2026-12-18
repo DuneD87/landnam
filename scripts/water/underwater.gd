@@ -72,6 +72,9 @@ var _atmosphere: PlanetAtmosphere
 ## La cámara está en una cueva bajo tierra firme, donde el mar no llega: el compositor no hace la
 ## vista bajo el agua aunque esté por debajo del nivel del mar. Lo pone OceanSystem.
 var sea_blocked := false
+## Plano local del río en la cámara. Solo afecta al compositor sumergido.
+var river_radius := 0.0
+var river_up := Vector3.UP
 
 # Uniforms del material del agua que definen la superficie y se replican cada frame.
 const _SYNCED_WATER_PARAMS: Array[StringName] = [
@@ -196,6 +199,14 @@ func _process_step(_delta: float) -> void:
 		return
 	for param in _SYNCED_WATER_PARAMS:
 		material.set_shader_parameter(param, water_material.get_shader_parameter(param))
+	if river_radius > 0.0:
+		var center: Vector3 = water_material.get_shader_parameter(&"planet_center")
+		material.set_shader_parameter(&"water_radius", river_radius)
+		material.set_shader_parameter(&"waterline_point", center + river_up * river_radius)
+		material.set_shader_parameter(&"waterline_normal", river_up)
+		material.set_shader_parameter(&"wave_amplitude", 0.0)
+		material.set_shader_parameter(&"wave_calm_amplitude", 0.0)
+		material.set_shader_parameter(&"shore_waves_enabled", false)
 	material.set_shader_parameter(&"sun_direction", sun_direction)
 	_apply_settings()
 	_sync_translucent_block_materials()

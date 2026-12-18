@@ -26,7 +26,7 @@ static func resolve(generator: VoxelGeneratorGraph, seg: PackedFloat32Array, hs:
 	var bank_h := float(cfg.get("bank_height", 1.5))
 	var max_cut := float(cfg.get("level_max_cut", 40.0))
 
-	# Nodos por extremo, con la misma clave que RiverWater.
+	# Nodos por extremo. El meridiano de cierre comparte la misma clave.
 	var node_of := {}
 	var dirs := PackedVector3Array()
 	var tang := PackedVector3Array()
@@ -75,6 +75,8 @@ static func resolve(generator: VoxelGeneratorGraph, seg: PackedFloat32Array, hs:
 	for i in n:
 		if indeg[i] == 0:
 			order.append(i)
+	# Guardar los nacimientos antes de consumir los grados de entrada.
+	var sources := order.duplicate()
 	var head := 0
 	while head < order.size():
 		var i := order[head]
@@ -157,12 +159,9 @@ static func resolve(generator: VoxelGeneratorGraph, seg: PackedFloat32Array, hs:
 			var o := k * 8
 			for e in 2:
 				var d := dirs[ends[k * 2 + e]]
-				var px := fposmod(atan2(-d.z, d.x) / TAU + 0.5, 1.0) * hs.x
-				var py := acos(clampf(d.y, -1.0, 1.0)) / PI * hs.y
-				# Mismo lado de la costura que el valor original, que es lo que usa el pintado.
-				px += roundf((seg[o + e * 2] - px) / hs.x) * hs.x
-				seg[o + e * 2] = px
-				seg[o + e * 2 + 1] = py
+				var pos := _hydro_pos(d, hs, seg[o + e * 2])
+				seg[o + e * 2] = pos.x
+				seg[o + e * 2 + 1] = pos.y
 	var shifts := shift.duplicate()
 	for i in n:
 		shifts[i] = absf(shifts[i])
@@ -206,13 +205,14 @@ static func resolve(generator: VoxelGeneratorGraph, seg: PackedFloat32Array, hs:
 	cut.sort()
 	print("[rivers] corte sobre terreno real (sin tope): p50 %.1f p90 %.1f p99 %.1f máx %.1f m" % [
 		cut[n / 2], cut[n * 9 / 10], cut[n * 99 / 100], cut[n - 1]])
-	# Tope del corte, propagado aguas arriba para que siga sin subir. Sin suelo en el mar: bajo él el
-	# cauce sigue tallando el fondo y la lámina no se dibuja (la cubre el océano).
+	# Nunca levantar un valle entero hasta la cota de una divisoria. Donde no sea
+	# posible limitar a la vez la excavación y el relleno, se excava la garganta.
+	var max_fill := float(cfg.get("level_max_fill", 4.0))
 	var raised := 0
 	var max_raise := 0.0
 	for idx in range(order.size() - 1, -1, -1):
 		var i := order[idx]
-		var want := tmin[i] - bank_h - max_cut
+		var want := minf(tmin[i] - bank_h - max_cut, level[i] + max_fill)
 		for b in outs[i]:
 			want = maxf(want, level[b])
 		if want > level[i]:
@@ -255,8 +255,8 @@ static func resolve(generator: VoxelGeneratorGraph, seg: PackedFloat32Array, hs:
 		var a := ends[k * 2]
 		var b := ends[k * 2 + 1]
 		diffs.append(level[a] - seg[o + 4])
-		seg[o + 4] = level[a]
-		seg[o + 5] = level[b]
+		seg[o + 4] = maxf(sea_h, level[a])
+		seg[o + 5] = maxf(sea_h, level[b])
 	diffs.sort()
 	var m2 := diffs.size()
 	var slopes := PackedFloat32Array()
@@ -271,7 +271,86 @@ static func resolve(generator: VoxelGeneratorGraph, seg: PackedFloat32Array, hs:
 		"lecho viejo p10 %.1f p50 %.1f p90 %.1f m; %d nodos con ribera levantada (máx %.1f m)") % [n,
 		calls, (Time.get_ticks_msec() - t0) / 1000.0, diffs[m2 / 10], diffs[m2 / 2], diffs[m2 * 9 / 10],
 		raised, max_raise])
+	var pool_radius := float(cfg.get("source_pool_radius", 0.0))
+	if pool_radius > 0.0:
+		# Índice local de tramos cercanos para no excavar la laguna sobre otro
+		# cauce, que puede estar a una cota muy distinta al otro lado de una loma.
+		var bucket_size := maxf(200.0, pool_radius * 6.0)
+		var buckets := {}
+		for i in n:
+			var key := Vector3i((dirs[i] * radius / bucket_size).floor())
+			if not buckets.has(key):
+				buckets[key] = []
+			buckets[key].append(i)
+		for i in sources:
+			if outs[i].is_empty():
+				continue
+			var up := dirs[i]
+			var upstream := (up - dirs[outs[i][0]]).slide(up).normalized()
+			if upstream.is_zero_approx():
+				continue
+			var key := Vector3i((up * radius / bucket_size).floor())
+			var nearby: Array[Vector3] = []
+			for x in range(-1, 2):
+				for y in range(-1, 2):
+					for z in range(-1, 2):
+						for j: int in buckets.get(key + Vector3i(x, y, z), []):
+							if j == i or up.distance_to(dirs[j]) * radius > bucket_size:
+								continue
+							for b in outs[j]:
+								nearby.append(dirs[j] * radius)
+								nearby.append(dirs[b] * radius)
+			_add_pool(generator, buf, seg, hs, radius, up, upstream,
+				maxf(sea_h, level[i]), half[i], pool_radius, nearby)
 	return seg
+
+
+## Prolongar el nacimiento aguas arriba con dos tramos de agua quieta. El más
+## ancho forma la cubeta, el otro redondea una ensenada lateral. La salida tiene
+## exactamente la cota, posición y anchura del primer tramo del río.
+static func _add_pool(generator: VoxelGeneratorGraph, buf: VoxelBuffer, seg: PackedFloat32Array,
+		hs: Vector2i, radius: float, up: Vector3, upstream: Vector3, water: float,
+		half: float, pool_radius: float, nearby: Array[Vector3]) -> void:
+	var origin := up * radius
+	var width := pool_radius * clampf(half / 5.0, 0.8, 1.25)
+	var best := INF
+	var axis := upstream
+	var bend := sin(origin.dot(Vector3(0.041, 0.073, 0.057)))
+	# Buscar una depresión abrigada. Penalizar sobre todo las orillas bajas
+	# que obligarían a levantar un dique para sostener el agua.
+	for angle: float in [0.0, -0.5, 0.5, -1.0, 1.0]:
+		var along := upstream.rotated(up, angle)
+		var center := origin + along * width * 1.6
+		var side := up.cross(along) * width
+		var cost := absf(angle) * 4.0
+		var tip := center + along * width * 0.75 + side * bend * 0.8
+		for j in range(0, nearby.size(), 2):
+			var close := Geometry3D.get_closest_points_between_segments(center, tip, nearby[j], nearby[j + 1])
+			cost += 12.0 * maxf(0.0, width + 24.0 - close[0].distance_to(close[1]))
+		for point: Vector3 in [center, center + side, center - side, center + along * width]:
+			var ground := _surface(generator, buf, point.normalized(), radius, water).x
+			var bank := ground - water - 2.0
+			cost += maxf(bank, -3.0 * bank)
+		if cost < best:
+			best = cost
+			axis = along
+	# En roca escarpada se excava una poza más pequeña. La asimetría procede
+	# de la posición, sin consumir el generador aleatorio de la partida.
+	width *= lerpf(1.0, 0.7, smoothstep(25.0, 125.0, best))
+	var center := origin + axis * (1.6 * width)
+	var inlet := center + (axis * 0.75 + up.cross(axis) * bend * 0.8) * width
+	var outlet := _hydro_pos(up, hs, hs.x * 0.5)
+	var mid := _hydro_pos(center.normalized(), hs, outlet.x)
+	var tip := _hydro_pos(inlet.normalized(), hs, mid.x)
+	seg.append_array([tip.x, tip.y, mid.x, mid.y, water, water, width * 0.7, width])
+	seg.append_array([mid.x, mid.y, outlet.x, outlet.y, water, water, width, half])
+
+
+## Mantiene la longitud desenvolvida en el lado de la costura del extremo vecino.
+static func _hydro_pos(d: Vector3, hs: Vector2i, near_x: float) -> Vector2:
+	var x := (atan2(-d.z, d.x) / TAU + 0.5) * hs.x
+	x += roundf((near_x - x) / hs.x) * hs.x
+	return Vector2(x, acos(clampf(d.y, -1.0, 1.0)) / PI * hs.y)
 
 
 ## Altura de la superficie sobre 'radius' en 'dir' (Newton sobre la SDF, que es casi una distancia

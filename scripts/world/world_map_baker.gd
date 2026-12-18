@@ -263,11 +263,9 @@ static func _input_source(fn: Object, node_id: int, port: int) -> Dictionary:
 ## Etiqueta los cuerpos de agua conectados y mide cada uno. Solo toca arrays, así que es seguro
 ## llamarla desde un hilo.
 ##
-## 'rivers' es la red de Planet.get_river_network(). Los ríos no tienen lámina propia: el lecho se
-## talla por debajo del nivel del mar y los llena la esfera del océano, así que en el mapa grueso son
-## agua unida al mar por la desembocadura. Inundando a secas salían como océano: olas de orilla contra
-## cada ribera, temporal en los tramos hondos, rumor de mar y fauna marina. Medido sobre planet_earth,
-## el 56 % de los puntos del eje de los ríos caía en el océano. Por eso se inunda en tres pasadas:
+## 'rivers' es la red de Planet.get_river_network(). Los estuarios comparten nivel con
+## el mar. Tierra adentro, una corriente puede estar muy por encima del mar y ser
+## más estrecha que un téxel. Se separan los cuerpos en tres pasadas.
 ##
 ##  1. Los cuerpos naturales, sin entrar en el alcance del tallado (_river_footprint).
 ##  2. Cada cuerpo natural recupera el agua de ese alcance que le queda cerca: el mar que rodea la
@@ -303,6 +301,11 @@ static func classify_water(map: WorldMapData, rivers: Dictionary = {}) -> void:
 
 	var river_first := next_id
 	_grow_into_footprint(map, ids, footprint, sea_norm)
+	if rivers.has("sea_radius") and not rivers.get("seg", PackedFloat32Array()).is_empty():
+		# La inundación compara con un solo nivel. Tras clasificar el océano,
+		# proyectar el calado de los tramos altos en una copia de trabajo.
+		heights = heights.duplicate()
+		_mark_upper_channels(rivers, map.size, heights, sea_norm, map.height_span, carved, footprint.texels)
 	for start in footprint.texels:
 		if heights[start] >= sea_norm or ids[start] != -1:
 			continue
@@ -310,7 +313,31 @@ static func classify_water(map: WorldMapData, rivers: Dictionary = {}) -> void:
 		next_id += 1
 
 	map.body_ids = ids
-	map.bodies = _measure_bodies(map, ids, next_id, river_first)
+	map.bodies = _measure_bodies(map, ids, next_id, river_first, heights)
+
+
+static func _mark_upper_channels(rivers: Dictionary, size: Vector2i, heights: PackedFloat32Array,
+		sea_norm: float, span: float, carved: PackedByteArray, texels: PackedInt32Array) -> void:
+	var seg: PackedFloat32Array = rivers.seg
+	var scale := Vector2(size) / Vector2(rivers.hydro_size)
+	var sea_h := float(rivers.sea_radius) - float(rivers.radius)
+	var bed := sea_norm - float(rivers.channel_depth) / span
+	for o in range(0, seg.size(), 8):
+		if seg[o + 4] <= sea_h:
+			continue
+		var a := Vector2(seg[o], seg[o + 1]) * scale
+		var b := Vector2(seg[o + 2], seg[o + 3]) * scale
+		var steps := maxi(1, ceili(a.distance_to(b) * 2.0))
+		for j in steps + 1:
+			var t := float(j) / steps
+			if lerpf(seg[o + 4], seg[o + 5], t) <= sea_h:
+				break
+			var p := a.lerp(b, t).floor()
+			var i := clampi(int(p.y), 0, size.y - 1) * size.x + posmod(int(p.x), size.x)
+			if carved[i] == 0:
+				carved[i] = 1
+				texels.append(i)
+			heights[i] = minf(heights[i], bed)
 
 
 ## Inundación iterativa desde 'start' por el agua sin etiquetar cuyo 'carved' vale 'want'. Cada téxel
@@ -1070,7 +1097,7 @@ static func _shore_sweep(dx: PackedFloat32Array, dy: PackedFloat32Array, w: int,
 ## Recorre el mapa una vez acumulando área, profundidad y centroide de cada cuerpo, y los tipa.
 ## Los ids desde 'river_first' son cauces (ver classify_water): su tipo es RIVER, mida lo que mida.
 static func _measure_bodies(map: WorldMapData, ids: PackedInt32Array,
-		count: int, river_first: int) -> Array[Dictionary]:
+		count: int, river_first: int, heights: PackedFloat32Array) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if count <= 0:
 		return out
@@ -1120,7 +1147,6 @@ static func _measure_bodies(map: WorldMapData, ids: PackedInt32Array,
 	cy.resize(count)
 	cz.resize(count)
 
-	var heights := map.heights
 	var base_radius := map.radius + map.height_min
 	var span := map.height_span
 	var i := 0

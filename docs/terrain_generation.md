@@ -1,0 +1,130 @@
+# Relieve y ríos de la Tierra
+
+El juego carga `data/graph_functions/earth_terrain_v2.tres`. Sobre el relieve continental talla
+los ríos, hunde las sendas, aplana los poblados y abre las [cuevas](caves.md). El grafo también
+produce los pesos de las menas y las sendas, y la profundidad de roca.
+
+## Continentes y montañas
+
+En `earth_terrain_base.tres` tres ruidos simplex independientes deforman las coordenadas del
+ruido continental de 10 km. Cada eje tiene dos escalas y una amplitud de 600 m. La deformación
+en 3D da continuidad al cruzar el meridiano de cierre del mapa. El perfil costero reduce la
+pendiente en torno a la cota del mar de esta Tierra, 50 m por debajo del radio de referencia.
+
+`PlanetRelief` hornea ese cálculo y las dos primeras octavas celulares de montaña. Una vez
+estabilizada la altura, `_with_ridges` añade crestas de simplex con períodos de 1400, 596 y
+254 m sobre la esfera nominal. La contribución empieza a 75 m sobre el mar y llega a su
+intensidad máxima a 340 m. La curva `140 n + 56 n²` acentúa las puntas y deja valles más
+anchos. Las cumbres pueden ganar hasta 196 m sin añadir evaluaciones de ruido por bloque.
+
+Al explorar, el generador lee las alturas y añade el detalle de la roca a 99, 41 y 17 m
+según la máscara de montaña. Los máximos de `FRACTAL_RIDGED` se restan al SDF para que las
+aristas sobresalgan. Para regenerar solo esta función se puede ejecutar
+`godot --headless --path . -s res://tools/build_terrain_v2.gd -- relief`.
+Las claves de caché de ríos, sendas, poblados y mapa incluyen también la base horneada.
+
+## Ríos
+
+La Tierra activa `water_levels` y `river_water` en `data/planet/planet_earth.json`. El
+océano cubre el tramo final. El resto del cauce tiene una superficie propia.
+
+- La hidrología calcula el drenaje sobre 1024 × 512 celdas. La lluvia pondera la cuenca
+  acumulada. A partir de 0,235 km² se admiten afluentes en las cuencas seleccionadas
+  para desembocar, de al menos 0,55 km². El caudal guía la anchura y el trazado en
+  cada confluencia. La lluvia favorece las zonas templadas húmedas. La posición de
+  los árboles se decide después de generar los ríos.
+- `RiverLevels` busca el fondo de cada valle transversalmente sobre el terreno sin
+  cuevas. Mide las dos orillas, comparte los nodos de confluencia y propaga las cotas
+  aguas abajo. Si una divisoria no permite respetar el límite de corte sin elevar el
+  cauce más de 4 m sobre su perfil, se permite una garganta más profunda.
+- Cada nodo sin afluentes aguas arriba recibe una laguna de cabecera. El radio de
+  referencia es de 30 m (`source_pool_radius`, 0 para desactivarlas). Se prueban
+  cinco orientaciones sobre el relieve y se evitan las orillas bajas y los cauces
+  vecinos. La laguna se estrecha en las pendientes fuertes. Dos tramos adicionales
+  forman la cubeta de agua tranquila y la salida hacia el cauce original.
+- `RiverField` guarda la distancia al borde en 16384 × 8192 píxeles R8 y la altura del
+  agua sobre el mar en 8192 × 4096 píxeles RF. Esta segunda imagen ocupa 128 MiB.
+  En tramos que pierden al menos 10 m y superan el 25 % de pendiente se concentra el
+  desnivel en un salto. Para que la interpolación entre píxeles tampoco remonte, se
+  propagan mínimos por las aristas de las celdas que cruza el eje del río.
+  Las cuatro esquinas de cada celda del eje central de la laguna comparten cota.
+- El tallado parte de esa superficie local, con 3,5 m de profundidad nominal en el
+  fondo plano y una ribera de 2,8 m. La ladera se empina hacia fuera hasta fundirse
+  con el terreno original. El grafo puede omitir el perfil en bloques alejados.
+- `RiverWater` descarta las celdas secas y agrupa las restantes en sectores de
+  1,5 km. Cada vértice guarda en el alfa la distancia al borde del fondo plano.
+  El shader interpola esa distancia y desvanece agua y espuma dentro de la
+  ribera, antes de que el terreno vuelva a bajar por el lado exterior. En curvas
+  y saltos se añade un vértice central para aproximar la interpolación bilineal.
+  El material anima la corriente y marca los rápidos y el pie de
+  los saltos con espuma. Las cascadas siguen el terreno, sin lámina en caída libre.
+  `RiverField.surface_at` permite consultar el agua sin recorrer la red. El mapa
+  mundial etiqueta los afluentes elevados sin modificar las alturas del terreno.
+
+## Vegetación de cuevas
+
+Las setas luminosas y el musgo usan `underground_only`. El generador de instancias
+filtra los vértices por el peso de la capa 15 (`UndergroundDepth`), calculado tras
+tallar los valles, las sendas y los poblados y antes de abrir las cuevas. Así se
+conserva la vegetación de una galería que pase bajo una ribera. El grafo
+`cave_vegetation_field.tres` solo determina la distribución de manchas de vegetación.
+
+## Comprobaciones
+
+```sh
+godot --headless --path . -s res://tests/world/test_river_profile.gd
+godot --headless --path . -s res://tests/world/test_world_map_rivers.gd
+godot --headless --path . -s res://tests/water/test_water_access.gd
+godot --headless --path . res://tests/fauna/test_shore_fish.tscn
+godot --headless --path . res://tests/planet/test_planet_definition.tscn
+godot --headless --path . res://tests/planet/benchmark_terrain.tscn
+```
+
+Las pruebas cubren el perfil de ambas orillas al nivel del mar y a 125 m de altura,
+el mapa mundial, el acceso al agua dulce y la pesca. La última escena prepara la
+Tierra con una caché propia (`bench_terrain`). Mide la mediana de tres pasadas de
+1024 bloques de 16³ por nivel de detalle, repartidos por la esfera. Comprueba cinco
+puntos por tramo en el grafo sin cuevas y en la superficie interpolada. Verifica
+la conexión y el nivel de cada laguna. Contrasta el recorte de los vértices y
+centros de los triángulos de agua con el perfil del cauce. Muestrea mallas de las dos orillas y del
+subsuelo cada 97 tramos y contrasta el filtro de profundidad con el grafo sin cuevas. La medición
+de CPU excluye el horneado, el mallado, las colisiones, la vegetación y el renderizado.
+
+## Medición del 18 de diciembre de 2026
+
+Godot 4.6 con el módulo del proyecto, en modo headless. Se comparó la versión inicial
+(`d034f767`) con el nuevo generador en la misma máquina. Cada versión utiliza su propio
+relieve en las mismas 1024 direcciones, de modo que la mezcla de biomas puede variar.
+
+| Nivel de detalle | Inicial, µs/bloque | Montañas y ríos al nivel del mar | Ríos a distintas cotas | Con lagunas |
+| --- | ---: | ---: | ---: | ---: |
+| 0 | 802,5 | 550,1 | 550,2 | 558,3 |
+| 2 | 822,9 | 571,5 | 571,1 | 579,6 |
+| 4 | 1167,7 | 705,6 | 718,1 | 717,3 |
+| 6 | 2001,5 | 970,3 | 1013,7 | 994,2 |
+
+La pendiente mediana pasó de 24° a 34° al añadir las aristas al mapa de alturas. Se compararon
+los mismos 925 513 puntos que superaban los 250 m sobre el mar antes de añadirlas, en las
+filas 1024 a 3071. Se usaron diferencias centrales ajustadas a la proyección esférica.
+La cumbre más alta del mapa quedó a 1311 m sobre el mar.
+
+Se mantuvieron los 17 256 tramos originales. Las 549 lagunas de cabecera añaden
+1098 tramos. De los 18 354 tramos, 12 682 empiezan más de 10 cm sobre el mar.
+De estos, 3064 tienen menos de 6 m de semianchura nominal en el inicio. En la superficie
+interpolada, 814 tramos pierden al menos 10 m con pendiente media del 25 % o más.
+Varios tramos consecutivos pueden formar un único salto.
+
+Se comprobaron 91 770 puntos. Todos tenían espacio para el agua,
+con una distancia firmada mínima de 0,31 m. No se detectaron remontes de más de
+5 cm entre muestras consecutivas de un tramo. La cota máxima muestreada fue de
+433,3 m sobre el mar. El horneado inicial de los ríos tardó 26,2 s y se conserva
+en caché. El recorte redujo las celdas de la malla de 321 844 a 287 427. Crear
+las mallas de agua costó 2,8 s en la carga de prueba. El recorte dejó visibles
+las 600 902 muestras dentro del cauce y ocultó las 198 688 exteriores a la ribera.
+
+En los niveles de detalle 0, 1 y 2, el filtro de vegetación de cuevas descartó los
+1 076 608 vértices muestreados a menos de 3 m de la superficie y admitió 60 217
+con más de 12 m de roca. Son candidatos previos al filtro de densidad y pendiente.
+
+Los cambios desplazan cauces, sendas y poblados. Para evaluar el mapa completo
+conviene empezar una partida nueva.

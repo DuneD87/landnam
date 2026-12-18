@@ -33,8 +33,9 @@ func sample_spawn(anchor: Vector3, profile: AmbientFaunaProfile, rng: RandomNumb
 		direction = ((_river.direction as Vector3) * ocean.radius
 			+ along * rng.randf_range(-profile.spawn_radius, profile.spawn_radius)
 			+ across * rng.randf_range(-1.0, 1.0) * minf(float(_river.half_width) * 0.7, 8.0)).normalized()
-	var surface := center() + direction * ocean.radius
-	var observer_depth := maxf(ocean.radius - anchor.distance_to(center()), 0.0)
+	var surface := center() + direction * (ocean.radius + RiverField.level_at(rivers, direction))
+	var observer_depth := maxf(maxf(ocean.radius, RiverField.surface_at(rivers, anchor - center()))
+		- anchor.distance_to(center()), 0.0)
 	var low := maxf(min_depth, observer_depth - 3.0)
 	var high := maxf(max_depth, observer_depth + 2.0)
 	return center() + direction * (surface_radius(surface) - rng.randf_range(low, high))
@@ -49,13 +50,20 @@ func _update_river(anchor: Vector3, reach: float) -> void:
 
 
 func _in_river(point: Vector3) -> bool:
+	if RiverField.surface_at(rivers, point - center()) > 0.0:
+		return true
 	if _river.is_empty():
 		return false
-	var local := (point - center()).normalized() * ocean.radius
+	var local := (point - center()).normalized() * float(rivers.get("radius", ocean.radius))
 	var a: Vector3 = _river.start
 	var ab: Vector3 = (_river.end as Vector3) - a
 	var t := clampf((local - a).dot(ab) / maxf(ab.length_squared(), 0.001), 0.0, 1.0)
 	return local.distance_to(a + ab * t) <= float(_river.half_width) + 1.0
+
+
+func surface_radius(point: Vector3) -> float:
+	var river := RiverField.surface_at(rivers, point - center())
+	return river if river > 0.0 else super.surface_radius(point)
 
 
 func water_type_at(point: Vector3) -> int:

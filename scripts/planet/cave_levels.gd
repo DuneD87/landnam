@@ -10,7 +10,7 @@ extends RefCounted
 ## - Nivel 2: la MISMA red (los mismos bordes de Voronoi sobre la esfera) a L2_DEPTH ∓ L2_DEPTH_VAR m,
 ##   más ancha. Comparte el ruido caro (el celular) con el nivel 1: cuesta un término más en la
 ##   expresión, no otro ruido.
-## - Bajadas: zonas sueltas (DESC_*, suma de senos como las bocas) donde la galería del nivel 1 baja en
+## - Bajadas: zonas sueltas (DESC_*, ruido simplex como las bocas) donde la galería del nivel 1 baja en
 ##   rampa hasta fundirse con la del nivel 2. A media bajada se allana en la sala del guardián (HALL_*):
 ##   más ancha y alta, a HALL_FRACTION de la bajada. Justo pasada la sala, en u = SEAL_U, va el sello de
 ##   obsidiana (CaveGuardian) que cierra el nivel 2 hasta que muere el guardián.
@@ -44,17 +44,15 @@ const L2_WALL_AMP := 6.5
 const L2_HEIGHT := 0.75
 
 # --- Bocas ---
-const MOUTH_WAVES := 6
-const MOUTH_WAVELENGTH := 900.0
-const MOUTH_Q0 := 2.2
-const MOUTH_Q1 := 3.6
+const MOUTH_PERIOD := 1550.0
+const MOUTH_Q0 := 0.58
+const MOUTH_Q1 := 0.84
 const MOUTH_SEED := 909
 
 # --- Bajadas al nivel 2 ---
-const DESC_WAVES := 6
-const DESC_WAVELENGTH := 1600.0
-const DESC_Q0 := 1.8
-const DESC_Q1 := 3.0
+const DESC_PERIOD := 2700.0
+const DESC_Q0 := 0.48
+const DESC_Q1 := 0.75
 const DESC_SEED := 1717
 ## Perfil de la bajada (fracción de L1 → L2 según u): HALL_FRACTION en [HALL_U0, HALL_U1] (la sala,
 ## llana), suave antes y después.
@@ -72,7 +70,6 @@ const SEAL_U := 0.64
 const DIG_LOCK_DEPTH := 72.0
 
 static var _noises: Dictionary = {}
-static var _waves: Dictionary = {}
 
 
 static func smooth(t: float) -> float:
@@ -90,41 +87,14 @@ static func hall_amount(u: float) -> float:
 	return smooth(minf((u - (HALL_U0 - HALL_EDGE)) / HALL_EDGE, ((HALL_U1 + HALL_EDGE) - u) / HALL_EDGE))
 
 
-## Las ondas de una suma de senos: [fase, dirección × número de onda] redondeadas como las escribe el
-## grafo (%.4f y %.7f), para que el espejo dé lo mismo.
-static func waves(seed: int, count: int, wavelength: float) -> Array:
-	var key := "%d_%d_%f" % [seed, count, wavelength]
-	if _waves.has(key):
-		return _waves[key]
-	var rng := RandomNumberGenerator.new()
-	rng.seed = seed
-	var k := TAU / wavelength
-	var out := []
-	for i in count:
-		var d := Vector3(rng.randfn(), rng.randfn(), rng.randfn()).normalized() * k
-		var phase := rng.randf() * TAU
-		out.append([snappedf(phase, 0.0001), Vector3(snappedf(d.x, 1e-7), snappedf(d.y, 1e-7), snappedf(d.z, 1e-7))])
-	_waves[key] = out
-	return out
+## Una octava de simplex por zona. La boca suaviza su rampa, la bajada aplica su propio
+## perfil más adelante. Los umbrales se comparten con tools/build_terrain_v2.gd.
+static func _mouth(p: Vector3) -> float:
+	return smooth((_noise("cave_mouth_noise").get_noise_3d_single(p) - MOUTH_Q0) / (MOUTH_Q1 - MOUTH_Q0))
 
 
-## La suma de senos como texto para un nodo Expression con entradas px, py, pz.
-static func waves_expression(seed: int, count: int, wavelength: float) -> String:
-	var terms := PackedStringArray()
-	for w in waves(seed, count, wavelength):
-		var d: Vector3 = w[1]
-		# Sin menos unario: el parser de Expression no lo admite.
-		terms.append("sin(%.4f%s%.7f*px%s%.7f*py%s%.7f*pz)" % [w[0],
-			"-" if d.x < 0 else "+", absf(d.x), "-" if d.y < 0 else "+", absf(d.y),
-			"-" if d.z < 0 else "+", absf(d.z)])
-	return "+".join(terms)
-
-
-static func _wave_sum(seed: int, count: int, wavelength: float, p: Vector3) -> float:
-	var s := 0.0
-	for w in waves(seed, count, wavelength):
-		s += sin(float(w[0]) + (w[1] as Vector3).dot(p))
-	return s
+static func _descent(p: Vector3) -> float:
+	return clampf((_noise("cave_descent_noise").get_noise_3d_single(p) - DESC_Q0) / (DESC_Q1 - DESC_Q0), 0.0, 1.0)
 
 
 ## Las FastNoise2 del grafo de cuevas (las mismas instancias de recurso): túneles, serpenteo y hondura.
@@ -170,8 +140,8 @@ static func gallery_distance(local: Vector3) -> float:
 static func fields(local: Vector3) -> Dictionary:
 	var p := _proj(local)
 	var n := _noise("cave_depth_noise").get_noise_3d_single(p)
-	var m := smooth((_wave_sum(MOUTH_SEED, MOUTH_WAVES, MOUTH_WAVELENGTH, p) - MOUTH_Q0) / (MOUTH_Q1 - MOUTH_Q0))
-	var q := clampf((_wave_sum(DESC_SEED, DESC_WAVES, DESC_WAVELENGTH, p) - DESC_Q0) / (DESC_Q1 - DESC_Q0), 0.0, 1.0)
+	var m := _mouth(p)
+	var q := _descent(p)
 	var u := q * (1.0 - m)
 	var g := descent_profile(u)
 	var c2 := L2_DEPTH - L2_DEPTH_VAR * n
@@ -182,8 +152,8 @@ static func fields(local: Vector3) -> Dictionary:
 ## u de la bajada en [local] (0 fuera de toda bajada).
 static func descent_u(local: Vector3) -> float:
 	var p := _proj(local)
-	var m := smooth((_wave_sum(MOUTH_SEED, MOUTH_WAVES, MOUTH_WAVELENGTH, p) - MOUTH_Q0) / (MOUTH_Q1 - MOUTH_Q0))
-	var q := clampf((_wave_sum(DESC_SEED, DESC_WAVES, DESC_WAVELENGTH, p) - DESC_Q0) / (DESC_Q1 - DESC_Q0), 0.0, 1.0)
+	var m := _mouth(p)
+	var q := _descent(p)
 	return q * (1.0 - m)
 
 
