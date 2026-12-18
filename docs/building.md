@@ -719,6 +719,54 @@ La sombra también: el recorte se hace en las pasadas de sombra (`shadow_silhoue
 - **Fuera del recorte.** Iconos, miniaturas, el guardado y el poblado lejano siguen con el `.tres`
   original.
 
+## Formas de colisión
+
+En una grid estática, los cubos son cajas fusionadas dentro de un `StaticBody3D` de la grid. Cada pieza
+con otra forma (rampa, paja, losa, casco…) es un `StaticBody3D` propio, hijo del planeta. En una grid
+dinámica todo es un `CollisionShape3D` dentro del `DynamicGridBody`.
+
+**Por lotes** (`GridBase.batch_shapes`). Jolt rehace el compuesto entero de un cuerpo cada vez que se le
+pone, quita o mueve una forma, así que llenar de una en una un cuerpo con N formas cuesta N². Fuera del
+espacio de física no rehace nada, y al volver lo monta una vez. Por eso, mientras dura una edición, el
+cuerpo de las formas de la grid sale del espacio:
+
+- **Cuándo.** Al poner, quitar, desprender o enganchar un bloque, en `begin/end_batch_edit` y
+  `begin/end_bulk_edit`, al mallar (`rebuild_mesh`, `rebuild_chunk`, `finish_prepared_build`), al cargar,
+  al vaciar y al pasar de estática a dinámica.
+- **Cómo.** `hold_shapes` y `release_shapes`, contados por cuerpo, porque las grids de un barco comparten
+  el suyo. El cuerpo de una grid estática se retiene en cuanto nace con su primera caja. Al volver
+  conserva la velocidad.
+- **Bajas.** Los nodos que se quitan salen del árbol en el acto (`_drop_node`). Con `queue_free` a secas
+  se irían al final del fotograma, con el cuerpo ya devuelto al espacio.
+- **Lo que no cambia.** Las piezas sueltas de las grids estáticas siguen en cuerpos propios: 3.630
+  cuerpos estáticos sueltos cuestan 39 ms de alta y 0,1 ms quitar uno. Meterlos en el cuerpo de la grid
+  no ahorra casi nada y hace caro editarlo.
+
+Medido el 2026-12-18 sin ventana (`build/grid_bodies/ship_ab.tscn`): un barco de 2.151 bloques (1.329
+formas) en un `DynamicGridBody`.
+
+| | Forma a forma | Por lotes |
+|---|---|---|
+| Levantarlo (edición masiva) | 450 ms | 64 ms |
+| Cargarlo de la partida | 455 ms | 66 ms |
+| Impacto que rompe 250 bloques | 63 ms | 6,3 ms |
+| Poner un bloque | 1,7 ms | 1,4 ms |
+
+En el juego, `gridshapes off` vuelve a lo de antes para comparar. Lo nota la siguiente carga
+(«Restauradas N grids en X ms» en el log) y el siguiente impacto (`damage <J>` dice cuánto tardó).
+
+### Pendiente en las grids
+
+Del análisis del 2026-12-18 sobre `cave_test` (13.567 bloques, `grid.json` de 13 MB):
+
+- **Guardado compacto.** Unos 977 B por bloque: cada uno guarda el transform entero, que sale de la celda
+  y el giro. El giro como índice de 0 a 23 y una lista de materiales, leyendo aún el formato viejo.
+- **Carga en bloque.** Rellenar `_blocks` de golpe y mallar en hilos, sin `place_block` uno a uno.
+- **Más caras ocultas.** Rampa contra rampa, rampa contra cubo y losa contra losa: hoy solo tapa un cubo.
+- **Distancia.** El relieve sigue marchando lejos (también en profundidad y sombra) y las bases del jugador
+  no tienen malla lejana.
+- **Caras fusionadas (greedy).** Choca con los bordes del relieve y con el tinte de daño por bloque.
+
 ## Comprobaciones
 
 ```sh

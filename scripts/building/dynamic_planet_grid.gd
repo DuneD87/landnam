@@ -25,6 +25,7 @@ func setup_from_static_shared(id: String, planet: Node3D, static_grid: PlanetGri
 	_owns_body = false
 	body_id = shared_body.get_meta("grid_id")
 
+	_begin_shape_edit()
 	var all_blocks := static_grid.get_all_blocks()
 	for grid_pos: Vector3i in all_blocks:
 		var info: Dictionary = all_blocks[grid_pos]
@@ -52,6 +53,7 @@ func setup_from_static_shared(id: String, planet: Node3D, static_grid: PlanetGri
 	_migrate_props_from(static_grid)
 	static_grid.clear()
 	rebuild_mesh()
+	_end_shape_edit()
 	_body.register_grid(self)
 	_update_mass()
 	block_placed.connect(_body.on_block_placed.bind(self))
@@ -100,6 +102,10 @@ func _get_mesh_parent() -> Node3D:
 
 func _get_collision_parent() -> Node3D:
 	return _body
+
+
+func _existing_shape_body() -> CollisionObject3D:
+	return _body if _mesh_parent_alive() else null
 
 
 func _mesh_parent_alive() -> bool:
@@ -289,6 +295,7 @@ func deserialize(id: String, planet: Node3D, data: Dictionary, shared_body: Dyna
 			mesh_materials[mat_id] = load(path)
 
 	_suppress_rebuild = true
+	_begin_shape_edit()
 	var blocks_data: Dictionary = data.get("blocks", {})
 	for key in blocks_data:
 		var parts := (key as String).split(",")
@@ -327,3 +334,4 @@ func deserialize(id: String, planet: Node3D, data: Dictionary, shared_body: Dyna
 		block_removed.connect(_body.on_block_removed.bind(self))
 	_update_mass()
 	rebuild_mesh()
+	_end_shape_edit()

@@ -231,6 +231,10 @@ func _get_mesh_parent() -> Node3D:
 	return planet_node
 
 
+func _existing_shape_body() -> CollisionObject3D:
+	return _collision_body if _collision_body and is_instance_valid(_collision_body) else null
+
+
 func _get_collision_parent() -> Node3D:
 	if _collision_body and is_instance_valid(_collision_body):
 		return _collision_body
@@ -377,6 +381,7 @@ func deserialize(id: String, planet: Node3D, data: Dictionary) -> void:
 			push_warning("[PlanetGrid] Material resource not found: %s" % path)
 
 	_suppress_rebuild = true
+	_begin_shape_edit()
 	var blocks_data: Dictionary = data.get("blocks", {})
 	for key in blocks_data:
 		var parts := (key as String).split(",")
@@ -408,3 +413,4 @@ func deserialize(id: String, planet: Node3D, data: Dictionary) -> void:
 
 	_deserialize_props(data.get("props", {}))
 	rebuild_mesh()
+	_end_shape_edit()

@@ -44,6 +44,7 @@ func get_save_data() -> Dictionary:
 
 
 func restore_save_data(data: Dictionary) -> void:
+	var t0 := Time.get_ticks_usec()
 	BlueprintSite.clear_all(get_tree())
 	clear_all()
 
@@ -121,7 +122,8 @@ func restore_save_data(data: Dictionary) -> void:
 			(grid as DynamicPlanetGrid)._body.update_mass_from_grids()
 
 	BlueprintSite.restore_all(get_tree(), data.get("sites", []))
-	print("[GridManager] Restauradas %d grids (%d cuerpos sobrantes descartados)" % [_grids.size(), dropped])
+	print("[GridManager] Restauradas %d grids en %.0f ms (%d cuerpos sobrantes descartados; formas por lotes: %s)" % [
+		_grids.size(), (Time.get_ticks_usec() - t0) / 1000.0, dropped, "sí" if GridBase.batch_shapes else "no"])
 
 
 ## True si un cuerpo dinámico guardado no merece volver al mundo: vacío (se quedaban cayendo bajo
@@ -855,6 +857,8 @@ func convert_to_dynamic(grid_id: String) -> Array:
 
 
 func _migrate_blocks_to_dynamic(dyn: DynamicPlanetGrid, static_grid: PlanetGrid, body: DynamicGridBody) -> void:
+	# Las formas entran en el cuerpo sin que Jolt rehaga su compuesto con cada una (GridBase.hold_shapes).
+	dyn._begin_shape_edit()
 	var all_blocks := static_grid.get_all_blocks()
 	for grid_pos: Vector3i in all_blocks:
 		var info: Dictionary = all_blocks[grid_pos]
@@ -883,6 +887,7 @@ func _migrate_blocks_to_dynamic(dyn: DynamicPlanetGrid, static_grid: PlanetGrid,
 	static_grid.clear()
 	body.register_grid(dyn)
 	dyn.rebuild_mesh()
+	dyn._end_shape_edit()
 
 func _register_grid(grid: GridBase, planet: Node3D, grid_id: String) -> void:
 	if not _planet_grids.has(planet):

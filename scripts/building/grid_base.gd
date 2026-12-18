@@ -45,6 +45,20 @@ var _mesh_serial: Dictionary = {}
 ## Sube al vaciar la grid: lo que estuviera en vuelo se descarta.
 var _mesh_epoch: int = 0
 
+## Jolt rehace el compuesto ENTERO de un cuerpo cada vez que se le pone, quita o mueve una forma: llenar
+## de una en una un cuerpo con N formas cuesta N² (un barco de 1.500 formas, 330 ms al cargarlo; quitarle
+## 250 bloques de un impacto, 63 ms). Fuera del espacio de física no rehace nada y al volver lo monta una
+## vez (13 y 7 ms). Mientras dura una edición, el cuerpo de las formas de la grid sale del espacio
+## (hold_shapes). A false, como antes (A/B, consola: gridshapes).
+static var batch_shapes := true
+## Cuerpos fuera del espacio por una edición: id de instancia → {count, space}. Varias grids comparten
+## cuerpo (las de un barco): sale con la primera y vuelve con la última.
+static var _shape_holds: Dictionary = {}
+## Ediciones abiertas en esta grid y el cuerpo que retiene.
+var _shape_edit_depth := 0
+var _held_body: CollisionObject3D = null
+var _bulk_shape_edit := false
+
 ## Sube en cada alta o baja de bloque. Los análisis que corren en worker guardan el valor al
 ## lanzarse y lo comparan al aplicar: si cambió, el resultado es viejo. Comparar unos enteros en
 ## lugar de revisar celda a celda, que a 18.000 bloques se come el frame del corte.
@@ -98,6 +112,80 @@ func _create_prop_anchor(_key: String, _anchor_local: Transform3D, _collider_siz
 func _prop_anchor_transform(anchor_local: Transform3D) -> Transform3D:
 	return anchor_local
 
+## El cuerpo que lleva las formas de la grid si ya existe, sin crearlo (subclases).
+func _existing_shape_body() -> CollisionObject3D:
+	return null
+
+
+## Saca [body] del espacio de física hasta el release_shapes que lo empareje: los cambios de formas de
+## mientras no rehacen su compuesto. Anidable y compartido entre grids.
+static func hold_shapes(body: CollisionObject3D) -> void:
+	if body == null or not is_instance_valid(body):
+		return
+	var id := body.get_instance_id()
+	var entry: Dictionary = _shape_holds.get(id, {})
+	if entry.is_empty():
+		var space := PhysicsServer3D.body_get_space(body.get_rid())
+		entry = {"count": 0, "space": space}
+		if space.is_valid():
+			PhysicsServer3D.body_set_space(body.get_rid(), RID())
+		_shape_holds[id] = entry
+	entry["count"] += 1
+
+
+## Devuelve [body] a su espacio cuando se cierra la última retención: Jolt monta su forma una vez.
+static func release_shapes(body: CollisionObject3D) -> void:
+	if body == null:
+		return
+	var id := body.get_instance_id()
+	var entry: Dictionary = _shape_holds.get(id, {})
+	if entry.is_empty():
+		return
+	entry["count"] -= 1
+	if entry["count"] > 0:
+		return
+	_shape_holds.erase(id)
+	# Si mientras tanto salió del árbol, al volver a entrar ya se pone su espacio él solo.
+	if (entry["space"] as RID).is_valid() and is_instance_valid(body) and body.is_inside_tree() \
+			and not body.is_queued_for_deletion():
+		PhysicsServer3D.body_set_space(body.get_rid(), body.get_world_3d().space)
+
+
+## Abre una edición de las formas de la grid (anidable): el cuerpo sale del espacio hasta cerrarla.
+func _begin_shape_edit() -> void:
+	_shape_edit_depth += 1
+	_ensure_shape_hold()
+
+
+func _end_shape_edit() -> void:
+	_shape_edit_depth = maxi(0, _shape_edit_depth - 1)
+	if _shape_edit_depth == 0 and _held_body != null:
+		release_shapes(_held_body)
+		_held_body = null
+
+
+## Con una edición abierta, retiene el cuerpo en cuanto exista (el de una grid estática nace con su
+## primera caja).
+func _ensure_shape_hold() -> void:
+	if not batch_shapes or _shape_edit_depth == 0 or _held_body != null:
+		return
+	var body := _existing_shape_body()
+	if body != null:
+		_held_body = body
+		hold_shapes(body)
+
+
+## Quita un nodo del árbol en el acto y lo libera después. Con queue_free solo, su forma se iría al final
+## del fotograma, con la edición ya cerrada y el cuerpo otra vez en el espacio.
+static func _drop_node(node: Node) -> void:
+	if node == null or not is_instance_valid(node):
+		return
+	var parent := node.get_parent()
+	if parent != null:
+		parent.remove_child(node)
+	node.queue_free()
+
+
 ## Hook tras colocar un bloque, para lógica específica de la subclase.
 func _on_block_placed_hook(_grid_pos: Vector3i) -> void:
 	pass
@@ -140,6 +228,14 @@ func place_block(grid_pos: Vector3i, block_data: BlockData, rotation_basis: Basi
 
 	if _blocks.has(grid_pos):
 		return false
+	_begin_shape_edit()
+	var placed := _place_block(grid_pos, block_data, rotation_basis, world_transform, material_id, mirror_data)
+	_end_shape_edit()
+	return placed
+
+
+func _place_block(grid_pos: Vector3i, block_data: BlockData, rotation_basis: Basis, world_transform: Transform3D,
+	material_id: String, mirror_data: Dictionary) -> bool:
 	var naval_shape: Dictionary = mirror_data.get("naval_shape", {})
 	if not naval_shape.is_empty():
 		block_data = NavalHullMesh.block_data(block_data, naval_shape)
@@ -213,12 +309,16 @@ static func _apply_collision_mirror(node: Node3D, mirror_data: Dictionary) -> vo
 func remove_block(grid_pos: Vector3i) -> Dictionary:
 	if not _blocks.has(grid_pos):
 		return {}
+	_begin_shape_edit()
+	var info := _remove_block(grid_pos)
+	_end_shape_edit()
+	return info
 
+
+func _remove_block(grid_pos: Vector3i) -> Dictionary:
 	# Copia: el diccionario del bloque puede estar leyéndolo un hilo de mallado (ChunkMeshJobs).
 	var info: Dictionary = _blocks[grid_pos].duplicate()
-	var node: Node3D = info["node"]
-	if node and is_instance_valid(node):
-		node.queue_free()
+	_drop_node(info["node"])
 
 	var detached: Array = []
 	var detached_data: Array = []
@@ -251,6 +351,7 @@ func detach_block(grid_pos: Vector3i) -> Dictionary:
 	if not _blocks.has(grid_pos):
 		return {}
 
+	_begin_shape_edit()
 	var info: Dictionary = _blocks[grid_pos]
 	_blocks.erase(grid_pos)
 	var chunk := _chunk_of(grid_pos)
@@ -263,6 +364,7 @@ func detach_block(grid_pos: Vector3i) -> Dictionary:
 	_on_block_removed_hook(info)
 	_request_rebuild(grid_pos)
 	block_removed.emit(grid_pos)
+	_end_shape_edit()
 	return info
 
 
@@ -270,7 +372,12 @@ func detach_block(grid_pos: Vector3i) -> Dictionary:
 func attach_block(grid_pos: Vector3i, info: Dictionary) -> void:
 	if info.is_empty() or _blocks.has(grid_pos):
 		return
+	_begin_shape_edit()
+	_attach_block(grid_pos, info)
+	_end_shape_edit()
 
+
+func _attach_block(grid_pos: Vector3i, info: Dictionary) -> void:
 	_blocks[grid_pos] = info
 	var chunk := _chunk_of(grid_pos)
 	if not _chunk_blocks.has(chunk):
@@ -397,9 +504,7 @@ func remove_prop(key: String) -> Dictionary:
 	if not _props.has(key):
 		return {}
 	var info: Dictionary = _props[key]
-	var node: Node3D = info["node"]
-	if node and is_instance_valid(node):
-		node.queue_free()
+	_drop_node(info["node"])
 	_props.erase(key)
 	props_changed.emit()
 	return info
@@ -439,6 +544,9 @@ func _deserialize_props(props_data: Dictionary) -> void:
 ## Suspende los rebuilds de mesh durante una edición masiva de bloques.
 func begin_bulk_edit() -> void:
 	_suppress_rebuild = true
+	if not _bulk_shape_edit:
+		_bulk_shape_edit = true
+		_begin_shape_edit()
 
 ## Termina la edición masiva y reconstruye todos los chunks de una vez. Con [now] a false no reconstruye
 ## ninguno: devuelve los chunks para reconstruirlos con rebuild_chunk de uno en uno, repartidos en
@@ -449,12 +557,17 @@ func end_bulk_edit(now: bool = true) -> Array:
 	if now:
 		for chunk: Vector3i in chunks:
 			_rebuild_chunk_now(chunk)
+	if _bulk_shape_edit:
+		_bulk_shape_edit = false
+		_end_shape_edit()
 	return chunks
 
 
 ## Reconstruye la malla y la colisión de un chunk (de los que devuelve end_bulk_edit(false)).
 func rebuild_chunk(chunk: Vector3i) -> void:
+	_begin_shape_edit()
 	_rebuild_chunk_now(chunk)
+	_end_shape_edit()
 
 
 ## Alta inicial de una grid vacía mediante place_block. Esa ruta ya mantuvo el índice,
@@ -464,25 +577,31 @@ func finish_prepared_build(count: int, prepared: Dictionary) -> void:
 		end_bulk_edit()
 		return
 	_suppress_rebuild = false
+	_begin_shape_edit()
 	for chunk: Vector3i in _chunk_blocks:
 		var mesh := ChunkMeshBuilder.commit_surfaces(prepared[chunk].surfaces, mesh_materials)
 		_install_chunk(chunk, mesh, prepared[chunk].boxes)
+	_end_shape_edit()
+	if _bulk_shape_edit:
+		_bulk_shape_edit = false
+		_end_shape_edit()
 
 
 ## Acumula los rebuilds de las ediciones siguientes en vez de ejecutarlos uno a uno. A diferencia
 ## de begin_bulk_edit, al cerrar solo se reconstruyen los chunks tocados, no la grid entera.
 func begin_batch_edit() -> void:
 	_batch_depth += 1
+	_begin_shape_edit()
 
 ## Cierra el batch y reconstruye de una vez los chunks marcados.
 func end_batch_edit() -> void:
 	_batch_depth = maxi(0, _batch_depth - 1)
-	if _batch_depth > 0:
-		return
-	var dirty := _dirty_chunks
-	_dirty_chunks = {}
-	for chunk: Vector3i in dirty:
-		_rebuild_chunk(chunk)
+	if _batch_depth == 0:
+		var dirty := _dirty_chunks
+		_dirty_chunks = {}
+		for chunk: Vector3i in dirty:
+			_rebuild_chunk(chunk)
+	_end_shape_edit()
 
 
 ## Chunk (coordenadas de chunk) al que pertenece una celda.
@@ -562,8 +681,10 @@ func _request_rebuild(grid_pos: Vector3i) -> void:
 
 ## Rebuild completo: resincroniza chunks, volumen y masa desde _blocks y reconstruye todos.
 func rebuild_mesh() -> void:
+	_begin_shape_edit()
 	for chunk: Vector3i in _resync_chunks():
 		_rebuild_chunk_now(chunk)
+	_end_shape_edit()
 
 
 ## Resincroniza chunks, volumen y masa desde _blocks y quita las mallas de los chunks vacíos. Devuelve
@@ -683,6 +804,8 @@ func _install_colliders(chunk: Vector3i, boxes: Array[Dictionary]) -> void:
 	if boxes.is_empty() or not parent:
 		_free_chunk_colliders(chunk)
 		return
+	# El cuerpo de una grid estática nace con su primera caja, ya con la edición abierta.
+	_ensure_shape_hold()
 
 	var existing: Array = _chunk_colliders.get(chunk, [])
 	var shapes: Array = []
@@ -703,16 +826,14 @@ func _install_colliders(chunk: Vector3i, boxes: Array[Dictionary]) -> void:
 		shapes.append(collider)
 
 	for i in range(shapes.size(), existing.size()):
-		if is_instance_valid(existing[i]):
-			existing[i].queue_free()
+		_drop_node(existing[i])
 
 	_chunk_colliders[chunk] = shapes
 
 
 func _free_chunk_colliders(chunk: Vector3i) -> void:
 	for collider: CollisionShape3D in _chunk_colliders.get(chunk, []):
-		if is_instance_valid(collider):
-			collider.queue_free()
+		_drop_node(collider)
 	_chunk_colliders.erase(chunk)
 
 
@@ -913,17 +1034,13 @@ func distance_to(world_pos: Vector3) -> float:
 
 
 func clear() -> void:
+	_begin_shape_edit()
 	for grid_pos in _blocks.keys():
-		var info: Dictionary = _blocks[grid_pos]
-		var node: Node3D = info["node"]
-		if node and is_instance_valid(node):
-			node.queue_free()
+		_drop_node(_blocks[grid_pos]["node"])
 	_blocks.clear()
 
 	for key: String in _props:
-		var prop_node: Node3D = _props[key]["node"]
-		if prop_node and is_instance_valid(prop_node):
-			prop_node.queue_free()
+		_drop_node(_props[key]["node"])
 	_props.clear()
 	props_changed.emit()
 
@@ -939,6 +1056,7 @@ func clear() -> void:
 	_batch_depth = 0
 	_total_volume = 0.0
 	_total_mass = 0.0
+	_end_shape_edit()
 
 func is_same_origin_basis(other: GridBase) -> bool:
 	return false

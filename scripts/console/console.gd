@@ -396,6 +396,7 @@ func _register_commands() -> void:
 		func() -> PackedStringArray: return PackedStringArray(["on", "off", "aves", "tierra", "agua"])))
 	_add(ConsoleCommand.new("perf", "perf [on|off]", "CON_HELP_PERF", _cmd_perf))
 	_add(ConsoleCommand.new("grids", "grids", "CON_HELP_GRIDS", _cmd_grids))
+	_add(ConsoleCommand.new("gridshapes", "gridshapes [on|off]", "CON_HELP_GRIDSHAPES", _cmd_gridshapes))
 	_add(ConsoleCommand.new("relief", "relief [debug|probe|gain <x>|cos <x>]", "CON_HELP_RELIEF", _cmd_relief, 0,
 		func() -> PackedStringArray: return PackedStringArray(["debug", "probe", "gain", "cos"])))
 	_add(ConsoleCommand.new("scale", "scale [0.25-2.0]", "CON_HELP_SCALE", _cmd_scale))
@@ -1540,6 +1541,15 @@ func _cmd_wake(args: PackedStringArray) -> String:
 		"ON" if GridManager.wake_enabled else "OFF", GridManager.wake_stat_wakes, GridManager.wake_stat_points])
 
 
+## A/B de GridBase.batch_shapes: con off, cada forma que entra o sale de un cuerpo de grid rehace su
+## compuesto en Jolt, como antes. Lo notan una carga de partida y los impactos (damage dice cuánto tardó).
+func _cmd_gridshapes(args: PackedStringArray) -> String:
+	if not args.is_empty():
+		GridBase.batch_shapes = args[0].to_lower() in ["on", "1", "true"]
+	return _paint(COLOR_OK if GridBase.batch_shapes else COLOR_MUTED, tr("CON_GRIDSHAPES") % [
+		"ON" if GridBase.batch_shapes else "OFF"])
+
+
 func _cmd_spray(args: PackedStringArray) -> String:
 	if not args.is_empty():
 		OceanSpray.enabled = args[0].to_lower() in ["on", "1", "true"]
@@ -1942,13 +1952,15 @@ func _cmd_damage(args: PackedStringArray) -> String:
 		return _paint(COLOR_ERR, tr("CON_USAGE") % "damage [joules]")
 
 	var energy := maxf(args[0].to_float(), 0.0)
+	var t0 := Time.get_ticks_usec()
 	grid.begin_batch_edit()
 	var result: Dictionary = grid.damage_sphere(point, energy)
 	grid.end_batch_edit()
+	var ms := (Time.get_ticks_usec() - t0) / 1000.0
 
 	var destroyed: int = (result["destroyed"] as Array).size()
 	var out := _paint(COLOR_OK, tr("CON_DAMAGE_DONE") % [energy, grid.grid_id, str(cell), destroyed,
-		int(result.get("damaged", 0)), result["spent"]])
+		int(result.get("damaged", 0)), result["spent"]]) + _paint(COLOR_MUTED, "  %.1f ms" % ms)
 	if grid.has_block(cell):
 		out += "\n" + _damage_report(grid, cell)
 	return out
