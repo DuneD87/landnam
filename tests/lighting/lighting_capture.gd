@@ -91,7 +91,8 @@ var _only_views: PackedStringArray = []
 var _only_times: PackedStringArray = []
 var _weather := ""
 var _day := -1.0
-var _no_clouds_effect: Object
+var _atmo_effect: PlanetAtmosphere
+var _weather_overrides := {}
 var _main: Node
 var _sun_ctrl: Node
 var _earth: Node
@@ -144,18 +145,23 @@ func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--debug-draw="):
 			get_viewport().debug_draw = int(arg.substr(13)) as Viewport.DebugDraw
-	if "--no-clouds" in OS.get_cmdline_user_args():
-		var ctrl := _earth.get_node_or_null("PlanetAtmosphereController")
-		if ctrl != null and ctrl.get("effect") != null:
-			_no_clouds_effect = ctrl.effect
-			# Después del WeatherController, que las enciende en su _process.
-			process_priority = 1000
+	var ctrl := _earth.get_node_or_null("PlanetAtmosphereController")
+	if ctrl != null:
+		_atmo_effect = ctrl.get("effect")
 	for arg in OS.get_cmdline_user_args():
-		if arg.begins_with("--atmo="):
-			var effect: Object = _earth.get_node("PlanetAtmosphereController").get("effect")
+		if arg.begins_with("--atmo=") and _atmo_effect != null:
 			for pair in arg.substr(7).split(","):
 				var kv := pair.split(":")
-				effect.set(kv[0], str_to_var(kv[1]))
+				var prop := StringName(kv[0])
+				var value: Variant = str_to_var(kv[1])
+				_atmo_effect.set(prop, value)
+				# El clima restablece la agrupación y las propiedades del evento cada frame.
+				if prop == &"cloud_group_strength" or prop in PlanetAtmosphere.WEATHER_DRIVEN_PROPERTIES:
+					_weather_overrides[prop] = value
+	if "--no-clouds" in OS.get_cmdline_user_args():
+		_weather_overrides[&"clouds_enabled"] = false
+	# Aplicar las opciones de la captura después del WeatherController.
+	process_priority = 1000
 	_player = _main.get_node("Player")
 
 	_camera = Camera3D.new()
@@ -178,8 +184,9 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	if _no_clouds_effect != null:
-		_no_clouds_effect.set(&"clouds_enabled", false)
+	if _atmo_effect != null:
+		for prop in _weather_overrides:
+			_atmo_effect.set(prop, _weather_overrides[prop])
 
 
 ## Busca en el mapa del planeta orillas templadas con la luna a media altura y lista las mejores.

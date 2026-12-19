@@ -2,9 +2,9 @@
 
 **Opciones → Gráficos → Calidad de la atmósfera** controla la resolución de la dispersión del aire
 (Rayleigh/Mie y perspectiva aérea) y de los rayos de luz. **Las nubes, sus sombras, la niebla y la
-aurora se calculan siempre a resolución completa**, con sus algoritmos y jitter originales. Las
-nubes, además, se filtran y con la escala de render por debajo del 100 % van por encima de ella
-(ver [Capa de nubes](#capa-de-nubes)). El ajuste de pasos de las nubes sigue siendo independiente:
+aurora mantienen la resolución interna de la escena**. Las nubes se filtran y pueden aumentar su
+resolución por separado (ver [Capa de nubes](#capa-de-nubes)). El ajuste de pasos de las nubes
+sigue siendo independiente.
 
 | Calidad | Resolución del aire y rayos | Píxeles respecto a completa |
 |---------|----------------------------|----------------------------|
@@ -22,8 +22,8 @@ de FPS: nubes, niebla, composición, bordes y el resto de la escena mantienen su
 La dispersión del aire se expresa como `color_final = color_escena * transmisión + luz`.
 El pase reducido guarda solo estos coeficientes suaves en dos imágenes RGBA16F por vista.
 El pase completo aplica las sombras de nube al color de escena, reconstruye la luz y transmisión
-del aire con cuatro muestras, y marcha las nubes, aurora y niebla por píxel. Después aplica Purkinje
-y compone el agua. Se mantienen el color, las estrellas, el sol, las texturas y las siluetas
+del aire con cuatro muestras, filtra la capa de nubes y calcula la aurora y la niebla por píxel.
+Después aplica Purkinje y compone el agua. Se mantienen el color, las estrellas, el sol, las texturas y las siluetas
 originales. Las imágenes admiten resoluciones impares y se recrean al cambiar tamaño, calidad
 o número de vistas.
 
@@ -67,6 +67,13 @@ perspectiva aérea y la transmitancia (RGBA16F), y la transmitancia en crudo par
 rayos más la guía (RG16F). Los píxeles bajo el agua siguen marchando sus nubes en el pase
 completo, porque su rayo se refracta.
 
+Con el margen predeterminado de 1,5 y la capa a escala 1, cuatro lecturas bilineales por textura
+a medio texel reproducen el filtro 3×3 en cielo abierto. La guía de las nubes vale −1 para el cielo,
+entre 0 y 60000 para la geometría y 64000 para texels inválidos. Este último valor queda fuera de
+la tolerancia del 3 % incluso a la distancia máxima. Solo el cielo puede dar una media de −1.
+Si hay un vecino distinto, si el píxel toca el borde de pantalla o si cambia el filtro o la escala,
+se calculan los pesos individuales solo dentro de la huella del filtro.
+
 Cuando la cámara está por debajo de las nubes, `before_clouds` compara la profundidad del
 relieve con la distancia vertical a la base de las nubes. Si ni la muestra más lejana que
 admitiría el filtro puede llegar a esa base, se omiten tanto el recorrido como el filtrado.
@@ -75,9 +82,9 @@ La capa guarda un texel transparente con su profundidad para que los vecinos pue
 Se excluyen de este atajo el cielo, el agua refractada y las distancias desde 57 km.
 En el lado nocturno se evita también calcular la sombra donde el aporte diurno ya es cero.
 
-Con la escala de render por debajo del 100 %, la capa va además a una resolución intermedia:
-`cloud_resolution_boost` es la fracción del camino entre la resolución interna y la de salida
-(0 a 1; lo que pase de 1 cuenta como 1), con un tope del doble por eje. Vale 0,35: al 65 % sobre
+Con la escala de render por debajo del 100 %, `cloud_resolution_boost` permite subir la resolución
+de la capa. Indica la fracción del camino entre la resolución interna y la de salida (0 a 1), con un
+tope del doble por eje. Por defecto vale 0. Con 0,35 al 65 % sobre
 3840×2160, la escena va a 2496×1404 y las nubes a 2966×1668 (antes, con 1,5, iban a la de salida:
 2,4 veces los píxeles de la escena). Con 0,5, al 75 % sobre 1920×1080, la escena va a 1440×810
 y las nubes a 1680×945. Cada texel marcha su propio rayo, con su jitter y su huella para el LOD, pero
@@ -97,10 +104,43 @@ En `clouds_up`, la desviación del laplaciano de toda la imagen, que mide el gra
 pasos sin filtro, 8,2 con filtro, 7,2 con 24 pasos y filtro, y 7,2 con 40. A simple vista, 24
 pasos ya no muestran el rayado que quedaba con 10.
 
-Con el rayo ya casi opaco (transmitancia acumulada por debajo de `CLOUD_LIGHT_REUSE_TRANS`, 0,3)
-`march_clouds` reutiliza el espesor óptico hacia la luz de la muestra anterior en vez de marchar
-otros `cloud_light_steps` pasos: lo que queda aporta como mucho ese 30 % y la muestra contigua de
-la misma nube tiene casi la misma sombra.
+### Relieve y coste de las nubes
+
+El canal B de la misma lectura de detalle aporta ruido Worley a los contornos. La luz difusa
+disminuye con la densidad local y con la fracción de nube que queda por encima. La vista y la
+sombra comparten una inclinación fija en la dirección del viento. Antes, tras una hora con
+`cloud_wind_speed = 0.025`, la cima y la base llegaban a separarse 40,5 unidades de ruido.
+Ahora avanzan juntas y la diferencia se mantiene en 0,45 unidades.
+
+Las celdas que ni con la variación máxima de cobertura llegan al umbral de 0,02 se saltan
+la lectura de ruido regional. La iluminación y la sombra leen solo la banda de forma. El
+recorrido de vista reutiliza el espesor óptico hacia la luz durante un 10 % del grosor de
+la capa como máximo, limitado además al 15 % de la longitud de onda base del detalle. Si la
+transmitancia cae al 30 % o menos, lo reutiliza hasta salir de la nube. El aire limpio descarta
+la muestra para evitar que un cúmulo herede la sombra del anterior.
+
+En una prueba aislada de la atmósfera con Godot 4.6 y una RTX 4080 SUPER a 1920×1080, se
+alternaron tres tandas de 80 fotogramas por versión con cámara y viento fijos. La tabla da
+la mediana de las tres medianas del tiempo de GPU de la vista. Se usaron 24 pasos de vista,
+4 de luz, aire a media resolución, sin terreno, niebla ni rayos de luz. Se desactivó la
+agrupación en las vistas nubladas. Los tiempos no representan los FPS de una partida.
+
+| Vista | Antes | Después |
+|-------|------:|--------:|
+| Nublado, cámara a 55°, sol a 24° | 1,368 ms | 1,177 ms |
+| Misma vista tras una hora de viento simulado | 1,759 ms | 1,282 ms |
+| Tormenta, cámara a 50°, sol a 24° | 0,899 ms | 0,794 ms |
+| Nublado, cámara a 22°, sol a 7° | 1,537 ms | 1,546 ms |
+
+Para revisar las siluetas en la escena completa, la herramienta de capturas reaplica los
+ajustes de nubes después del controlador de clima. Así se puede forzar un cielo con nubes
+incluso si la ubicación de la cámara cae en un claro del mapa.
+
+```sh
+godot --path . res://tests/lighting/lighting_capture.tscn -- --tag=nubes \
+  --views=clouds_up,ridges_sun --times=afternoon,golden --weather=cloudy \
+  --atmo=cloud_group_strength:0,cloud_wind_speed:0.0,cloud_coverage:0.78
+```
 
 ## Niebla a ras de suelo
 
@@ -146,7 +186,7 @@ Si falla la asignación del caché del aire, se intenta el pase completo con im�
 si falla la capa de nubes, se deja con imágenes de 1×1 que no se leen y las nubes se marchan, sin
 filtro, en el pase completo.
 
-Los cuatro pases de `planet_atmosphere` se compilaron a SPIR-V con Godot 4.6. En siete casos
-sintéticos con Vulkan por software coincidieron los colores de la composición, la capa de nubes,
-su guía y las máscaras de rayos activas antes y después de estos atajos. Queda medir el coste
-en GPU en una partida real.
+Los cuatro pases de `planet_atmosphere` y el generador de ruido se compilaron a SPIR-V con
+Godot 4.6. Al comparar solo los dos filtros sobre el mismo contenido con obstáculos finos,
+la diferencia máxima en ocho capturas fue de 1 sobre 255 por canal. Las pruebas incluyeron
+resolución impar, escala reducida, varios márgenes de filtro y luz de luna.

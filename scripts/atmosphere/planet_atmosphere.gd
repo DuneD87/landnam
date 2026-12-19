@@ -916,7 +916,7 @@ func _ensure_atmosphere_cache(size: Vector2i, count: int) -> bool:
 
 
 ## Set 2. El pase completo lee además la capa de nubes (bindings 2 y 3) y el mapa de sombra de las
-## nubes (binding 4, con filtro LINEAR: el bilineal es parte de su penumbra).
+## nubes (binding 4). Los tres usan LINEAR para la tienda del cielo y la penumbra.
 func _cache_uniform_set(view: int, target_shader: RID, storage: bool) -> RID:
 	var uniforms: Array[RDUniform] = []
 	var textures: Array[RID] = [_scatter_textures[view], _transmittance_textures[view]]
@@ -927,7 +927,7 @@ func _cache_uniform_set(view: int, target_shader: RID, storage: bool) -> RID:
 		uniform.binding = binding
 		uniform.uniform_type = RenderingDevice.UNIFORM_TYPE_IMAGE if storage else RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE
 		if not storage:
-			uniform.add_id(_mask_sampler if binding == 4 else depth_sampler)
+			uniform.add_id(_mask_sampler if binding >= 2 else depth_sampler)
 		uniform.add_id(textures[binding])
 		uniforms.append(uniform)
 	return UniformSetCacheRD.get_cache(target_shader, 2, uniforms)

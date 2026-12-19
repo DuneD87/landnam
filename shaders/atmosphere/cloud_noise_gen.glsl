@@ -6,9 +6,9 @@
 // VRAM (128³ RGBA8 ≈ 8.4 MB) y planet_atmosphere.glsl la muestrea con un tap trilinear
 // en lugar de calcular FBM en ALU. Canales:
 //   R = FBM Perlin-Worley (freq base 4)  → forma general de la nube (algodón con bordes)
-//   G = FBM Worley (freq 8)              → reservado (masas/cobertura de dos escalas)
+//   G = FBM Worley (freq 8)              → reservado
 //   B = FBM Worley (freq 16)             → erosión fina de bordes (coliflor)
-//   A = FBM Perlin (freq 2)              → reservado (cobertura de gran escala)
+//   A = FBM Perlin (freq 2)              → cobertura de gran escala
 // Todas las frecuencias son ENTERAS y las octavas doblan (×2), así cada canal tilea
 // perfecto en las 3 dimensiones → el sampler REPEAT nunca muestra costuras.
 
@@ -69,17 +69,6 @@ float _perlin(vec3 uvw, float freq) {
 	return clamp(v * 0.7 + 0.5, 0.0, 1.0);
 }
 
-float _worley_fbm(vec3 uvw, float freq, int octaves) {
-	float v = 0.0, a = 0.5, norm = 0.0;
-	for (int i = 0; i < octaves; i++) {
-		v += a * _worley(uvw, freq);
-		norm += a;
-		freq *= 2.0;
-		a *= 0.5;
-	}
-	return v / norm;
-}
-
 float _perlin_fbm(vec3 uvw, float freq, int octaves) {
 	float v = 0.0, a = 0.5, norm = 0.0;
 	for (int i = 0; i < octaves; i++) {
@@ -103,7 +92,15 @@ void main() {
 	vec3 uvw = (vec3(texel) + 0.5) / vec3(size);
 
 	float perlin = _perlin_fbm(uvw, 4.0, 4);
-	float worley = _worley_fbm(uvw, 4.0, 3);
+	// Los tres canales comparten octavas. Cada Worley visita 27 celdas, así que
+	// calculamos una vez las cuatro frecuencias en lugar de repetir ocho búsquedas.
+	float w4  = _worley(uvw, 4.0);
+	float w8  = _worley(uvw, 8.0);
+	float w16 = _worley(uvw, 16.0);
+	float w32 = _worley(uvw, 32.0);
+	float worley = (4.0 * w4 + 2.0 * w8 + w16) / 7.0;
+	float medium = (4.0 * w8 + 2.0 * w16 + w32) / 7.0;
+	float fine = (2.0 * w16 + w32) / 3.0;
 
 	// Perlin-Worley: el worley "recorta" el suelo del perlin → masas algodonosas con
 	// bordes definidos en vez de manchas difusas. CARVE controla cuánto muerde el worley:
@@ -113,9 +110,7 @@ void main() {
 	const float CARVE = 0.4;
 	float pw = clamp(_remap(perlin, (1.0 - worley) * CARVE, 1.0, 0.0, 1.0), 0.0, 1.0);
 
-	float w8  = _worley_fbm(uvw, 8.0, 3);
-	float w16 = _worley_fbm(uvw, 16.0, 2);
 	float p2  = _perlin_fbm(uvw, 2.0, 2);
 
-	imageStore(noise_image, texel, vec4(pw, w8, w16, p2));
+	imageStore(noise_image, texel, vec4(pw, medium, fine, p2));
 }

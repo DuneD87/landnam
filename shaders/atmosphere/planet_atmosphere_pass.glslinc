@@ -26,9 +26,8 @@ layout(set = 0, binding = 2, std140) uniform ParamsBuffer {
 layout(set = 0, binding = 3) uniform sampler2D occ_height_tex;
 
 // Ruido 3D tileable precalculado (cloud_noise_gen.glsl, generado una vez al inicializar):
-// R = Perlin-Worley base (la forma de la nube; cloud_fbm lo apila, ver CLOUD_OCTAVES_*), G = Worley medio
-// (reservado), B = Worley fino (reservado desde que la lacunaridad progresiva del FBM aporta
-// la erosión), A = Perlin de gran escala (mesoescala de cobertura). Sampler LINEAR + REPEAT.
+// R = Perlin-Worley (masa y detalle), G = Worley medio, B = Worley fino (relieve de bordes),
+// A = Perlin de gran escala (mesoescala de cobertura). Sampler LINEAR + REPEAT.
 layout(set = 0, binding = 4) uniform sampler3D cloud_noise_tex;
 
 // Agrupación planetaria: mapa lat-long (u = longitud, v = colatitud) generado en CPU con
@@ -370,7 +369,7 @@ vec2 group_sample(vec3 dir) {
 	return grp;
 }
 
-// Tap al ruido 3D con filtrado quintic (IQ): reajusta la coordenada para que el trilinear
+// Tap al ruido 3D con interpolación cúbica: reajusta la coordenada para que el trilinear
 // del hardware siga una curva suave en vez de rampas lineales entre texels — sin esto la
 // magnificación fuerte de la textura deja los blobs facetados, con bordes "cortados".
 vec4 sample_cloud_noise(vec3 uvw) {
@@ -385,17 +384,6 @@ vec4 sample_cloud_noise(vec3 uvw) {
 // cual sea el nº de octavas, así que el umbral de sample_cloud_density no depende de ellas.
 const float CLOUD_FBM_AMPLITUDE = 0.875;
 
-// Octavas por tipo de marcha. La de VISTA define la silueta, que es lo único que se ve, así que
-// se lleva el detalle. Las de LUZ y SOMBRA solo integran grosor a lo largo de un tramo corto —
-// el detalle fino se promedia y no cambia el resultado— y son las que multiplican el coste
-// (4 y 8 muestras por paso de vista). Es la misma distinción que hace Heckel con el flag de
-// scene(): scene(p, true) en el lightmarch, scene(p, false) en el raymarch.
-// 2 octavas bastan en vista: el canal R ya es un FBM de 4 octavas (base 4 → 32 por tile), o sea
-// que una sola octava cubre de 500 m a ~62 m de rasgo; la segunda baja a ~31 m y la tercera a
-// ~14 m, ya sub-píxel. Sube VIEW a 3 solo si quieres el borde más picado y te sobra fill.
-const int CLOUD_OCTAVES_VIEW  = 2;
-const int CLOUD_OCTAVES_LIGHT = 1;
-
 // Desviación típica del campo de ruido (P(25).x, cloud_field_sigma en el inspector). `f` es una
 // suma de octavas → cuasi-gaussiana, y casi toda su masa vive dentro de ±2σ; los extremos
 // ±CLOUD_FBM_AMPLITUDE son rarísimos. Calibra el mapeo cobertura → umbral: con el valor correcto
@@ -408,63 +396,25 @@ const int CLOUD_OCTAVES_LIGHT = 1;
 // quieres que la tormenta cierre todavía más.
 const float CLOUD_MESO_AMOUNT = 0.22;
 
-// FBM CON SIGNO sobre el canal R, con la cadena de lacunaridad progresiva del modelo de Heckel
-// (factor 2.02 creciendo +0.21 por octava). Al no doblar exacto, las octavas no se alinean y el
-// resultado no se lee como el mismo patrón repetido a varias escalas. El signo es lo esencial:
-// el ruido no MULTIPLICA la forma, la DESPLAZA — la infla donde es positivo y la erosiona donde
-// es negativo. Devuelve ~[-CLOUD_FBM_AMPLITUDE, +CLOUD_FBM_AMPLITUDE].
-// La octava base ya NO va a `noise_scale`, sino a noise_scale × shape_ratio (P(25).w). Antes un
-// solo número fijaba a la vez el tamaño de la masa y la finura del borde: bajar noise_scale daba
-// nubes grandes pero borrosas, y subirlo, nubes finas pero todas diminutas. Separando las dos
-// bandas, `noise_scale` se queda con el detalle y `shape_ratio` manda en el tamaño.
-// No queda hueco en el espectro entre ambas: cada tap al canal R es ya un FBM de 4 octavas que
-// abarca ×8 en frecuencia, así que forma (r·f … 8r·f) y detalle (f … 8f) se solapan mientras
-// shape_ratio ≥ 1/8. Por debajo, sube CLOUD_OCTAVES_VIEW a 3 para rellenar la banda media.
-// `size` [0,1] reparte AMPLITUD entre la banda de forma y la de detalle: 1 = manda la forma
-// (masas grandes y coherentes), 0 = manda el detalle (borregos pequeños y sueltos). Es un
-// reparto de amplitud, no de frecuencia — escalar el dominio por región cizallaría el ruido,
-// porque el gradiente del mapa de tamaño se suma a la frecuencia local y llega a superarla.
-// `detail` [0,1] atenúa las octavas finas cuando su rasgo cae por debajo de dos muestras por
-// píxel: ahí ya no aportan forma, solo aliasing.
-float cloud_fbm(vec3 q, int octaves, float detail, float size) {
-	float bias = (clamp(size, 0.0, 1.0) - 0.5) * 2.0 * clamp(P(26).x, 0.0, 1.0);
-	float w_shape  = 1.0 + bias;
-	float w_detail = 1.0 - bias;
+// Dos bandas de ruido con signo. La de forma se magnifica y necesita el filtrado suave.
+// Luz, sombra y vistas lejanas usan solo esa banda. En la vista cercana, el mismo tap de
+// detalle aporta el Worley fino que rompe el contorno sin añadir lecturas de textura.
+float cloud_fbm(vec3 q, float detail, float size) {
 	float shape_ratio = clamp(P(25).w, 0.05, 0.95);
+	float shape = sample_cloud_noise(q * shape_ratio).r * 2.0 - 1.0;
+	if (detail <= 0.02) return shape * CLOUD_FBM_AMPLITUDE;
 
-	// La octava de forma va con el filtrado quintic: es la más magnificada (rasgos grandes sacados
-	// de una textura de 128³) y sin el remapeo los blobs salen facetados. Las finas usan el
-	// trilinear crudo — a ×2 y más la magnificación ya no lo necesita y nos ahorramos el remapeo
-	// de coordenada, que es ALU justo delante del tap.
-	float a  = 0.5 * w_shape;
-	float f  = a * (sample_cloud_noise(q * shape_ratio).r * 2.0 - 1.0);
-	float sq = a * a;
-	// Amplitudes de referencia (reparto neutro): la normalización final las usa para que el campo
-	// conserve la MISMA sigma pase lo que pase con el reparto. Si no, las regiones de nubes grandes
-	// saldrían con más varianza, cubrirían más cielo que el prometido por `coverage` y
-	// cov_to_threshold —calibrado sobre CLOUD_FIELD_SIGMA— dejaría de valer.
-	float ref_norm = 0.5;
-	float ref_sq   = 0.25;
-
-	float scale = 0.25 * clamp(detail, 0.0, 1.0);
-	float factor = 2.02;
-	vec3  p = q;   // primera octava de detalle: exactamente la frecuencia del inspector
-	for (int i = 1; i < octaves; i++) {
-		a  = scale * w_detail;
-		f  += a * (texture(cloud_noise_tex, p).r * 2.0 - 1.0);
-		sq += a * a;
-		ref_norm += scale;
-		ref_sq   += scale * scale;
-		factor += 0.21;
-		p *= factor;
-		scale *= 0.5;
-	}
-	// Normalizado a CLOUD_FBM_AMPLITUDE: si no, la marcha de luz (1 octava) vería sistemáticamente
-	// MENOS nube que la de vista (2 octavas) y las nubes saldrían sub-sombreadas — el umbral es el
-	// mismo para todas y tiene que ver el mismo rango. El factor sqrt(ref_sq)/sqrt(sq) reproduce
-	// exactamente la escala anterior con reparto neutro y solo corrige la deriva que introduce el
-	// reparto por tamaño.
-	return f * (CLOUD_FBM_AMPLITUDE * sqrt(ref_sq) / (ref_norm * max(sqrt(sq), 0.0001)));
+	// El tamaño regional redistribuye la amplitud entre bandas. Conservar la varianza
+	// del reparto neutro evita que el tamaño cambie también la cobertura de la celda.
+	float bias = (size * 2.0 - 1.0) * clamp(P(26).x, 0.0, 1.0);
+	float scale = 0.5 * detail;
+	vec2 weights = vec2(1.0 + bias, scale * (1.0 - bias));
+	float norm = sqrt((1.0 + scale * scale) / dot(weights, weights)) / (1.0 + scale);
+	vec4 fine = texture(cloud_noise_tex, q);
+	// Worley invertido, centrado cerca de su media: crestas redondeadas y hendiduras
+	// entre lóbulos, sin adelgazar sistemáticamente las nubes.
+	float relief = (fine.b - 0.47) * 0.40;
+	return CLOUD_FBM_AMPLITUDE * norm * dot(weights, vec2(shape, fine.r * 2.0 - 1.0 + relief));
 }
 
 // Cobertura local = agrupación planetaria (mapa lat-long, P(15).w = strength) × mesoescala
@@ -495,6 +445,9 @@ vec3 local_coverage(
 		float variation = clamp(P(25).z, 0.0, 1.0);
 		density_mul = mix(1.0, 1.0 + (grp.g - 0.5) * 2.0 * variation, strength);
 	}
+	// La mesoescala aumenta la cobertura como mucho en un 44 %. Si ni así llega
+	// al corte de 0.02 del llamador, no hace falta leer la textura 3D.
+	if (coverage * (1.0 + 2.0 * CLOUD_MESO_AMOUNT) < 0.02) return vec3(0.0);
 	float reference_r = max((cloud_min_r + cloud_max_r) * 0.5, 1.0);
 	vec3 noise_pos = ((p - planet_center) / reference_r) * max(noise_scale, 0.001)
 	               + P(14).xyz * P(14).w;
@@ -545,7 +498,7 @@ float sample_cloud_density(
 	vec3 p, vec3 planet_center,
 	float cloud_min_r, float cloud_max_r,
 	float threshold, float density_scale, float noise_scale,
-	float edge_soft, int octaves, float detail, float size
+	float edge_soft, float detail, float size
 ) {
 	vec3 local = p - planet_center;
 	float dist = length(local);
@@ -575,17 +528,11 @@ float sample_cloud_density(
 	// Variación vertical radial. Valor pequeño (0.5–1.0) evita deformación al mover la cámara.
 	noise_pos += dir * (h * 0.8);
 
-	// Movimiento de viento con cizalla vertical: P(14).xyz = dirección, P(14).w = tiempo ×
-	// velocidad. La cima de la capa avanza más deprisa que la base (como el viento real, que
-	// crece con la altura) → las masas se estiran en vetas a lo largo del viento en vez de
-	// viajar como bloques rígidos. Visible sobre todo desde el espacio.
-	noise_pos += P(14).xyz * (P(14).w * mix(0.85, 1.3, h));
-
-	// Un tap por octava. Todos los marches (vista, luz, sombra) llaman aquí sobre el MISMO campo,
-	// así que las sombras siguen coincidiendo con lo visible; solo cambia cuánto detalle pide cada
-	// uno (ver CLOUD_OCTAVES_*). La mesoescala NO se muestrea aquí: viene ya aplicada en
-	// `coverage` (local_coverage).
-	float f = cloud_fbm(noise_pos * CLOUD_NOISE_INV_TILE, octaves, detail, size);
+	// La capa entera viaja con la mesoescala. La inclinación a favor del viento queda
+	// acotada: multiplicar el tiempo por la altura estiraba cada vez más las nubes y
+	// al cabo de unos minutos los pasos de vista ya no resolvían sus láminas.
+	noise_pos += P(14).xyz * (P(14).w + (h - 0.5) * 0.45);
+	float f = cloud_fbm(noise_pos * CLOUD_NOISE_INV_TILE, detail, size);
 
 	// El umbral llega ya calculado por el llamador (cov_to_threshold), con la agrupación
 	// planetaria y la mesoescala aplicadas en la cobertura de la que sale.
@@ -625,7 +572,7 @@ float cloud_light_od(
 	for (int i = 0; i < light_steps; i++) {
 		od += sample_cloud_density(lp, planet_center, cloud_min_r, cloud_max_r,
 		                           threshold, density_scale, noise_scale, edge_soft,
-		                           CLOUD_OCTAVES_LIGHT, 0.0, size) * step_sz;
+		                           0.0, size) * step_sz;
 		lp += sun_dir * step_sz;
 	}
 	return od;
@@ -667,7 +614,7 @@ float cloud_shadow_transmittance(
 		if (cov.x >= 0.02) {
 			od += sample_cloud_density(lp, planet_center, cloud_min_r, cloud_max_r,
 			                           cov_to_threshold(cov.x), density_scale * cov.y, noise_scale,
-			                           edge_soft, CLOUD_OCTAVES_LIGHT, 0.0, cov.z) * step_sz;
+			                           edge_soft, 0.0, cov.z) * step_sz;
 		}
 		lp += sun_dir * step_sz;
 	}
@@ -681,7 +628,7 @@ float cloud_shadow_transmittance(
 // (de la salida de la esfera de la base a la salida de la del techo), así que una sola marcha por
 // texel vale para todos ellos: es exacto, no una aproximación. Se marcha una vez por frame en un
 // mapa pequeño alrededor de la cámara, en vez de una vez por píxel de pantalla, y por eso puede
-// llevar muchos más pasos, el detalle de la nube visible y un borde más fino sin grano.
+// llevar muchos más pasos y un borde más fino sin grano.
 // P(44).z = semiancho del mapa en metros (0 = sin mapa: todo por píxel). P(42).w = pasos.
 // R = transmitancia del sol directo; G = espesor óptico de la columna (lo que lee el manto, abajo).
 
@@ -727,7 +674,7 @@ float cloud_shadow_column(
 		if (cov.x >= 0.02) {
 			od += sample_cloud_density(lp, planet_center, cloud_min_r, cloud_max_r,
 			                           cov_to_threshold(cov.x), density_scale * cov.y, noise_scale,
-			                           edge_soft, CLOUD_OCTAVES_VIEW, 0.0, cov.z) * step_sz;
+			                           edge_soft, 0.0, cov.z) * step_sz;
 		}
 		lp += sun_dir * step_sz;
 	}
@@ -830,29 +777,22 @@ void march_clouds(
 
 	float edge_soft = clamp(P(10).w, 0.01, 0.5);   // anchura de borde del inspector
 
-	// LOD del ruido. Rasgo más fino que aporta la octava de detalle: el rasgo base del canal R
-	// mide planet_radius/noise_scale, la octava 1 lo divide entre 2.02 y R lleva 4 octavas
-	// internas (hasta ×8) → /16 en total. Por debajo de dos muestras por píxel esa octava ya no
-	// aporta forma, solo aliasing (el speckle desde órbita), así que se desvanece — y cuando su
-	// aportación es despreciable nos ahorramos también su tap. Se evalúa UNA vez por rayo, con
-	// t0 (la entrada en la capa): la variación a lo largo del segmento no justifica el coste
-	// por paso, y usar t0 peca de conservador, que es el lado bueno del error.
+	// LOD del ruido. Los rasgos de Worley de la banda fina llegan a 64 celdas
+	// por tesela, 16 veces la frecuencia base del canal R. La huella del píxel
+	// a la entrada de la capa determina cuándo desvanecer y omitir esa banda.
 	float fine_feature = (planet_radius / max(noise_scale, 0.001)) * (1.0 / 16.0);
 	float detail = 1.0 - smoothstep(fine_feature * 0.5, fine_feature * 2.0, t0 * pixel_angle);
-	int view_octaves = (detail > 0.02) ? CLOUD_OCTAVES_VIEW : 1;
 
-	// Empty-space skipping: con la textura 3D la muestra completa cuesta un solo tap, así
-	// que hace ella misma de sonda. En aire limpio avanzamos con pasos grandes; dentro de
-	// la nube, finos. El presupuesto extra cubre el caso de rayos mayormente vacíos.
-	int MAX_MARCH_ITERS = cloud_steps + cloud_steps / 2;
+	// En aire limpio avanzamos dos pasos y dentro de la nube uno.
 	float t = t0 + step_size * jitter;
-	// Espesor óptico hacia la luz de la última muestra que lo marchó. Con el rayo ya casi opaco
-	// (out_trans < CLOUD_LIGHT_REUSE_TRANS) lo que queda aporta como mucho ese resto al color, y la
-	// muestra contigua de la misma nube tiene casi la misma sombra: se reutiliza en vez de pagar
-	// otra marcha de luz entera (cloud_light_steps taps de densidad) por paso.
+	// La luz usa la banda gruesa. Reutilizar su integral en tramos cortos
+	// y, con el rayo casi opaco, hasta salir de la nube. El aire limpio
+	// invalida la sombra para no llevársela al siguiente cúmulo.
 	float last_l_od = -1.0;
+	float light_span = min(thickness * 0.10, planet_radius / max(noise_scale, 0.001) * 0.15);
+	float next_light = t0;
 
-	for (int i = 0; i < MAX_MARCH_ITERS && t < t1; i++) {
+	for (int i = 0; i < cloud_steps && t < t1; i++) {
 		vec3 p = ro + rd * t;
 
 		// Cobertura local en el propio punto (no en el punto medio del rayo: en vistas
@@ -862,6 +802,7 @@ void march_clouds(
 		vec3 cov = local_coverage(p, planet_center, coverage,
 		                          cloud_min_r, cloud_max_r, noise_scale);
 		if (cov.x < 0.02) {
+			last_l_od = -1.0;
 			t += big_step;
 			continue;
 		}
@@ -872,8 +813,9 @@ void march_clouds(
 		float dens = density_scale * cov.y;
 		float d = sample_cloud_density(p, planet_center, cloud_min_r, cloud_max_r,
 		                               thr, dens, noise_scale, edge_soft,
-		                               view_octaves, detail, cov.z);
+		                               detail, cov.z);
 		if (d <= 0.0001) {
+			last_l_od = -1.0;
 			t += big_step;
 			continue;
 		}
@@ -907,10 +849,11 @@ void march_clouds(
 				float direct_light = 0.0;
 				if (direct) {
 					float l_od = last_l_od;
-					if (out_trans > CLOUD_LIGHT_REUSE_TRANS || l_od < 0.0) {
+					if (l_od < 0.0 || (t >= next_light && out_trans > CLOUD_LIGHT_REUSE_TRANS)) {
 						l_od = cloud_light_od(p, light_dir, planet_center, cloud_min_r, cloud_max_r,
 											  thr, dens, noise_scale, cov.z);
 						last_l_od = l_od;
+						next_light = t + light_span;
 					}
 					// Multi-scattering aproximado (Schneider): el Beer puro apagaba cualquier nube
 					// gruesa en gris plomo uniforme. La segunda exponencial —absorción ×0.25, techo
@@ -929,7 +872,10 @@ void march_clouds(
 				// casi nada; así el sol rasante del amanecer SÍ puede encender las bases. Es la luz del
 				// cielo, que dura un poco más que la directa tras el ocaso.
 				float h_amb = clamp((length(p - planet_center) - cloud_min_r) / thickness, 0.0, 1.0);
-				vec3 ambient_light = sky_ambient * (mix(0.05, 0.16, h_amb) * shadow);
+				// Los bordes reciben luz difusa lateral. Hacia el núcleo la masa de
+				// encima tapa parte de la bóveda y da relieve incluso a contraluz.
+				float openness = 1.0 / (1.0 + 4.0 * d * (1.0 - h_amb));
+				vec3 ambient_light = sky_ambient * (mix(0.05, 0.16, h_amb) * shadow * openness);
 
 				// La luz del cielo (el aire de encima, aún con sol en el crepúsculo) va con o sin luna.
 				// Una nube de tormenta —gruesa, con la directa apagada por su grosor/albedo— se queda
@@ -1577,23 +1523,45 @@ int cloud_owner(int texel, float ratio) {
 // media(luz*T + C) = luz*media(T) + media(C).
 bool cached_clouds(ivec2 pixel, ivec2 size, float guide, out vec3 color, out float trans, out float raw_trans) {
     ivec2 layer_size = textureSize(cloud_layer, 0);
+
+    // Caso habitual: 1-2-1 en ambos ejes. Cuatro lecturas bilineales a medio texel
+    // dan exactamente la misma tienda 3×3. En esta capa -1 (cielo) es el MÍNIMO:
+    // cualquier vecino de terreno o inválido hace subir la media de la guía.
+    // En siluetas y en el borde de pantalla se necesitan los pesos individuales.
+    if (guide == -1.0 && all(equal(layer_size, size)) && P(42).z == 1.5
+            && all(greaterThan(pixel, ivec2(0))) && all(lessThan(pixel, size - 1))) {
+        vec2 lo = vec2(pixel) / vec2(size);
+        vec2 hi = vec2(pixel + 1) / vec2(size);
+        vec2 mask = 0.25 * (textureLod(cloud_layer_mask, lo, 0.0).rg
+                          + textureLod(cloud_layer_mask, vec2(hi.x, lo.y), 0.0).rg
+                          + textureLod(cloud_layer_mask, vec2(lo.x, hi.y), 0.0).rg
+                          + textureLod(cloud_layer_mask, hi, 0.0).rg);
+        if (mask.g == -1.0) {
+            vec4 c = 0.25 * (textureLod(cloud_layer, lo, 0.0)
+                           + textureLod(cloud_layer, vec2(hi.x, lo.y), 0.0)
+                           + textureLod(cloud_layer, vec2(lo.x, hi.y), 0.0)
+                           + textureLod(cloud_layer, hi, 0.0));
+            color = c.rgb;
+            trans = c.a;
+            raw_trans = mask.r;
+            return true;
+        }
+    }
+
     vec2 ratio = vec2(layer_size) / vec2(size);
     vec2 center = (vec2(pixel) + 0.5) * ratio - 0.5;
     vec2 radius = 0.5 * ratio + clamp(P(42).z, 0.0, 3.0);
-    ivec2 first = ivec2(floor(center - radius)) + 1;
+    ivec2 first = max(ivec2(floor(center - radius)) + 1, ivec2(0));
+    ivec2 end = min(ivec2(ceil(center + radius)), layer_size);
     color = vec3(0.0);
     trans = 0.0;
     raw_trans = 0.0;
     float total = 0.0;
-    // Con razón ≤ 2 y margen ≤ 3 el radio no pasa de 4 texels: como mucho 8 por eje.
-    for (int j = 0; j < 9; j++) {
-        int ty = first.y + j;
+    // Solo el interior de la tienda tiene peso. A escala 1 y margen 1.5 son 3×3.
+    for (int ty = first.y; ty < end.y; ty++) {
         float wy = 1.0 - abs(float(ty) - center.y) / radius.y;
-        if (ty < 0 || ty >= layer_size.y || wy <= 0.0) continue;
-        for (int i = 0; i < 9; i++) {
-            int tx = first.x + i;
+        for (int tx = first.x; tx < end.x; tx++) {
             float wx = 1.0 - abs(float(tx) - center.x) / radius.x;
-            if (tx < 0 || tx >= layer_size.x || wx <= 0.0) continue;
             vec2 mask = texelFetch(cloud_layer_mask, ivec2(tx, ty), 0).rg;
             float weight = wx * wy * guide_match(guide, mask.g);
             if (weight <= 0.0) continue;
@@ -1779,7 +1747,7 @@ void main() {
 #else
     // Bajo el agua el rayo se refracta: esos píxeles marchan sus nubes en el pase completo.
     if (uw_pixel_wet(uv) || UW_debug_mode != 0 || dst_through_atmo <= 0.0 || scene_t <= dst_to_atmo) {
-        clear_cloud(cloud_texel, -4.0); // guía incompatible con cualquier píxel del filtro
+        clear_cloud(cloud_texel, 64000.0); // fuera del 3 % incluso para el tope de 60 km
         return;
     }
     if (before_clouds(guide, length(planet_center), planet_radius + P(12).x)) {

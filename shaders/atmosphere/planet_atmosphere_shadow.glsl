@@ -1,7 +1,8 @@
 #[compute]
 #version 450
 
-// Mapa de sombra de las nubes: una marcha hacia el sol por texel, alrededor de la cámara.
+// Sombra de nubes alrededor de la cámara. Cada texel integra hacia el sol
+// la banda de forma, con la misma inclinación por viento que la vista.
 #include "../liquid/underwater_params.glslinc"
 #include "../liquid/underwater_optics.glslinc"
 
