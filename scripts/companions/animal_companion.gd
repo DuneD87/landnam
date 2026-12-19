@@ -137,6 +137,7 @@ var _voice: AudioStreamPlayer3D
 var _whine_left := 0.0
 var _run_time := 0.0
 var _pant_left := 0.0
+var _pant_gap_left := 0.0
 ## La inclinación del modelo con el suelo: cabeceo (morro arriba, +), alabeo (lado izquierdo arriba, +) y
 ## lo que baja (m, por su vertical); la pose del modelo de su escena, sobre la que se aplica.
 var _tilt_now := Vector3.ZERO
@@ -961,8 +962,8 @@ func _follow_voice() -> void:
 		_voice.global_position = _voice_spot()
 
 
-## De pie: jadea tras correr un rato (una vez y otra mientras le dura, sin pisar otra voz suya) y, con
-## poca vida y quieta, gime de vez en cuando.
+## De pie: jadea tras correr un buen rato (a ratos, con un respiro entre jadeo y jadeo, sin pisar
+## otra voz suya) y, con poca vida y quieta, gime de vez en cuando.
 func _voice_tick(delta: float) -> void:
 	var speed := get_real_velocity().slide(up_direction).length()
 	var running := speed > profile.trot_speed * 1.2 and not _swimming
@@ -970,12 +971,18 @@ func _voice_tick(delta: float) -> void:
 		_run_time += delta
 		if _run_time > profile.pant_after:
 			_pant_left = profile.pant_for
+			_pant_gap_left = _rng.randf_range(0.3, 1.0)
 	else:
 		_run_time = maxf(_run_time - delta * 2.0, 0.0)
 		if _pant_left > 0.0:
 			_pant_left -= delta
-			if not _swimming and not _speaking():
-				_say(profile.sound_pant, true)
+			# Jadear la descansa: la cuenta de la carrera empieza de nuevo.
+			_run_time = 0.0
+			if not _speaking():
+				_pant_gap_left -= delta
+				if _pant_gap_left <= 0.0 and not _swimming:
+					_pant_gap_left = _rng.randf_range(profile.pant_gap.x, profile.pant_gap.y)
+					_say(profile.sound_pant, true)
 	if not _moving and health < profile.max_health * profile.hurt_idle_below:
 		_whine_left -= delta
 		if _whine_left <= 0.0:

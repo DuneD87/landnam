@@ -39,6 +39,12 @@ CACHE = os.path.join(ROOT, "build", "audio", "freesound")
 BSB_CACHE = os.path.join(ROOT, "build", "audio", "bigsoundbank")
 ## BigSoundBank deja bajar sin más: con un agente que diga quién es.
 BSB_UA = "landnam-audio-fetch/1.0"
+## Los de Mixkit (licencia libre de Mixkit, no CC0) se bajan a mano de su página: "mixkit:<id>" lee
+## build/audio/mixkit/<id>.wav.
+MIXKIT_CACHE = os.path.join(ROOT, "build", "audio", "mixkit")
+MIXKIT = {
+    54: "Medium size angry dog bark", 58: "Medium size dog walking pant", 466: "Dog whimper sad",
+}
 OUT = os.path.join(ROOT, "audio", "combat")
 SHEETS = os.path.join(ROOT, "build", "audio")
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
@@ -113,21 +119,20 @@ EVENTS = {
     "wolf_hurt": {"mode": "segments", "dur": (0.15, 0.6), "take": "start", "sources": [(160478, 5)]},
     "wolf_death": {"mode": "segments", "dur": (0.8, 3.0), "sources": [(675407, 2), (505827, 1)]},
     "wolf_howl": {"mode": "segments", "dur": (2.0, 8.0), "sources": [(500646, 3), (143568, 1)]},
-    # Las mascotas: Nuca, un perro mediano. Una sola voz para los ladridos (un mudi, un pastor
-    # húngaro de su tamaño, de BigSoundBank), los gemidos de dos perros (jedg y craigsmith), el
-    # jadeo de dos perros sin aliento y el olfateo, de golpes cortos de nariz (BigSoundBank: un
-    # hombre que olfatea deprisa; no hay perros olfateando en CC0), más agudo en su SoundEvent.
-    # Gruñe con los gruñidos de perro del lobo (build_combat_events, a su tono).
-    "dog_bark": {"mode": "segments", "dur": (0.15, 1.0), "sources": [("bsb:612", 10)]},
-    # Los gemidos, a mano (spans): entre ellos hay gruñidos y chasquidos que la detección cogería.
-    "dog_whine": {"mode": "spans", "band": (500, 6000), "sources": [
-        (675407, [(3.0, 3.9), (13.3, 14.8), (18.7, 20.0)]),
-        (505827, [(0.1, 1.4), (3.0, 3.7), (10.4, 11.5)])]},
+    # Las mascotas: Nuca, una perra mediana. Ladra, gime y jadea con grabaciones de Mixkit (una sola
+    # perra mediana por sonido: tres ladridos, dos gemidos y un jadeo al paso, en tramos sin los
+    # chasquidos del collar). Gañe con los gañidos de un perro (160478) y el olfateo son golpes
+    # cortos de nariz (BigSoundBank: un hombre que olfatea deprisa; no hay perros olfateando en
+    # CC0), más agudo en su SoundEvent. Gruñe con los gruñidos de perro del lobo (build_combat_events,
+    # a su tono).
+    "dog_bark": {"mode": "segments", "dur": (0.1, 0.6), "sources": [("mixkit:54", 3)]},
+    "dog_whine": {"mode": "spans", "band": (400, 9000), "sources": [
+        ("mixkit:466", [(0.68, 1.55), (1.98, 2.72)])]},
     # Los gañidos (al hacerse daño): los del lobo son solo dos; aquí, cada gañido de su grabación.
     "dog_yelp": {"mode": "spans", "sources": [(160478, [(2.95, 3.3), (3.45, 3.85), (4.2, 4.6), (7.15, 7.5),
         (7.72, 8.07), (7.95, 8.3)])]},
     "dog_pant": {"mode": "spans", "band": (250, 8000),
-        "sources": [("bsb:1547", [(3.0, 5.0), (5.0, 7.0), (6.6, 8.4)])]},
+        "sources": [("mixkit:58", [(0.0, 2.3), (2.4, 3.9), (4.5, 6.9), (6.9, 8.4)])]},
     "dog_sniff": {"mode": "train", "hit": 0.1, "hits": (4, 6), "gap": (0.12, 0.17), "n": 5,
         "sources": ["bsb:1095"]},
     # Ciervos (cierva, berrendo, ciervo y caribú): llamadas de corzos en el bosque (Sacha.Julien,
@@ -270,10 +275,24 @@ def source_bsb(num):
     return meta, audio.mean(axis=1), rate
 
 
+def source_mixkit(num):
+    """Un WAV de Mixkit bajado a mano (mixkit-<nombre>-<id>.wav, en build/audio/mixkit/<id>.wav)."""
+    audio_path = os.path.join(MIXKIT_CACHE, "%d.wav" % num)
+    if not os.path.exists(audio_path):
+        sys.exit("Falta %s: bájalo de https://mixkit.co/free-sound-effects/dog/ (mixkit-...-%d.wav)"
+            % (os.path.relpath(audio_path, ROOT), num))
+    meta = {"id": "mixkit:%d" % num, "title": MIXKIT.get(num, "?"), "author": "Mixkit",
+        "license": "https://mixkit.co/license/#sfxFree", "url": "https://mixkit.co/free-sound-effects/dog/"}
+    audio, rate = sf.read(audio_path, always_2d=True)
+    return meta, audio.mean(axis=1), rate
+
+
 def source(sid):
     """Descarga (una vez) la previsualización HQ y los datos de la página del sonido."""
     if isinstance(sid, str) and sid.startswith("bsb:"):
         return source_bsb(int(sid[4:]))
+    if isinstance(sid, str) and sid.startswith("mixkit:"):
+        return source_mixkit(int(sid[7:]))
     os.makedirs(CACHE, exist_ok=True)
     meta_path = os.path.join(CACHE, "%d.json" % sid)
     audio_path = os.path.join(CACHE, "%d.ogg" % sid)
@@ -533,7 +552,8 @@ def write_credits_doc(credits):
     lines = ["# Créditos del audio de combate", "",
         "Los clips de `audio/combat/` salen de grabaciones de [Freesound](https://freesound.org) y, los de",
         "la mascota, también de [BigSoundBank](https://bigsoundbank.com), todas con licencia",
-        "[CC0](https://creativecommons.org/publicdomain/zero/1.0/): no exigen atribución, pero se listan para",
+        "[CC0](https://creativecommons.org/publicdomain/zero/1.0/) (menos las de Nuca de Mixkit, más abajo):",
+        "no exigen atribución, pero se listan para",
         "saber de dónde viene cada uno. Se usa la previsualización de calidad alta (OGG) de cada sonido,",
         "recortada, pasada a mono e igualada en volumen por `tools/audio/build_combat_sounds.py`, que deja",
         "el detalle clip a clip en `audio/combat/credits.json` y escribe esta página. Descargados en octubre",
@@ -553,8 +573,9 @@ def write_credits_doc(credits):
         "son de lobos de verdad (uno salvaje en Alaska y un coro de cinco); los gruñidos, gañidos y",
         "gemidos de cerca, de perros. Cada voz del",
         "jugador es de una sola persona: MrFossy la de hombre y Reitanna la de mujer, sin palabras.", "",
-        "Nuca, la mascota, ladra con una sola voz (un mudi, grabado por Joseph Sardin en BigSoundBank;",
-        "bajados en diciembre de 2026, cuando Freesound ya no dejaba descargar a los scripts). Su",
+        "Nuca, la mascota, ladra, gime y jadea con grabaciones de [Mixkit](https://mixkit.co) (su",
+        "[licencia libre](https://mixkit.co/license/#sfxFree) deja usarlas en un juego sin atribución, pero",
+        "no es CC0: los WAV se bajan a mano a `build/audio/mixkit/<id>.wav`). Su",
         "olfateo son golpes cortos de nariz de una persona, juntados en ráfagas y más agudos: no hay",
         "perros olfateando con licencia libre. Gruñe con los perros del lobo, a su tono.", "",
         "Las especies del pack WildMesh también suenan a animales de verdad: corzos en el bosque y ciervos",

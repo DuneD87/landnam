@@ -2,7 +2,8 @@
 
 Los clips de `audio/combat/` salen de grabaciones de [Freesound](https://freesound.org) y, los de
 la mascota, también de [BigSoundBank](https://bigsoundbank.com), todas con licencia
-[CC0](https://creativecommons.org/publicdomain/zero/1.0/): no exigen atribución, pero se listan para
+[CC0](https://creativecommons.org/publicdomain/zero/1.0/) (menos las de Nuca de Mixkit, más abajo):
+no exigen atribución, pero se listan para
 saber de dónde viene cada uno. Se usa la previsualización de calidad alta (OGG) de cada sonido,
 recortada, pasada a mono e igualada en volumen por `tools/audio/build_combat_sounds.py`, que deja
 el detalle clip a clip en `audio/combat/credits.json` y escribe esta página. Descargados en octubre
@@ -51,10 +52,10 @@ de 2026.
 | Lobo herido (`wolf_hurt`) | [Dog's Yelping 7](https://freesound.org/s/160478/) (unfa) |
 | Muerte del lobo (`wolf_death`) | [S02-06 Dog whines, whimpers, snarls.wav](https://freesound.org/s/675407/) (craigsmith), [dog whine.wav](https://freesound.org/s/505827/) (jedg) |
 | Aullido de lobo (`wolf_howl`) | [Cooper Creek 20160313_014852 solitary wolf howl very clear.wav](https://freesound.org/s/500646/) (betchkal), [wolfs.wav](https://freesound.org/s/143568/) (ondrosik) |
-| Ladrido de perro (Nuca) (`dog_bark`) | [Small dog barking](https://bigsoundbank.com/s0612.html) (Joseph Sardin) |
-| Gemido de perro (Nuca) (`dog_whine`) | [S02-06 Dog whines, whimpers, snarls.wav](https://freesound.org/s/675407/) (craigsmith), [dog whine.wav](https://freesound.org/s/505827/) (jedg) |
+| Ladrido de perro (Nuca) (`dog_bark`) | [Medium size angry dog bark](https://mixkit.co/free-sound-effects/dog/) (Mixkit) |
+| Gemido de perro (Nuca) (`dog_whine`) | [Dog whimper sad](https://mixkit.co/free-sound-effects/dog/) (Mixkit) |
 | Gañido de perro (Nuca) (`dog_yelp`) | [Dog's Yelping 7](https://freesound.org/s/160478/) (unfa) |
-| Jadeo de perro (Nuca) (`dog_pant`) | [Dogs Breathing](https://bigsoundbank.com/s1547.html) (Joseph Sardin) |
+| Jadeo de perro (Nuca) (`dog_pant`) | [Medium size dog walking pant](https://mixkit.co/free-sound-effects/dog/) (Mixkit) |
 | Perro olfateando (Nuca) (`dog_sniff`) | [Man sniffing](https://bigsoundbank.com/s1095.html) (Joseph Sardin) |
 | Ciervo herido (`deer_hurt`) | [Roe Deer calls Forest of Saou](https://freesound.org/s/724578/) (Sacha.Julien), [two roe-deers](https://freesound.org/s/850406/) (bruno.auzet), [Deer Meewing 01.wav](https://freesound.org/s/351113/) (msantoro11) |
 | Muerte del ciervo (`deer_death`) | [Deer Meewing 01.wav](https://freesound.org/s/351113/) (msantoro11), [Roe Deer calls Forest of Saou](https://freesound.org/s/724578/) (Sacha.Julien) |
@@ -91,8 +92,9 @@ son de lobos de verdad (uno salvaje en Alaska y un coro de cinco); los gruñidos
 gemidos de cerca, de perros. Cada voz del
 jugador es de una sola persona: MrFossy la de hombre y Reitanna la de mujer, sin palabras.
 
-Nuca, la mascota, ladra con una sola voz (un mudi, grabado por Joseph Sardin en BigSoundBank;
-bajados en diciembre de 2026, cuando Freesound ya no dejaba descargar a los scripts). Su
+Nuca, la mascota, ladra, gime y jadea con grabaciones de [Mixkit](https://mixkit.co) (su
+[licencia libre](https://mixkit.co/license/#sfxFree) deja usarlas en un juego sin atribución, pero
+no es CC0: los WAV se bajan a mano a `build/audio/mixkit/<id>.wav`). Su
 olfateo son golpes cortos de nariz de una persona, juntados en ráfagas y más agudos: no hay
 perros olfateando con licencia libre. Gruñe con los perros del lobo, a su tono.
 

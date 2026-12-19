@@ -148,9 +148,12 @@ extends Resource
 @export var sound_sniff := &""
 @export var sound_pant := &""
 @export var whine_every := Vector2(4.0, 9.0)
-## Jadea tras [pant_after] s corriendo (más deprisa que al trote) y hasta [pant_for] s sin correr.
-@export var pant_after := 5.0
-@export var pant_for := 14.0
+## Jadea tras [pant_after] s corriendo (más deprisa que al trote) y hasta [pant_for] s sin correr:
+## un clip y un respiro de [pant_gap] s callada, no un jadeo seguido. Lo que jadea le descansa la
+## carrera: para volver a jadear tiene que correr otra vez [pant_after] s.
+@export var pant_after := 12.0
+@export var pant_for := 9.0
+@export var pant_gap := Vector2(2.5, 6.0)
 
 
 ## El clip [wanted] si lo tiene; si no, el primero de [fallbacks] que tenga; si ninguno, &"".
