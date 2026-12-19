@@ -183,6 +183,7 @@ func _run() -> void:
 	bare.free()
 	sampler.free()
 	map.free()
+	_check_river_spray()
 	print("%d/%d checks passed" % [checks - failures, checks])
 	get_tree().quit(1 if failures > 0 else 0)
 
@@ -205,3 +206,184 @@ func _check_spray(sampler: WaterHeightSampler, data: WorldMapData, sea: Vector3,
 	sampler.sea_ice_enabled = true
 	check(not sampler.spray_displacement(Vector3.UP * SEA_RADIUS, TIME).is_finite(), "Sin rociones sobre el hielo")
 	sampler.sea_ice_enabled = was_enabled
+
+
+## Salto con una celda partida en cuatro y un remanso por encima del alcance
+## de los rociones del mar. Se cuentan emisiones sin necesitar renderizar.
+func _check_river_spray() -> void:
+	var size := Vector2i(512, 256)
+	var bed := Image.create(size.x, size.y, false, Image.FORMAT_RF)
+	var dist := Image.create(size.x, size.y, false, Image.FORMAT_R8)
+	dist.fill(Color.WHITE)
+	bed.fill(Color(160, 0, 0))
+	var cells := PackedInt32Array()
+	for y in range(126, 131):
+		for x in range(254, 260):
+			cells.append_array([y * size.x + x, 0])
+			if y == 126:
+				dist.set_pixel(x, y, Color(0.96, 0, 0))
+			if x <= 256:
+				bed.set_pixel(x, y, Color(176 if y == 129 else 180, 0, 0))
+	var field := {"dist": dist, "bed": bed, "surface_cells": cells, "hydro_size": size,
+		"seg": PackedFloat32Array([254, 128, 260, 128, 180, 160, 8, 8]),
+		"channel_depth": 3.5, "bank_height": 2.8, "carve_range": 190.0, "bank_width": 12.0}
+	_check_rapid(field.duplicate())
+	var water := RiverWater.new()
+	water.name = "RiverWater"
+	water.build(field, SEA_RADIUS, SEA_RADIUS)
+	var middle := RiverWater._direction(Vector2(256.5, 128.5) / Vector2(size))
+	_check_fall_mesh(water, middle * (SEA_RADIUS + 169.0))
+	var hit := water.spray_at(middle)
+	check(hit != null and absf(hit.point.length() - SEA_RADIUS - 169.0) < 0.01,
+		"Las gotas salen del vértice central del salto")
+	var foot := RiverWater._direction(Vector2(257.25, 128.5) / Vector2(size))
+	hit = water.spray_at(foot)
+	check(hit != null and hit.impact > 0.5 and hit.flow.dot(Vector3.FORWARD) > 0.95,
+		"El pie del salto recoge el impacto y la dirección de la corriente")
+	check(water.spray_at(RiverWater._direction(Vector2(258.5, 128.5) / Vector2(size))) == null,
+		"El remanso queda sin salpicaduras")
+	check(water.spray_at(RiverWater._direction(Vector2(256.5, 126.25) / Vector2(size))) == null,
+		"El salto no emite sobre la parte seca de la orilla")
+
+	var terrain := VoxelLodTerrain.new()
+	var planet := Planet.new(terrain)
+	planet._river_field = field
+	terrain.add_child(water)
+	add_child(terrain)
+	var ocean := OceanSystem.new()
+	ocean.planet = planet
+	ocean.radius = SEA_RADIUS
+	ocean.mesh_manager = QuadTreeMeshManager.new()
+	var mat := OceanSystem.SURFACE_MATERIAL.duplicate() as ShaderMaterial
+	mat.set_shader_parameter("planet_center", Vector3.ZERO)
+	mat.set_shader_parameter("waterline_point", foot * SEA_RADIUS)
+	mat.set_shader_parameter("waterline_normal", foot)
+	ocean.mesh_manager.default_material = mat
+	ocean.camera = Camera3D.new()
+	add_child(ocean.camera)
+	var spray := OceanSpray.new()
+	add_child(spray)
+	spray.setup(ocean)
+	seed(812)
+	ocean.camera.look_at_from_position(foot * (SEA_RADIUS + 162.0), middle * (SEA_RADIUS + 169.0), foot)
+	for i in 30:
+		spray._step(1.0 / 60.0)
+	check(spray._count_river > 0, "Se emiten gotas en una cascada de montaña")
+	var close_eye := ocean.camera.position
+	water._detail.update(close_eye)
+	water._detail.finish(true)
+	var at_foot := not water.nearby_impacts().is_empty()
+	var fades_at_bank := false
+	for hit_edge in water.nearby_impacts():
+		at_foot = at_foot and absf(hit_edge.start.length() - SEA_RADIUS - 160.0) < 0.1 \
+			and hit_edge.outward.dot(Vector3.FORWARD) > 0.95
+		if absf(hit_edge.opacity_at(0.0) - hit_edge.opacity_at(1.0)) > 0.95:
+			fades_at_bank = true
+	check(at_foot, "Solo el pie del salto emite espuma y la lanza hacia el remanso")
+	check(fades_at_bank, "La espuma de impacto pierde opacidad junto a la ribera")
+	# Al otro lado de la poza, fuera del alcance del muestreo aleatorio.
+	ocean.camera.position = close_eye + Vector3.FORWARD * 44.0
+	var continuous := true
+	for i in 12:
+		spray._count_river = 0
+		spray._step(1.0 / 60.0)
+		continuous = continuous and spray._count_river > 0
+	check(continuous and spray._foam != null, "La espuma sigue rompiendo más allá del alcance de las gotas sueltas")
+	ocean.camera.position = close_eye + Vector3.FORWARD * (OceanSpray.IMPACT_REACH + 20.0)
+	spray._count_river = 0
+	spray._step(0.05)
+	check(spray._count_river == 0, "El impacto no emite desde lejos")
+	ocean.camera.position = close_eye
+	spray._count_river = 0
+	OceanSpray.rivers_enabled = false
+	spray._step(0.05)
+	OceanSpray.rivers_enabled = true
+	check(spray._count_river == 0 and spray._foam != null and not spray._foam.visible,
+		"El interruptor del río detiene la emisión y oculta la espuma de impacto")
+	ocean.underwater = Underwater.new()
+	ocean.underwater.river_radius = SEA_RADIUS + 160.0
+	ocean.camera.position -= foot * 2.5
+	spray._step(0.05)
+	check(spray._count_river == 0 and not spray._mist.visible and not spray._drops.visible \
+		and spray._foam != null and not spray._foam.visible,
+		"Al sumergirse en el río desaparecen la bruma y las gotas")
+	ocean.underwater.river_radius = 0.0
+	ocean.camera.position += foot * 60.0
+	for i in 8:
+		spray._step(0.05)
+	check(spray._count_river == 0, "Desde lo alto no se generan partículas")
+	spray.free()
+	ocean.underwater.free()
+	ocean.camera.free()
+	ocean.mesh_manager.free()
+	ocean.free()
+	planet.free()
+	terrain.free()
+
+
+## Dos celdas inclinadas entre dos remansos, con el inferior en el estuario.
+func _check_rapid(field: Dictionary) -> void:
+	var size: Vector2i = field.hydro_size
+	var bed := Image.create(size.x, size.y, false, Image.FORMAT_RF)
+	bed.fill(Color(0.84, 0, 0))
+	for y in range(125, 133):
+		for x in range(253, 259):
+			bed.set_pixel(x, y, Color(7.44 if x == 258 else 14.04, 0, 0))
+	field.bed = bed
+	var water := RiverWater.new()
+	water.build(field, SEA_RADIUS, SEA_RADIUS)
+	var eye := RiverWater._direction(Vector2(258, 129) / Vector2(size)) * (SEA_RADIUS + 10.0)
+	water._detail.update(eye)
+	water._detail.finish(true)
+	var lip := false
+	var foot := false
+	var anchored := true
+	for part: MeshInstance3D in water._detail._active:
+		var data := part.mesh.surface_get_arrays(0)
+		var axis: PackedFloat32Array = data[Mesh.ARRAY_CUSTOM0]
+		var bend: PackedFloat32Array = data[Mesh.ARRAY_CUSTOM1]
+		var uv: PackedVector2Array = data[Mesh.ARRAY_TEX_UV]
+		for i in bend.size():
+			lip = lip or (uv[i].x == 257.0 and bend[i] < -0.5)
+			foot = foot or (uv[i].x == 259.0 and bend[i] > 0.5)
+			var normal := Vector3(axis[4 * i], axis[4 * i + 1], axis[4 * i + 2])
+			if normal.is_zero_approx() and not is_zero_approx(bend[i]):
+				anchored = false
+	check(lip and foot, "El rápido redondea la entrada y la salida incluso cerca del mar")
+	check(anchored, "La curvatura se anula en el borde de la malla fina")
+	check(water.nearby_impacts().is_empty(), "El descenso suave no emite impactos de cascada")
+	water.free()
+
+
+func _check_fall_mesh(water: RiverWater, eye: Vector3) -> void:
+	var detail := water._detail
+	var original := {}
+	for part: MeshInstance3D in water.get_children():
+		original[part] = part.mesh
+	detail.update(eye)
+	detail.finish(true)
+	var added := 0
+	var moving := false
+	var valid := true
+	for part: MeshInstance3D in detail._active:
+		var mesh := part.mesh
+		var extra: int = mesh.surface_get_array_index_len(0) - original[part].surface_get_array_index_len(0)
+		added += extra
+		valid = valid and extra == detail._active[part].size() * 3 * (RiverWater.RiverDetail.STEPS * RiverWater.RiverDetail.STEPS - 1)
+		var data := mesh.surface_get_arrays(0)
+		var custom: PackedFloat32Array = data[Mesh.ARRAY_CUSTOM0]
+		for i in range(0, custom.size(), 4):
+			moving = moving or custom[i + 3] > 0.5
+			valid = valid and Vector3(custom[i], custom[i + 1], custom[i + 2]).length() <= 1.0001
+	check(added > 0 and valid, "Solo se subdividen las caras cercanas al salto")
+	check(moving, "La pendiente de la cascada activa el desplazamiento de la superficie")
+	detail.update(eye)
+	check(detail._task == -1, "La cámara quieta reutiliza la malla de la cascada")
+	detail.update(-eye)
+	var restored := detail._active.is_empty() and water.nearby_impacts().is_empty()
+	for part: MeshInstance3D in original:
+		restored = restored and part.mesh == original[part]
+	check(restored, "Al alejarse se recuperan las mallas originales del río")
+	detail.update(eye)
+	detail.finish()
+	check(detail._task == -1 and detail._pending.is_empty(), "La descarga espera al trabajo de subdivisión")

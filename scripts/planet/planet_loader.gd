@@ -278,7 +278,7 @@ func _load_planet() -> void:
 		water_sphere.sub_divisions = 32
 		water_sphere.radius = planet.radius - planet_parser.water_level
 		water_sphere.player = players[0]
-		water_sphere.quadtree_material = load("res://data/resources/WaterSphere_material.tres")
+		water_sphere.quadtree_material = OceanSystem.SURFACE_MATERIAL
 		var water_shader: ShaderMaterial = water_sphere.quadtree_material as ShaderMaterial
 		water_shader.set_shader_parameter("planet_center", voxel_terrain.global_position)
 		print(voxel_terrain.global_position)

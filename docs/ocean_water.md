@@ -568,6 +568,73 @@ del planeta: exposición al temporal, campo costero, LOD y consultas inversas.
 La flotación y el corte submarino utilizan este mismo espectro. Se mantienen las
 conexiones del quadtree, los compartimentos secos, el clima y las estelas.
 
+## Desembocaduras y corriente
+
+El océano y las mallas de `RiverWater` usan la misma instancia de
+`OceanSystem.SURFACE_MATERIAL`. Así comparten el reloj, las ondas de viento, el cielo,
+la absorción, la refracción y los reflejos. El parámetro de instancia `river_bank_fade`
+activa el recorte de las orillas solo en los ríos y lagunas. El shader descarta los
+fragmentos exteriores antes de que puedan escribir en el búfer de profundidad.
+
+El quadtree dibuja primero la superficie marina. En el último metro de desnivel,
+la lámina fluvial se funde con el mar incluso cuando se retira una ola.
+El canal azul del vértice pasa de 0 a 1 durante los primeros 3 m sobre el mar
+(`RiverWater.MOUTH_HEIGHT`). En ese intervalo se atenúa el oleaje y gana fuerza
+la corriente. El desplazamiento marino de la malla fluvial solo sigue la vertical.
+Más arriba el perfil del cauce fija la cota y la pendiente orienta las normales.
+El rojo indica la pendiente y el verde la turbulencia al pie de los saltos.
+Dos fases de desplazamiento según las UV2 arrastran el rizado y la espuma río abajo.
+Las lagunas de cabecera conservan el 12 % de la velocidad de la corriente.
+
+### Relieve de las cascadas
+
+En las pendientes fuertes el shader proyecta la espuma sobre la cara en reposo
+del salto y orienta la corriente hacia abajo. Calcula esa cara con posiciones
+relativas a la cámara para conservar precisión al acercarse. Así el dibujo
+mantiene la escala en las paredes verticales y al cambiar el nivel de detalle.
+
+`river_detail.gd` indexa los triángulos por celdas de 96 m en coordenadas del
+planeta. Al cambiar de celda, un hilo de trabajo subdivide los tramos con
+desnivel o impacto de los alrededores. Cada arista recibe 18 segmentos.
+El hilo principal sustituye las mallas afectadas y recupera las originales al
+alejarse. El borde compartido con la malla gruesa queda fijo.
+
+En estas mallas `CUSTOM0.xyz` aporta la normal suavizada del salto y
+`CUSTOM0.w` su intensidad. Dos escalas de ruido animan el perfil del agua y
+sus derivadas orientan los reflejos. La espuma se acumula en los salientes.
+El desplazamiento pierde fuerza junto a las orillas y entre 90 y 150 m de
+la cámara. La flotación y el origen de las salpicaduras siguen la superficie
+en reposo.
+
+En los rápidos, `CUSTOM1.x` guarda una corrección de altura de hasta un metro
+calculada a partir del desnivel medio de los vecinos. El shader baja la
+entrada y levanta el pie del descenso. Dos escalas de ruido fijas al planeta
+varían el perfil a lo ancho de la corriente. La deformación se desvanece
+gradualmente al llegar al mar. Los saltos verticales conservan sus rodillos.
+
+### Coste de la espuma
+
+Cada fase de la corriente lee 24 veces la textura de espuma (dos escalas,
+tres planos y cuatro parches). El shader calcula primero las derivadas para
+conservar el filtrado anisótropo en los bordes. Después omite esas lecturas y
+el ruido si el píxel carece de oleaje activo o lejano, rompiente, contacto con
+el fondo, rápidos o estelas visibles. El color del agua agitada y el rizado
+siguen respondiendo a la corriente aunque no llegue a formarse espuma.
+
+Para medir la superficie con Godot y una GPU activa, ejecutar desde la raíz
+del proyecto con un directorio de datos de prueba.
+
+```sh
+XDG_DATA_HOME="$(mktemp -d)" godot --path . --rendering-method forward_plus --disable-vsync res://tests/water/benchmark_surface.tscn
+```
+
+La escena mide la mediana y el percentil 90 de GPU del `SubViewport` completo
+a 1920 × 1080, incluido el fondo. Cada vista fija usa cuatro tandas de 48 muestras
+tras descartar diez fotogramas por tanda. Se puede añadir
+`-- --reference=res://ruta/agua.gdshader --output=user://capturas` para alternar
+el orden de ambas versiones y guardar un PNG por vista y versión. La referencia
+debe incluir su propia copia de los archivos `.gdshaderinc` modificados.
+
 ## Geometría
 
 Las olas ya no se promedian entre ocho grupos vecinos. Los modos comparten una
@@ -825,12 +892,12 @@ plano no cambia salvo por las rachas.
 
 ## Rociones y salpicaduras
 
-`OceanSpray` (hijo de `OceanSystem`) lleva dos emisores `GPUParticles3D` que **no
-emiten solos**: todo entra por `emit_particle`, con posición, velocidad y `CUSTOM`
-(azar, edad, tamaño, vida). `water_spray_process.gdshader` solo integra gravedad
-del sitio, viento y frenado; `water_spray.gdshader` dibuja la bruma (nube
-deshilachada) o la gota (estirada por su velocidad), con la luz del cielo y fundido
-contra la profundidad opaca.
+`OceanSpray` (hijo de `OceanSystem`) comparte dos emisores `GPUParticles3D`
+para bruma y gotas. Crea un tercero al llegar al primer impacto de cascada.
+Todos reciben posición, velocidad y `CUSTOM` (azar, edad, tamaño, vida) por
+`emit_particle`. El shader de proceso integra gravedad, viento y frenado.
+`water_spray.gdshader` ilumina las partículas con la luz del cielo y las
+funde contra la profundidad opaca.
 
 Fuentes:
 
@@ -848,6 +915,37 @@ Fuentes:
   sale por los dos costados de la proa hacia fuera y arriba, casi sin heredar
   la velocidad del barco (se queda atrás), con el sonido `hull_slam` y un
   anillo en la malla (ver *Olas de casco*). `slam_cooldown` separa dos golpes.
+
+### Rápidos y cascadas
+
+`RiverWater` conserva la altura, la pendiente, el impacto y la distancia al
+borde de las celdas que pueden romper. `spray_at` interpola los mismos
+triángulos de la lámina fluvial, incluido el vértice central que se añade en
+desniveles fuertes. El remanso de cabecera, la parte seca de la orilla y
+los últimos 3 m de desnivel de la desembocadura quedan fuera de la emisión.
+
+`OceanSpray` sondea hasta 210 puntos por segundo delante de la cámara.
+Las gotas siguen la pendiente y rebotan donde la corriente se frena.
+La bruma se concentra al pie del salto. El efecto se atenúa a partir de
+16 m y deja de emitir a 32 m de la superficie local, también en la montaña.
+Las partículas utilizan los dos emisores del mar y el canal verde a cero
+para distinguirlas en el shader. La espuma de la superficie sigue visible
+a distancia.
+
+La espuma continua del impacto se calcula aparte. Al preparar el detalle,
+`river_detail.gd` localiza las aristas cóncavas entre una cara empinada y otra
+casi horizontal y recorta sus extremos dentro del agua. `OceanSpray` reparte
+las emisiones por longitud e inclinación, hasta 11 por metro y segundo con
+un máximo conjunto de 720 por segundo. Cada emisión lanza espuma y dos
+gotas hacia el remanso y algunas añaden bruma. La espuma reutiliza la
+textura del agua y la gravedad de las gotas. Se atenúa entre 55 y 90 m de
+distancia y entre 34 y 55 m de desnivel respecto a la cámara.
+
+Con `spray river off` y `spray river on` se puede comparar la misma vista
+sin cambiar las crestas ni las estelas. `spray river` muestra el estado
+efectivo y las emisiones del último segundo. El interruptor general
+`spray off` desactiva también los ríos. Al apagar solo el río, la espuma de
+impacto se oculta y las últimas gotas tardan hasta 1,16 s en desaparecer.
 
 ### Olas de casco
 
@@ -874,10 +972,11 @@ abre (forma compartida en `HullWaves.ring_shape`).
 - **Cruces de superficie**: `OceanSpray.splash(pos, fuerza)`, que llama
   `CharacterFootsteps` junto al sonido del chapoteo, y las brazadas del jugador.
 
-Con la cámara sumergida o a más de `max_altitude` no se emite. Las crestas solo
+La cámara sumergida oculta los emisores. El límite `max_altitude` sobre el
+mar se aplica al oleaje y a los barcos. Las crestas solo
 sueltan gotas finas (cada una con su flotabilidad en `COLOR.r`: unas caen, la
-mayoría se las lleva el viento); la bruma en nubes queda para el chapoteo y la
-proa, muy tenue. Un sprite de bruma suelto sobre el mar se leía como humo.
+mayoría se las lleva el viento). En el mar la bruma en nubes queda para el
+chapoteo y la proa, muy tenue. Un sprite de bruma suelto sobre el mar se leía como humo.
 El comando de
 consola `spray [on|off]` lo apaga y enseña ráfagas y partículas por segundo; el
 coste de CPU sale en `agua:rociones`. Un rebase del origen flotante deja las

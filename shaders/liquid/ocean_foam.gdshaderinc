@@ -136,20 +136,26 @@ OceanBreakers ocean_breaker_history(vec3 p, vec3 radial, vec3 wind, float t,
     b.crest=smoothstep(1.6-width,1.9+width*0.2,relative_height);
     return b;
 }
-float ocean_hash(vec3 p) {
-    uvec3 q=uvec3(ivec3(p));
-    q=(q^(q>>16u))*uvec3(1597334677u,3812015801u,2798796415u);
-    uint h=q.x^q.y^q.z;
+// Cada eje solo tiene dos coordenadas por celda. Mezclarlas una vez y
+// reutilizarlas en los ocho vértices del ruido y en los parches de espuma.
+const uvec3 OCEAN_HASH_SCALE=uvec3(1597334677u,3812015801u,2798796415u);
+uvec3 ocean_hash_axes(uvec3 q) {
+    return (q^(q>>16u))*OCEAN_HASH_SCALE;
+}
+float ocean_hash_finish(uint h) {
     h=(h^(h>>16u))*2246822519u;
     return float(h^(h>>13u))/4294967295.0;
 }
 float ocean_noise(vec3 p) {
-    vec3 cell=floor(p), f=fract(p);
+    uvec3 cell=uvec3(ivec3(floor(p)));
+    uvec3 lo=ocean_hash_axes(cell), hi=ocean_hash_axes(cell+uvec3(1u));
+    uvec4 xy=uvec4(lo.x,hi.x,lo.x,hi.x)^uvec4(lo.y,lo.y,hi.y,hi.y);
+    vec3 f=fract(p);
     f=f*f*(3.0-2.0*f);
-    return mix(mix(mix(ocean_hash(cell),ocean_hash(cell+vec3(1,0,0)),f.x),
-                   mix(ocean_hash(cell+vec3(0,1,0)),ocean_hash(cell+vec3(1,1,0)),f.x),f.y),
-               mix(mix(ocean_hash(cell+vec3(0,0,1)),ocean_hash(cell+vec3(1,0,1)),f.x),
-                   mix(ocean_hash(cell+vec3(0,1,1)),ocean_hash(cell+vec3(1,1,1)),f.x),f.y),f.z);
+    return mix(mix(mix(ocean_hash_finish(xy.x^lo.z),ocean_hash_finish(xy.y^lo.z),f.x),
+                   mix(ocean_hash_finish(xy.z^lo.z),ocean_hash_finish(xy.w^lo.z),f.x),f.y),
+               mix(mix(ocean_hash_finish(xy.x^hi.z),ocean_hash_finish(xy.y^hi.z),f.x),
+                   mix(ocean_hash_finish(xy.z^hi.z),ocean_hash_finish(xy.w^hi.z),f.x),f.y),f.z);
 }
 float ocean_filtered_noise(vec3 p, float footprint) {
     return mix(ocean_noise(p),0.5,smoothstep(0.35,1.2,footprint));
@@ -157,33 +163,31 @@ float ocean_filtered_noise(vec3 p, float footprint) {
 // Blend interior texture patches with random rotations and offsets. The source
 // does not need perfectly matching edges: samples stay inside [0.06, 0.94].
 // Patch weights and their first derivatives vanish at each grid boundary.
-vec2 ocean_foam_rotate(vec2 p, int rotation) {
-    if(rotation==1) return vec2(-p.y,p.x);
-    if(rotation==2) return -p;
-    if(rotation==3) return vec2(p.y,-p.x);
-    return p;
-}
 // Cada celda enseña una ventana de ±0,2 de la textura, con el centro en cualquier punto de ±0,24,
 // girada y a veces reflejada. Con la ventana anterior (±0,35) el centro solo podía moverse ±0,09
 // sin salirse de la imagen: todas las celdas enseñaban casi el mismo trozo y la espuma se repetía
 // como un azulejo girado.
-float ocean_foam_patch(vec2 uv, vec2 cell, vec2 dx, vec2 dy) {
-    float seed=ocean_hash(vec3(cell,7.0));
-    int rotation=int(seed*3.999);
-    float flip=ocean_hash(vec3(cell,53.0))<0.5 ? -1.0 : 1.0;
-    vec2 offset=vec2(ocean_hash(vec3(cell,31.0)),ocean_hash(vec3(cell,97.0)))-0.5;
-    vec2 mirror=vec2(flip,1.0);
-    vec2 sample_uv=vec2(0.5)+ocean_foam_rotate((uv-cell)*mirror,rotation)*0.2+offset*0.48;
-    return textureGrad(foam_density_texture,sample_uv,
-        ocean_foam_rotate(dx*mirror,rotation)*0.2,ocean_foam_rotate(dy*mirror,rotation)*0.2).r;
+float ocean_foam_patch(vec2 p,uint key,vec2 dx,vec2 dy) {
+    // Mismas cuatro semillas de la celda para giro, espejo y desplazamiento.
+    uint turn=uint(ocean_hash_finish(key^(7u*OCEAN_HASH_SCALE.z))*3.999);
+    float flip=ocean_hash_finish(key^(53u*OCEAN_HASH_SCALE.z))<0.5 ? -1.0 : 1.0;
+    vec2 offset=vec2(ocean_hash_finish(key^(31u*OCEAN_HASH_SCALE.z)),
+        ocean_hash_finish(key^(97u*OCEAN_HASH_SCALE.z)))-0.5;
+    bool swap_axes=(turn&1u)!=0u;
+    vec2 scale=vec2(flip,1.0)*(turn>=2u ? -0.2 : 0.2);
+    if(swap_axes) scale=vec2(-scale.y,scale.x);
+    vec2 uv=vec2(0.5)+(swap_axes ? p.yx : p)*scale+offset*0.48;
+    return textureGrad(foam_density_texture,uv,(swap_axes ? dx.yx : dx)*scale,(swap_axes ? dy.yx : dy)*scale).r;
 }
 float ocean_foam_texture(vec2 uv, vec2 dx, vec2 dy) {
-    vec2 cell=floor(uv), f=fract(uv);
+    uvec3 cell=uvec3(ivec3(vec3(floor(uv),0.0)));
+    uvec3 lo=ocean_hash_axes(cell), hi=ocean_hash_axes(cell+uvec3(1u));
+    vec2 f=fract(uv);
     vec2 weights=f*f*f*(f*(f*6.0-15.0)+10.0);
-    float a=ocean_foam_patch(uv,cell,dx,dy);
-    float b=ocean_foam_patch(uv,cell+vec2(1,0),dx,dy);
-    float c=ocean_foam_patch(uv,cell+vec2(0,1),dx,dy);
-    float d=ocean_foam_patch(uv,cell+vec2(1,1),dx,dy);
+    float a=ocean_foam_patch(f,lo.x^lo.y,dx,dy);
+    float b=ocean_foam_patch(f-vec2(1,0),hi.x^lo.y,dx,dy);
+    float c=ocean_foam_patch(f-vec2(0,1),lo.x^hi.y,dx,dy);
+    float d=ocean_foam_patch(f-vec2(1,1),hi.x^hi.y,dx,dy);
     return mix(mix(a,b,weights.x),mix(c,d,weights.x),weights.y);
 }
 float ocean_foam_triplanar(vec3 p,vec3 weights,vec3 dx,vec3 dy) {
@@ -191,16 +195,19 @@ float ocean_foam_triplanar(vec3 p,vec3 weights,vec3 dx,vec3 dy) {
         +ocean_foam_texture(p.xz,dx.xz,dy.xz)*weights.y
         +ocean_foam_texture(p.xy,dx.xy,dy.xy)*weights.z;
 }
-vec4 ocean_foam_pattern(vec3 material_pos,vec3 radial,vec3 wind,float time) {
+vec4 ocean_foam_pattern(vec3 material_pos,vec3 radial,vec3 wind,float time,bool visible) {
     vec3 p=material_pos*foam_scale;
     float footprint=max(length(dFdx(p)),length(dFdy(p)));
     vec3 drift=wind*time*0.045;
-    float rafts=ocean_filtered_noise(p*0.075-drift,footprint*0.075);
-    vec3 weights=pow(abs(radial),vec3(8.0));
-    weights/=max(weights.x+weights.y+weights.z,0.001);
     // 16 m por celda: con la ventana de ±0,2 la textura conserva su tamaño en el mundo (80 m).
     vec3 uv=(p-wind*time*0.12)/16.0;
     vec3 dx=dFdx(uv),dy=dFdy(uv);
+    // Las derivadas necesitan el grupo completo de píxeles. Solo después se
+    // puede saltar el ruido y las 24 lecturas de textura donde no hay espuma.
+    if(!visible) return vec4(0.5);
+    float rafts=ocean_filtered_noise(p*0.075-drift,footprint*0.075);
+    vec3 weights=pow(abs(radial),vec3(8.0));
+    weights/=max(weights.x+weights.y+weights.z,0.001);
     // A ras de agua el píxel es decenas de veces más largo que ancho y el filtro anisótropo no llega:
     // lo que sobra se emborrona en hebras que apuntan a la cámara. Se engorda el lado corto hasta
     // 4:1, que sí cubre: la espuma lejana queda suave en vez de peinada.
@@ -220,16 +227,22 @@ vec4 ocean_foam_pattern(vec3 material_pos,vec3 radial,vec3 wind,float time) {
     edge=clamp(0.5+(edge-0.5)*2.0,0.0,1.0);
     return vec4(rafts,fine,clamp(density,0.0,1.0),edge);
 }
+const float FOAM_MAX_GAIN=1.25;
+const float FOAM_MIN_MASS=0.28;
+bool ocean_foam_visible(float mass) {
+    // Por debajo del umbral ni la textura más densa puede producir cobertura.
+    return mass*FOAM_MAX_GAIN>FOAM_MIN_MASS;
+}
 float ocean_foam_coverage(float mass, vec4 pattern, float erosion) {
     // Sparse parts of a raft also receive less foam: the breaking front dissolves
     // into fragments instead of cutting the texture along a continuous contour.
-    float local_mass=mass*mix(0.35,1.25,smoothstep(0.05,0.65,pattern.z));
+    float local_mass=mass*mix(0.35,FOAM_MAX_GAIN,smoothstep(0.05,0.65,pattern.z));
     float density=1.0-exp(-max(local_mass,0.0)*1.8);
     float cutoff=erosion*(1.0-density)*0.32;
     float texture_density=max((pattern.z-cutoff)/max(1.0-cutoff,0.01),0.0);
     // Fresh froth is opaque and particulate; residual foam thins and loses its
     // sparse edges first. Texture mipmaps retain density when detail is subpixel.
-    return pow(texture_density,mix(1.6,0.55,density))*density*smoothstep(0.28,0.9,local_mass);
+    return pow(texture_density,mix(1.6,0.55,density))*density*smoothstep(FOAM_MIN_MASS,0.9,local_mass);
 }
 // 'churn' recibe la masa de espuma antes de recortarla con la textura, para el agua batida.
 vec2 ocean_whitecaps(OceanBreakers b, vec4 pattern, float amount, out vec2 churn) {

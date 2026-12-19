@@ -1,13 +1,14 @@
 class_name OceanSpray
 extends Node3D
 
-## Rociones y salpicaduras del agua, alrededor de la cámara. Cuatro fuentes y dos emisores:
+## Rociones y salpicaduras del agua, alrededor de la cámara. Dos emisores compartidos y espuma de impacto:
 ##   - crestas que rompen (mar abierto y rompiente de orilla): se sondea la superficie de CPU en unos
 ##     pocos puntos al azar por frame y, donde la ola se pincha y corre, salta una ráfaga;
 ##   - la proa de los barcos que abren estela, y su golpe cuando cae o se mete en una ola;
+##   - rápidos, descensos y pies de cascada en la superficie fluvial;
 ##   - quien cruza la superficie (splash) y el jugador nadando.
-## Los emisores no emiten solos: todo entra por emit_particle. Uno dibuja bruma (nubes que el viento
-## se lleva) y el otro gotas (balísticas, estiradas por su velocidad).
+## Todos reciben partículas por emit_particle. La espuma nace en las aristas de
+## impacto y utiliza la misma gravedad que las gotas, con su propio dibujo.
 
 const PROCESS_SHADER := preload("res://shaders/liquid/water_spray_process.gdshader")
 const DRAW_SHADER := preload("res://shaders/liquid/water_spray.gdshader")
@@ -22,9 +23,16 @@ const MAX_LIFETIME := 3.0
 ## Radio de la caja de visibilidad de los emisores, que siguen a la cámara.
 const REACH := 140.0
 const GRAVITY := 9.8
+const RIVER_REACH := 32.0
+const IMPACT_REACH := 90.0
+const FOAM_PER_METRE := 11.0
+const FOAM_PER_SECOND := 720.0
+const RIVER_SAMPLES_PER_SECOND := 210.0
 
 ## Interruptor general (comando de consola 'spray').
 static var enabled: bool = true
+static var rivers_enabled := true
+static var stat_river_particles := 0
 ## Ráfagas de cresta y partículas emitidas en el último segundo; las lee el comando 'spray'.
 static var stat_bursts: int = 0
 static var stat_particles: int = 0
@@ -63,6 +71,9 @@ var ocean: OceanSystem
 var _sampler: WaterHeightSampler
 var _mist: GPUParticles3D
 var _drops: GPUParticles3D
+var _foam: GPUParticles3D
+var _foam_debt := 0.0
+var _foam_phase := 0.0
 var _mist_process: ShaderMaterial
 var _drop_process: ShaderMaterial
 var _center := Vector3.ZERO
@@ -78,6 +89,8 @@ var _crowns: Array[Dictionary] = []
 var _stat_clock := 0.0
 var _count_bursts := 0
 var _count_particles := 0
+var _count_river := 0
+var _river_debt := 0.0
 
 
 func setup(ocean_system: OceanSystem) -> void:
@@ -94,6 +107,15 @@ func setup(ocean_system: OceanSystem) -> void:
 	_drops = _emitter("Drops", DROP_AMOUNT, _drop_process,
 		_draw_material({"opacity": 0.55, "grow": 0.7, "streak": 0.02, "soft_distance": 0.15,
 			"brightness": 1.0}))
+
+
+func _make_foam() -> void:
+	_foam = _emitter("FallFoam", 1024, _drop_process, _draw_material({
+		"opacity": 0.47, "grow": 1.40, "streak": 0.0, "soft_distance": 0.45,
+		"brightness": 0.70, "impact_foam": true,
+		"foam_texture": ocean.mesh_manager.default_material.get_shader_parameter(&"foam_density_texture")
+	}))
+	_foam.draw_order = GPUParticles3D.DRAW_ORDER_VIEW_DEPTH
 
 
 func _exit_tree() -> void:
@@ -121,6 +143,8 @@ func _step(delta: float) -> void:
 		_stat_clock = 0.0
 		stat_bursts = _count_bursts
 		stat_particles = _count_particles
+		stat_river_particles = _count_river
+		_count_river = 0
 		_count_bursts = 0
 		_count_particles = 0
 	if ocean == null or _mist == null or ocean.mesh_manager == null:
@@ -144,13 +168,28 @@ func _step(delta: float) -> void:
 	var waterline: Vector3 = material.get_shader_parameter(&"waterline_point")
 	var waterline_normal: Vector3 = material.get_shader_parameter(&"waterline_normal")
 	var submerged := (eye - waterline).dot(waterline_normal) < 0.0
+	if ocean.underwater != null and ocean.underwater.river_radius > to_eye.length():
+		submerged = true
 	var altitude := to_eye.length() - ocean.radius
-	var in_reach := enabled and not submerged and altitude < max_altitude
 	_mist.visible = enabled and not submerged
 	_drops.visible = _mist.visible
 	_mist.global_position = eye
 	_drops.global_position = eye
-	if not in_reach:
+	if _foam != null:
+		_foam.global_position = eye
+		_foam.visible = _mist.visible and rivers_enabled
+	if not _mist.visible:
+		return
+	var river: RiverWater
+	var near_river := false
+	if rivers_enabled and ocean.planet != null and ocean.planet.voxel_terrain != null:
+		var network := ocean.planet.get_river_network()
+		# La imagen de distancias puede sobrestimar la orilla en un téxel.
+		var distance := RiverField.distance_at(network, up)
+		near_river = distance < RIVER_REACH + 18.0
+		if distance < IMPACT_REACH + 18.0:
+			river = ocean.planet.voxel_terrain.get_node_or_null("RiverWater") as RiverWater
+	if altitude >= max_altitude and river == null:
 		return
 
 	var axis := _sampler.wind_axis()
@@ -159,11 +198,117 @@ func _step(delta: float) -> void:
 	_wind = downwind * lerpf(wind_calm, wind_storm, _sampler.get_sea_state())
 	_push_forces(-up * GRAVITY)
 
+	if river != null and river.is_visible_in_tree():
+		if near_river:
+			_sample_river(river, camera, to_eye, up, delta)
+		_impact_spray(river.nearby_impacts(), to_eye, up, delta)
+	if altitude >= max_altitude:
+		return
 	var time := WaterHeightSampler.get_water_time(material)
 	_sample_crests(camera, to_eye, up, time)
 	_bow_spray(delta, eye, time)
 	_crown_spray(delta)
 	_swim_spray(delta)
+
+
+## Mantener una cortina de espuma aunque el abanico aleatorio no toque el pie
+## del salto. El caudal se reparte por metro de contacto y se limita en conjunto.
+func _impact_spray(impacts: Array[RiverWater.RiverDetail.Impact], eye: Vector3, up: Vector3, delta: float) -> void:
+	if impacts.is_empty():
+		return
+	var before := _count_particles
+	var total_length := 0.0
+	for hit in impacts:
+		var offset: Vector3 = (hit.start + hit.end) * 0.5 - eye
+		if offset.length_squared() < IMPACT_REACH * IMPACT_REACH:
+			total_length += hit.start.distance_to(hit.end) * hit.strength
+	if total_length <= 0.0:
+		return
+	var rate := minf(FOAM_PER_METRE, FOAM_PER_SECOND / total_length) * minf(delta, 0.05)
+	for hit in impacts:
+		var offset: Vector3 = (hit.start + hit.end) * 0.5 - eye
+		var fade := 1.0 - smoothstep(55.0, IMPACT_REACH, offset.length())
+		fade *= 1.0 - smoothstep(34.0, 55.0, absf(offset.dot(up)))
+		if fade <= 0.0:
+			continue
+		var across: Vector3 = hit.end - hit.start
+		_foam_debt += rate * across.length() * hit.strength * fade
+		while _foam_debt >= 1.0:
+			_foam_debt -= 1.0
+			# La razón áurea evita que dos emisiones seguidas salgan del mismo sitio.
+			_foam_phase = fposmod(_foam_phase + 0.618034, 1.0)
+			var point: Vector3 = _center + hit.start + across * _foam_phase
+			_impact_burst(point, up, hit.outward, hit.strength, fade * hit.opacity_at(_foam_phase))
+	_count_river += _count_particles - before
+
+
+func _impact_burst(point: Vector3, up: Vector3, out: Vector3, power: float, fade: float) -> void:
+	if _foam == null:
+		_make_foam()
+		_foam.global_position = _mist.global_position
+	var side := up.cross(out)
+	var scale_factor := sqrt(power)
+	var lift := randf_range(2.1, 6.7) * scale_factor
+	var launch := point + up * randf_range(0.52, 1.44) + out * randf_range(0.4, 1.75)
+	var velocity := out * randf_range(0.16, 3.4) + up * lift + side * randf_range(-1.5, 1.5)
+	_emit(_foam, launch, velocity, randf_range(1.60, 3.35) * scale_factor,
+		0.20 + lift * 0.16, fade, 0.0, true)
+	if randf() < 0.17:
+		_emit(_mist, launch, velocity * 0.55, randf_range(2.4, 4.4), randf_range(0.7, 1.15), fade * 0.53, 0.0, true)
+	for i in 2:
+		_emit(_drops, launch, velocity + up * randf_range(1.2, 3.6) + side * randf_range(-1.8, 1.8),
+			randf_range(0.055, 0.17), randf_range(0.55, 1.15), fade, 0.0, true)
+
+
+## El límite de altura del mar no aplica en la montaña. Muestrear un abanico
+## delante de la cámara y comprobar la distancia 3D a la lámina de cada tramo.
+func _sample_river(river: RiverWater, camera: Camera3D, eye: Vector3, up: Vector3, delta: float) -> void:
+	var forward := -camera.global_basis.z.slide(up)
+	var arc := 1.24
+	if forward.length_squared() < 0.15:
+		forward = camera.global_basis.y.slide(up)
+		arc = PI
+	forward = forward.normalized()
+	_river_debt += minf(delta, 0.05) * RIVER_SAMPLES_PER_SECOND
+	var attempts := int(_river_debt)
+	_river_debt -= attempts
+	var before := _count_particles
+	for i in attempts:
+		var reach := lerpf(1.5, RIVER_REACH, pow(randf(), 1.55))
+		var dir := (eye + forward.rotated(up, randf_range(-arc, arc)) * reach).normalized()
+		var hit := river.spray_at(dir)
+		if hit == null:
+			continue
+		var distance := eye.distance_to(hit.point)
+		var fade := smoothstep(0.9, 3.2, distance) * (1.0 - smoothstep(16.0, RIVER_REACH, distance))
+		var power := maxf(smoothstep(RiverWater.SPRAY_SLOPE, 0.55, hit.slope), sqrt(hit.impact))
+		if fade <= 0.0 or randf() > sqrt(power) * fade:
+			continue
+		_river_burst(hit, dir, power, fade)
+	_count_river += _count_particles - before
+
+
+func _river_burst(hit: RiverWater.SpraySample, up: Vector3, power: float, fade: float) -> void:
+	var point := _center + hit.point
+	var flow := hit.flow
+	var impact := hit.impact
+	var side := up.cross(flow)
+	var lift := 1.0 + 1.5 * power + 3.4 * impact
+	var speed := (1.0 + 2.1 * power) * (1.0 - 0.5 * impact)
+	# En la cara inclinada la gota conserva parte de la caída. En el pie rebota.
+	var downhill := flow - up * hit.slope * 0.72 * (1.0 - impact)
+	for i in roundi(3.0 + power * 5.0 + impact * 3.0):
+		var origin := point + side * randf_range(-0.4, 0.4) + downhill * randf_range(-0.17, 0.17) \
+			+ up * randf_range(0.02, 0.14)
+		var velocity := downhill * speed * randf_range(0.45, 1.2) + side * randf_range(-1.6, 1.6) \
+			+ up * lift * randf_range(0.45, 1.0)
+		_emit(_drops, origin, velocity, randf_range(0.035, 0.115), randf_range(0.42, 0.66) + impact * 0.5,
+			fade, randf_range(0.0, 0.10), true)
+	# La bruma solo nace donde el descenso frena al pie del salto.
+	if randf() < impact * impact:
+		var velocity := flow * randf_range(0.4, 1.6) + up * randf_range(0.7, 2.0)
+		_emit(_mist, point + up * 0.32, velocity, randf_range(0.55, 1.0) * (0.65 + impact),
+			randf_range(0.4, 0.85), fade, 0.0, true)
 
 
 ## Gravedad y viento a los dos materiales de proceso, solo cuando cambian de verdad.
@@ -493,9 +638,9 @@ func _arm_spray(body: DynamicGridBody, id: int, delta: float, time: float) -> vo
 
 ## [floaty] 0..1: cuánto flota (ver COLOR.r en water_spray_process.gdshader).
 func _emit(emitter: GPUParticles3D, origin: Vector3, velocity: Vector3, size: float, life: float,
-		alpha: float, floaty: float = 0.0) -> void:
+		alpha: float, floaty: float = 0.0, river: bool = false) -> void:
 	_count_particles += 1
-	emitter.emit_particle(Transform3D(Basis.IDENTITY, origin), velocity, Color(floaty, 1.0, 1.0, alpha),
+	emitter.emit_particle(Transform3D(Basis.IDENTITY, origin), velocity, Color(floaty, 0.0 if river else 1.0, 1.0, alpha),
 		Color(randf(), 0.0, size, minf(life, MAX_LIFETIME)), EMIT_FLAGS)
 
 

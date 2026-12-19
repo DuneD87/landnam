@@ -3,6 +3,9 @@ class_name OceanSystem
 
 ## Sistema de océano de un planeta: monta el quadtree de agua (QuadTreeManager + mesh manager) y la
 ## niebla submarina (Underwater), propaga sus ajustes y muestra estadísticas opcionales.
+## RiverWater usa el mismo recurso para recibir el reloj, el viento y la luz en el mismo fotograma.
+const SURFACE_MATERIAL := preload("res://data/resources/WaterSphere_material.tres")
+
 @onready var underwater: Underwater = $Underwater
 @export_group("Underwater settings")
 @export var sun_dir: Vector3

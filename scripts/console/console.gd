@@ -384,7 +384,7 @@ func _register_commands() -> void:
 	_add(ConsoleCommand.new("time", "time [speed <1-120>]", "CON_HELP_TIME", _cmd_time))
 	_add(ConsoleCommand.new("farm", "farm [speed <0.1-100>]", "CON_HELP_FARM", _cmd_farm))
 	_add(ConsoleCommand.new("wake", "wake [on|off]", "CON_HELP_WAKE", _cmd_wake))
-	_add(ConsoleCommand.new("spray", "spray [on|off]", "CON_HELP_SPRAY", _cmd_spray))
+	_add(ConsoleCommand.new("spray", "spray [river] [on|off]", "CON_HELP_SPRAY", _cmd_spray))
 	_add(ConsoleCommand.new("shadows", "shadows [on|off]", "CON_HELP_SHADOWS", _cmd_shadows))
 	_add(ConsoleCommand.new("drift", "drift [factor]", "CON_HELP_DRIFT", _cmd_drift))
 	_add(ConsoleCommand.new("damage", "damage [joules]", "CON_HELP_DAMAGE", _cmd_damage))
@@ -1551,6 +1551,12 @@ func _cmd_gridshapes(args: PackedStringArray) -> String:
 
 
 func _cmd_spray(args: PackedStringArray) -> String:
+	if not args.is_empty() and args[0].to_lower() == "river":
+		if args.size() > 1:
+			OceanSpray.rivers_enabled = args[1].to_lower() in ["on", "1", "true"]
+		var active := OceanSpray.rivers_enabled and OceanSpray.enabled
+		return _paint(COLOR_OK if active else COLOR_MUTED, tr("CON_RIVER_SPRAY") % [
+			"ON" if active else "OFF", OceanSpray.stat_river_particles])
 	if not args.is_empty():
 		OceanSpray.enabled = args[0].to_lower() in ["on", "1", "true"]
 	return _paint(COLOR_OK if OceanSpray.enabled else COLOR_MUTED, tr("CON_SPRAY") % [

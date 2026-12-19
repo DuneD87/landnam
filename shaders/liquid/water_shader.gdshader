@@ -11,6 +11,10 @@ render_mode blend_mix, depth_draw_always;
 #include "res://shaders/liquid/ocean_chop.gdshaderinc"
 #include "res://shaders/liquid/hull_waves.gdshaderinc"
 
+// Solo las mallas de RiverWater definen estos límites. El océano usa (0,0).
+// COLOR del río: pendiente, turbulencia, transición mar-río y distancia a la orilla.
+instance uniform vec2 river_bank_fade = vec2(0.0);
+instance uniform bool river_detail = false;
 uniform float water_time=0.0;
 uniform vec3 planet_center=vec3(0.0);
 // Cámara en una cueva bajo tierra firme (OceanSystem._update_cave_view): el mar no llega bajo
@@ -134,6 +138,8 @@ varying float sea_ice;
 varying float ice_cover;
 // Espuma de las olas de casco (bigote de proa, costados, golpes): ver hull_waves.gdshaderinc.
 varying float hull_foam;
+varying vec4 river_bend;
+varying vec4 river_rest;
 
 vec3 ocean_wind() {
     vec3 pole=length(wave_pole)>0.0001 ? normalize(wave_pole) : vec3(0,1,0);
@@ -181,6 +187,30 @@ vec2 ice_cells(vec3 p, float size) {
     return vec2((second-best)*0.5*size,id);
 }
 
+// Altura y derivadas de la misma interpolación cúbica que ocean_noise.
+// El gradiente ilumina los rodillos sin revelar los cortes de la malla.
+vec4 river_noise(vec3 p) {
+    uvec3 cell=uvec3(ivec3(floor(p)));
+    uvec3 lo=ocean_hash_axes(cell), hi=ocean_hash_axes(cell+uvec3(1u));
+    uvec4 xy=uvec4(lo.x,hi.x,lo.x,hi.x)^uvec4(lo.y,lo.y,hi.y,hi.y);
+    vec4 a=vec4(ocean_hash_finish(xy.x^lo.z),ocean_hash_finish(xy.z^lo.z),
+                ocean_hash_finish(xy.x^hi.z),ocean_hash_finish(xy.z^hi.z));
+    vec4 b=vec4(ocean_hash_finish(xy.y^lo.z),ocean_hash_finish(xy.w^lo.z),
+                ocean_hash_finish(xy.y^hi.z),ocean_hash_finish(xy.w^hi.z));
+    vec3 f=fract(p);
+    vec3 u=f*f*(3.0-2.0*f);
+    vec4 x=mix(a,b,u.x);
+    vec2 y=mix(x.xz,x.yw,u.y);
+    vec2 dx=mix(b.xz-a.xz,b.yw-a.yw,u.y);
+    vec3 g=vec3(mix(dx.x,dx.y,u.z),mix(x.y-x.x,x.w-x.z,u.z),y.y-y.x);
+    return vec4(g*6.0*f*(1.0-f),mix(y.x,y.y,u.z)-0.5);
+}
+
+vec4 river_roll(vec3 p) {
+    return river_noise(p*0.17)*vec4(vec3(0.17),1.0)
+         + river_noise(p*0.41)*vec4(vec3(0.41),1.0)*0.38;
+}
+
 void vertex() {
     vec3 world=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz;
     material_position=world-planet_center;
@@ -190,22 +220,88 @@ void vertex() {
     float relative_distance=max(camera_distance/max(wave_lod_start,1.0),1.0);
     float spacing=max(mesh_min_spacing,camera_distance*mesh_spacing_rate);
     minimum_wavelength=max(pow(relative_distance,wave_lod_falloff),spacing*mesh_wave_samples);
-    WaveContext ctx=wave_context(material_position);
-    float presence_lod=smoothstep(minimum_wavelength*0.5,minimum_wavelength*1.5,shore_length);
-    float presence=ctx.shore_gate*smoothstep(1.0,max(shore_length*0.25,shore_depth_fade),ctx.shore_dist)*presence_lod;
-    sea_context=vec4(max(mix(wave_calm_amplitude,wave_amplitude,ctx.exposure),0.0),
-        mix(wave_calm_steepness,wave_steepness,ctx.exposure),
-        1.0-smoothstep(0.0,shore_handover,presence),presence);
-    coast_depth=ctx.shore_depth;
-    sea_inland=ctx.inland;
-    sea_ice=ctx.ice;
-    // Sin el LOD de la malla: la fase se interpola bien entre vértices lejanos, y la espuma de la
-    // rompiente se tiene que ver desde un monte aunque la ola ya no levante la malla.
-    shore_surf=shore_wave_signal(material_position,radial_up,water_time,0.0,ctx);
-    vec3 sampled_normal;
-    float sampled_compression;
-    vec3 displacement=gerstner_surface_ctx(material_position,radial_up,water_time,
-        minimum_wavelength,ctx,sampled_normal,sampled_compression);
+    bool channel=river_bank_fade.y>0.0;
+    float stream=channel ? smoothstep(0.0,1.0,COLOR.b) : 0.0;
+    vec3 displacement=vec3(0.0);
+    vec3 sampled_normal=radial_up;
+    float sampled_compression=0.0;
+    if(stream>=1.0) {
+        // Aguas arriba el perfil del cauce fija la altura. Solo queda el rizado del viento.
+        sea_context=vec4(0.0);
+        coast_depth=0.0;
+        sea_inland=1.0;
+        sea_ice=0.0;
+        shore_surf=vec3(0.0);
+    } else {
+        WaveContext ctx=wave_context(material_position);
+        float presence_lod=smoothstep(minimum_wavelength*0.5,minimum_wavelength*1.5,shore_length);
+        float presence=ctx.shore_gate*smoothstep(1.0,max(shore_length*0.25,shore_depth_fade),ctx.shore_dist)*presence_lod;
+        sea_context=vec4(max(mix(wave_calm_amplitude,wave_amplitude,ctx.exposure),0.0),
+            mix(wave_calm_steepness,wave_steepness,ctx.exposure),
+            1.0-smoothstep(0.0,shore_handover,presence),presence);
+        coast_depth=ctx.shore_depth;
+        sea_inland=ctx.inland;
+        sea_ice=ctx.ice;
+        // Sin el LOD de la malla: la fase se interpola bien entre vértices lejanos, y la espuma de la
+        // rompiente se tiene que ver desde un monte aunque la ola ya no levante la malla.
+        shore_surf=shore_wave_signal(material_position,radial_up,water_time,0.0,ctx);
+        displacement=gerstner_surface_ctx(material_position,radial_up,water_time,
+            minimum_wavelength,ctx,sampled_normal,sampled_compression);
+        if(channel) {
+            // La corriente releva al oleaje durante los primeros metros de desnivel.
+            // La malla fluvial es más gruesa. Mantener el desplazamiento dentro de
+            // la ribera y hundir el extremo bajo el mar para que no quede coplanar.
+            float rise=clamp(dot(displacement,radial_up),-0.65,0.65);
+            displacement=radial_up*(rise-0.35*(1.0-smoothstep(0.0,0.22,COLOR.b)))*(1.0-stream);
+            sampled_compression*=1.0-stream;
+            shore_surf.y*=1.0-stream;
+            sea_context.x*=1.0-stream;
+            sea_context.w*=1.0-stream;
+            sea_inland=mix(sea_inland,1.0,stream);
+            sea_ice*=1.0-stream;
+        }
+    }
+    river_bend=vec4(0.0);
+    river_rest=vec4(world-CAMERA_POSITION_WORLD,0.0);
+    if(channel) {
+        sampled_normal=normalize(mix(sampled_normal,MODEL_NORMAL_MATRIX*NORMAL,stream));
+        if(river_detail && camera_distance<150.0 && COLOR.b>0.0) {
+            // Se funde con la normal original antes de soltar la malla fina.
+            float fade=(1.0-smoothstep(90.0,150.0,camera_distance))*smoothstep(0.0,0.38,COLOR.b);
+            float mask=min(length(CUSTOM0.xyz),1.0)*fade;
+            // Una rampa de 30 grados apenas activa la máscara de cascada.
+            float grade=max(CUSTOM0.w,0.62*smoothstep(0.0,0.07,CUSTOM0.w));
+            float energy=mask*max(grade,smoothstep(0.16,0.70,max(COLOR.r,COLOR.g)));
+            river_rest.w=energy;
+            float wet=smoothstep(0.819,0.936,COLOR.a);
+            energy*=wet;
+            if(energy>0.0) {
+                vec3 axis=normalize(MODEL_NORMAL_MATRIX*CUSTOM0.xyz);
+                sampled_normal=normalize(mix(sampled_normal,axis,energy));
+                // Redondear el quiebro y desfasar los rápidos de una orilla a
+                // otra con un relieve fijo sobre el que pasa la corriente.
+                float rapid=1.0-smoothstep(0.22,0.86,CUSTOM0.w);
+                vec4 bed=vec4(0.0);
+                if(rapid>0.0) {
+                    float bend=CUSTOM1.x;
+                    bed=river_noise(material_position*0.094);
+                    vec4 stones=river_noise(material_position*0.19+vec3(3.1));
+                    bed+=stones*vec4(vec3(0.84),0.42);
+                    float lift=min(fade*wet,energy*6.0)*bend*bend*bend;
+                    lift+=energy*(2.65*bed.w+0.34);
+                    displacement+=radial_up*(rapid*lift);
+                }
+                vec3 down=axis*dot(radial_up,axis)*(1.0-0.58*CUSTOM0.w)-radial_up;
+                down/=max(length(down),0.15);
+                float a=fract(water_time*0.63), b=fract(a+0.5);
+                vec4 roll=mix(river_roll(material_position-down*a*14.0),
+                              river_roll(material_position-down*b*14.0),abs(2.0*a-1.0));
+                float amount=energy*(1.7+1.2*CUSTOM0.w);
+                displacement+=sampled_normal*(energy*mix(0.77,0.29,rapid)+roll.w*amount);
+                river_bend=vec4(roll.xyz*amount+bed.xyz*(0.25*energy*rapid),energy*(roll.w+0.46*bed.w*rapid));
+            }
+        }
+    }
     // Olas de los barcos, en el plano de la superficie ya desplazada en horizontal: van pegadas al
     // casco, que flota sobre esa superficie.
     vec3 hull_gradient;
@@ -222,8 +318,20 @@ void vertex() {
     surface_world=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz;
 }
 void fragment() {
+    bool channel=river_bank_fade.y>0.0;
+    float bank_mask=1.0;
+    float stream=0.0;
+    if(channel) {
+        // depth_draw_always: una cara invisible tampoco debe escribir profundidad.
+        bank_mask=1.0-smoothstep(river_bank_fade.x,river_bank_fade.y,(1.0-COLOR.a)*4.0);
+        // En el seno de una ola puede asomar el extremo de la malla fluvial.
+        // Fundirlo con la superficie marina durante el último metro de desnivel.
+        bank_mask*=smoothstep(0.0,0.34,COLOR.b);
+        if(bank_mask<=0.001) discard;
+        stream=smoothstep(0.0,1.0,COLOR.b);
+    }
     if(inside_ship_interior(surface_world)) discard;
-    if(cave_view && storm_mask_enabled
+    if(!channel && cave_view && storm_mask_enabled
         && world_map_ground(world_map_uv(normalize(surface_world-planet_center)))-storm_sea_height>cave_view_land) discard;
     vec3 near_view=ocean_view_position(SCREEN_UV,1.0,INV_PROJECTION_MATRIX);
     vec3 near_offset=mat3(INV_VIEW_MATRIX)*near_view;
@@ -238,12 +346,73 @@ void fragment() {
     // Derivadas de pantalla de la posición en reposo: la huella del píxel sobre el agua.
     vec3 dpx=dFdx(material_position), dpy=dFdy(material_position);
     float footprint=max(length(dpx),length(dpy));
-    OceanBreakers history=ocean_breaker_history(material_position+wave_shift,radial,wind,water_time+wave_time_offset,
-        sea_context.x,sea_context.y,minimum_wavelength,sea_context.z,coast_depth,sea_inland,dpx,dpy);
+    OceanBreakers history;
+    if(channel && sea_context.x<=0.0) {
+        // Sin mar de fondo no hay crestas oceánicas que reconstruir.
+        history=OceanBreakers(vec3(0.0),vec3(0.0),0.0,0.0,0.0,0.0,vec3(0.0),0.0);
+    } else {
+        history=ocean_breaker_history(material_position+wave_shift,radial,wind,water_time+wave_time_offset,
+            sea_context.x,sea_context.y,minimum_wavelength,sea_context.z,coast_depth,sea_inland,dpx,dpy);
+    }
     // Coastal family supplies its own geometric contraction through the same surface.
     history.recent.x=max(history.recent.x,geometric_compression*sea_context.w*2.0);
     history.activity=max(history.activity,smoothstep(0.01,0.1,geometric_compression*sea_context.w));
-    vec4 foam_pattern=ocean_foam_pattern(material_position,radial,wind,water_time);
+    vec3 foam_position=material_position;
+    vec3 second_position=material_position;
+    vec3 foam_axis=radial;
+    float phase_blend=0.0;
+    vec3 current_slope=vec3(0.0);
+    float rapids=0.0;
+    if(channel) {
+        // En una caída casi vertical la proyección sobre el suelo colapsa.
+        // La cara en reposo fija el plano de textura incluso si la ola la dobla.
+        vec3 area=cross(dFdx(river_rest.xyz),dFdy(river_rest.xyz));
+        vec3 face=dot(area,area)>0.0 ? normalize(area) : macro_normal;
+        if(dot(face,radial)<0.0) face=-face;
+        // En pendientes medias, suavizar también la dirección del flujo.
+        face=normalize(mix(face,macro_normal,river_rest.w*smoothstep(0.54,0.85,dot(face,radial))));
+        float fall=stream*(1.0-smoothstep(0.5,0.96,dot(face,radial)));
+        foam_axis=normalize(mix(radial,face,fall));
+        vec3 flow_normal=normalize(mix(macro_normal,face,0.74*fall*(1.0-river_rest.w)));
+        vec3 gradient=river_bend.xyz-flow_normal*dot(river_bend.xyz,flow_normal);
+        macro_normal=normalize(flow_normal-gradient);
+        // UV2 apunta aguas abajo en la proyección del mapa. Deshacer el cambio
+        // de escala con la latitud y seguir también la pendiente de las cascadas.
+        vec3 east=normalize(cross(vec3(0,1,0),radial)+vec3(1e-7,0,0));
+        float yy=radial.y*radial.y;
+        vec3 along=east*UV2.x*(PI*0.25*(1.0-yy)*(1.0+3.0*yy))+cross(east,radial)*UV2.y;
+        vec3 downhill=along-flow_normal*dot(along,flow_normal);
+        float speed=max(length(UV2),fall)*stream;
+        vec3 gravity=face*(0.45*dot(face,radial))-radial;
+        downhill=mix(downhill,gravity,fall);
+        vec3 drift=downhill/max(length(downhill),0.0001)*speed*mix(1.5+7.5*COLOR.r,21.0,fall);
+        // Dos fases solapadas evitan que la corriente estire el dibujo en los meandros.
+        float a=fract(water_time*0.36), b=fract(a+0.5);
+        phase_blend=abs(2.0*a-1.0);
+        foam_position-=drift*a;
+        second_position-=drift*b;
+        current_slope=mix(ocean_detail(texture_normal,foam_position,macro_normal,normal_scale1,vec3(0.0)),
+            ocean_detail(texture_normal,second_position,macro_normal,normal_scale1,vec3(0.0)),phase_blend)
+            *speed*(0.07+0.20*COLOR.r);
+        rapids=stream*(max(fall,smoothstep(0.05,0.45,COLOR.r))+COLOR.g);
+        rapids*=clamp(1.0+river_bend.w*2.6,0.22,1.8);
+    }
+    float raw_depth=texture(DEPTH_TEXTURE,SCREEN_UV).r;
+    vec3 scene_view=ocean_view_position(SCREEN_UV,raw_depth,INV_PROJECTION_MATRIX);
+    float separation=max(surface_view.z-scene_view.z,0.0);
+    // La espuma de contacto, la estela y los rápidos pueden aparecer aunque
+    // el espectro esté en calma. El modo 8 muestra la fase incluso sin espuma.
+    float wake_mass=ocean_wake(surface_world,radial);
+    float wake_froth=wake_mass*2.5;
+    float hull_froth=hull_foam*2.2;
+    float rapid_froth=rapids*4.0;
+    bool need_foam=history.activity>0.0 || history.hidden>0.0 || shore_surf.y>0.0
+        || ocean_foam_visible(max(rapid_froth,max(hull_froth,wake_froth))) || water_debug_mode==8
+        || (raw_depth>0.0 && separation<shore_soft_width);
+    vec4 foam_pattern=ocean_foam_pattern(foam_position,foam_axis,wind,water_time,need_foam);
+    if(channel) {
+        foam_pattern=mix(foam_pattern,ocean_foam_pattern(second_position,foam_axis,wind,water_time,need_foam),phase_blend);
+    }
     vec2 churn_mass;
     // Las rachas agrupan las rompientes: con todas las crestas rompiendo por igual, de lejos los
     // borreguillos caen en la rejilla que dibuja el cruce de las olas dominantes.
@@ -274,9 +443,6 @@ void fragment() {
         *smoothstep(0.25,0.85,history.hidden/max(history.slopes,0.00001));
     foam=1.0-(1.0-foam)*(1.0-far_foam);
 
-    float raw_depth=texture(DEPTH_TEXTURE,SCREEN_UV).r;
-    vec3 scene_view=ocean_view_position(SCREEN_UV,raw_depth,INV_PROJECTION_MATRIX);
-    float separation=max(surface_view.z-scene_view.z,0.0);
     // Rompiente: el rodillo que sale del frente de la ola de orilla y su cola de encaje.
     // La ola de orilla también tiene que caber en el píxel (por su lado estrecho: desde lo alto
     // las crestas se ven de través).
@@ -295,15 +461,19 @@ void fragment() {
     float lace=(1.0-smoothstep(0.0,shore_soft_width*2.8,separation))*wet*swash*(1.0-surf.y)*0.6;
     contact=max(ocean_foam_coverage(contact*shore_foam_amount*3.0,foam_pattern,0.45),
         ocean_foam_coverage(lace*shore_foam_amount*3.0,foam_pattern,1.0));
-    float wake_mass=ocean_wake(surface_world,radial);
-    float wake=ocean_foam_coverage(wake_mass*2.5,foam_pattern,0.7);
-    float hull_white=ocean_foam_coverage(hull_foam*2.2,foam_pattern,0.85);
+    float wake=ocean_foam_coverage(wake_froth,foam_pattern,0.7);
+    float hull_white=ocean_foam_coverage(hull_froth,foam_pattern,0.85);
     foam=1.0-(1.0-foam)*(1.0-contact)*(1.0-wake)*(1.0-hull_white);
     // Solo donde de verdad rompe: la masa de rompiente es pequeña pero no nula en casi toda la
     // superficie de un temporal, y sin umbral el mar entero se vuelve turquesa.
     float churn=clamp(smoothstep(0.2,1.3,churn_mass.x)*0.6+smoothstep(0.7,3.0,churn_mass.y)*0.7,0.0,1.0);
     churn=max(churn,1.0-exp(-(surf.x*surf_scale*3.0+wake_mass*1.2+hull_foam*1.5)))*churn_strength;
 
+    if(channel) {
+        float white=ocean_foam_coverage(rapid_froth,foam_pattern,0.65);
+        foam=1.0-(1.0-foam)*(1.0-white);
+        churn=max(churn,churn_strength*min(rapids,1.0));
+    }
     vec3 slope=vec3(0.0);
     if(texture_ripple>0.001) {
         slope=ocean_detail(texture_normal,material_position,macro_normal,normal_scale1,wind*water_time*0.35);
@@ -316,11 +486,12 @@ void fragment() {
     // tienden. La normal es la vertical menos el gradiente de altura.
     vec3 wave_slope=(history.detail+chop)*(1.0-foam*0.8)/max(1.0-history.pinch,0.4);
     wave_slope/=sqrt(1.0+dot(wave_slope,wave_slope)/0.81);
-    vec3 n=normalize(macro_normal-wave_slope+slope);
+    vec3 n=normalize(macro_normal-wave_slope+slope+current_slope*detail*(1.0-foam*0.8));
     vec3 ndx=dFdx(n), ndy=dFdy(n);
     float filtered_roughness=clamp(sqrt(roughness*roughness+min((dot(ndx,ndx)+dot(ndy,ndy))*specular_antialiasing,0.15)),0.04,1.0);
     // La pendiente perdida ensancha el lóbulo: alfa de Beckmann² = 2·sigma², y aquí alfa = rugosidad².
     filtered_roughness=clamp(pow(pow(filtered_roughness,4.0)+2.0*sigma*sigma,0.25),0.04,1.0);
+    if(channel) filtered_roughness=max(filtered_roughness,0.36*min(rapids,1.0));
     vec3 view_normal=normalize(mat3(VIEW_MATRIX)*n);
     // Fresnel medio sobre una superficie rizada (ajuste de Bruneton 2010): con sigma 0 es Schlick.
     // A ras de agua un mar liso refleja el 100 %; uno rizado se queda en un 20-40 %.
@@ -362,7 +533,9 @@ void fragment() {
     // can be almost zero despite meters of water: use the actual segment length.
     float optical_depth=sample_depth>0.0 ? length(background_view-surface_view) : 160.0;
     vec3 background_world=(INV_VIEW_MATRIX*vec4(background_view,1.0)).xyz;
-    float bottom_depth=sample_depth>0.0 ? max(water_radius-length(background_world-planet_center),0.0) : 160.0;
+    // En un valle elevado el fondo y los objetos reflejados se miden desde el río.
+    float local_radius=channel ? length(surface_world-planet_center) : water_radius;
+    float bottom_depth=sample_depth>0.0 ? max(local_radius-length(background_world-planet_center),0.0) : 160.0;
     vec3 transmission=exp(-max(absorption_coefficients,vec3(0.0))*optical_depth);
     vec3 background=textureLod(SCREEN_TEXTURE,sample_uv,refraction_blur*(1.0-exp(-optical_depth*0.08))).rgb;
     vec3 to_sun=normalize(length(sun_direction)>0.001 ? -sun_direction : vec3(-0.4,0.7,-0.3));
@@ -409,13 +582,14 @@ void fragment() {
     float ssr_fade=1.0-smoothstep(ssr_distance_fade*0.5,ssr_distance_fade,view_distance);
     if(ssr_enabled && ssr_fade>0.001 && foam<0.95) {
         vec4 reflected=ocean_reflection(surface_view,view_normal,PROJECTION_MATRIX,INV_PROJECTION_MATRIX,
-            INV_VIEW_MATRIX,planet_center,water_radius,filtered_roughness);
+            INV_VIEW_MATRIX,planet_center,local_radius,filtered_roughness);
         reflection=mix(reflection,reflected.rgb,reflected.a*ssr_fade);
     }
     NORMAL=view_normal;
-    ALBEDO=foam_color*foam*mix(0.72,1.0,foam_pattern.y);
+    float foam_light=mix(0.72,1.0,foam_pattern.y)*clamp(1.0+river_bend.w,0.55,1.2);
+    ALBEDO=foam_color*foam*foam_light;
     vec3 foam_sky=(sky_zenith_radiance+sky_horizon_side_radiance)*(0.5*foam_skylight*sky_influence);
-    EMISSION=mix(body,reflection,fresnel)*(1.0-foam)+foam_color*foam_sky*(foam*mix(0.72,1.0,foam_pattern.y));
+    EMISSION=mix(body,reflection,fresnel)*(1.0-foam)+foam_color*foam_sky*(foam*foam_light);
     ROUGHNESS=mix(filtered_roughness,0.88,foam);
     SPECULAR=0.0;
     METALLIC=0.0;
@@ -488,6 +662,7 @@ void fragment() {
     if(shore_debug_mode>0) {
         ALBEDO=vec3(0.0); EMISSION=shore_debug_color(material_position,water_time); ALPHA=1.0;
     }
+    ALPHA*=bank_mask;
 }
 void light() {
     if(water_debug_mode==0 && shore_debug_mode==0) {

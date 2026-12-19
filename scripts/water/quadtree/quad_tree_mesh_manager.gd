@@ -205,6 +205,9 @@ func _create_quad_surface(quad_info: Dictionary) -> Node3D:
 	if quad_surface.mesh:
 		quad_surface.mesh.surface_set_material(0, default_material)
 
+	# El estuario se funde sobre el mar. Dibujar primero el océano, con
+	# independencia de dónde caigan los centros de los dos sectores al cambiar LOD.
+	quad_surface.sorting_offset = -radius
 	quad_surface.visible = false
 	add_child(quad_surface)
 	return quad_surface

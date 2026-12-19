@@ -11,6 +11,8 @@ global uniform vec3 sky_moon_radiance;
 global uniform vec3 sky_ambient_radiance;
 
 uniform sampler2D depth_texture : hint_depth_texture, filter_nearest, repeat_disable;
+uniform bool impact_foam = false;
+uniform sampler2D foam_texture : hint_default_white, filter_linear_mipmap, repeat_disable;
 uniform float brightness = 0.6;
 uniform float opacity : hint_range(0.0, 1.0) = 0.5;
 // Tamaño al morir respecto al de nacer.
@@ -79,6 +81,13 @@ void fragment() {
 		// El ruido se resta del perfil: la nube pierde trozos enteros, no solo se aclara.
 		shape = mix(shape * shape, smoothstep(0.0, 0.55, shape * 1.35 - (1.0 - cloud) * 0.95), breakup);
 	}
+	float flecks = 1.0;
+	if (impact_foam) {
+		vec2 center = 0.17 + fract(vec2(17.7, 61.3) * v_seed) * 0.66;
+		float froth = texture(foam_texture, center + p * (0.11 + 0.05 * v_age)).r;
+		flecks = smoothstep(0.2, 0.82, froth);
+		shape = smoothstep(0.03, 0.48, shape) * (0.20 + 0.80 * flecks);
+	}
 	float life = smoothstep(0.0, 0.08, v_age) * (1.0 - smoothstep(0.3, 1.0, v_age));
 
 	// Profundidad de la escena opaca bajo el píxel, en espacio de vista.
@@ -94,6 +103,11 @@ void fragment() {
 	float near = smoothstep(0.25, 1.4, -v_view_z);
 
 	vec3 light = sky_ambient_radiance + (sky_sun_radiance + sky_moon_radiance) * 0.8;
-	ALBEDO = light * brightness;
-	ALPHA = COLOR.a * opacity * shape * life * soft * near;
+	// COLOR.g = 0 en los ríos: recortar el rocío contra la espuma blanca del salto.
+	float river = 1.0 - COLOR.g;
+	ALBEDO = light * brightness * (1.0 + 0.22 * river);
+	if (impact_foam) {
+		ALBEDO *= vec3(0.75, 0.92, 1.15) * (0.64 + 0.45 * flecks + 0.2 * v_seed);
+	}
+	ALPHA = COLOR.a * opacity * shape * life * soft * near * (1.0 + 0.18 * river);
 }
