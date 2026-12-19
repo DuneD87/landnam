@@ -837,6 +837,35 @@ El conjunto Corazón de León (`lion_armor.json`, `--bronze`) se repesa igual
 que arriba, con `lionheart_cuirass lionheart_gauntlets lionheart_boots`; el
 guante con `finger_rig` solo admite `--reweight` en modo `heat`.
 
+### Capas de bronce y de hierro
+
+Garra de Oso, Cuervo de Tormenta, Aurora y Devoralobos se generan con
+`tools/character/build_cloaks.py` a partir del esqueleto del jugador. La
+esclavina sigue la columna, las clavículas y los brazos. El paño de la
+espalda pasa gradualmente a las siete cadenas de `CloakSwing`. Garra de
+Oso y Devoralobos comparten patrón y mechones de piel. La segunda deja
+más espacio sobre la hombrera derecha. Los mapas de tejido, bordado y
+broche salen de `make_cloak_textures.py` (Python 3 con NumPy y Pillow).
+
+Para regenerarlas desde la raíz del proyecto, en un directorio de trabajo
+separado de las piezas de Meshy, se usa el mismo horneador de armaduras.
+Los mapas e iconos ya están en el repositorio. Si solo se modifica la
+geometría, se pueden omitir el generador de texturas y la primera importación.
+
+```sh
+mkdir -p build/cloaks
+godot --headless --path . --script res://tools/character/dump_skeleton.gd -- build/cloaks/body.json
+python3 tools/character/make_cloak_textures.py
+godot --headless --path . --import
+python3 tools/character/build_cloaks.py build/cloaks/body.json build/cloaks
+godot --headless --path . --script res://tools/character/bake_meshy_armor.gd -- --bronze build/cloaks bearpaw_cloak stormraven_cloak dawn_cloak
+godot --headless --path . --script res://tools/character/bake_meshy_armor.gd -- --iron build/cloaks wolfeater_cloak
+godot --path . --script res://tools/ui/bake_item_icons.gd -- --background --only=bearpaw_cloak,stormraven_cloak,dawn_cloak,wolfeater_cloak
+godot --headless --path . --import
+```
+
+### Ajuste de las demás piezas de Garra de Oso y Devoralobos
+
 El conjunto Garra de Oso (`bearpaw_armor.json`, `--bronze`, descargas de
 Meshy en `~/Descargas/bearpaw_*`) trajo más opciones al ajuste:
 

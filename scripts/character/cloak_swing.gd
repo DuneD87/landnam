@@ -15,8 +15,8 @@ const CLOAK_DRAG := 0.45
 const CLOAK_RADIUS := 0.03
 const CLOAK_GRAVITY := 1.2
 ## How much of the body's speed (m/s) the air pushes it back with: running,
-## it streams behind (at 4 m/s, about a quarter of the way to level).
-const AIR := 0.13
+## it streams behind (enough lift to clear the trailing boot).
+const AIR := 0.36
 ## How much further (m) than the body the torso's capsules reach: the cloak
 ## hangs over a chest piece, and only off the bare body it would sink into it.
 const TORSO_MARGIN := 0.06

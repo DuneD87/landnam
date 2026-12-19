@@ -50,7 +50,8 @@ const BRONZE_ARMOR := {
 	"lionheart_boots": [0.0, -32.0, "foot", 0.88], "lionheart_gauntlets": [0.0, -20.0, "hand", 0.86],
 	"bearpaw_chest": [-5.0, -15.0, "", 0.88], "bearpaw_leggings": [0.0, -15.0, "", 0.86],
 	"bearpaw_boot": [0.0, -32.0, "foot", 0.88], "bearpaw_gauntlet": [0.0, -20.0, "hand", 0.86],
-	"bearpaw_hood": [0.0, -25.0, "", 0.85], "bearpaw_cloak": [0.0, -12.0, "", 0.9],
+	"bearpaw_hood": [0.0, -25.0, "", 0.85], "bearpaw_cloak": [0.0, 164.0, "", 0.9],
+	"stormraven_cloak": [0.0, 164.0, "", 0.9], "dawn_cloak": [0.0, 164.0, "", 0.9],
 	"hoplite_helm": [0.0, -35.0, "", 0.82], "hoplite_cuirass": [0.0, -15.0, "", 0.88],
 	"hoplite_pteruges": [0.0, -15.0, "", 0.86], "hoplite_bracers": [-27.0, -22.0, "arm", 0.88],
 	"hoplite_greaves": [0.0, -32.0, "foot", 0.88],
@@ -58,6 +59,7 @@ const BRONZE_ARMOR := {
 	"sunscale_gauntlets": [0.0, -16.0, "hand", 0.75], "sunscale_boots": [0.0, -35.0, "foot", 0.75],
 }
 const IRON_ARMOR := {
+	"wolfeater_cloak": [0.0, 164.0, "", 0.9],
 	"wolfeater_helm": [0.0, -30.0, "", 0.85], "wolfeater_chest": [-5.0, -15.0, "", 0.88],
 	"wolfeater_gauntlet": [0.0, -20.0, "hand", 0.86], "wolfeater_greaves": [0.0, -15.0, "", 0.86],
 	"wolfeater_boot": [0.0, -32.0, "foot", 0.88],

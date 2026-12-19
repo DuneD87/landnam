@@ -18,7 +18,8 @@ const PIECES := ["fur_mantle", "fur_loincloth", "fur_mittens", "fur_moccasins", 
 		"stonecutter_helm", "stonecutter_chest", "stonecutter_gauntlet", "stonecutter_greaves", "stonecutter_boot",
 		"lionheart_cuirass", "lionheart_gauntlets", "lionheart_kilt", "lionheart_boots",
 		"bearpaw_chest", "bearpaw_gauntlet", "bearpaw_leggings", "bearpaw_boot", "bearpaw_hood", "bearpaw_cloak",
-		"wolfeater_helm", "wolfeater_chest", "wolfeater_gauntlet", "wolfeater_greaves", "wolfeater_boot"]
+		"stormraven_cloak", "dawn_cloak",
+		"wolfeater_helm", "wolfeater_chest", "wolfeater_gauntlet", "wolfeater_greaves", "wolfeater_boot", "wolfeater_cloak"]
 var failures := 0
 
 

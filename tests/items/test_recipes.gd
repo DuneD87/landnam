@@ -100,10 +100,14 @@ func _check_bronze() -> void:
 			&"dawn_greatsword", &"sunscale_coat", &"sunscale_breeches", &"sunscale_gauntlets", &"sunscale_boots",
 			&"hoplite_helm", &"hoplite_cuirass", &"hoplite_pteruges", &"hoplite_bracers", &"hoplite_greaves", &"hoplite_aspis",
 			&"lionheart_cuirass", &"lionheart_gauntlets", &"lionheart_kilt", &"lionheart_boots",
-			&"bearpaw_hood", &"bearpaw_chest", &"bearpaw_gauntlet", &"bearpaw_leggings", &"bearpaw_boot", &"bearpaw_cloak"]:
+			&"bearpaw_hood", &"bearpaw_chest", &"bearpaw_gauntlet", &"bearpaw_leggings", &"bearpaw_boot", &"bearpaw_cloak",
+			&"stormraven_cloak", &"dawn_cloak"]:
 		var recipe := _recipe(id)
 		check(recipe != null and recipe.station == &"bronze_forge" and recipe.era == Eras.Era.BRONZE,
 			"%s, en la forja y de la Edad del bronce" % id)
+	var cloak := _recipe(&"wolfeater_cloak")
+	check(cloak != null and cloak.station == &"bronze_forge" and cloak.era == Eras.Era.IRON,
+		"la capa Devoralobos se hace en la forja en la Edad del hierro")
 	check(Recipes.all().all(func(r: RecipeData) -> bool:
 		return not r.inputs.has(&"bronze_ingot") or r.station == &"bronze_forge" or r.result == &"bronze_forge"),
 		"lo que lleva bronce se hace en la forja (menos la forja)")

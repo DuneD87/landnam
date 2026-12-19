@@ -2140,7 +2140,11 @@ ITEM_BEARPAW_LEGGINGS_DESC,"Thigh plates, knee cops and greaves strapped over le
 ITEM_BEARPAW_BOOT,Bearpaw boots,Botas Garra de Oso,
 ITEM_BEARPAW_BOOT_DESC,Leather boots banded with bronze over the instep and the toe.,Botas de cuero con bandas de bronce sobre el empeine y la puntera.,
 ITEM_BEARPAW_CLOAK,Bearpaw cloak,Capa Garra de Oso,
-ITEM_BEARPAW_CLOAK_DESC,A long wool cloak hemmed with mail. It keeps out the cold.,Una capa larga de lana con el ribete de malla. Abriga del frío.,
+ITEM_BEARPAW_CLOAK_DESC,A heavy fur-lined mantle with a bear embroidered on its back.,Una capa gruesa con cuello de piel y un oso bordado en la espalda.,
+ITEM_STORMRAVEN_CLOAK,Storm Raven cloak,Capa Cuervo de Tormenta,
+ITEM_STORMRAVEN_CLOAK_DESC,A short blue cloak with a raven spreading its wings across the shoulders.,Una capa corta de color azul con un cuervo que extiende las alas sobre la espalda.,
+ITEM_DAWN_CLOAK,Dawn cloak,Capa de la Aurora,
+ITEM_DAWN_CLOAK_DESC,A crimson cloak with a bronze clasp and a rising sun woven in gold.,Una capa carmesí con broche de bronce y un sol naciente tejido en hilo dorado.,
 THRONE_ZONE_LABEL,%s · %d/%d,%s · %d/%d,colonos
 THRONE_ZONE_REMOVE,Remove area,Quitar zona,colonos
 THRONE_ZONE_SIZE,%d × %d m,%d × %d m,colonos
@@ -2903,6 +2907,8 @@ REMOVE_PLACED_OCCUPIED,Someone is sitting on it,Hay alguien sentado,martillo
 ERA_IRON,Iron Age,Edad del hierro,
 ITEM_IRON_INGOT,Iron ingot,Lingote de hierro,
 ITEM_IRON_INGOT_DESC,"Hematite or bog iron reduced in the furnace with long, hot burning and hammered into a bar. Harder than bronze: the Wolf Eater armour is forged from it.","Hematites o hierro de pantano reducidos en el horno con un fuego largo y muy vivo, y batidos en barra. Más duro que el bronce: de él se forja la armadura Devoralobos.",
+ITEM_WOLFEATER_CLOAK,Wolf Eater cloak,Capa Devoralobos,
+ITEM_WOLFEATER_CLOAK_DESC,A charcoal cloak with grey wolf fur around the shoulders and a hammered iron clasp.,Una capa de color carbón con piel de lobo gris sobre los hombros y un broche de hierro batido.,
 ITEM_WOLFEATER_HELM,Wolf Eater helm,Yelmo Devoralobos,
 ITEM_WOLFEATER_HELM_DESC,"A riveted iron helm with a nasal and cheek guards, rimmed with wolf fur.","Un yelmo de hierro remachado, con nasal y carrilleras, ribeteado de piel de lobo.",
 ITEM_WOLFEATER_CHEST,Wolf Eater breastplate,Peto Devoralobos,
