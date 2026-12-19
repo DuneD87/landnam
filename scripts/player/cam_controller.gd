@@ -155,6 +155,50 @@ func set_view_frame(up: Vector3, forward: Vector3) -> void:
 	delta_yaw = 0.0
 	delta_pitch = 0.0
 
+
+## El giro se aplica alrededor del horizonte local, que puede seguir ajustándose a la gravedad.
+## En la franja de transición del zoom la misma distancia admite los dos modos de cámara.
+func save_view() -> Dictionary:
+	return {
+		"up": [_current_up_axis.x, _current_up_axis.y, _current_up_axis.z],
+		"yaw": yaw, "pitch": pitch, "distance": camera_distance,
+		"first_person": first_person,
+	}
+
+
+func restore_view(data: Dictionary, up: Vector3) -> void:
+	if data.has("up"):
+		_current_up_axis = Vector3(data.up[0], data.up[1], data.up[2]).normalized()
+		yaw = data.yaw
+		pitch = data.pitch
+	else:
+		# Antes se guardaban los Euler de los pivotes. El yaw daba la proyección XZ
+		# del eje Z. Recuperamos su altura en el plano tangente salvo en el ecuador.
+		var back := Vector3(sin(data.yaw), 0.0, cos(data.yaw))
+		if absf(up.y) > 0.0001:
+			back.y = -back.dot(up) / up.y
+		set_view_frame(up, -back.normalized())
+		pitch = -data.pitch
+	camera_distance = data.distance
+	target_distance = camera_distance
+	var fp: bool = data.get("first_person", camera_distance <= fp_threshold)
+	if first_person != fp:
+		_set_first_person(fp)
+	_on_head = false
+	_roll_weight = 0.0
+	_roll_tilt = Vector2.ZERO
+	_tracking_platform = null
+	delta_yaw = 0.0
+	delta_pitch = 0.0
+	_lock_swipe = 0.0
+	aim_target = 0.0
+	aim_zoom = 0.0
+	_aim = 0.0
+	_shake = 0.0
+	_place_camera(get_parent().global_position)
+	camera_pivot.reset_physics_interpolation()
+
+
 ## Ratón horizontal acumulado con un objetivo fijado (radianes); se vacía al leerlo.
 func consume_lock_swipe() -> float:
 	var value := _lock_swipe
@@ -282,7 +326,6 @@ func _update_gamepad_look(delta: float) -> void:
 
 func update_camera_transform():
 	var player = get_parent()
-	var player_pos = player.global_position
 	var target_up: Vector3
 	if player._platform_body and is_instance_valid(player._platform_body):
 		target_up = player._platform_body.global_transform.basis.y.normalized()
@@ -302,6 +345,10 @@ func update_camera_transform():
 		target_up = -player.gravity_direction.normalized()
 
 	_current_up_axis = _current_up_axis.slerp(target_up, 0.01)
+	_place_camera(player.global_position)
+
+
+func _place_camera(player_pos: Vector3) -> void:
 	var up_axis = _current_up_axis
 		
 	camera_pivot.global_position = player_pos

@@ -211,8 +211,7 @@ uniform float shore_lean : hint_range(0.0, 0.4, 0.01) = 0.3;
 
 // shore_breakup(): dobla la cresta y la parte en tramos. Vive en su propio include para que pueda
 // usarla un shader incapaz de traerse este archivo entero (aquí hay treinta uniforms). Su aporte al
-// gradiente de la fase está acotado a ~0.45k, así que deforma la ola sin poder plegarla; el
-// razonamiento está en ese archivo.
+// gradiente de la fase queda por debajo de k con las longitudes del juego. Ver el cálculo allí.
 #include "res://shaders/liquid/shore_breakup.gdshaderinc"
 
 // Suma de olas de Gerstner planetarias. Cada dirección fija define un ecuador propio y la fase

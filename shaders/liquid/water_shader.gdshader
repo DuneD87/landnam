@@ -272,6 +272,18 @@ void vertex() {
     }
     river_bend=vec4(0.0);
     river_rest=vec4(world-CAMERA_POSITION_WORLD,0.0);
+    if(!channel && camera_distance<150.0 && sampled_compression>0.04) {
+        // Como en los saltos, dos escalas de relieve sobre la malla fina.
+        // El rodillo sigue la ola por compresión y se apaga junto al ojo.
+        float fade=smoothstep(3.0,8.0,camera_distance)*(1.0-smoothstep(90.0,150.0,camera_distance));
+        float strength=fade*smoothstep(0.04,0.36,sampled_compression)*(1.0-sea_ice);
+        vec4 roll=river_roll(material_position+displacement);
+        displacement+=radial_up*(roll.w*strength*0.30);
+        vec3 gradient=roll.xyz-radial_up*dot(roll.xyz,radial_up);
+        sampled_normal=normalize(sampled_normal-gradient*(strength*0.30));
+        shore_surf.x+=roll.w*strength*0.72;
+        shore_surf.y*=1.0+roll.w*strength*0.75;
+    }
     if(channel) {
         sampled_normal=normalize(mix(sampled_normal,MODEL_NORMAL_MATRIX*NORMAL,stream));
         if(river_detail && camera_distance<150.0 && COLOR.b>0.0) {
@@ -328,6 +340,13 @@ void vertex() {
 }
 void fragment() {
     bool channel=river_bank_fade.y>0.0;
+    // Z inversa: si la ladera está delante del mar, la separación será cero
+    // y el agua no aportará color. Evitar el espectro y la espuma en esos
+    // píxeles. Margen del 1 % para el contacto con la costa. El hielo y las
+    // vistas de depuración pueden volver opaca la lámina aun sin separación.
+    float raw_depth=texture(DEPTH_TEXTURE,SCREEN_UV).r;
+    if(!channel && raw_depth>FRAGCOORD.z*1.01 && sea_ice<=0.002
+            && water_debug_mode==0 && shore_debug_mode==0) discard;
     float bank_mask=1.0;
     float stream=0.0;
     if(channel) {
@@ -406,7 +425,6 @@ void fragment() {
         rapids=stream*(max(fall,smoothstep(0.05,0.45,COLOR.r))+COLOR.g);
         rapids*=clamp(1.0+river_bend.w*2.6,0.22,1.8);
     }
-    float raw_depth=texture(DEPTH_TEXTURE,SCREEN_UV).r;
     vec3 scene_view=ocean_view_position(SCREEN_UV,raw_depth,INV_PROJECTION_MATRIX);
     float separation=max(surface_view.z-scene_view.z,0.0);
     // La espuma de contacto, la estela y los rápidos pueden aparecer aunque
@@ -435,9 +453,20 @@ void fragment() {
 
     // Mar de viento por píxel. Tierra adentro y bajo el hielo riza menos.
     float chop_hidden;
-    vec3 chop=ocean_chop(material_position,radial,dpx,dpy,
+    // A ras de la rompiente los reflejos de las ondas cortas se estiran en rayas.
+    // Pasar parte de su pendiente a la rugosidad de ocean_chop conserva el brillo.
+    float coast=channel ? 0.0 : smoothstep(0.02,0.55,sea_context.w);
+    float resolved=mix(1.0,mix(0.06,0.70,smoothstep(0.06,0.45,abs(dot(eye_ray,radial)))),coast);
+    vec3 chop=ocean_chop(resolved,material_position,radial,dpx,dpy,
         chop_strength*(1.0-sea_ice)*mix(1.0,0.6,sea_inland),chop_hidden);
 
+    // Facetas cortas e irregulares en la cara del agua, filtradas por la huella del píxel.
+    if(coast>0.0 && footprint<0.44) {
+        vec3 p=material_position+wind*water_time*0.61;
+        vec3 broken=river_noise(p*2.83).xyz;
+        broken-=radial*dot(broken,radial);
+        chop+=broken*(0.105*coast*(1.0-smoothstep(0.08,0.44,footprint))*(1.0-sea_ice)*chop_strength);
+    }
     // Lo que el píxel ya no resuelve se queda como estadística: las olas del espectro y del mar de
     // viento que no le caben, y el rizado de textura fundido o más pequeño que su huella.
     float detail=1.0-smoothstep(detail_fade_start,detail_fade_end,view_distance);

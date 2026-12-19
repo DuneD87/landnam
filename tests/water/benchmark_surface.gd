@@ -2,17 +2,20 @@ extends Node
 
 ## Forward+ con ventana. El SubViewport a 1080p mide la escena completa, incluido el fondo.
 ## -- --reference=res://...gdshader alterna con otra versión en la misma ejecución.
+## --msaa=2 o --msaa=4 para comprobar los bordes al resolver la profundidad.
 const SIZE := Vector2i(1920, 1080)
 const VIEWS := [&"sea", &"storm", &"far", &"river", &"slope", &"rapids", &"mouth",
-	&"bank", &"wake", &"horizon", &"hidden"]
+	&"bank", &"wake", &"horizon", &"hidden", &"shore", &"cliff"]
 const R := 29950.0
 const TIME_S := 84.2
 const FRAMES := 48
 const PASSES := 4
-const UP := Vector3(0.6, 0.64, 0.48)
 
-var forward := Vector3.UP.cross(UP).normalized()
-var right := forward.cross(UP)
+# --axis coloca la cámara cerca del eje Z del planeta, donde domina un plano
+# de la espuma. La orientación predeterminada necesita las tres proyecciones.
+var up := Vector3(0.0, 0.08, -0.99679486) if "--axis" in OS.get_cmdline_user_args() else Vector3(0.6, 0.64, 0.48)
+var forward := Vector3.UP.cross(up).normalized()
+var right := forward.cross(up)
 
 var view := SubViewport.new()
 var camera := Camera3D.new()
@@ -45,6 +48,10 @@ func _run() -> void:
 			variants["base"] = reference
 		elif arg.begins_with("--output="):
 			output = arg.trim_prefix("--output=")
+		elif arg == "--msaa=2":
+			view.msaa_3d = Viewport.MSAA_2X
+		elif arg == "--msaa=4":
+			view.msaa_3d = Viewport.MSAA_4X
 	if not output.is_empty() and DirAccess.make_dir_recursive_absolute(output) != OK:
 		push_error("No se pudo crear " + output)
 		get_tree().quit(1)
@@ -108,10 +115,10 @@ func _setup() -> void:
 	camera.environment.background_color = Color(0.7, 0.83, 0.94)
 	var light := DirectionalLight3D.new()
 	view.add_child(light)
-	light.look_at_from_position(UP + forward + right * 0.6, Vector3.ZERO, UP)
+	light.look_at_from_position(up + forward + right * 0.6, Vector3.ZERO, up)
 	for part in [surface, bottom]:
 		view.add_child(part)
-		part.basis = Basis(right, UP, -forward)
+		part.basis = Basis(right, up, -forward)
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var box := BoxMesh.new()
 	box.size = Vector3(4500, 1, 4500)
@@ -125,14 +132,14 @@ func _configure(mat: ShaderMaterial) -> void:
 	mat.set_shader_parameter("shore_waves_enabled", false)
 	mat.set_shader_parameter("sea_ice_enabled", false)
 	mat.set_shader_parameter("water_radius", R)
-	mat.set_shader_parameter("sun_direction", -(UP + forward + right * 0.6).normalized())
+	mat.set_shader_parameter("sun_direction", -(up + forward + right * 0.6).normalized())
 	mat.set_shader_parameter("water_time", TIME_S)
 	mat.set_shader_parameter("waterline_point", Vector3.ZERO)
-	mat.set_shader_parameter("waterline_normal", UP)
+	mat.set_shader_parameter("waterline_normal", up)
 	var waves := OceanChop.waves(Vector3.BACK)
 	mat.set_shader_parameter("chop_waves", waves)
-	mat.set_shader_parameter("chop_anchor", UP * R)
-	mat.set_shader_parameter("chop_state", OceanChop.state(waves, UP * R, TIME_S, 1.0))
+	mat.set_shader_parameter("chop_anchor", up * R)
+	mat.set_shader_parameter("chop_state", OceanChop.state(waves, up * R, TIME_S, 1.0))
 
 	# La vista de estela activa este tramo con wake_count.
 	var bounds := PackedVector4Array()
@@ -157,20 +164,22 @@ func _configure(mat: ShaderMaterial) -> void:
 
 func _place(scene: StringName, mat: ShaderMaterial) -> void:
 	var river := scene in [&"bank", &"wake", &"river", &"slope", &"rapids", &"mouth"]
-	var far := scene == &"far"
+	var far := scene in [&"far", &"cliff"]
 	var storm := scene == &"storm"
 	var height := 650.0 if far else (14.0 if storm else 8.0)
 	var level := 1.5 if scene == &"mouth" else (50.0 if river else 0.0)
 	var depth := 3.5 if river else (28.0 if storm else 10.0)
-	bottom.position = UP * (2.0 if scene == &"hidden" else -depth - 0.5)
+	bottom.position = up * (2.0 if scene == &"hidden" else -depth - 0.5)
 	bottom.basis = surface.basis
-	if scene == &"bank":
+	# La orilla cruza el agua junto a la cámara. Desde el acantilado se ve
+	# mar al fondo y una gran parte de la malla queda detrás de la ladera.
+	if scene in [&"bank", &"shore", &"cliff"]:
 		bottom.rotate(forward, 0.36)
-		bottom.position = -UP * 1.5
-	camera.look_at_from_position(UP * height, forward * height * (1.3 if storm else 0.5), UP)
+		bottom.position = up * (315.0 if scene == &"cliff" else -1.5)
+	camera.look_at_from_position(up * height, forward * height * (1.3 if storm else 0.5), up)
 	if scene == &"horizon":
-		camera.look_at_from_position(UP * 3.0, forward * 20.0, UP)
-	mat.set_shader_parameter("planet_center", -UP * (R + level))
+		camera.look_at_from_position(up * 3.0, forward * 20.0, up)
+	mat.set_shader_parameter("planet_center", -up * (R + level))
 	mat.set_shader_parameter("wave_amplitude", 4.0 if storm else 0.9)
 	mat.set_shader_parameter("foam_crest_amount", 2.4 if storm else 0.56)
 	mat.set_shader_parameter("wave_base_length", 78.0 if storm else 30.0)

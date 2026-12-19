@@ -612,10 +612,31 @@ entrada y levanta el pie del descenso. Dos escalas de ruido fijas al planeta
 varían el perfil a lo ancho de la corriente. La deformación se desvanece
 gradualmente al llegar al mar. Los saltos verticales conservan sus rodillos.
 
-### Coste de la espuma
+### Coste de la superficie
 
-Cada fase de la corriente lee 24 veces la textura de espuma (dos escalas,
-tres planos y cuatro parches). El shader calcula primero las derivadas para
+En las crestas comprimidas del mar se reutiliza el relieve de dos escalas
+de las cascadas. Se evalúa en los vértices desplazados, inclina la normal
+y rompe la línea de espuma de la orilla. Se desvanece entre 90 y 150 m
+y también entre 8 y 3 m del ojo. Es un detalle visual de hasta 21 cm
+que no interviene en la flotación.
+
+Al reconstruir la espuma, las olas anuladas por el relevo costero se
+omiten antes de calcular su dirección. Las que el píxel ya no resuelve
+aportan rugosidad, pero se ahorran las seis muestras de fase.
+
+El mar puede quedar bajo una ladera aunque el parche del quadtree entre en
+el encuadre. Al principio de `fragment()` se lee la profundidad de la escena
+opaca. Con Z inversa, si supera en más de un 1 % a la del fragmento de mar,
+el fondo está delante y la separación que determina el alfa será cero.
+El descarte ahorra el cálculo de las olas, la espuma y la óptica. El agua
+visible reutiliza esa misma lectura. Se excluyen los ríos, el hielo y las
+vistas de depuración.
+
+Cada fase de la corriente lee hasta 24 veces la textura de espuma (dos escalas,
+tres planos y cuatro parches). Cuando un plano aporta como máximo una
+millonésima del peso normalizado, se ahorran sus ocho lecturas. El ahorro
+depende de la orientación de la superficie sobre el planeta.
+El shader calcula primero las derivadas para
 conservar el filtrado anisótropo en los bordes. Después omite esas lecturas y
 el ruido si el píxel carece de oleaje activo o lejano, rompiente, contacto con
 el fondo, rápidos o estelas visibles. El color del agua agitada y el rizado
@@ -634,6 +655,10 @@ tras descartar diez fotogramas por tanda. Se puede añadir
 `-- --reference=res://ruta/agua.gdshader --output=user://capturas` para alternar
 el orden de ambas versiones y guardar un PNG por vista y versión. La referencia
 debe incluir su propia copia de los archivos `.gdshaderinc` modificados.
+Las vistas `shore` y `cliff` cubren la intersección de la costa con el agua
+y una ladera que oculta casi todo el mar. Usar `--msaa=2` o `--msaa=4` para
+comprobar los bordes. Con `--axis` domina un plano de la espuma y con la
+orientación predeterminada contribuyen los tres.
 
 ## Geometría
 
@@ -733,6 +758,12 @@ obsoletos del material se han retirado, incluidos `packet_size`, `packet_spread`
 `surface_alpha`, `refraction_alpha_floor` y el segundo brillo solar.
 
 ## Rompiente
+
+Dos ondulaciones oblicuas de la costa adelantan y retrasan tramos de
+la cresta y modulan su altura. La malla, la flotación y la vista submarina
+comparten esa forma. El frente de espuma y su cola se abren en manchas
+según la fuerza de la ola. A ras de agua, parte del rizado de la rompiente
+pasa a rugosidad para que los reflejos no formen rayas paralelas.
 
 La ola de orilla era una senoide simétrica con espuma solo donde la malla se
 comprimía: llegaba a la playa sin romper. Tres cambios:

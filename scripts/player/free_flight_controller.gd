@@ -12,6 +12,26 @@ var delta_yaw: float = 0.0
 var delta_pitch: float = 0.0
 var delta_roll: float = 0.0
 
+
+## En vuelo la cámara gira libremente, incluido el alabeo. Su posición se guarda
+## respecto al jugador para que siga valiendo tras un cambio de origen.
+func save_view(camera: Camera3D) -> Dictionary:
+	var offset: Vector3 = camera.global_position - get_parent().global_position
+	var q := camera.global_basis.get_rotation_quaternion()
+	return {"offset": [offset.x, offset.y, offset.z], "orientation": [q.x, q.y, q.z, q.w]}
+
+
+func restore_view(data: Dictionary, camera: Camera3D) -> void:
+	var q: Array = data.orientation
+	var offset: Array = data.offset
+	orientation = Quaternion(q[0], q[1], q[2], q[3]).normalized()
+	delta_yaw = 0.0
+	delta_pitch = 0.0
+	camera.global_position = get_parent().global_position + Vector3(offset[0], offset[1], offset[2])
+	camera.global_basis = Basis(orientation)
+	camera.reset_physics_interpolation()
+
+
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton && enabled:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:

@@ -932,6 +932,9 @@ func get_save_data() -> Dictionary:
 	var saved_xf := riding.save_transform() if riding != null and riding.is_active() else global_transform
 	var save_pos: Vector3 = fo.to_canonical(saved_xf.origin) if fo != null else saved_xf.origin
 	var save_basis := saved_xf.basis
+	var view := camera_controller.save_view()
+	if free_flight_enabled:
+		view["flight"] = free_flight_controller.save_view(camera)
 	return {
 		"position": {
 			"x": save_pos.x,
@@ -943,11 +946,7 @@ func get_save_data() -> Dictionary:
 			"yx": save_basis.y.x, "yy": save_basis.y.y, "yz": save_basis.y.z,
 			"zx": save_basis.z.x, "zy": save_basis.z.y, "zz": save_basis.z.z,
 		},
-		"camera": {
-			"yaw": camera_controller.camera_pivot.rotation.y,
-			"pitch": camera_controller.camera_pivot.get_node("PitchPivot").rotation.x,
-			"distance": camera_controller.camera_distance,
-		},
+		"camera": view,
 		"inventory": inventory_data,
 		"inventory_base_slots": character_window.inventory_capacity.base_slots,
 		"equipment": equipment_data,
@@ -990,18 +989,17 @@ func restore_save_data(save: Dictionary) -> void:
 		Vector3(b.zx, b.zy, b.zz),
 	)
 
-	camera_controller.camera_pivot.rotation.y = save.camera.yaw
-	camera_controller.camera_pivot.get_node("PitchPivot").rotation.x = save.camera.pitch
-	camera_controller.camera_distance = save.camera.distance
-	camera_controller.update_camera_transform()
-	
+	if is_instance_valid(_platform_body):
+		_platform_body._is_being_controlled = false
+	_platform_body = null
+
 	var character_data: Variant = save.get("character")
 	if character_data is Dictionary and not character_data.is_empty():
 		GameManager.character = CharacterData.from_dict(character_data)
 		appearance_rig.apply(GameManager.character.appearance)
 
 	climb.cancel()
-	free_flight_enabled = save.game_state.free_flight
+	free_flight_enabled = save.game_state.free_flight and save.camera.has("flight")
 	input_enabled = save.game_state.input_enabled
 	current_water_time = save.game_state.get("current_water_time", 0.0)
 
@@ -1063,7 +1061,10 @@ func restore_save_data(save: Dictionary) -> void:
 		needs.load_data(save.get("needs", {}))
 	_restore_vitals(save.get("vitals", {}))
 	inventory.inventory_changed.emit()
-	_activate_player()
+	_activate_player(free_flight_enabled)
+	camera_controller.restore_view(save.camera, up_direction)
+	if free_flight_enabled:
+		free_flight_controller.restore_view(save.camera.flight, camera)
 
 
 ## La vida y el aguante de la partida (on_restored los ha llenado). Las partidas sin ellos, o con
@@ -1083,6 +1084,9 @@ func _restore_vitals(vitals: Dictionary) -> void:
 func shift_origin(offset: Vector3) -> void:
 	var pivot: Node3D = camera_controller.camera_pivot
 	pivot.global_position -= offset
+	# En primera persona la cámara va suelta, incluso si se cargó en vuelo libre.
+	if camera.top_level:
+		camera.global_position -= offset
 	pivot.reset_physics_interpolation()
 
 	# La transform cacheada de la plataforma vive en el marco pre-rebase; desplázala
@@ -1110,7 +1114,7 @@ func post_restore() -> void:
 
 	if input_enabled:
 		visible = true
-		collision_model.disabled = false		
+		collision_model.disabled = free_flight_enabled
 	
 	if planet:
 		gravity_direction = planet.get_gravity_direction(global_position)
@@ -1413,11 +1417,12 @@ func _process(_delta: float) -> void:
 	_update_path_pace(_delta)
 
 
-func _activate_player() -> void:
-	free_flight_enabled = false
-	collision_model.disabled = false
+func _activate_player(flying := false) -> void:
+	free_flight_enabled = flying
+	free_flight_controller.enabled = flying
+	collision_model.disabled = flying
 	visible = true
-	player_model.visible = true
+	player_model.visible = not flying
 	player_model.rotation = Vector3.ZERO
 	current_swimming_pitch = 0.0
 	locomotion.reset()
@@ -1432,7 +1437,7 @@ func _activate_player() -> void:
 	var confirmations := 0
 	var waited := 0.0
 	_awaiting_ground = true
-	while confirmations < GROUND_READY_CONFIRMATIONS and waited < GROUND_READY_TIMEOUT:
+	while not flying and confirmations < GROUND_READY_CONFIRMATIONS and waited < GROUND_READY_TIMEOUT:
 		await get_tree().create_timer(GROUND_READY_POLL_INTERVAL).timeout
 		waited += GROUND_READY_POLL_INTERVAL
 		confirmations = confirmations + 1 if is_ground_ready() else 0

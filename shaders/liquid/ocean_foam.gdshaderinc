@@ -85,6 +85,9 @@ OceanBreakers ocean_breaker_history(vec3 p, vec3 radial, vec3 wind, float t,
         float wavelength=max(wave_base_length*OCEAN_LENGTHS[i],1.0);
         float k=6.28318530718/wavelength;
         float full_gate=ocean_mode_gate(wavelength,amplitude,0.0,ocean_weight,depth,inland);
+        // En la rompiente la familia costera sustituye al oleaje largo.
+        // Un modo anulado tampoco aporta varianza a la rugosidad.
+        if(full_gate<=0.0) continue;
         vec3 dir=ocean_mode_direction(wind,i);
         // Entera con más de 4,5 píxeles por longitud de onda, nada con menos de 2,2. El píxel se mide
         // a lo largo de la ola, pero con un suelo de tres cuartos de su lado largo: filtrando solo
@@ -101,6 +104,8 @@ OceanBreakers ocean_breaker_history(vec3 p, vec3 radial, vec3 wind, float t,
         float mode_slopes=pow(a*k*full_gate,2.0)*tangent_weight*0.5;
         full_slopes+=mode_slopes;
         slope_variance+=mode_slopes*pixel*pixel;
+        // La varianza ya está contabilizada aunque el píxel no resuelva la ola.
+        if(pixel<=0.0) continue;
         float phase=ocean_phase(p,dir,k,t,i);
         // Height of the actual wave profile, used only to weight deposition.
         // Zero-slope contours of the short modes made artificial serpentine bands.
@@ -191,9 +196,14 @@ float ocean_foam_texture(vec2 uv, vec2 dx, vec2 dy) {
     return mix(mix(a,b,weights.x),mix(c,d,weights.x),weights.y);
 }
 float ocean_foam_triplanar(vec3 p,vec3 weights,vec3 dx,vec3 dy) {
-    return ocean_foam_texture(p.yz,dx.yz,dy.yz)*weights.x
-        +ocean_foam_texture(p.xz,dx.xz,dy.xz)*weights.y
-        +ocean_foam_texture(p.xy,dx.xy,dy.xy)*weights.z;
+    // Cada plano cuesta cuatro parches. Con los pesos elevados a la octava
+    // hay regiones enteras donde uno o dos aportan menos de una millonésima.
+    // Las derivadas para textureGrad ya se calcularon antes de las ramas.
+    float value=0.0;
+    if(weights.x>0.000001) value+=ocean_foam_texture(p.yz,dx.yz,dy.yz)*weights.x;
+    if(weights.y>0.000001) value+=ocean_foam_texture(p.xz,dx.xz,dy.xz)*weights.y;
+    if(weights.z>0.000001) value+=ocean_foam_texture(p.xy,dx.xy,dy.xy)*weights.z;
+    return value;
 }
 vec4 ocean_foam_pattern(vec3 material_pos,vec3 radial,vec3 wind,float time,bool visible) {
     vec3 p=material_pos*foam_scale;
@@ -298,18 +308,19 @@ float ocean_wake(vec3 world, vec3 radial) {
 vec2 ocean_surf(vec3 signal, vec4 pattern) {
     // El frente va 0.6 rad por delante del paso por cero: al pie de la cara que mira a tierra. El
     // dibujo de la espuma lo mella para que no sea la isolínea exacta de la fase.
-    float age=fract((signal.x-0.6)/6.28318530718-(pattern.w-0.5)*0.035);
+    float age=fract((signal.x-0.6)/6.28318530718-(pattern.w-0.5)*0.105);
     float zone=1.0-smoothstep(surf_zone_width*0.7,surf_zone_width*1.3,signal.z);
     float roller=smoothstep(0.0,0.02,age)*exp(-age*surf_tail);
-    return vec2(roller*zone*signal.y,age);
+    float patches=smoothstep(0.2,0.73,pattern.x*0.52+pattern.w*0.48);
+    return vec2(roller*zone*signal.y*patches,age);
 }
-// Labio de la rompiente: la línea blanca y densa del frente que rompe. A diferencia del resto de
-// la espuma casi no depende del dibujo: es agua batida, no balsas. La cortan los tramos flojos de
-// la ola (el peso), no la textura.
+// Los tramos más altos rompen primero. Abrir huecos en el labio con las mismas
+// manchas que alimentan el rodillo evita una cinta blanca de extremo a extremo.
 float ocean_surf_lip(vec3 signal, vec4 pattern, float age) {
     float zone=1.0-smoothstep(surf_zone_width*0.7,surf_zone_width*1.3,signal.z);
     float lip=smoothstep(0.0,0.012,age)*(1.0-smoothstep(0.035,0.11,age));
-    return lip*zone*smoothstep(0.22,0.5,signal.y)*mix(0.6,1.0,pattern.z);
+    float breaking=smoothstep(0.23,0.64,signal.y+0.38*(pattern.x-0.5));
+    return lip*zone*breaking*mix(0.20,1.0,pattern.z)*smoothstep(0.12,0.56,pattern.w);
 }
 // Alcance del vaivén en la playa según la edad de la ola: sube deprisa al llegar, baja despacio.
 float ocean_swash_reach(float age) {

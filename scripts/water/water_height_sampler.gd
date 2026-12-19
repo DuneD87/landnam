@@ -142,8 +142,12 @@ static func _shore_breakup(local: Vector3, time: float, wavelength: float,
 	var cells := clampf(0.5 + e1 * 0.34 + e2 * 0.22, 0.0, 1.0)
 
 	var packet := env * 0.5 + cells * 0.5
-	return Vector2((env - 0.5) * 0.9 + w1 * 0.55 + w2 * 0.25,
-		lerpf(0.25, 1.0, smoothstep(0.2, 0.8, packet)))
+	var short_p := scaled * (_TAU / wl)
+	var cross_a := sin(short_p.dot(Vector3(0.94, 0.72, -0.31)) + time * 0.23)
+	var cross_b := sin(short_p.dot(Vector3(-0.68, 1.24, 0.78)) - time * 0.37)
+	packet += 0.225 * cross_a + 0.185 * cross_b
+	return Vector2((env - 0.5) * 0.9 + w1 * 0.47 + w2 * 0.20 + cross_a * 0.26 - cross_b * 0.14,
+		lerpf(0.26, 0.94, smoothstep(0.20, 0.98, packet)))
 
 
 ## Lee del material los parámetros que intervienen en la altura de ola. 'planet_map' es opcional;

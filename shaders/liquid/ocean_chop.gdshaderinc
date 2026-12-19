@@ -19,7 +19,7 @@ uniform float chop_sharpness : hint_range(0.0, 0.45) = 0.3;
 
 // Gradiente de altura del mar de viento en 'p' (posición en reposo, relativa al centro del
 // planeta). 'hidden' recibe la varianza de pendiente de las ondas que el píxel ya no resuelve.
-vec3 ocean_chop(vec3 p, vec3 radial, vec3 dpx, vec3 dpy, float scale, out float hidden) {
+vec3 ocean_chop(float resolved, vec3 p, vec3 radial, vec3 dpx, vec3 dpy, float scale, out float hidden) {
     // Crestas dobladas (ocean_ripple_warp) y cortas (ocean_short_crest): sin eso una docena de
     // ondas planas se cruzan en una malla de rombos perfectamente regular.
     vec3 warp = ocean_ripple_warp(p);
@@ -38,6 +38,7 @@ vec3 ocean_chop(vec3 p, vec3 radial, vec3 dpx, vec3 dpy, float scale, out float 
         // Píxeles por longitud de onda, medidos a lo largo de la ola (ver ocean_breaker_history).
         float pixel = 1.0 - smoothstep(0.22, 0.45,
             max(max(abs(dot(dpx, dir)), abs(dot(dpy, dir))), major * 0.75) * k / 6.28318530718);
+        pixel *= resolved;
         hidden += steep * steep * 0.5 * dot(tangent_dir, tangent_dir) * (1.0 - pixel * pixel);
         if (pixel <= 0.001) {
             continue;

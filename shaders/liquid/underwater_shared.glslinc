@@ -319,8 +319,7 @@ float storm_exposure(vec2 uv, float ground, out bool shore_allowed, out bool riv
 
 // shore_breakup(): dobla la cresta y la parte en tramos. Vive en su propio include para que pueda
 // usarla un shader incapaz de traerse este archivo entero (aquí hay treinta uniforms). Su aporte al
-// gradiente de la fase está acotado a ~0.45k, así que deforma la ola sin poder plegarla; el
-// razonamiento está en ese archivo.
+// gradiente de la fase queda por debajo de k con las longitudes del juego. Ver el cálculo allí.
 // Rotura de la ola de orilla: lo que impide que cada cresta sea la isolínea exacta del campo de
 // distancia horneado, es decir una cinta perfectamente recta y de anchura constante durante
 // kilómetros. Devuelve a la vez el desplazamiento de fase (dobla la cresta) y el factor de amplitud
@@ -330,20 +329,19 @@ float storm_exposure(vec2 uv, float ground, out bool shore_allowed, out bool riv
 // gerstner_waves entero: allí hay treinta uniforms de mapas de temporal y campos de costa. Aquí no
 // hay uniforms, solo la función, así que incluirla no cuesta nada.
 //
-// Tres escalas, todas atadas a la longitud de onda salvo la primera:
+// Cuatro escalas, todas atadas a la longitud de onda salvo la primera:
 //   - envolvente larga (~350 m): agrupa la rompiente en tramos, un mismo trozo de playa rompe
 //     fuerte y el de al lado flojo. Sus dos fases avanzan a ritmos incommensurables y lentísimos
 //     (periodos de ~170 y ~240 s); sin ese término está congelada en world-space y el mismo tramo
 //     rompe siempre igual.
-//   - meandro (3λ y 1.5λ): dobla la línea de cresta. Es el único término que se ve como forma, y
-//     por eso el que fija el presupuesto de gradiente, ver más abajo.
-//   - celdas (4λ y 2.4λ): apagan la amplitud a trozos, que es lo que parte la cinta de espuma.
+//   - meandro (3λ y 1.5λ): dobla la línea de cresta.
+//   - celdas (4λ y 2.4λ): apagan la amplitud a trozos y parten la cinta de espuma.
+//   - dos ondulaciones oblicuas (~0.82λ y 0.62λ) adelantan unos tramos y retrasan otros.
+//     También varían la altura para que cada frente rompa en sitios distintos.
 //
-// Presupuesto de gradiente: un desplazamiento de fase añade a la fase total un gradiente de
-// amplitud·(2π/periodo), o sea amplitud·λ/periodo veces k. Con 0.55 rad a 3λ y 0.25 rad a 1.5λ el
-// peor caso suma ~0.35k: la longitud de onda local se comprime o estira hasta un ±35%, que es
-// justo lo que se lee como vida, y queda lejos del 100% en el que la cresta se plegaría sobre sí
-// misma. Subir esas amplitudes sin bajar el periodo rompe esa garantía.
+// El gradiente máximo de cada seno de fase es amplitud·(2π/periodo). Sumando los módulos,
+// el meandro aporta hasta 0.30k y las dos ondulaciones cortas 0.55k. Con las longitudes
+// de 32 a 38.4 m la envolvente suma menos de 0.06k. El total queda por debajo de k.
 //
 // WaterHeightSampler._shore_breakup es la réplica CPU; cambiar una obliga a cambiar la otra.
 
@@ -376,7 +374,12 @@ vec2 shore_breakup(vec3 local, vec3 shift, float t, float wavelength) {
     // Las dos envolventes pesan lo mismo y se suman ANTES del umbral, en vez de multiplicar dos
     // factores independientes: multiplicarlas encadena los mínimos y deja zonas de agua muerta.
     float packet = env * 0.5 + cells * 0.5;
-    return vec2((env - 0.5) * 0.9 + w1 * 0.55 + w2 * 0.25, mix(0.25, 1.0, smoothstep(0.2, 0.8, packet)));
+    vec3 short_p = scaled * (SHORE_BREAKUP_TAU / wl);
+    float cross_a = sin(dot(short_p, vec3(0.94, 0.72, -0.31)) + t * 0.23);
+    float cross_b = sin(dot(short_p, vec3(-0.68, 1.24, 0.78)) - t * 0.37);
+    packet += 0.225 * cross_a + 0.185 * cross_b;
+    return vec2((env - 0.5) * 0.9 + w1 * 0.47 + w2 * 0.20 + cross_a * 0.26 - cross_b * 0.14,
+        mix(0.26, 0.94, smoothstep(0.20, 0.98, packet)));
 }
 
 #endif
