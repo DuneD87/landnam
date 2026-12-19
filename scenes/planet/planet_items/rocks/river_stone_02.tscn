@@ -1,0 +1,26 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/items/item.gd" id="1_xgd2g"]
+[ext_resource type="Resource" path="res://data/items/material/stone.tres" id="2_fhvcf"]
+[ext_resource type="Script" path="res://scripts/planet/procedural_rock.gd" id="10_rock"]
+[ext_resource type="Material" path="res://data/resources/rocks/river_stone.tres" id="11_material"]
+
+[node name="Node3D" type="StaticBody3D"]
+script = ExtResource("1_xgd2g")
+health = 100
+drop_amount_min = 4
+drop_amount_max = 6
+item_data = ExtResource("2_fhvcf")
+
+[node name="Rock" type="Node3D" parent="."]
+script = ExtResource("10_rock")
+rock_seed = 703
+subdivisions = 2
+radius = 0.74
+size = Vector3(1.04, 1.04, 0.94)
+lump_amount = 0.16
+facet_count = 7
+facet_depth = 0.16
+facet_variance = 0.48
+sink = 0.37
+material_rock = ExtResource("11_material")

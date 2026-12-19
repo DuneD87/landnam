@@ -1,0 +1,23 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/planet_rock.gdshader" id="1_shader"]
+[ext_resource type="Texture2D" path="res://textures/terrain/jagged-rocky-ground1-bl/jagged-rocky-ground_albedo.png" id="2_albedo"]
+[ext_resource type="Texture2D" path="res://textures/terrain/jagged-rocky-ground1-bl/material_rah.png" id="3_rah"]
+
+[resource]
+shader = ExtResource("1_shader")
+shader_parameter/texture_albedo = ExtResource("2_albedo")
+shader_parameter/texture_rah = ExtResource("3_rah")
+shader_parameter/painted_stone = true
+shader_parameter/macro_variation = 0.6
+shader_parameter/macro_size = 1.65
+shader_parameter/texture_scale = 0.42
+shader_parameter/albedo_gain = 0.22
+shader_parameter/albedo_tint = Vector3(1.0, 0.91, 0.94)
+shader_parameter/albedo_saturation = 0.25
+shader_parameter/normal_strength = 0.0
+shader_parameter/base_strength = 0.52
+shader_parameter/base_color = Color(0.24, 0.16, 0.135, 1)
+shader_parameter/texture_ao_strength = 0.62
+shader_parameter/direct_ao = 0.42
+shader_parameter/climate_snow_amount = 0.08

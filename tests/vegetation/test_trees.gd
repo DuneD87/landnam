@@ -23,9 +23,9 @@ func _run() -> void:
 		if item.has("tree_lods"):
 			tree_items.append(item)
 	# Nueve templados (pinos, olivos, manzanos, almendros) y siete del bioma nevado (tres piceas, un
-	# pino y dos abedules en la taiga, y la picea enana de la línea de árboles), más las cuatro
-	# palmeras (dos variantes en la arena y en su transición).
-	_check(tree_items.size() == 20, "Veinte entradas de árboles con LOD")
+	# pino y dos abedules en la taiga, y la picea enana de la línea de árboles), más un abedul de
+	# ribera, cuatro palmeras y cuatro árboles para la jungla.
+	_check(tree_items.size() == 25, "Veinticinco entradas de árboles con LOD")
 
 	for item in tree_items:
 		var scene_name: String = str(item.scene).get_file().get_basename()
@@ -286,6 +286,9 @@ func _check_registration(tree_items: Array, generators: Array, graphs: Array) ->
 			registered += 1
 	_check(registered == 2, "Impostor y detalle reciben sol, planeta y viento")
 	_check_cell_reuse(renderer)
+	for scene in planet.planet_item_scenes.values():
+		if is_instance_valid(scene):
+			scene.free()
 	planet.free()
 	terrain.free()
 

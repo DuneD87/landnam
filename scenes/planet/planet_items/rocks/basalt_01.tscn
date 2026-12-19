@@ -1,0 +1,32 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" uid="uid://5d0srbhbxm76" path="res://scripts/items/item.gd" id="1_5afc5"]
+[ext_resource type="Resource" path="res://data/items/material/stone.tres" id="2_t2ins"]
+[ext_resource type="Script" uid="uid://cvc3hx2a3dbio" path="res://scripts/planet/procedural_rock.gd" id="10_rock"]
+[ext_resource type="Material" path="res://data/resources/rocks/basalt.tres" id="11_material"]
+
+[node name="Node3D" type="StaticBody3D" unique_id=1075421542]
+script = ExtResource("1_5afc5")
+health = 100
+drop_amount_min = 4
+drop_amount_max = 6
+item_data = ExtResource("2_t2ins")
+
+[node name="Rock" type="Node3D" parent="." unique_id=1884613375]
+script = ExtResource("10_rock")
+rock_seed = 741
+subdivisions = 3
+radius = 0.6
+size = Vector3(0.8, 2.8, 0.73)
+lump_amount = 0.075
+facet_count = 8
+facet_depth = 0.38
+facet_variance = 0.2
+facet_upward = 0.15
+strata_layers = 4
+strata_inset = 0.1
+strata_terrace = 0.29
+strata_tilt = 8.0
+crack_depth = 0.045
+sink = 0.38
+material_rock = ExtResource("11_material")

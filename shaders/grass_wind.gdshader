@@ -73,6 +73,8 @@ uniform float fade_start = 70.0;
 uniform float fade_end = 100.0;
 uniform float fade_in_start = 0.0;
 uniform float fade_in_end = 0.0;
+// En la ribera, acortar los tallos los hunde en el agua durante el fundido.
+uniform bool fade_width_only = false;
 // Morph de LOD por mata. Las hojas que no existen en el siguiente LOD se estrechan
 // hasta desaparecer y las supervivientes se ensanchan, así que el instancer puede
 // cambiar la malla de un bloque (por su centro) sin salto visible. Requiere mallas
@@ -167,10 +169,11 @@ void vertex() {
     float camera_distance = distance(base, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
     float visibility = fade_end > fade_start ? 1.0 - smoothstep(fade_start, fade_end, camera_distance) : 1.0;
     visibility *= fade_in_end > fade_in_start ? smoothstep(fade_in_start, fade_in_end, camera_distance) : 1.0;
-    visibility = sqrt(visibility);
+    float width_fade = fade_width_only ? visibility : 1.0;
+    visibility = fade_width_only ? 1.0 : sqrt(visibility);
     float mesh_lod = 0.0;
     float level = 0.0;
-    float presence = 1.0;
+    float presence = width_fade;
     if (lod_morph_enabled) {
         int packed = int(round(CUSTOM0.w));
         mesh_lod = float(packed >> 2);
@@ -180,7 +183,7 @@ void vertex() {
         // Una malla más detallada de lo necesario imita el LOD siguiente; una más
         // simple se queda como está (el bloque cambia de malla después del morph).
         level = max(morph.x + morph.y + morph.z, mesh_lod);
-        presence = clamp(survival + 1.0 - level, 0.0, 1.0);
+        presence *= clamp(survival + 1.0 - level, 0.0, 1.0);
     }
     // Cada triángulo comparte el código de LOD. Cuando la hoja ya no tiene
     // anchura, colapsarla antes de calcular ruido, estación, nieve y viento.
@@ -275,7 +278,7 @@ void vertex() {
             }
             VERTEX += CUSTOM0.xyz * (presence * widen * pixel_gain * season_width - 1.0);
         } else {
-            VERTEX += CUSTOM0.xyz * (season_width - 1.0);
+            VERTEX += CUSTOM0.xyz * (width_fade * season_width - 1.0);
         }
         VERTEX *= visibility;
         // Medio enterrada en la nieve. También en el pase de sombras: si no, la sombra sería la de la

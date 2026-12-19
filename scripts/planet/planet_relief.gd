@@ -26,6 +26,7 @@ const MASK_SIZE := Vector2i(4096, 2048)
 ## Alturas horneadas en [-H_RANGE, H_RANGE] m sobre el radio, incluidas las cumbres.
 const H_RANGE := 1500.0
 const FILE_VERSION := 5
+const CONE_FRACTION := 0.55
 
 ## Último relieve preparado por setup(), para enchufarlo también en los grafos de vegetación.
 static var last_data: Dictionary = {}
@@ -49,7 +50,7 @@ static func detail_amplitude(mountains: Resource) -> float:
 
 ## Hornea (o lee del caché) y enchufa los mapas en el grafo. Devuelve true si el grafo lleva relieve
 ## horneado y se ha parcheado (hay que recompilar).
-static func setup(generator: VoxelGeneratorGraph, radius: float, cache_name: String) -> bool:
+static func setup(generator: VoxelGeneratorGraph, radius: float, cache_name: String, climate: ClimateField = null) -> bool:
 	var functions := _functions(generator)
 	if _owner(functions, RELIEF_NODE) == null:
 		return false
@@ -61,9 +62,61 @@ static func setup(generator: VoxelGeneratorGraph, radius: float, cache_name: Str
 		data = bake(radius)
 		_save(path, key, data)
 		print("[relief] horneado en %.1f s" % ((Time.get_ticks_msec() - t) / 1000.0))
+	# El caché guarda la base intacta. Solo se modifican los texeles de los
+	# conos antes de hornear cauces, rutas, poblados y máscaras de superficie.
+	if climate != null:
+		for i in climate.volcanic.size():
+			_raise_cone(data.relief, radius, climate.volcanic[i], climate.vents[i])
 	apply(functions, data, radius)
 	last_data = data
 	return true
+
+
+## Cono estriado con una caldera más baja que su borde. El mapa de
+## SdfSphereHeightmap usa v = 0.5 - (y³ + y) / 4, no latitud lineal.
+static func _raise_cone(image: Image, radius: float, focus: Vector4, rim: float) -> void:
+	var axis := Vector3(focus.x, focus.y, focus.z).normalized()
+	var width := image.get_width()
+	var height := image.get_height()
+	var size := focus.w * CONE_FRACTION
+	var angle := 1.25 * size / radius
+	var lat := asin(axis.y)
+	var north := sin(minf(PI * 0.5, lat + angle))
+	var south := sin(maxf(-PI * 0.5, lat - angle))
+	var y0 := floori(height * (0.5 - (north * north * north + north) * 0.25))
+	var y1 := ceili(height * (0.5 - (south * south * south + south) * 0.25))
+	var x0 := roundi(width * (0.5 - atan2(axis.z, axis.x) / TAU))
+	var arc := PI if absf(lat) + angle >= PI * 0.5 else asin(sin(angle) / cos(lat))
+	var dx := ceili(width * arc / TAU)
+	var east := Vector3(axis.z, 0, -axis.x).normalized()
+	var up := axis.cross(east)
+	var rough := ClimateField.make_noise(340.0, 6703)
+	var fine := ClimateField.make_noise(102.0, 6709)
+	var columns := mini(dx * 2 + 1, width)
+	for y in range(y0, mini(y1 + 1, height)):
+		# Inversa de la proyección cúbica, una vez por fila.
+		var ny := 2.0 / sqrt(3.0) * sinh(asinh(3.0 * sqrt(3.0) * (1.0 - 2.0 * y / height)) / 3.0)
+		var horizontal := sqrt(maxf(0.0, 1.0 - ny * ny))
+		for ix in range(x0 - dx, x0 - dx + columns):
+			var x := posmod(ix, width)
+			var lon := (0.5 - float(x) / width) * TAU
+			var p := Vector3(horizontal * cos(lon), ny, horizontal * sin(lon)) * radius
+			var d := p.distance_to(axis * radius) / size
+			if d >= 1.25:
+				continue
+			var a := atan2(p.dot(east), p.dot(up))
+			var n := rough.get_noise_3d(p.x, p.y, p.z)
+			var grit := fine.get_noise_3d(p.x, p.y, p.z)
+			d *= 1.0 + 0.085 * sin(5.0 * a) + 0.04 * cos(9.0 * a) + 0.055 * n
+			if d >= 1.0:
+				continue
+			var base := (image.get_pixel(x, y).r * 2.0 - 1.0) * H_RANGE
+			var flank := pow(clampf((1.0 - d) / 0.82, 0.0, 1.0), 1.65)
+			var crater := 1.0 - smoothstep(0.07, 0.18, d)
+			var ridges := sin(23.0 * a + n * 1.8) * smoothstep(0.14, 0.35, d)
+			var peak := rim * (1.0 - 0.42 * crater) + 28.0 * n + 12.0 * grit + 32.0 * ridges
+			var h := lerpf(base, peak, flank)
+			image.set_pixel(x, y, Color(0.5 + h / (2.0 * H_RANGE), 0, 0))
 
 
 static func apply(functions: Array, data: Dictionary, radius: float) -> void:

@@ -105,11 +105,21 @@ Los límites inferiores están entre -35 y -20 m respecto al radio del planeta,
 por encima del mar actual (radio - 50 m). La pendiente máxima es de 32 grados.
 Los límites superiores y densidades se ajustan en los generadores del JSON.
 
-Cada especie se registra en las bandas de terreno 0, 1 y 2 mediante
-`understory_lods`, con el mismo relevo encadenado que la hierba (ver
-`grass_lods.md`): banda 0 hasta 40 m, banda 1 de 28 a 88 m y banda 2 de 64 a
-176 m. Como el último morph termina a 64 m, la banda 2 solo registra LOD3 y
-los bloques ocultos por su relevo usan una malla vacía.
+Por defecto, `understory_lods` encadena las bandas de terreno como la hierba
+(`grass_lods.md`). La banda 0 llega a 40 m, la 1 cubre de 28 a 88 m y la 2 de
+64 a 176 m. En este caso la banda 2 solo registra LOD3.
+
+El sauce de pradera, el arbusto redondo y el florido usan `single_band`.
+Cada banda del instancer genera posiciones distintas, así que se elige una
+sola para todo el recorrido según la distancia de vegetación (0, 1 o 2).
+La raíz se ajusta al SDF y la misma instancia sirve para recoger fibra.
+El sauce de ribera usa su propia máscara y llega como máximo a la banda 1.
+
+Con distancia larga, el motor mide desde el punto más cercano de la caja del
+bloque. A los 28, 50 y 72 m puede sustituir la malla de los arbustos por una
+más ligera. Son los finales del morph más 8 m de margen para el ajuste al
+terreno y la actualización de bloques. En motores sin
+`mesh_lod_range_from_bounds` se conserva la malla detallada con morph.
 
 ## Comprobación
 

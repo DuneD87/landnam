@@ -52,8 +52,45 @@ func _initialize() -> void:
 		if c > 43.0 and c < 51.0 and v < 0.99:
 			wrong += 1
 	_check(wrong == 0, "la banda de frío deja pasar solo su franja (%d fallos)" % wrong)
+	_regions(climate)
 	print("CLIMATE GRAPH: %d failures" % failures)
 	quit(1 if failures > 0 else 0)
+
+
+func _regions(climate: ClimateField) -> void:
+	var r := climate.radius
+	_check(climate.jungle.size() == 4 and climate.volcanic.size() == 3, "Centros regionales de la Tierra")
+	var wet := WorldMapData.latlon_to_dir(4, -131)
+	var dry := WorldMapData.latlon_to_dir(4, -80)
+	_check(climate.region_weights(wet * r).x > 0.99 and climate.region_weights(dry * r) == Vector2.ZERO,
+		"Misma latitud, distinta longitud")
+	_check(climate.region_weights(wet * (r + 300)).x == 0.0 and climate.region_weights(wet * (r - 55)).x == 0.0,
+		"La jungla respeta la costa y la cota superior")
+	var west := climate.region_weights(WorldMapData.latlon_to_dir(-2, -179.999) * r)
+	var east := climate.region_weights(WorldMapData.latlon_to_dir(-2, 179.999) * r)
+	_check(west.x > 0.99 and west.distance_to(east) < 0.01, "Jungla continua en el antimeridiano")
+	for region in ["jungle", "volcanic", "native", "river"]:
+		var ones := _rewired(func(g: VoxelGraphFunction, _x: int, _y: int, _z: int) -> int:
+			var one := g.create_node(VoxelGraphFunction.NODE_CONSTANT, Vector2())
+			g.set_node_param(one, 0, 1.0)
+			return one)
+		var fn := ClimateGraph.gate(ones, climate, -100.0, 180.0, 1.5, region)
+		var worst := 0.0
+		for c in climate.jungle + climate.volcanic:
+			var dir := Vector3(c.x, c.y, c.z).normalized()
+			for i in 12:
+				var angle := (c.w + (i - 7) * 230.0) / r if i > 0 else 0.0
+				var p := (dir.rotated(Vector3.UP, angle) * (r + i * 22)).round()
+				var w := climate.region_weights(p)
+				var expected: float = {"jungle": w.x, "volcanic": w.y, "native": 1.0 - w.x - w.y, "river": 1.0 - w.y}[region]
+				worst = maxf(worst, absf(_eval(fn, p) - expected))
+		_check(worst < 0.002, "Máscara %s, error máximo CPU/grafo %.5f" % [region, worst])
+	var image := Image.create(2048, 1024, false, Image.FORMAT_RF)
+	image.fill(Color(0.5, 0, 0))
+	PlanetRelief._raise_cone(image, r, Vector4(r, 0, 0, 3200), 400)
+	var floor_h := image.get_pixel(1024, 512).r
+	_check(floor_h > 0.54 and image.get_pixel(1028, 512).r > floor_h + 0.02 and image.get_pixel(1050, 512).r == 0.5,
+		"Caldera con borde elevado y relieve intacto fuera del cono")
 
 
 ## Copia de la máscara de superficie con la salida conectada a lo que construya `build`.

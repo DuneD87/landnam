@@ -22,6 +22,7 @@
 // =============================================================================
 shader_type spatial;
 render_mode unshaded, cull_disabled;
+#include "res://shaders/lib/regions.gdshaderinc"
 
 // --- Esfera virtual, empujada cada frame por planet_impostor.gd ---
 uniform vec3 sphere_center;
@@ -181,6 +182,9 @@ void fragment() {
 	if (has_surface_map) {
 		h0 = sample_height(n);
 		albedo = biome_albedo(n, h0);
+		vec2 regions = region_weights(n * (body_radius + h0), h0);
+		albedo = mix(albedo, biome_colors[5] * vec3(0.46, 0.82, 0.52), regions.x);
+		albedo = mix(albedo, biome_colors[4] * vec3(0.42, 0.31, 0.31), regions.y);
 
 		// Relieve: gradiente de la altura sobre dos tangentes de la esfera. Se toma con
 		// offsets angulares en vez de derivadas en UV para no tener que tratar aparte la

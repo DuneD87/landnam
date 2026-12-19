@@ -365,7 +365,7 @@ static func _apply_map_params(material: ShaderMaterial, map: WorldMapData) -> vo
 
 
 ## Escala la rampa hipsométrica al relieve real de este planeta y hereda del bioma polar la latitud
-## a la que empieza el casquete de hielo. Es lo único que el mapa toma del planeta: la paleta es
+## a la que empieza el casquete de hielo y las regiones de jungla y basalto. La paleta es
 ## cartográfica a propósito, no la del terreno (ver la cabecera del shader).
 static func _apply_planet_params(material: ShaderMaterial, map: WorldMapData, loader: Node) -> void:
 	# Escalas sacadas del relieve REAL, no del rango del horneado: si no, toda la tierra cae en el
@@ -396,6 +396,7 @@ static func _apply_planet_params(material: ShaderMaterial, map: WorldMapData, lo
 		return
 	# biome_latitude_ranges va de -90 a 90, un corte por frontera de bioma. El primero es el borde
 	# del casquete polar; el del bioma central marca hasta dónde llega la banda árida.
+	planet.climate.apply_regions(material)
 	var ranges := planet.definition.biome_latitude_ranges
 	if ranges.size() < 2:
 		return

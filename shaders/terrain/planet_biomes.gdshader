@@ -3,6 +3,7 @@ render_mode blend_mix;
 #include "res://shaders/terrain/terrain_utils.gdshaderinc"
 #include "res://shaders/terrain/virtual_texturing.gdshaderinc"
 #include "res://shaders/lib/climate.gdshaderinc"
+#include "res://shaders/lib/regions.gdshaderinc"
 #include "res://shaders/lib/stone_planes.gdshaderinc"
 #include "res://shaders/lib/season.gdshaderinc"
 #include "res://shaders/lib/toon_light.gdshaderinc"
@@ -190,6 +191,8 @@ uniform float underground_lod_distance = 32.0;
 // Depuración: la profundidad leída, emisiva (verde = cielo abierto, rojo = underground_dark_end o más).
 uniform int debug_underground_view : hint_range(0, 1) = 0;
 varying float v_underground_depth;
+varying vec2 v_regions;
+varying float v_vent;
 
 // --- Nieve y hielo del clima frío (climate.gdshaderinc) ---
 // La nieve NO es una banda de textura por latitud: la decide el campo de frío del planeta
@@ -440,6 +443,16 @@ void vertex() {
 
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	height = length(world_pos - (center - u_world_offset)) - radius;
+	v_regions = region_weights(world_pos - (center - u_world_offset), height);
+	v_vent = 0.0;
+	if (v_regions.y > 0.0) {
+		vec3 surface = normalize(world_pos - (center - u_world_offset)) * radius;
+		for (int i = 0; i < region_counts.y; i++) {
+			vec4 focus = volcanic_centres[i];
+			float d = distance(surface, focus.xyz) / focus.w;
+			v_vent = max(v_vent, 1.0 - smoothstep(0.06, 0.22, d));
+		}
+	}
 
 	// Profundidad bajo tierra. El nivel de 4 bits llega ×16 en los 8 bits del peso: el 15 (todo el
 	// rango) es 240/255. El mallador interpola el peso por la arista entre el vóxel de dentro y el de
@@ -605,6 +618,20 @@ void fragment() {
         texture_factors[i] = 0.0;
         texture_height_factors[i] = 0.0;
     }
+    // Las regiones sustituyen la parte llana. En los núcleos solo se
+    // muestrea un material de suelo, como en la banda ecuatorial de arena.
+    vec2 regions = v_regions * (1.0 - smoothstep(1.0, 3.0, v_underground_depth));
+    float ordinary = max(0.0, 1.0 - regions.x - regions.y);
+    if (regions.x > 0.001) {
+        texture_factors[5] = regions.x * (1.0 - slope_factor);
+        texture_height_factors[5] = texture_factors[5];
+        active_textures |= uint(1) << uint(5);
+    }
+    if (regions.y > 0.001) {
+        texture_factors[4] = regions.y * (1.0 - slope_factor);
+        texture_height_factors[4] = texture_factors[4];
+        active_textures |= uint(1) << uint(4);
+    }
     float latitude = degrees(asin(planet_up.y));
     for (int b = 0; b < biome_count; b++) {
         float lower = biome_latitude_ranges[b];
@@ -612,7 +639,7 @@ void fragment() {
         float center_lat = (lower + upper) * 0.5;
         float range = upper - lower;
         float w = 1.0 - abs(latitude - center_lat) / (range * biome_transition_smoothness);
-        float biome_weight = smoothstep(0.0, 1.0, clamp(w, 0.0, 1.0));
+        float biome_weight = ordinary * smoothstep(0.0, 1.0, clamp(w, 0.0, 1.0));
         if (biome_weight < 0.01) continue;
 
         int offset = b * textures_per_biome;
@@ -854,6 +881,30 @@ void fragment() {
         final_color *= 1.0 - 0.85 * exposed_rock * (1.0 - exposed_rock) * (1.0 - slope_far_t);
     }
 
+    // Hojarasca húmeda, basalto y vetas de óxido. Se conservan el relieve
+    // triplanar y el detalle fino, antes de pintar caminos, menas y nieve.
+    if (regions.x > 0.001) {
+        final_color *= mix(vec3(1.0), vec3(0.46, 0.82, 0.52), regions.x);
+        final_roughness = mix(final_roughness, 0.63, regions.x);
+    }
+    float vent = v_vent * regions.y;
+    if (regions.y > 0.001) {
+        float seams = fast_noise_lite_open_simplex2_3d(planet_pos, 0.038, 7231);
+        float iron = smoothstep(0.36, 0.81, seams + 0.16 * facets + vent * 0.09);
+        float luma = dot(final_color, vec3(0.2126, 0.7152, 0.0722));
+        vec3 basalt = mix(vec3(0.46, 0.44, 0.49), vec3(1.05, 0.44, 0.21), iron);
+        final_color = mix(final_color, basalt * luma, regions.y);
+        // Fisuras calientes en roca firme, localizadas en la caldera. El
+        // ancho en pantalla suaviza los bordes al alejarse.
+        if (vent > 0.01 && underwater < 0.5) {
+            float fissure = seams + 0.34 * fast_noise_lite_open_simplex2_3d(planet_pos, 0.19, 7237);
+            float aa = max(fwidth(fissure), 0.008);
+            float crack = 1.0 - smoothstep(0.0, 0.038 + aa, abs(fissure));
+            float heat = vent * vent * smoothstep(0.31, 0.77, climate_value_noise(planet_pos * 0.014));
+            EMISSION = vec3(2.6, 0.43, 0.045) * heat * crack * min(1.0, 0.052 / aa);
+        }
+    }
+
     // 6c) Sendas: el peso TRAIL_LAYER del vóxel (CUSTOM1, como las menas) pinta la tierra pisada
     // encima del reparto ya normalizado. Llega por vértice, con un metro de resolución a LOD 0: el
     // contacto por altura con el suelo de alrededor lo vuelve un borde irregular. Más lejos la malla
@@ -1012,7 +1063,7 @@ void fragment() {
 		// de pocos metros). Suman grados de frío, así que las manchas se cierran al enfriar.
 		float patches = signed_fbm(planet_pos * snow_patch_scale) * 0.7
 			+ signed_fbm(planet_pos * snow_patch_scale * 6.3) * 0.3;
-		float cover = climate_snow_cover(cold + patches * snow_patch_strength);
+		float cover = climate_snow_cover(cold + patches * snow_patch_strength) * (1.0 - vent);
 		float glacier = climate_glacier(cold);
 		float limit = mix(snow_slope_limit, snow_slope_limit_glacier, glacier);
 		float hold = 1.0 - smoothstep(limit - snow_slope_softness, limit + snow_slope_softness, slope);

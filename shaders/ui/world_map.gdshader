@@ -11,7 +11,7 @@
 //  daba un mapa donde los polos y todo lo que pasa de 150 m son nieve y el
 //  ecuador entero es arena: fiel al terreno e ilegible como mapa. Aquí manda que
 //  se distinga de un vistazo dónde acaba el agua y cuánto sube la tierra. Lo
-//  único que se hereda del planeta es la latitud del casquete polar.
+//  que se hereda del planeta son las bandas climáticas y las regiones.
 //
 //  'body_map' es el etiquetado de cuerpos de agua: un int32 por téxel
 //  reinterpretado como RGBA8, así que hay que muestrearlo SIEMPRE con
@@ -21,6 +21,7 @@
 // =============================================================================
 shader_type canvas_item;
 render_mode unshaded;
+#include "res://shaders/lib/regions.gdshaderinc"
 
 // --- Vista local (minimapa) ---
 // El rectángulo deja de ser el equirect entero y pasa a ser un trozo del plano tangente en
@@ -354,6 +355,10 @@ void fragment() {
 			sqrt(clamp(depth / max(deep_depth, 0.001), 0.0, 1.0)));
 	} else {
 		col = land_color(h - sea_height, latitude);
+		vec2 regions = region_weights(dir * (body_radius + h), h);
+		col = mix(col, vec3(0.028, 0.20, 0.105), regions.x * 0.86);
+		col = mix(col, mix(vec3(0.125, 0.077, 0.085), vec3(0.48, 0.22, 0.105),
+			smoothstep(100.0, 460.0, h)), regions.y * 0.88);
 	}
 
 	// El relieve se aplica también bajo el agua, pero muy atenuado (ver underwater_shade).

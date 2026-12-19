@@ -42,6 +42,15 @@ var fresh_snow: float = 0.0
 
 var _noise: ZN_FastNoiseLite
 var _detail: ZN_FastNoiseLite
+## Centros sobre la esfera en metros y radio de influencia. La distancia 3D
+## no tiene discontinuidad en el antimeridiano. Ver regions.gdshaderinc.
+const MAX_REGIONS := 8
+const BORDER := 430.0
+const WARP := 830.0
+const DETAIL := 135.0
+var jungle := PackedVector4Array()
+var volcanic := PackedVector4Array()
+var vents := PackedFloat32Array()
 
 
 func _init(config: Dictionary = {}, planet_radius: float = 0.0) -> void:
@@ -71,6 +80,51 @@ func _init(config: Dictionary = {}, planet_radius: float = 0.0) -> void:
 	sea_ice_shore_range = float(sea_ice.get("shore_range", sea_ice_shore_range))
 	_noise = make_noise(noise_period, noise_seed)
 	_detail = make_noise(detail_period, detail_seed)
+	if enabled and radius > 0.0:
+		var regions: Dictionary = config.get("regions", {})
+		for kind in ["jungle", "volcanic"]:
+			var centres := jungle if kind == "jungle" else volcanic
+			for entry in regions.get(kind, []):
+				if centres.size() >= MAX_REGIONS or entry.size() < (4 if kind == "volcanic" else 3) or entry[2] <= 0:
+					push_error("Región inválida o límite excedido en " + kind)
+					continue
+				var p := WorldMapData.latlon_to_dir(entry[0], entry[1]) * radius
+				centres.append(Vector4(p.x, p.y, p.z, entry[2]))
+				if kind == "volcanic":
+					vents.append(entry[3])
+
+
+func apply_regions(material: ShaderMaterial) -> void:
+	material.set_shader_parameter("region_counts", Vector2i(jungle.size(), volcanic.size()))
+	if jungle.is_empty() and volcanic.is_empty():
+		return
+	var wet := jungle.duplicate()
+	var rock := volcanic.duplicate()
+	wet.resize(MAX_REGIONS)
+	rock.resize(MAX_REGIONS)
+	material.set_shader_parameter("jungle_centres", wet)
+	material.set_shader_parameter("volcanic_centres", rock)
+	material.set_shader_parameter("region_noise", Vector4(1.0 / noise_period, noise_seed, 1.0 / detail_period, detail_seed))
+	material.set_shader_parameter("region_edges", Vector3(BORDER, WARP, DETAIL))
+
+
+## x = jungla, y = volcánico. El vulcanismo prevalece si se solapan.
+func region_weights(local: Vector3) -> Vector2:
+	if not is_active_at(local) or (jungle.is_empty() and volcanic.is_empty()):
+		return Vector2.ZERO
+	var h := local.length() - radius
+	var warp := _noise.get_noise_3d(local.x, local.y, local.z) * WARP
+	warp += _detail.get_noise_3d(local.x, local.y, local.z) * DETAIL
+	var basalt := _cover(local, volcanic, warp) * smoothstep(-51.0, -42.0, h)
+	var wet := _cover(local, jungle, warp) * smoothstep(-45.0, -32.0, h) * (1.0 - smoothstep(160.0, 285.0, h))
+	return Vector2(wet * (1.0 - basalt), basalt)
+
+
+static func _cover(local: Vector3, centres: PackedVector4Array, warp: float) -> float:
+	var edge := -INF
+	for c in centres:
+		edge = maxf(edge, c.w - local.distance_to(Vector3(c.x, c.y, c.z)))
+	return smoothstep(-BORDER, BORDER, edge + warp)
 
 
 ## El ruido de una octava tal como lo evalúan el shader (fast_noise_lite_open_simplex2_3d) y el

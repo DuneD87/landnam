@@ -13,7 +13,7 @@ class_name SettlementField extends RefCounted
 
 const FILE_MAGIC := "GVST"
 ## Va en la clave de la caché: hay que subirla también al cambiar cómo se traza (SettlementLayout).
-const FILE_VERSION := 18
+const FILE_VERSION := 19
 const TEMPLATE_DIR := "res://data/settlements/templates/"
 
 ## La imagen del claro (en la convención del nodo SdfSphereHeightmap, como TrailField). Guarda d, la
@@ -105,7 +105,8 @@ static func signature(templates: Array[SettlementTemplate]) -> String:
 ## de cada uno (SettlementFlatten.fit, con [rivers]), "stats"}. Lo caro (leer el suelo, ~0,15 ms por
 ## punto) va repartido en hilos. Con el aplanado en el grafo hay que trazarlos otra vez (replan).
 static func build(generator: VoxelGenerator, trails: Dictionary, radius: float, sea_radius: float,
-		templates: Array[SettlementTemplate], cfg: Dictionary, rivers := {}) -> Dictionary:
+		templates: Array[SettlementTemplate], cfg: Dictionary, rivers := {},
+		volcanic := PackedVector4Array()) -> Dictionary:
 	cfg = settings(cfg)
 	var sites := SettlementSites.dead_ends(trails.strokes, radius)
 	var dead_ends := sites.size()
@@ -149,6 +150,15 @@ static func build(generator: VoxelGenerator, trails: Dictionary, radius: float, 
 	var dirs: Array = []
 	for i in rolled:
 		if not (centers[i] as Dictionary).is_empty():
+			# Evitar que el aplanado de una aldea corte el borde de la caldera.
+			var on_cone := false
+			for focus in volcanic:
+				var d := Vector3(focus.x, focus.y, focus.z).distance_to(centers[i].dir * radius)
+				if d < focus.w * PlanetRelief.CONE_FRACTION:
+					on_cone = true
+					break
+			if on_cone:
+				continue
 			usable.append(i)
 			dirs.append(centers[i].dir)
 	var picked := SettlementSites.space(dirs, radius, float(cfg.min_spacing))

@@ -260,6 +260,6 @@ func _build_cache_key(planet: Planet, size: Vector2i, height_range: float) -> St
 		# agua y el campo de orilla. No salen de la huella del generador (las imágenes se inyectan en
 		# caliente), así que sus ajustes entran aquí por su cuenta.
 		JSON.stringify(planet.definition.river_settings),
-		PlanetRelief.resource_fingerprint(planet.definition.terrain_generator_path),
+		planet.relief_fingerprint(),
 	])
 	return "|".join(parts).sha256_text()

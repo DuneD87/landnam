@@ -15,7 +15,7 @@ const SPECIES := ["wood_fern", "royal_fern", "round_shrub", "willow_shrub",
 	"crop_sprout", "barley_young", "barley_ripe", "bean_young", "bean_ripe", "turnip_young", "turnip_ripe",
 	"flax_young", "flax_ripe",
 	# Sus parientes silvestres, que se arrancan para sacar la primera semilla (GroundPickup).
-	"wild_barley", "wild_bean", "wild_turnip", "wild_flax"]
+	"wild_barley", "wild_bean", "wild_turnip", "wild_flax", "cattail", "waterweed"]
 const GRASS_SHADER = preload("res://shaders/grass_wind.gdshader")
 ## Ensanchado de las hojas supervivientes por LOD. grass_wind.gdshader usa el mismo
 ## factor para el morph continuo entre niveles (lod_width_growth).
@@ -35,6 +35,8 @@ const FLOWER_WHITE := [Color(0.95, 0.94, 0.9), Color(0.9, 0.88, 0.95), Color(0.8
 ##   bloom: ventana de floración [centro, ancho] en fase local (0 = equinoccio de primavera). Fuera de
 ##          ella las flores (y sus tallos de flor) se cierran.
 const SEASONS := {
+	"cattail": {"kind": 1},
+	"waterweed": {"kind": 0},
 	"wood_fern": {"kind": 1, "autumn": [Color(0.72, 0.6, 0.25), Color(0.66, 0.38, 0.16), Color(0.45, 0.3, 0.18)]},
 	"royal_fern": {"kind": 1, "autumn": [Color(0.72, 0.6, 0.25), Color(0.66, 0.38, 0.16), Color(0.45, 0.3, 0.18)]},
 	"round_shrub": {"kind": 2, "autumn": [Color(0.8, 0.6, 0.22), Color(0.72, 0.32, 0.14), Color(0.48, 0.3, 0.18)],
@@ -100,6 +102,8 @@ static func build(species: String) -> Array:
 	var builder = new()
 	builder._rng.seed = 7183 + SPECIES.find(species) * 7919
 	match species:
+		"cattail", "waterweed":
+			builder._river_tuft(species == "cattail")
 		"wood_fern", "royal_fern":
 			builder._fern(species == "royal_fern")
 		"round_shrub", "flowering_shrub":
@@ -855,6 +859,29 @@ func _heather() -> void:
 			var side: Vector3 = spread.rotated(Vector3.UP, bud * 2.2)
 			_flower(point + side * 0.016, 0.02, color.lightened(_rng.randf_range(-0.04, 0.08)),
 				(side + up * 0.5).normalized(), 3 if bud % 2 == 0 else 1, 4)
+
+
+## Eneas con espigas por encima del agua y cintas sumergidas más cortas.
+func _river_tuft(emergent: bool) -> void:
+	var green := Color(0.39, 0.53, 0.19) if emergent else Color(0.16, 0.42, 0.28)
+	for i in (27 if emergent else 18):
+		var angle := i * 2.399963
+		var out := Vector3(cos(angle), 0.0, sin(angle))
+		var root := out * _rng.randf_range(0.02, 0.15) - Vector3.UP * 0.08
+		var height := _rng.randf_range(0.65, 1.15) if emergent else _rng.randf_range(0.3, 0.62)
+		var lean := _rng.randf_range(0.12, 0.58)
+		var tip := root + height * (Vector3.UP * (1.0 - lean * 0.52) + out * lean)
+		var bend := root + height * (Vector3.UP * 0.82 + out * 0.09)
+		var color := green.lerp(Color(0.68, 0.69, 0.28), _rng.randf_range(0.0, 0.38))
+		_leaf(root, bend, tip, 0.043 if emergent else 0.061, color, i % 5 == 0, out, -1, 4)
+	if not emergent:
+		return
+	for i in 3:
+		var root := Vector3(0.1, -0.07, 0.0).rotated(Vector3.UP, i * 2.4)
+		var head := root * 1.9 + Vector3.UP * _rng.randf_range(1.19, 1.51)
+		var axis := (head - root).normalized()
+		_stem(root, head + axis * 0.27, 0.021, green, 3)
+		_stem(head, head + axis * 0.20, 0.068, Color(0.38, 0.20, 0.09), 3)
 
 
 ## Algodoncillo: macolla de hojas de junco arqueadas y tallos finos con el penacho blanco.

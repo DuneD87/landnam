@@ -103,7 +103,7 @@ func _check_pools(field: Dictionary) -> bool:
 ## Los centros de los triángulos también cuentan. Una celda parcialmente mojada
 ## puede asomar por la cara exterior de la ribera aunque su eje esté bien.
 func _check_water_mesh(field: Dictionary, water: RiverWater) -> bool:
-	var fade: Vector2 = water._material.get_shader_parameter("bank_fade")
+	var fade := water._bank_fade
 	var dist: Image = field.dist
 	var size := Vector2(dist.get_size())
 	var bank := float(field.bank_width)
@@ -111,7 +111,13 @@ func _check_water_mesh(field: Dictionary, water: RiverWater) -> bool:
 	var dry := 0
 	var leaks := 0
 	var gaps := 0
+	var mouth := 0
+	var inland := 0
 	for part: MeshInstance3D in water.get_children():
+		if part.material_override != OceanSystem.SURFACE_MATERIAL \
+				or part.get_instance_shader_parameter(&"river_bank_fade") != fade:
+			push_error("La malla del río no comparte el material del mar o ha perdido el recorte")
+			return false
 		var arrays := part.mesh.surface_get_arrays(0)
 		var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
 		var color: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
@@ -122,6 +128,15 @@ func _check_water_mesh(field: Dictionary, water: RiverWater) -> bool:
 			if i < uv.size():
 				p = uv[i]
 				alpha = color[i].a
+				var level := RiverField.sample(field.bed, p / size)
+				var expected := clampf(level / RiverWater.MOUTH_HEIGHT, 0.0, 1.0)
+				if absf(color[i].b - expected) > 1.01 / 255.0:
+					push_error("La transición al mar no sigue la cota del agua")
+					return false
+				if color[i].b >= 1.0:
+					inland += 1
+				elif color[i].b > 0.0:
+					mouth += 1
 			else:
 				var j := (i - uv.size()) * 3
 				var a := indices[j]
@@ -139,7 +154,8 @@ func _check_water_mesh(field: Dictionary, water: RiverWater) -> bool:
 				gaps += int(mask < 1.0)
 	print("RECORTE: %d de %d muestras fuera de la ribera visibles, %d de %d mojadas recortadas" % [
 		leaks, dry, gaps, wet])
-	return dry > 0 and wet > 0 and leaks == 0 and gaps == 0
+	print("MATERIAL: %d vértices de transición al mar y %d de interior" % [mouth, inland])
+	return dry > 0 and wet > 0 and leaks == 0 and gaps == 0 and mouth > 0 and inland > 0
 
 
 ## Leer los pesos interpolados de la malla, igual que el filtro de instancias.
@@ -190,6 +206,21 @@ func _check_bank_meshes(field: Dictionary, generator: VoxelGenerator, lod: int) 
 	return leaks == 0 and banks > 0 and caves > 0
 
 
+## Un saliente puede tapar el eje. Exigir paso en el mismo lado del cauce,
+## a uno, dos y tres metros del eje, tanto en el mapa de agua como en el terreno.
+func _has_side_channel(field: Dictionary, point: Vector3, across: Vector3) -> bool:
+	for side: int in [-1, 1]:
+		for offset in range(1, 4):
+			var up := (point + across * (side * offset)).normalized()
+			var water := up * (float(field.sea_radius) + RiverField.level_at(field, up))
+			var clearance := _sdf(water)
+			if RiverField.surface_at(field, water) <= 0.0 or not is_finite(clearance) or clearance <= 0.0:
+				break
+			if offset == 3:
+				return true
+	return false
+
+
 func _check_rivers(field: Dictionary, sea: float) -> bool:
 	if field.is_empty():
 		push_error("La Tierra no tiene ríos")
@@ -197,6 +228,7 @@ func _check_rivers(field: Dictionary, sea: float) -> bool:
 	var seg: PackedFloat32Array = field.seg
 	var size: Vector2i = field.hydro_size
 	var dry := 0
+	var blocked := 0
 	var raised := 0
 	var uphill := 0
 	var falls := 0
@@ -232,11 +264,14 @@ func _check_rivers(field: Dictionary, sea: float) -> bool:
 			depth.append(sdf)
 			if not is_finite(sdf) or sdf <= 0.0:
 				dry += 1
+				if not is_finite(sdf) or not field.has("sea_radius") \
+						or not _has_side_channel(field, up * (sea + level), a.cross(b).normalized()):
+					blocked += 1
 	depth.sort()
 	print("TRAMOS: %d elevados, %d estrechos, %d saltos, %d ascendentes. Máxima %.1f m" % [
 		raised, streams, falls, uphill, highest])
-	print("RÍOS: %d de %d muestras secas. SDF al nivel del agua, mín %.2f m, mediana %.2f m" % [
-		dry, depth.size(), depth[0], depth[depth.size() / 2]])
+	print("RÍOS: %d de %d muestras secas en el eje, %d sin paso. SDF mín %.2f m, mediana %.2f m" % [
+		dry, depth.size(), blocked, depth[0], depth[depth.size() / 2]])
 	print("SUPERFICIE: %d remontes, %d puntos sin agua jugable" % [backflow, missing])
-	return dry == 0 and uphill == 0 and backflow == 0 and missing == 0 \
+	return blocked == 0 and uphill == 0 and backflow == 0 and missing == 0 \
 		and (not field.has("sea_radius") or (raised > 0 and streams > 0 and falls > 0))

@@ -91,6 +91,7 @@ func _install_surface(planet: Planet) -> void:
 	_mat.set_shader_parameter("biome_colors", data.biome_colors)
 
 	_mat.set_shader_parameter("biome_count", planet.definition.biome_count)
+	planet.climate.apply_regions(_mat)
 	_mat.set_shader_parameter("textures_per_biome", planet.definition.textures_per_biome)
 	_mat.set_shader_parameter("biome_latitude_ranges", planet.definition.biome_latitude_ranges)
 	_mat.set_shader_parameter("max_heights", planet.definition.max_heights)

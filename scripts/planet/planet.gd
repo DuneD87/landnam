@@ -187,7 +187,9 @@ func _build_generator(generator_config: Dictionary, graph_functions: Array, lod_
 	# La caché solo vive durante esta carga del planeta. Asignar noise_graph de nuevo
 	# recompilaría el grafo y volvería a procesar todas las imágenes de los claros.
 	var patch_noise := generator.noise != null and generator.noise_threshold != 0.0
-	var key := [generator_config.get("name", ""), lod_index]
+	# Una misma máscara de ribera sirve para todas las bandas de hierba.
+	var shared_bank := generator_config.has("river_band") and not generator_config.has("trail_clearance")
+	var key := [generator_config.get("name", ""), -1 if shared_bank else lod_index]
 	var graph: VoxelGraphFunction = graph_cache.get(key)
 	if graph == null:
 		graph = _build_density_graph(generator_config, graph_functions, lod_index, patch_noise)
@@ -226,7 +228,9 @@ func _build_generator(generator_config: Dictionary, graph_functions: Array, lod_
 func _build_density_graph(generator_config: Dictionary, graph_functions: Array, lod_index: int,
 		patch_noise: bool) -> VoxelGraphFunction:
 	var noise_graph: VoxelGraphFunction = null
-	if generator_config.has("noise_graph"):
+	if generator_config.has("river_band"):
+		noise_graph = RiverGenerator.instance_density(_river_field, generator_config.river_band)
+	elif generator_config.has("noise_graph"):
 		for graph_func in graph_functions:
 			if graph_func.name == generator_config.noise_graph:
 				noise_graph = _load_vegetation_graph(graph_func.path)
@@ -245,8 +249,9 @@ func _build_density_graph(generator_config: Dictionary, graph_functions: Array, 
 	# para donde empieza la taiga.
 	if noise_graph != null and generator_config.has("climate") and climate.enabled:
 		var band: Dictionary = generator_config.climate
+		var region: String = generator_config.get("region", "river" if generator_config.has("river_band") else "native")
 		noise_graph = ClimateGraph.gate(noise_graph, climate, float(band.get("min", -100.0)),
-			float(band.get("max", 200.0)), float(band.get("soft", 1.5)))
+			float(band.get("max", 200.0)), float(band.get("soft", 1.5)), region)
 	# Sendas (TrailGenerator): lo que brota en una malla fina deja libre la senda con el filtro por
 	# textura, que no cuesta nada al cargar; lo de LOD grueso (los árboles) lleva "trail_clearance"
 	# (m al eje) y se aparta en su grafo, que lee las imágenes de las sendas y cuesta compilarlo.
@@ -327,6 +332,7 @@ func _build_item_shared_data(i: int, item) -> Dictionary:
 
 	elif source_node is Tree3D or source_node is Bush3D:
 		var tree_data := _build_tree_packed_scene(scene_instantiated, source_node)
+		scene_instantiated.queue_free()
 		result.packed_scene = tree_data.scene
 		result.effective_mesh = tree_data.mesh
 		result.lod_meshes = tree_data.get("lod_meshes", [])
@@ -336,6 +342,7 @@ func _build_item_shared_data(i: int, item) -> Dictionary:
 
 	elif source_node is ProceduralRock:
 		var rock_data := _build_rock_packed_scene(scene_instantiated, source_node)
+		scene_instantiated.queue_free()
 		result.packed_scene = rock_data.scene
 		result.effective_mesh = rock_data.mesh
 		result.registered_scene = rock_data.scene.instantiate()
@@ -461,6 +468,8 @@ func _register_multi_mesh_item(i: int, item, shared_data: Dictionary, generator:
 		if shared_data.has("tree_fade_end"):
 			_set_tree_block_range(multi_mesh_item, lod_index, shared_data.tree_fade_end, generator)
 		elif band_ratios.size() == 4:
+			if shared_data.has("band_range"):
+				multi_mesh_item.set("mesh_lod_range_from_bounds", shared_data.band_range)
 			_set_mesh_lod_ratios(multi_mesh_item, band_ratios)
 			multi_mesh_item.hide_beyond_max_lod = true
 		elif raw_ratios.size() == 4:
@@ -614,10 +623,10 @@ func _load_vegetation() -> void:
 	# (fire-and-forget): la vegetación se registra en los primeros frames sin bloquear la
 	# carga del planeta. Los items sin impostor (rocas, arbustos, grass) no suspenden.
 	var generator_cache := {}
-	var tree_graph_cache := {}
+	var graph_cache := {}
 	for i in definition.vegetation.items.size():
 		await _load_vegetation_item(i, definition.vegetation.items[i], generators, graph_functions,
-			generator_cache, tree_graph_cache)
+			generator_cache, graph_cache)
 	_register_far_tree_items()
 	rock_mining.prepare()
 	_setup_marine_view()
@@ -653,12 +662,34 @@ func _setup_marine_view() -> void:
 
 
 func _load_vegetation_item(i: int, item, generators, graph_functions, generator_cache: Dictionary = {},
-		tree_graph_cache: Dictionary = {}) -> void:
+		graph_cache: Dictionary = {}) -> void:
 	var generator_names: Array = []
 	if item.generator is Array:
 		generator_names = item.generator
 	else:
 		generator_names = [item.generator]
+
+	var configs: Array[Dictionary] = []
+	for generator_name in generator_names:
+		var generator_config = null
+		for gc in generators:
+			if gc.name == generator_name:
+				generator_config = gc
+				break
+		if generator_config == null:
+			push_error("Error parsing vegetation, generator with name %s not found." % generator_name)
+			continue
+
+		if generator_config.has("river_band") and (not _river_field.has("sea_radius") \
+				or not definition.river_settings.get("river_water", false)):
+			continue
+		if generator_config.get("region") == "jungle" and climate.jungle.is_empty():
+			continue
+		if generator_config.get("region") == "volcanic" and climate.volcanic.is_empty():
+			continue
+		configs.append(generator_config)
+	if configs.is_empty():
+		return
 
 	var lod_indices: Array = _normalize_lod_indices(item.get("lod_index", 0))
 
@@ -718,31 +749,26 @@ func _load_vegetation_item(i: int, item, generators, graph_functions, generator_
 		lod_indices = lod_indices.filter(func(lod: int) -> bool: return lod <= SettingsManager.grass_max_band())
 		if lod_indices.is_empty():
 			return
+		# Los arbustos y las plantas de ribera conservan una sola raíz desde
+		# los pies de la cámara hasta la distancia elegida.
+		if grass_cfg.get("single_band", false):
+			lod_indices = [lod_indices.max()]
 
-	for generator_name in generator_names:
-		var generator_config = null
-		for gc in generators:
-			if gc.name == generator_name:
-				generator_config = gc
-				break
-		if generator_config == null:
-			push_error("Error parsing vegetation, generator with name %s not found." % generator_name)
-			continue
-
+	for generator_config in configs:
 		if item.has("tree_lods"):
-			_register_tree_item(i, item, shared_data, generator_config, graph_functions, tree_graph_cache)
+			_register_tree_item(i, item, shared_data, generator_config, graph_functions, graph_cache)
 			continue
 
 		for lod_index in lod_indices:
 			# Las variantes de roca y rama comparten el generador ya compilado durante esta
 			# carga. La semilla depende del id del item. Con height_m la escala depende de
 			# la malla, así que cada variante necesita su propio generador.
-			var key := [generator_name, lod_index, cover_density]
+			var key := [generator_config.name, lod_index, cover_density]
 			var generator: VoxelInstanceGenerator
 			if not item.has("height_m"):
 				generator = generator_cache.get(key)
 			if generator == null:
-				generator = _build_generator(generator_config, graph_functions, lod_index)
+				generator = _build_generator(generator_config, graph_functions, lod_index, graph_cache)
 				generator.density *= cover_density
 				if item.has("height_m"):
 					_apply_item_height(generator, item, shared_data)
@@ -756,6 +782,8 @@ func _load_vegetation_item(i: int, item, generators, graph_functions, generator_
 					GrassGeometryLods.WIDTH_GROWTH if item.has("grass_lods") else -1.0)
 				band_data.lod_meshes = band.meshes
 				band_data.lod_ratios = band.ratios
+				if band.has("range_from_bounds"):
+					band_data.band_range = band.range_from_bounds
 				# El material de la banda ya se ha registrado en _build_grass_band.
 				band_data.effective_mesh = null
 			if emit_as_scene:
@@ -986,7 +1014,7 @@ func _tree_band_meshes(meshes: Array, fade: Dictionary, wind_speed: float) -> Ar
 ## banda 2 genera matas a 5 m aunque solo se vean a partir de 64 m. Cada banda recibe
 ## su propio material para entrar cuando sale la anterior, sin duplicar densidad, y
 ## los bloques más allá de su último relevo no se dibujan.
-## Cada banda usa UNA sola malla en sus cuatro slots de LOD: la del nivel que se ve
+## Por defecto cada banda repite en los cuatro slots la malla del nivel que se ve
 ## cuando la banda ya ha entrado del todo. El morph del shader simplifica más allá (una
 ## malla más detallada imita las siguientes). Cambiar la malla de un bloque es muy caro
 ## en este motor: al volar a 20 m/s los cambios de LOD de hierba y sotobosque costaban
@@ -1004,6 +1032,8 @@ func _build_grass_band(lods: Array, cfg: Dictionary, lod_index: int, wind_speed:
 	var morph_end: Array = cfg.get("lod_morph_end_m", [])
 	var morph: bool = morph_start.size() == 3 and morph_end.size() == 3
 	material.set_shader_parameter("lod_morph_enabled", morph)
+	if cfg.get("single_band", false):
+		material.set_shader_parameter("fade_width_only", true)
 	if morph:
 		material.set_shader_parameter("lod_morph_start", Vector3(morph_start[0], morph_start[1], morph_start[2]))
 		material.set_shader_parameter("lod_morph_end", Vector3(morph_end[0], morph_end[1], morph_end[2]))
@@ -1024,6 +1054,21 @@ func _build_grass_band(lods: Array, cfg: Dictionary, lod_index: int, wind_speed:
 	while band_lod < 3 and float(lod_ends[band_lod]) <= limits.in_end:
 		band_lod += 1
 	var mesh: ArrayMesh = _band_mesh(lods[band_lod], material)
+	# Los arbustos de siembra única llegan hasta 176 m con distancia larga.
+	# Al medir desde la cara más cercana de la caja podemos quitar geometría
+	# cuando TODAS sus plantas han terminado el morph, incluso en las esquinas.
+	# Reservar margen para el ajuste al SDF y el barrido del instancer.
+	if lod_index >= 2 and cfg.get("single_band", false) and morph and ClassDB.class_has_method(
+			"VoxelInstanceLibraryMultiMeshItem", "set_mesh_lod_range_from_bounds"):
+		var margin := 8.0
+		var extent: float = limits.out_end + margin
+		var meshes := [mesh]
+		var steps := []
+		for k in 3:
+			steps.append(minf((float(morph_end[k]) + margin) / extent, 1.0))
+			meshes.append(_band_mesh(lods[k + 1], material))
+		steps.append(1.0)
+		return {"meshes": meshes, "ratios": steps, "range_from_bounds": extent}
 	var view: float = _get_lod_view_distance(lod_index)
 	var ratios: Array = []
 	for k in 4:
@@ -1063,7 +1108,7 @@ func _grass_band_limits(cfg: Dictionary, lod_index: int) -> Dictionary:
 		widths.append(minf(width, end - 1.0))
 	var limits := {"in_start": 0.0, "in_end": 0.0,
 		"out_start": maxf(ends[lod_index] - widths[lod_index], 1.0), "out_end": ends[lod_index]}
-	if lod_index > 0:
+	if lod_index > 0 and not cfg.get("single_band", false):
 		limits.in_start = maxf(ends[lod_index - 1] - widths[lod_index - 1], 1.0)
 		limits.in_end = ends[lod_index - 1]
 	return limits
@@ -1285,6 +1330,7 @@ func setup_shader_parameters() -> void:
 	if climate.enabled:
 		climate.push_shader_globals()
 	shader_material.set_shader_parameter("climate_enabled", climate.enabled)
+	climate.apply_regions(shader_material)
 	# Índices en "textures" de la nieve que pinta el frío y del hielo glaciar de las laderas.
 	var climate_terrain: Dictionary = definition.climate_settings.get("terrain", {})
 	shader_material.set_shader_parameter("snow_texture_index", int(climate_terrain.get("snow_texture", 2)))
@@ -1387,7 +1433,7 @@ func setup_voxel_generator() -> void:
 
 	# Relieve horneado del terreno v2 (si el grafo lo lleva). Antes que ríos, sendas y poblados, que se
 	# hornean a partir del relieve ya definitivo.
-	if PlanetRelief.setup(graph_generator, radius, entity_id if entity_id != "" else "planet"):
+	if PlanetRelief.setup(graph_generator, radius, entity_id if entity_id != "" else "planet", climate):
 		_sea_relief = PlanetRelief.last_data.relief
 		needs_compile = true
 
@@ -1693,7 +1739,8 @@ func _trace_settlements(generator: VoxelGeneratorGraph) -> void:
 	var templates := SettlementField.load_templates()
 	var started := Time.get_ticks_msec()
 	var sea_radius := radius - water_radius if has_water else radius - 4096.0
-	var field := SettlementField.build(generator, _trail_field, radius, sea_radius, templates, cfg, _river_field)
+	var field := SettlementField.build(generator, _trail_field, radius, sea_radius, templates, cfg, _river_field,
+		climate.volcanic)
 	var flat := _apply_flatten(generator, field)
 	if flat:
 		_compile(generator)
@@ -1750,7 +1797,7 @@ func _trail_cache_key(height_range: float) -> String:
 		"h%.3f" % height_range,
 		JSON.stringify(TrailGenerator.field_settings(definition.trail_settings)),
 		JSON.stringify(definition.river_settings),
-		PlanetRelief.resource_fingerprint(definition.terrain_generator_path),
+		relief_fingerprint(),
 	])
 	return "|".join(parts).sha256_text()
 
@@ -1922,9 +1969,16 @@ func _river_cache_key(height_range: float) -> String:
 		"w%.3f" % water_radius,
 		"h%.3f" % height_range,
 		JSON.stringify(definition.river_settings),
-		PlanetRelief.resource_fingerprint(definition.terrain_generator_path),
+		relief_fingerprint(),
 	])
 	return "|".join(parts).sha256_text()
+
+
+func relief_fingerprint() -> String:
+	var key := PlanetRelief.resource_fingerprint(definition.terrain_generator_path)
+	if not climate.volcanic.is_empty():
+		key += "|cones-v1|" + JSON.stringify(definition.climate_settings.regions.volcanic)
+	return key
 
 ## Empuja los parámetros de ore del JSON a los nodos nombrados del VoxelGraph (earth_ore_field.tres lo
 ## genera tools/terrain/build_ore_field.py desde el mismo JSON; ver docs/terrain_materials.md#menas).

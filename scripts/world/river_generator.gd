@@ -144,6 +144,55 @@ static func _cell_centers(src: PackedFloat32Array, size: Vector2i) -> PackedFloa
 	return out
 
 
+## Máscara de instancias sobre la superficie real de la malla. La versión reducida
+## del mapa de vegetación puede desplazar la orilla más que el ancho de un arroyo.
+## h es la altura sobre el agua y d la distancia desde el borde del fondo plano.
+static func instance_density(field: Dictionary, band: Dictionary) -> VoxelGraphFunction:
+	var fn := VoxelGraphFunction.new()
+	var sea := fn.create_node(VoxelGraphFunction.NODE_SDF_SPHERE, Vector2.ZERO)
+	fn.set_node_default_input_by_name(sea, "radius", field.sea_radius)
+	var water := fn.create_node(VoxelGraphFunction.NODE_SDF_SPHERE_HEIGHTMAP, Vector2.ZERO)
+	fn.set_node_param(water, _P_IMAGE, field.bed)
+	fn.set_node_param(water, _P_RADIUS, field.sea_radius)
+	fn.set_node_param(water, _P_FACTOR, 1.0)
+	var dist := fn.create_node(VoxelGraphFunction.NODE_SDF_SPHERE_HEIGHTMAP, Vector2.ZERO)
+	fn.set_node_param(dist, _P_IMAGE, field.dist)
+	fn.set_node_param(dist, _P_RADIUS, field.sea_radius)
+	fn.set_node_param(dist, _P_FACTOR, GATE_FACTOR)
+	var axes := [VoxelGraphFunction.NODE_INPUT_X, VoxelGraphFunction.NODE_INPUT_Y, VoxelGraphFunction.NODE_INPUT_Z]
+	for axis in 3:
+		var input := fn.create_node(axes[axis], Vector2.ZERO)
+		for node in [sea, water, dist]:
+			fn.add_connection(input, 0, node, axis)
+
+	# s - h es la cota del río sobre el mar. El mapa de cotas se extiende
+	# por las laderas, así que también se exige proximidad al cauce.
+	var distance := fn.create_node(VoxelGraphFunction.NODE_EXPRESSION, Vector2.ZERO)
+	fn.set_expression_node_inputs(distance, PackedStringArray(["s", "m"]))
+	fn.set_node_param(distance, 0, "%.5f-(s-m)*%.10f" % [field.carve_range, field.carve_range / GATE_FACTOR])
+	fn.add_connection(sea, 0, distance, 0)
+	fn.add_connection(dist, 0, distance, 1)
+	var mask := fn.create_node(VoxelGraphFunction.NODE_EXPRESSION, Vector2.ZERO)
+	fn.set_expression_node_inputs(mask, PackedStringArray(["s", "h", "d", "bottom", "top", "inner", "outer"]))
+	fn.set_node_param(mask, 0, "clamp(4*min(s-h-0.15,min(min(h-bottom,top-h),min(d-inner,outer-d))),0,1)")
+	fn.add_connection(sea, 0, mask, 0)
+	fn.add_connection(water, 0, mask, 1)
+	fn.add_connection(distance, 0, mask, 2)
+	# Al expandir las expresiones, el módulo solo conserva los puertos conectados.
+	var limits := [band.height_m[0], band.height_m[1],
+		band.bank_widths[0] * field.bank_width, band.bank_widths[1] * field.bank_width]
+	for i in limits.size():
+		var value := fn.create_node(VoxelGraphFunction.NODE_CONSTANT, Vector2.ZERO)
+		fn.set_node_param(value, 0, limits[i])
+		fn.add_connection(value, 0, mask, 3 + i)
+	var output := fn.create_node(VoxelGraphFunction.NODE_CUSTOM_OUTPUT, Vector2.ZERO)
+	fn.set_node_name(output, "density")
+	fn.add_connection(mask, 0, output, 0)
+	fn.set("input_definitions", [["x", "InputX", 0], ["y", "InputY", 0], ["z", "InputZ", 0]])
+	fn.set("output_definitions", [["density", "CustomOutput", 0]])
+	return fn
+
+
 ## Parchea con el campo horneado cualquier grafo que lleve los nodos con nombre: sirve tanto para el
 ## generador del terreno (que lleva la función de tallado entera) como para los grafos de vegetación,
 ## que llevan una reconstrucción reducida del valle para saber dónde cae la superficie tallada.
@@ -294,7 +343,7 @@ static func _valley_profile(fn: VoxelGraphFunction, field: Dictionary) -> void:
 	if profile <= 0:
 		profile = fn.create_node(VoxelGraphFunction.NODE_EXPRESSION, Vector2.ZERO)
 		fn.set_node_name(profile, "river_valley_profile")
-		fn.set_expression_node_inputs(profile, PackedStringArray(["s", "b", "d", "w", "e", "t", "m"]))
+		fn.set_expression_node_inputs(profile, PackedStringArray(["s", "b", "d", "w", "e", "t", "m", "n"]))
 		var bank := fn.create_node(VoxelGraphFunction.NODE_SMOOTHSTEP, Vector2.ZERO)
 		fn.set_node_name(bank, BANK_NODE)
 		var fade := fn.create_node(VoxelGraphFunction.NODE_SMOOTHSTEP, Vector2.ZERO)
@@ -327,6 +376,8 @@ static func _valley_profile(fn: VoxelGraphFunction, field: Dictionary) -> void:
 			# Solo el terreno lleva el ruido de la ladera. La vegetación usa la envolvente.
 			var noise: FastNoise2 = fn.get_node_param(fn.find_node_by_name(WALL_NOISE_NODE), 0)
 			noise.fractal_octaves = 2
+			if field.has("sea_radius"):
+				_add_bank_noise(fn, profile)
 			fn.add_connection(fn.find_node_by_name(WALL_AMP_NODE), 0, profile, 3)
 			fn.add_connection(fn.find_node_by_name(WALL_MASK_NODE), 0, profile, 6)
 			_replace_input(fn, gate, 2, dist)
@@ -342,7 +393,34 @@ static func _valley_profile(fn: VoxelGraphFunction, field: Dictionary) -> void:
 	var expr := "lerp(s+%.4f-%.4f*b-max(0,d-%.4f)*(%.5f+%.6f*max(0,d-%.4f))+w*lerp(%.5f,1,m),e,t)" % [
 		float(field.channel_depth) - float(field.get("sea_height", 0.0)), float(field.channel_depth) + float(field.bank_height),
 		field.bank_width, field.valley_slope, field.valley_curve, field.bank_width, ripple]
+	if gate > 0 and field.has("sea_radius") and field.wall_amplitude > 0.0:
+		# La ribera puede entrar en el agua. Dejar libre el fondo plano y
+		# limitar el retroceso para que el agua siga cubierta al final de la malla.
+		var retreat := minf(0.75, 0.3 * field.bank_height)
+		var rise := minf(3.0, field.channel_depth)
+		var amplitude := minf(5.0, field.wall_amplitude)
+		expr += "-clamp(%.4f*n,0-%.4f,%.4f)*clamp(3*b-0.40,0,1)*clamp(2-d/%.4f,0,1)" % [
+			amplitude, retreat, rise, field.bank_width]
 	fn.set_node_param(profile, 0, expr)
+
+
+## Relieve de la ribera por debajo de la resolución del mapa de distancias.
+## Comparte las coordenadas planetarias de la ladera para evitar cortes entre bloques.
+static func _add_bank_noise(fn: VoxelGraphFunction, profile: int) -> void:
+	var erosion := FastNoise2.new()
+	erosion.noise_type = FastNoise2.TYPE_SIMPLEX
+	erosion.period = 16.0
+	erosion.seed = 7381
+	erosion.fractal_type = FastNoise2.FRACTAL_FBM
+	erosion.fractal_octaves = 2
+	var detail := fn.create_node(VoxelGraphFunction.NODE_FAST_NOISE_2_3D, Vector2.ZERO)
+	fn.set_node_name(detail, "river_bank_noise")
+	fn.set_node_param(detail, 0, erosion)
+	var wall := fn.find_node_by_name(WALL_NOISE_NODE)
+	for link in fn.get_connections():
+		if link.dst_node_id == wall:
+			fn.add_connection(link.src_node_id, link.src_port_index, detail, link.dst_port_index)
+	fn.add_connection(detail, 0, profile, 7)
 
 
 ## Los nodos de tallado que se sustituyen tienen una sola salida.

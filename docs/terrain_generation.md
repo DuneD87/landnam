@@ -4,6 +4,42 @@ El juego carga `data/graph_functions/earth_terrain_v2.tres`. Sobre el relieve co
 los ríos, hunde las sendas, aplana los poblados y abre las [cuevas](caves.md). El grafo también
 produce los pesos de las menas y las sendas, y la profundidad de roca.
 
+## Jungla y regiones volcánicas
+
+En `data/planet/planet_earth.json`, `climate_settings.regions` admite hasta ocho centros
+de cada tipo. Cada fila de `jungle` contiene latitud norte y longitud este en grados
+con signo, más el radio de influencia en metros. Las filas de `volcanic` añaden la
+cota nominal del borde de la caldera, relativa al radio planetario. El mar está a −50 m.
+
+| Región | Centros |
+|---|---|
+| Jungla | 4° N 131° O · 6° S 40° E · 1° S 33° O · 2° S 179° E |
+| Volcánica | 20° S 112° O · 16° N 67° O · 5° S 89° E |
+
+Cada centro se convierte a coordenadas cartesianas sobre la esfera. El radio menos
+la distancia 3D da el margen interior. Se toma el máximo por tipo y las dos octavas
+del clima desplazan el borde. Así la jungla de 179° E continúa hacia el oeste del
+mapa. La jungla representa tierras bajas húmedas, con una transición hacia el
+suelo habitual entre 160 y 285 m de cota. En los solapamientos domina el basalto.
+
+`ClimateField.region_weights` devuelve los pesos de jungla y basalto en ese orden.
+`ClimateGraph` aplica el mismo cálculo a los generadores con campo `climate`.
+Las plantas regionales usan `region` en la configuración del generador. La vegetación
+habitual cede el sitio en los núcleos. Las especies de ribera se mantienen en
+la jungla. Los helechos y plantas de hoja ancha tropicales usan una siembra única.
+El terreno calcula los pesos por vértice, con los materiales de barro vegetal y
+roca angulosa. El mapa, el minimapa y el impostor usan el mismo shader compartido
+de regiones.
+
+`PlanetRelief` levanta los conos sobre una copia en memoria del relieve base antes de
+calcular los ríos, las sendas y los poblados. El radio del cono es el 55 % del radio
+de la región. Las aldeas se apartan de esa zona. El calor alrededor de la boca
+reduce la nieve visible y enciende fisuras en el material, sin simular fluidos.
+Cambiar los centros volcánicos invalida las cachés derivadas del relieve.
+
+Las pruebas `tests/climate/test_climate_graph.gd` y `tests/climate/test_climate_field.gd`
+comparan las máscaras del grafo y de la GPU con la CPU. La segunda necesita renderizado.
+
 ## Continentes y montañas
 
 En `earth_terrain_base.tres` tres ruidos simplex independientes deforman las coordenadas del
@@ -49,17 +85,39 @@ océano cubre el tramo final. El resto del cauce tiene una superficie propia.
   propagan mínimos por las aristas de las celdas que cruza el eje del río.
   Las cuatro esquinas de cada celda del eje central de la laguna comparten cota.
 - El tallado parte de esa superficie local, con 3,5 m de profundidad nominal en el
-  fondo plano y una ribera de 2,8 m. La ladera se empina hacia fuera hasta fundirse
-  con el terreno original. El grafo puede omitir el perfil en bloques alejados.
+  fondo plano y una ribera de 2,8 m. Dos octavas de ruido de periodo base 16 m
+  forman entrantes y salientes en la ribera. El efecto se anula en el fondo plano
+  y se desvanece al subir por la ladera. La ladera se empina hacia fuera hasta
+  fundirse con el terreno original. El grafo puede omitir el perfil en bloques alejados.
 - `RiverWater` descarta las celdas secas y agrupa las restantes en sectores de
   1,5 km. Cada vértice guarda en el alfa la distancia al borde del fondo plano.
   El shader interpola esa distancia y desvanece agua y espuma dentro de la
   ribera, antes de que el terreno vuelva a bajar por el lado exterior. En curvas
   y saltos se añade un vértice central para aproximar la interpolación bilineal.
-  El material anima la corriente y marca los rápidos y el pie de
-  los saltos con espuma. Las cascadas siguen el terreno, sin lámina en caída libre.
+  Los ríos y el océano comparten el [material de agua](ocean_water.md#desembocaduras-y-corriente).
+  Las cascadas siguen el terreno. Cerca de la cámara se subdivide y deforma
+  la superficie para dar [relieve a la caída](ocean_water.md#relieve-de-las-cascadas).
   `RiverField.surface_at` permite consultar el agua sin recorrer la red. El mapa
   mundial etiqueta los afluentes elevados sin modificar las alturas del terreno.
+
+## Instancias de ribera
+
+En `planet_earth.json`, `river_band.height_m` mide la altura del suelo sobre
+el agua local y `bank_widths` mide la distancia al borde del fondo plano en
+anchos de ribera. Las dos máscaras usan los mapas del tallado a resolución
+completa.
+
+Las cintas sumergidas crecen entre 0,94 y 2,8 m de profundidad. Las eneas
+cruzan la línea del agua, los sauces ocupan la orilla y los abedules aparecen
+más arriba. Las rocas con musgo admiten pendientes de hasta 56°. El ruido
+de cada especie distribuye los grupos a lo largo del cauce.
+
+Con `understory_lods.single_band`, el instancer siembra cada mata una vez
+en la banda de mayor alcance permitida. Las eneas y los sauces se ajustan
+al suelo del generador. El shader simplifica la misma mata desde LOD 0 y
+estrecha las hojas y los tallos al final del recorrido sin variar su altura.
+El fundido va de 60 a 88 m con distancia media o alta, y de 22 a 40 m con
+distancia corta. Las cintas sumergidas usan siempre la distancia corta.
 
 ## Vegetación de cuevas
 
@@ -76,6 +134,7 @@ godot --headless --path . -s res://tests/world/test_river_profile.gd
 godot --headless --path . -s res://tests/world/test_world_map_rivers.gd
 godot --headless --path . -s res://tests/water/test_water_access.gd
 godot --headless --path . res://tests/fauna/test_shore_fish.tscn
+godot --headless --path . res://tests/vegetation/test_river_items.tscn
 godot --headless --path . res://tests/planet/test_planet_definition.tscn
 godot --headless --path . res://tests/planet/benchmark_terrain.tscn
 ```
@@ -114,8 +173,9 @@ De estos, 3064 tienen menos de 6 m de semianchura nominal en el inicio. En la su
 interpolada, 814 tramos pierden al menos 10 m con pendiente media del 25 % o más.
 Varios tramos consecutivos pueden formar un único salto.
 
-Se comprobaron 91 770 puntos. Todos tenían espacio para el agua,
-con una distancia firmada mínima de 0,31 m. No se detectaron remontes de más de
+De las 91 770 muestras, seis tenían un saliente sobre el eje del río.
+En las seis había paso por un mismo lado a 1, 2 y 3 m del eje, tanto en el
+terreno como en la consulta del agua. No se detectaron remontes de más de
 5 cm entre muestras consecutivas de un tramo. La cota máxima muestreada fue de
 433,3 m sobre el mar. El horneado inicial de los ríos tardó 26,2 s y se conserva
 en caché. El recorte redujo las celdas de la malla de 321 844 a 287 427. Crear
@@ -123,7 +183,7 @@ las mallas de agua costó 2,8 s en la carga de prueba. El recorte dejó visibles
 las 600 902 muestras dentro del cauce y ocultó las 198 688 exteriores a la ribera.
 
 En los niveles de detalle 0, 1 y 2, el filtro de vegetación de cuevas descartó los
-1 076 608 vértices muestreados a menos de 3 m de la superficie y admitió 60 217
+1 144 589 vértices muestreados a menos de 3 m de la superficie y admitió 61 722
 con más de 12 m de roca. Son candidatos previos al filtro de densidad y pendiente.
 
 Los cambios desplazan cauces, sendas y poblados. Para evaluar el mapa completo

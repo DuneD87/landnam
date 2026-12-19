@@ -1,6 +1,8 @@
 extends Node
 
 const Builder = preload("res://scripts/planet/understory_geometry.gd")
+const SHRUBS := ["round_shrub_generator", "willow_shrub_generator", "flowering_shrub_generator"]
+const JUNGLE := ["jungle_ferns", "jungle_broadleaf"]
 var _failures: int = 0
 
 
@@ -83,26 +85,46 @@ func _run() -> void:
 		_check(prefab.get_child(0).mesh == meshes[0], "Prefab carga su especie sin entrar al árbol")
 		prefab.free()
 		print("UNDERSTORY ", species, " triangles=", counts, " build_ms=", (Time.get_ticks_usec() - started) / 1000.0)
-	await _integration(vegetation, species_paths.size())
+	var distance_setting = SettingsManager.value("graphics/grass_distance")
+	Settings.set_value("graphics/grass_distance", 2)
+	await _integration(vegetation, species_paths.size(), config.data.climate_settings)
+	for distance in [0, 1]:
+		Settings.set_value("graphics/grass_distance", distance)
+		await _integration(vegetation, species_paths.size(), config.data.climate_settings, true)
+	Settings.set_value("graphics/grass_distance", distance_setting)
 	print("UNDERSTORY TESTS: %d failures" % _failures)
 	get_tree().quit(1 if _failures else 0)
 
 
-func _integration(vegetation: Dictionary, species_count: int) -> void:
+func _integration(vegetation: Dictionary, species_count: int, climate: Dictionary, shrubs_only := false) -> void:
 	var planet := Planet.new(VoxelLodTerrain.new())
 	planet.radius = 30000.0
+	planet.climate = ClimateField.new(climate, planet.radius)
+	# Sin campo fluvial el planeta omite las especies de ribera.
+	var river_generators := {}
+	for config in vegetation.generators:
+		if config.has("river_band"):
+			river_generators[config.name] = true
 	var expected := []
 	for i in vegetation.items.size():
 		var entry: Dictionary = vegetation.items[i]
-		if not entry.has("understory_lods"):
+		if not entry.has("understory_lods") or (shrubs_only and entry.generator[0] not in SHRUBS + JUNGLE):
 			continue
 		await planet._load_vegetation_item(i, entry, vegetation.generators, vegetation.hemisphere_graph_function)
 		# Varias especies se registran con generadores distintos para pradera y tundra.
 		for generator in entry.generator:
+			if river_generators.has(generator):
+				continue
+			if generator in JUNGLE:
+				expected.append({"generator": generator, "band": mini(SettingsManager.grass_max_band(), 1), "pickup": true})
+				continue
+			if generator in SHRUBS:
+				expected.append({"generator": generator, "band": mini(SettingsManager.grass_max_band(), 2), "pickup": true})
+				continue
 			for band in entry.lod_index:
 				if band <= SettingsManager.grass_max_band():
 					expected.append({"generator": generator, "band": int(band), "pickup": entry.get("pickup", false)})
-	_check(planet._next_library_id == expected.size() and expected.size() >= species_count,
+	_check(planet._next_library_id == expected.size() and expected.size() >= (SHRUBS.size() if shrubs_only else species_count),
 		"%d especies, %d bandas registradas" % [species_count, expected.size()])
 	_check(planet.item_transparent_materials.size() == expected.size(), "Materiales reciben el clima")
 	var bands := {}
@@ -123,6 +145,20 @@ func _integration(vegetation: Dictionary, species_count: int) -> void:
 		_check(item.generator.min_height > planet.radius - 50.0, "Vegetación por encima del mar")
 		var material: ShaderMaterial = _band_material(item)
 		bands[spec.generator][spec.band] = material
+		if spec.generator in SHRUBS + JUNGLE:
+			_check(item.generator.snap_to_generator_sdf_enabled, "Raíz ajustada al relieve")
+			_check(material.get_shader_parameter("fade_in_end") == 0.0 and material.get_shader_parameter("fade_width_only"),
+				"El arbusto conserva su altura y llega hasta la cámara")
+			_check(material.get_shader_parameter("fade_start") >= [20.0, 40.0, 88.0][spec.band],
+				"Sin fundidos intermedios al acercarse")
+			var bounds: bool = spec.band == 2 and "mesh_lod_range_from_bounds" in item
+			for lod in 4:
+				var data: PackedFloat32Array = item.get_mesh(lod).surface_get_arrays(0)[Mesh.ARRAY_CUSTOM0]
+				_check(int(data[3]) >> 2 == (lod if bounds else 0), "Malla de arbusto según alcance")
+				if bounds and lod < 3:
+					var ratio: float = item.get("mesh_lod%d_distance_ratio" % lod)
+					_check(ratio * item.mesh_lod_range_from_bounds > material.get_shader_parameter("lod_morph_end")[lod],
+						"El bloque simplifica después de completar el morph de todas sus plantas")
 		_check(material.get_shader_parameter("use_vertex_color") == true, "Paleta de hojas, tallos y flores")
 		_check(material.get_shader_parameter("lod_morph_enabled") == true, "Morph de LOD activo")
 		_check(item.hide_beyond_max_lod, "Los bloques más allá del relevo no se dibujan")
@@ -131,7 +167,12 @@ func _integration(vegetation: Dictionary, species_count: int) -> void:
 		for lod in 4:
 			if item.get_mesh(lod).get_surface_count() > 0:
 				_check(item.get_mesh(lod).surface_get_material(0) == material, "LOD mantiene material de banda")
-	for levels in bands.values():
+	for shrub in SHRUBS + JUNGLE:
+		_check(bands.has(shrub) and bands[shrub].size() == 1, "Una sola siembra de " + shrub)
+	for generator in bands:
+		if generator in SHRUBS + JUNGLE:
+			continue
+		var levels: Dictionary = bands[generator]
 		for level in range(1, mini(2, SettingsManager.grass_max_band()) + 1):
 			_check(levels.has(level - 1) and levels.has(level), "Bandas consecutivas por generador")
 			if not levels.has(level - 1) or not levels.has(level):

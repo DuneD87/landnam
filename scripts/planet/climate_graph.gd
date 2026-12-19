@@ -16,7 +16,7 @@ const _ASIN := [1.5707288, -0.2121144, 0.0742610, -0.0187293]
 ## Copia de `source` con la salida multiplicada por la banda de frío [cold_min, cold_max], con
 ## bordes suaves de ±soft grados. cold_min <= -90 o cold_max >= 180 dejan ese lado abierto.
 static func gate(source: VoxelGraphFunction, climate: ClimateField, cold_min: float, cold_max: float,
-		soft: float = 1.5) -> VoxelGraphFunction:
+		soft: float = 1.5, region: String = "") -> VoxelGraphFunction:
 	if climate == null or not climate.enabled:
 		return source
 	var graph := source
@@ -41,15 +41,19 @@ static func gate(source: VoxelGraphFunction, climate: ClimateField, cold_min: fl
 		return source
 	graph.remove_connection(mask.src_node_id, mask.src_port_index, output, mask.dst_port_index)
 
+	var fields := {}
 	var cold := coldness_node(graph, climate,
 		inputs[VoxelGraphFunction.NODE_INPUT_X], inputs[VoxelGraphFunction.NODE_INPUT_Y],
-		inputs[VoxelGraphFunction.NODE_INPUT_Z])
+		inputs[VoxelGraphFunction.NODE_INPUT_Z], fields)
 	var band := -1
 	if cold_min > -90.0:
 		band = _smoothstep(graph, cold, cold_min - soft, cold_min + soft)
 	if cold_max < 180.0:
 		var upper := _smoothstep(graph, cold, cold_max + soft, cold_max - soft)
 		band = upper if band < 0 else _op(graph, VoxelGraphFunction.NODE_MULTIPLY, band, upper)
+	if region != "" and (not climate.jungle.is_empty() or not climate.volcanic.is_empty()):
+		var weight := _region_weight(graph, climate, fields, region)
+		band = weight if band < 0 else _op(graph, VoxelGraphFunction.NODE_MULTIPLY, band, weight)
 	if band < 0:
 		graph.add_connection(mask.src_node_id, mask.src_port_index, output, mask.dst_port_index)
 		return graph
@@ -60,8 +64,12 @@ static func gate(source: VoxelGraphFunction, climate: ClimateField, cold_min: fl
 
 
 ## Nodo con el frío en grados a partir de las entradas x, y, z.
-static func coldness_node(graph: VoxelGraphFunction, climate: ClimateField, x: int, y: int, z: int) -> int:
+static func coldness_node(graph: VoxelGraphFunction, climate: ClimateField, x: int, y: int, z: int,
+		fields: Dictionary = {}) -> int:
 	var r := _node(graph, VoxelGraphFunction.NODE_DISTANCE_3D)
+	fields.xyz = [x, y, z]
+	fields.radius = r
+	fields.noise = []
 	graph.add_connection(x, 0, r, 0)
 	graph.add_connection(y, 0, r, 1)
 	graph.add_connection(z, 0, r, 2)
@@ -90,9 +98,44 @@ static func coldness_node(graph: VoxelGraphFunction, climate: ClimateField, x: i
 		graph.add_connection(y, 0, noise, 1)
 		graph.add_connection(z, 0, noise, 2)
 		graph.set_node_param(noise, 0, ClimateField.make_noise(octave[0], octave[1]))
+		fields.noise.append(noise)
 		cold = _op(graph, VoxelGraphFunction.NODE_ADD, cold,
 			_op(graph, VoxelGraphFunction.NODE_MULTIPLY, noise, float(octave[2])))
 	return cold
+
+
+## Comparte radio y los dos ruidos con la banda de frío. El borde irregular
+## se evalúa una vez por candidato, incluso donde coinciden dos regiones.
+static func _region_weight(g: VoxelGraphFunction, climate: ClimateField, fields: Dictionary, region: String) -> int:
+	var mul := VoxelGraphFunction.NODE_MULTIPLY
+	var warp := _op(g, VoxelGraphFunction.NODE_ADD, _op(g, mul, fields.noise[0], ClimateField.WARP),
+		_op(g, mul, fields.noise[1], ClimateField.DETAIL))
+	var h := _op(g, VoxelGraphFunction.NODE_SUBTRACT, fields.radius, climate.radius)
+	var rock := _op(g, mul, _cover(g, fields.xyz, climate.volcanic, warp), _smoothstep(g, h, -51.0, -42.0))
+	if region == "volcanic":
+		return rock
+	var soil := _const_minus(g, 1.0, rock)
+	if region == "river":
+		return soil
+	var wet := _op(g, mul, _cover(g, fields.xyz, climate.jungle, warp), _smoothstep(g, h, -45.0, -32.0))
+	wet = _op(g, mul, wet, _smoothstep(g, h, 285.0, 160.0))
+	return _op(g, mul, soil, wet if region == "jungle" else _const_minus(g, 1.0, wet))
+
+
+static func _cover(g: VoxelGraphFunction, xyz: Array, centres: PackedVector4Array, warp: int) -> int:
+	if centres.is_empty():
+		var zero := _node(g, VoxelGraphFunction.NODE_CONSTANT)
+		g.set_node_param(zero, 0, 0.0)
+		return zero
+	var edge := -1
+	for c in centres:
+		var d := _node(g, VoxelGraphFunction.NODE_DISTANCE_3D)
+		for k in 3:
+			g.add_connection(xyz[k], 0, d, k)
+			g.set_node_default_input(d, k + 3, c[k])
+		var inside := _const_minus(g, c.w, d)
+		edge = inside if edge < 0 else _op(g, VoxelGraphFunction.NODE_MAX, edge, inside)
+	return _smoothstep(g, _op(g, VoxelGraphFunction.NODE_ADD, edge, warp), -ClimateField.BORDER, ClimateField.BORDER)
 
 
 ## Nodo sin autoconexión: por defecto el compilador engancha a X, Y, Z las entradas sin cable, y
