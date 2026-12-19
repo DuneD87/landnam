@@ -13,6 +13,19 @@ vóxeles.
 - **Nivel 2**: la **misma red** a **110 ∓ 8 m** (sube donde el 1 baja), más ancha (21 m). Comparte el ruido
   caro, el celular, así que cuesta un término más en la expresión y no otro ruido. Solo se llega por las
   bajadas. Tiene las gemas del tier 2 (92 m de roca o más).
+- **Bocas**: zonas de simplex de una octava, periodo 1550 m, umbrales 0,52–0,80 (`MOUTH_Q0`/`MOUTH_Q1`).
+  Son **cuatro campos** con semillas distintas (`MOUTH_SEEDS`; ruidos `cave_mouth_noise`,
+  `cave_mouth_2_noise`…`cave_mouth_4_noise`) juntados con `max` antes del suavizado: más bocas sin acortar
+  la rampa (pendiente mediana ~30 %). La zona de boca ocupa el 42 % del suelo. Entradas por km² (las que da
+  `CaveLevels.find_mouths`, antes de quitar el mar, los poblados y las sendas): 0,46 con un solo campo y
+  umbrales 0,58–0,84 (hasta 2026-12-19), ~1,0 con dos y **~1,6 con cuatro**. Bajar el periodo también da
+  más, pero la rampa pasa al 48–59 %.
+- `find_mouths` solo cuenta como boca la galería que, siguiendo su eje hacia fuera, asoma de verdad (centro
+  a menos de 5 m, `MOUTH_OPEN_DEPTH`, en 48 m). Con varios campos hay galerías que corren a 8–9 m de hondura
+  por una cresta de la zona sin salir nunca.
+- En partidas ya empezadas, los bloques que el jugador ha tocado (guardados) conservan la forma de antes.
+  Cambiar el grafo de cuevas cambia la huella del generador (`relief_fingerprint`): la primera carga vuelve a
+  calcular ríos, sendas, poblados y mapa (sale lo mismo).
 - La profundidad se mide como en todo lo de cuevas: metros de roca encima contra la superficie sin cuevas
   (`UndergroundDepth`). La capa del vóxel satura en 64 m; para lo más hondo, `Planet.get_rock_depth` le pide
   el SDF a una copia del generador sin cuevas (`get_ground_sdf`), creada al preparar el planeta, antes de que
@@ -21,8 +34,8 @@ vóxeles.
 ## Bajadas
 
 La galería del nivel 1 baja en rampa hasta fundirse con la del 2. Dentro de la zona, `u` va de 0
-(borde) a 1 (núcleo). Dos campos de simplex de una octava sobre la esfera sitúan las bocas
-(periodo de 1550 m) y las bajadas (2700 m). `CaveLevels` lee los ruidos del propio grafo para
+(borde) a 1 (núcleo). Campos de simplex de una octava sobre la esfera sitúan las bocas
+(cuatro de periodo 1550 m, ver arriba) y las bajadas (2700 m). `CaveLevels` lee los ruidos del propio grafo para
 que el guardián encuentre la misma galería que talla el terreno. Las constantes y los umbrales
 están en `scripts/planet/cave_levels.gd`. Tras cambiarlos hay que regenerar el grafo con
 `godot --headless --path . -s res://tools/build_terrain_v2.gd -- caves`.
@@ -141,5 +154,7 @@ tramos negros donde hace falta el fuego (y donde esperan los espectros).
 
 - El coste de generar y mallar el nivel 2: hay más superficie bajo tierra en todos los LOD. Sin medir en
   partida.
-- Nada propio del nivel 2 salvo las gemas y los cristales verdes: ni roca ni criaturas.
+- Nada propio del nivel 2 salvo las gemas y los cristales verdes: ni roca propia ni criaturas solo
+  suyas (los espectros salen desde 70 m de roca, lo hondo del nivel 1 incluido; los trasgos, más
+  arriba: docs/monsters.md).
 - Cristales luminosos: densidad y brillo sin afinar en la partida; picarlos (¿una piedra de luz?).

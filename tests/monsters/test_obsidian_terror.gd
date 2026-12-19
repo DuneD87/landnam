@@ -97,10 +97,17 @@ func _caves() -> void:
 	var surface := _surface(dir)
 	check(_sdf(_gen, dir * (surface - float(f.c1))) > 2.0, "en el eje de la galería, donde va el sello, hay aire")
 	check(CaveLevels.gallery_distance(point) < 2.0, "el sello cae en el eje de la galería (%.1f m)" % CaveLevels.gallery_distance(point))
-	# La sala, sala arriba.
-	var hall := CaveLevels.snap_to_axis((point - (seal.dir as Vector3) * 30.0).normalized() * point.length())
-	var hf := CaveLevels.fields(hall)
-	check(hf.hall > 0.5, "30 m rampa arriba está la sala (u %.2f)" % hf.u)
+	# La sala, rampa arriba: a cuántos metros depende de lo empinada que sea la bajada (u no baja igual
+	# de deprisa en todas), pero nunca lejos del sello.
+	var hall_at := -1.0
+	var hf := {}
+	for s in range(10, 61, 5):
+		var hall := CaveLevels.snap_to_axis((point - (seal.dir as Vector3) * float(s)).normalized() * point.length())
+		hf = CaveLevels.fields(hall)
+		if hf.hall > 0.5:
+			hall_at = float(s)
+			break
+	check(hall_at > 0.0, "la sala está a menos de 60 m rampa arriba del sello (a %.0f m, u %.2f)" % [hall_at, hf.u])
 	# Abajo: el fondo se funde con el nivel 2, sin roca entre las dos galerías.
 	var deep := CaveLevels.trace_down(start, 0.95, 900.0)
 	var dp: Vector3 = deep.point

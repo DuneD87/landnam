@@ -2,26 +2,36 @@
 
 [sub_resource type="FastNoise2" id="FastNoise2_3f6uo"]
 noise_type = 1
+seed = 1717
+period = 2700.0
+
+[sub_resource type="FastNoise2" id="FastNoise2_4chf1"]
+noise_type = 1
+seed = 7741
+period = 1550.0
+
+[sub_resource type="FastNoise2" id="FastNoise2_ynmhr"]
+noise_type = 1
 seed = 72
 period = 437.5
 fractal_type = 1
 fractal_octaves = 2
 
-[sub_resource type="FastNoise2" id="FastNoise2_4chf1"]
+[sub_resource type="FastNoise2" id="FastNoise2_41vhs"]
 noise_type = 1
 seed = 71
 period = 437.5
 fractal_type = 1
 fractal_octaves = 2
 
-[sub_resource type="FastNoise2" id="FastNoise2_ynmhr"]
+[sub_resource type="FastNoise2" id="FastNoise2_fx84l"]
 noise_type = 1
 seed = 73
 period = 437.5
 fractal_type = 1
 fractal_octaves = 2
 
-[sub_resource type="FastNoise2" id="FastNoise2_41vhs"]
+[sub_resource type="FastNoise2" id="FastNoise2_3k15u"]
 noise_type = 4
 period = 900.0
 cellular_return_type = 2
@@ -36,26 +46,31 @@ fractal_type = 1
 fractal_octaves = 4
 fractal_gain = 0.4
 
-[sub_resource type="FastNoise2" id="FastNoise2_fx84l"]
+[sub_resource type="FastNoise2" id="FastNoise2_fky7a"]
 noise_type = 1
 seed = 7411
 period = 600.0
 fractal_type = 1
 fractal_octaves = 2
 
-[sub_resource type="FastNoise2" id="FastNoise2_3k15u"]
+[sub_resource type="FastNoise2" id="FastNoise2_nvl24"]
 noise_type = 1
 seed = 909
 period = 1550.0
 
-[sub_resource type="FastNoise2" id="FastNoise2_fky7a"]
+[sub_resource type="FastNoise2" id="FastNoise2_3mxvf"]
 noise_type = 1
-seed = 1717
-period = 2700.0
+seed = 3307
+period = 1550.0
+
+[sub_resource type="FastNoise2" id="FastNoise2_d3lnm"]
+noise_type = 1
+seed = 5113
+period = 1550.0
 
 [resource]
 graph_data = {
-"connections": [[33, 0, 34, 0], [32, 0, 33, 1], [31, 0, 32, 2], [30, 0, 31, 1], [30, 0, 32, 3], [13, 0, 14, 0], [12, 0, 19, 0], [11, 0, 12, 1], [10, 0, 11, 0], [9, 0, 10, 2], [9, 0, 13, 2], [9, 0, 16, 2], [9, 0, 18, 0], [9, 0, 21, 2], [9, 0, 22, 2], [9, 0, 25, 2], [8, 0, 10, 1], [8, 0, 13, 1], [8, 0, 15, 0], [8, 0, 16, 1], [8, 0, 21, 1], [8, 0, 22, 1], [8, 0, 25, 1], [7, 0, 10, 0], [7, 0, 12, 0], [7, 0, 13, 0], [7, 0, 16, 0], [7, 0, 21, 0], [7, 0, 22, 0], [7, 0, 25, 0], [6, 0, 7, 0], [6, 1, 8, 0], [6, 2, 9, 0], [5, 0, 32, 6], [4, 0, 32, 5], [4, 0, 33, 0], [3, 0, 6, 2], [3, 0, 20, 2], [2, 0, 6, 1], [2, 0, 20, 1], [1, 0, 6, 0], [1, 0, 20, 0], [14, 0, 15, 1], [15, 0, 19, 1], [16, 0, 17, 0], [17, 0, 18, 1], [18, 0, 19, 2], [19, 0, 32, 0], [20, 0, 32, 1], [21, 0, 30, 0], [21, 0, 31, 0], [22, 0, 23, 0], [23, 0, 24, 0], [24, 0, 27, 1], [24, 0, 31, 3], [25, 0, 26, 0], [26, 0, 27, 0], [27, 0, 28, 0], [27, 0, 29, 0], [28, 0, 31, 2], [29, 0, 32, 4]],
+"connections": [[42, 0, 43, 0], [41, 0, 42, 1], [40, 0, 41, 2], [39, 0, 40, 1], [39, 0, 41, 3], [38, 0, 41, 4], [37, 0, 40, 2], [36, 0, 37, 0], [36, 0, 38, 0], [35, 0, 36, 0], [34, 0, 35, 0], [33, 0, 36, 1], [33, 0, 40, 3], [32, 0, 33, 0], [31, 0, 32, 1], [30, 0, 31, 0], [13, 0, 14, 0], [12, 0, 19, 0], [11, 0, 12, 1], [10, 0, 11, 0], [9, 0, 10, 2], [9, 0, 13, 2], [9, 0, 16, 2], [9, 0, 18, 0], [9, 0, 21, 2], [9, 0, 22, 2], [9, 0, 24, 2], [9, 0, 27, 2], [9, 0, 30, 2], [9, 0, 34, 2], [8, 0, 10, 1], [8, 0, 13, 1], [8, 0, 15, 0], [8, 0, 16, 1], [8, 0, 21, 1], [8, 0, 22, 1], [8, 0, 24, 1], [8, 0, 27, 1], [8, 0, 30, 1], [8, 0, 34, 1], [7, 0, 10, 0], [7, 0, 12, 0], [7, 0, 13, 0], [7, 0, 16, 0], [7, 0, 21, 0], [7, 0, 22, 0], [7, 0, 24, 0], [7, 0, 27, 0], [7, 0, 30, 0], [7, 0, 34, 0], [6, 0, 7, 0], [6, 1, 8, 0], [6, 2, 9, 0], [5, 0, 41, 6], [4, 0, 41, 5], [4, 0, 42, 0], [3, 0, 6, 2], [3, 0, 20, 2], [2, 0, 6, 1], [2, 0, 20, 1], [1, 0, 6, 0], [1, 0, 20, 0], [14, 0, 15, 1], [15, 0, 19, 1], [16, 0, 17, 0], [17, 0, 18, 1], [18, 0, 19, 2], [19, 0, 41, 0], [20, 0, 41, 1], [21, 0, 39, 0], [21, 0, 40, 0], [22, 0, 23, 0], [23, 0, 26, 0], [24, 0, 25, 0], [25, 0, 26, 1], [26, 0, 29, 0], [27, 0, 28, 0], [28, 0, 29, 1], [29, 0, 32, 0]],
 "nodes": {
 "1": {
 "auto_connect": false,
@@ -66,7 +81,7 @@ graph_data = {
 "auto_connect": false,
 "gui_position": Vector2(600, 0),
 "name": &"cave_warp_0",
-"noise": SubResource("FastNoise2_4chf1"),
+"noise": SubResource("FastNoise2_41vhs"),
 "type": "FastNoise2_3D"
 },
 "11": {
@@ -84,7 +99,7 @@ graph_data = {
 "auto_connect": false,
 "gui_position": Vector2(600, 100),
 "name": &"cave_warp_1",
-"noise": SubResource("FastNoise2_3f6uo"),
+"noise": SubResource("FastNoise2_ynmhr"),
 "type": "FastNoise2_3D"
 },
 "14": {
@@ -102,7 +117,7 @@ graph_data = {
 "auto_connect": false,
 "gui_position": Vector2(600, 200),
 "name": &"cave_warp_2",
-"noise": SubResource("FastNoise2_ynmhr"),
+"noise": SubResource("FastNoise2_fx84l"),
 "type": "FastNoise2_3D"
 },
 "17": {
@@ -120,7 +135,7 @@ graph_data = {
 "auto_connect": false,
 "gui_position": Vector2(1200, 100),
 "name": &"cave_tunnels",
-"noise": SubResource("FastNoise2_41vhs"),
+"noise": SubResource("FastNoise2_3k15u"),
 "type": "FastNoise2_3D"
 },
 "2": {
@@ -139,68 +154,68 @@ graph_data = {
 "auto_connect": false,
 "gui_position": Vector2(1200, 500),
 "name": &"cave_depth_noise",
-"noise": SubResource("FastNoise2_fx84l"),
+"noise": SubResource("FastNoise2_fky7a"),
 "type": "FastNoise2_3D"
 },
 "22": {
 "auto_connect": false,
 "gui_position": Vector2(1200, 700),
 "name": &"cave_mouth_noise",
-"noise": SubResource("FastNoise2_3k15u"),
+"noise": SubResource("FastNoise2_nvl24"),
 "type": "FastNoise2_3D"
 },
 "23": {
 "auto_connect": false,
 "dynamic_inputs": [["v", null]],
-"expression": "clamp((v-0.580)/0.260,0,1)",
+"expression": "clamp((v-0.520)/0.280,0,1)",
 "gui_position": Vector2(1380, 700),
 "name": &"cave_mouth",
 "type": "Expression"
 },
 "24": {
 "auto_connect": false,
-"dynamic_inputs": [["t", null]],
-"expression": "t*t*(3-2*t)",
-"gui_position": Vector2(1550, 700),
-"type": "Expression"
+"gui_position": Vector2(1200, 780),
+"name": &"cave_mouth_2_noise",
+"noise": SubResource("FastNoise2_3mxvf"),
+"type": "FastNoise2_3D"
 },
 "25": {
 "auto_connect": false,
-"gui_position": Vector2(1200, 900),
-"name": &"cave_descent_noise",
-"noise": SubResource("FastNoise2_fky7a"),
-"type": "FastNoise2_3D"
+"dynamic_inputs": [["v", null]],
+"expression": "clamp((v-0.520)/0.280,0,1)",
+"gui_position": Vector2(1380, 780),
+"name": &"cave_mouth_2",
+"type": "Expression"
 },
 "26": {
 "auto_connect": false,
-"dynamic_inputs": [["v", null]],
-"expression": "clamp((v-0.480)/0.270,0,1)",
-"gui_position": Vector2(1380, 900),
-"name": &"cave_descent",
+"dynamic_inputs": [["a", null], ["b", null]],
+"expression": "max(a,b)",
+"gui_position": Vector2(1400, 820),
+"name": &"cave_mouth_max",
 "type": "Expression"
 },
 "27": {
 "auto_connect": false,
-"dynamic_inputs": [["q", null], ["m", null]],
-"expression": "(1-m)*q",
-"gui_position": Vector2(1400, 900),
-"name": &"cave_descent_u",
-"type": "Expression"
+"gui_position": Vector2(1200, 860),
+"name": &"cave_mouth_3_noise",
+"noise": SubResource("FastNoise2_d3lnm"),
+"type": "FastNoise2_3D"
 },
 "28": {
 "auto_connect": false,
-"dynamic_inputs": [["u", null]],
-"expression": "0.400*clamp(u/0.300,0,1)*clamp(u/0.300,0,1)*(3-2*clamp(u/0.300,0,1)) + 0.600*clamp((u-0.550)/0.450,0,1)*clamp((u-0.550)/0.450,0,1)*(3-2*clamp((u-0.550)/0.450,0,1))",
-"gui_position": Vector2(1600, 900),
-"name": &"cave_descent_profile",
+"dynamic_inputs": [["v", null]],
+"expression": "clamp((v-0.520)/0.280,0,1)",
+"gui_position": Vector2(1380, 860),
+"name": &"cave_mouth_3",
 "type": "Expression"
 },
 "29": {
 "auto_connect": false,
-"dynamic_inputs": [["u", null]],
-"expression": "clamp(min((u-0.250)/0.050,(0.600-u)/0.050),0,1)*clamp(min((u-0.250)/0.050,(0.600-u)/0.050),0,1)*(3-2*clamp(min((u-0.250)/0.050,(0.600-u)/0.050),0,1))",
-"gui_position": Vector2(1600, 1000),
-"name": &"cave_hall",
+"dynamic_inputs": [["a", null], ["b", null]],
+"expression": "max(a,b)",
+"gui_position": Vector2(1400, 900),
+"name": &"cave_mouth_max_2",
 "type": "Expression"
 },
 "3": {
@@ -210,13 +225,88 @@ graph_data = {
 },
 "30": {
 "auto_connect": false,
+"gui_position": Vector2(1200, 940),
+"name": &"cave_mouth_4_noise",
+"noise": SubResource("FastNoise2_4chf1"),
+"type": "FastNoise2_3D"
+},
+"31": {
+"auto_connect": false,
+"dynamic_inputs": [["v", null]],
+"expression": "clamp((v-0.520)/0.280,0,1)",
+"gui_position": Vector2(1380, 940),
+"name": &"cave_mouth_4",
+"type": "Expression"
+},
+"32": {
+"auto_connect": false,
+"dynamic_inputs": [["a", null], ["b", null]],
+"expression": "max(a,b)",
+"gui_position": Vector2(1400, 980),
+"name": &"cave_mouth_max_3",
+"type": "Expression"
+},
+"33": {
+"auto_connect": false,
+"dynamic_inputs": [["t", null]],
+"expression": "t*t*(3-2*t)",
+"gui_position": Vector2(1550, 700),
+"type": "Expression"
+},
+"34": {
+"auto_connect": false,
+"gui_position": Vector2(1200, 900),
+"name": &"cave_descent_noise",
+"noise": SubResource("FastNoise2_3f6uo"),
+"type": "FastNoise2_3D"
+},
+"35": {
+"auto_connect": false,
+"dynamic_inputs": [["v", null]],
+"expression": "clamp((v-0.480)/0.270,0,1)",
+"gui_position": Vector2(1380, 900),
+"name": &"cave_descent",
+"type": "Expression"
+},
+"36": {
+"auto_connect": false,
+"dynamic_inputs": [["q", null], ["m", null]],
+"expression": "(1-m)*q",
+"gui_position": Vector2(1400, 900),
+"name": &"cave_descent_u",
+"type": "Expression"
+},
+"37": {
+"auto_connect": false,
+"dynamic_inputs": [["u", null]],
+"expression": "0.400*clamp(u/0.300,0,1)*clamp(u/0.300,0,1)*(3-2*clamp(u/0.300,0,1)) + 0.600*clamp((u-0.550)/0.450,0,1)*clamp((u-0.550)/0.450,0,1)*(3-2*clamp((u-0.550)/0.450,0,1))",
+"gui_position": Vector2(1600, 900),
+"name": &"cave_descent_profile",
+"type": "Expression"
+},
+"38": {
+"auto_connect": false,
+"dynamic_inputs": [["u", null]],
+"expression": "clamp(min((u-0.250)/0.050,(0.600-u)/0.050),0,1)*clamp(min((u-0.250)/0.050,(0.600-u)/0.050),0,1)*(3-2*clamp(min((u-0.250)/0.050,(0.600-u)/0.050),0,1))",
+"gui_position": Vector2(1600, 1000),
+"name": &"cave_hall",
+"type": "Expression"
+},
+"39": {
+"auto_connect": false,
 "dynamic_inputs": [["n", null]],
 "expression": "110.0-8.0*n",
 "gui_position": Vector2(1600, 600),
 "name": &"cave_level2_depth",
 "type": "Expression"
 },
-"31": {
+"4": {
+"auto_connect": false,
+"gui_position": Vector2(0, 400),
+"name": &"earth_field",
+"type": "CustomInput"
+},
+"40": {
 "auto_connect": false,
 "dynamic_inputs": [["n", null], ["c", null], ["g", null], ["m", null]],
 "expression": "lerp(50.0+9.0*n, c, g)*(1-m)",
@@ -224,7 +314,7 @@ graph_data = {
 "name": &"cave_level1_depth",
 "type": "Expression"
 },
-"32": {
+"41": {
 "auto_connect": false,
 "dynamic_inputs": [["h", null], ["w", null], ["a", null], ["b", null], ["s", null], ["e", null], ["r", null]],
 "expression": "min(sqrt((h*900.0)*(h*900.0) + ((0-e-a)/0.70)*((0-e-a)/0.70)) - (8.750+6.125*w)*(1+0.60*s), sqrt((h*900.0)*(h*900.0) + ((0-e-b)/0.75)*((0-e-b)/0.75)) - (10.500+6.500*w)) + 100*max(0, e + r + max(0, a - 12.0*(1+0.60*s)))",
@@ -232,24 +322,18 @@ graph_data = {
 "name": &"cave_sum",
 "type": "Expression"
 },
-"33": {
+"42": {
 "auto_connect": false,
 "gui_position": Vector2(2200, 300),
 "name": &"cave_carve",
 "smoothness": 1.0,
 "type": "SdfSmoothSubtract"
 },
-"34": {
+"43": {
 "auto_connect": false,
 "gui_position": Vector2(2400, 300),
 "name": &"cave_field",
 "type": "CustomOutput"
-},
-"4": {
-"auto_connect": false,
-"gui_position": Vector2(0, 400),
-"name": &"earth_field",
-"type": "CustomInput"
 },
 "5": {
 "auto_connect": false,

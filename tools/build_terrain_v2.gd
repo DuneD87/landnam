@@ -212,8 +212,15 @@ func _build_caves() -> void:
 	dn.fractal_octaves = 2
 	var depth_n := _noise_node(f, dn, proj, Vector2(1200, 500))
 	f.set_node_name(depth_n, "cave_depth_noise")
-	var mouth := _zone(f, "cave_mouth", proj, C.MOUTH_SEED, C.MOUTH_PERIOD,
-		C.MOUTH_Q0, C.MOUTH_Q1, Vector2(1200, 700))
+	# Dos campos de bocas con semillas distintas, juntos con max: el doble de zonas de boca con las rampas
+	# igual de tendidas (bajar los umbrales o el periodo las empinaba).
+	# Varios campos de boca con semillas distintas, juntos con max (CaveLevels.MOUTH_SEEDS).
+	var mouth := -1
+	for k in C.MOUTH_SEEDS.size():
+		var zone := _zone(f, C.mouth_zone(k), proj, C.MOUTH_SEEDS[k], C.MOUTH_PERIOD,
+			C.MOUTH_Q0, C.MOUTH_Q1, Vector2(1200, 700 + 80 * k))
+		mouth = zone if mouth < 0 else _expr_node(f, "cave_mouth_max" if k == 1 else "cave_mouth_max_%d" % k,
+			"max(a,b)", [["a", mouth], ["b", zone]], Vector2(1400, 740 + 80 * k))
 	var sm := _expr_node(f, "", "t*t*(3-2*t)", [["t", mouth]], Vector2(1550, 700))
 	var desc := _zone(f, "cave_descent", proj, C.DESC_SEED, C.DESC_PERIOD,
 		C.DESC_Q0, C.DESC_Q1, Vector2(1200, 900))

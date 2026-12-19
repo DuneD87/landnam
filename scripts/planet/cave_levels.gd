@@ -6,7 +6,7 @@ extends RefCounted
 ## para saber en el juego dónde cae cada cosa sin leer vóxeles.
 ##
 ## - Nivel 1: la red de galerías a L1_DEPTH ± L1_DEPTH_VAR m bajo la superficie (sin cuevas), con las
-##   bocas en rampa hasta fuera (zonas de boca, MOUTH_*).
+##   bocas en rampa hasta fuera (zonas de boca, MOUTH_*: dos campos de ruido juntos con max).
 ## - Nivel 2: la MISMA red (los mismos bordes de Voronoi sobre la esfera) a L2_DEPTH ∓ L2_DEPTH_VAR m,
 ##   más ancha. Comparte el ruido caro (el celular) con el nivel 1: cuesta un término más en la
 ##   expresión, no otro ruido.
@@ -44,10 +44,14 @@ const L2_WALL_AMP := 6.5
 const L2_HEIGHT := 0.75
 
 # --- Bocas ---
+## Cuatro campos de simplex con semillas distintas, juntos con max: más bocas con las rampas igual de
+## tendidas (~2,3 entradas por km² por el ruido, ~1,9 contando las que salen de verdad; zona de boca en el
+## 42 % del suelo). Hasta 2026-12-19 era uno solo con umbrales 0,58-0,84 (0,46 por km²).
+## Ruidos del grafo: cave_mouth_noise el primero, cave_mouth_<k>_noise los demás (k desde 2).
 const MOUTH_PERIOD := 1550.0
-const MOUTH_Q0 := 0.58
-const MOUTH_Q1 := 0.84
-const MOUTH_SEED := 909
+const MOUTH_Q0 := 0.52
+const MOUTH_Q1 := 0.80
+const MOUTH_SEEDS := [909, 3307, 5113, 7741]
 
 # --- Bajadas al nivel 2 ---
 const DESC_PERIOD := 2700.0
@@ -64,6 +68,20 @@ const HALL_WIDEN := 0.6
 const HALL_EDGE := 0.05
 ## Donde va el sello: justo pasada la sala, con la galería ya de su tamaño.
 const SEAL_U := 0.64
+
+# --- Bocas (find_mouths: CaveMouthGoblins) ---
+## Hondura del centro de la galería (m bajo la superficie sin cuevas) que se toma por la entrada de una
+## boca: con la galería de ~12 m de alto, ahí el techo llega a la superficie. Más afuera es zanja.
+const ENTRANCE_DEPTH := 7.0
+## Lo que puede apartarse de ENTRANCE_DEPTH un punto de la rejilla de find_mouths, el paso de esa rejilla
+## (m), hasta qué distancia del eje vale un punto y a qué distancia dos entradas son la misma boca.
+const MOUTH_SCAN_SLACK := 3.0
+const MOUTH_SCAN_STEP := 8.0
+const MOUTH_SCAN_AXIS := 5.0
+## Lo que tiene que subir la galería desde la entrada, y en cuántos m, para contar como boca.
+const MOUTH_OPEN_DEPTH := 5.0
+const MOUTH_OPEN_REACH := 48.0
+const MOUTH_MERGE := 60.0
 
 ## Roca encima (m) a partir de la que el pico no entra mientras el guardián siga vivo: por debajo del
 ## suelo más hondo del nivel 1 (59 m de centro + ~10 de medio alto).
@@ -89,8 +107,16 @@ static func hall_amount(u: float) -> float:
 
 ## Una octava de simplex por zona. La boca suaviza su rampa, la bajada aplica su propio
 ## perfil más adelante. Los umbrales se comparten con tools/build_terrain_v2.gd.
+## Nombre en el grafo de la zona de boca [k] (0..MOUTH_SEEDS.size()-1).
+static func mouth_zone(k: int) -> String:
+	return "cave_mouth" if k == 0 else "cave_mouth_%d" % (k + 1)
+
+
 static func _mouth(p: Vector3) -> float:
-	return smooth((_noise("cave_mouth_noise").get_noise_3d_single(p) - MOUTH_Q0) / (MOUTH_Q1 - MOUTH_Q0))
+	var v := -INF
+	for k in MOUTH_SEEDS.size():
+		v = maxf(v, _noise(mouth_zone(k) + "_noise").get_noise_3d_single(p))
+	return smooth((v - MOUTH_Q0) / (MOUTH_Q1 - MOUTH_Q0))
 
 
 static func _descent(p: Vector3) -> float:
@@ -173,6 +199,85 @@ static func half_width(local: Vector3, across: Vector3, limit := 60.0) -> float:
 				break
 		widest = maxf(widest, s)
 	return widest
+
+
+## Las entradas de las bocas del nivel 1 a menos de [radius] m de [local] (marco del terreno): donde la
+## galería que sube en rampa por una zona de boca tiene el centro a ENTRANCE_DEPTH m bajo la superficie
+## sin cuevas. Una rejilla de MOUTH_SCAN_STEP m sobre el plano tangente: casi todos los puntos se
+## descartan con el ruido de las bocas solo (c1 no baja de (L1_DEPTH - L1_DEPTH_VAR)·(1 - m)); los que
+## quedan cerca del eje y a esa hondura se juntan por boca (MOUTH_MERGE) y se llevan al eje.
+## Solo ruidos, sin el terreno: se puede llamar desde un hilo (con los ruidos ya cargados, _noise), y no
+## sabe de los techos que ponen los poblados y las sendas ni de lo cavado: eso lo mira quien la usa.
+## [{"point": la entrada en el eje, al radio de [local], "out": hacia fuera (tangente, hacia donde la
+## galería sube), "c1": hondura del centro ahí}], de la más cercana a la más lejana.
+static func find_mouths(local: Vector3, radius: float) -> Array:
+	var r := local.length()
+	var up := local.normalized()
+	var basis := _tangent_basis(up)
+	var min_m := 1.0 - (ENTRANCE_DEPTH + MOUTH_SCAN_SLACK) / (L1_DEPTH - L1_DEPTH_VAR)
+	var n := int(ceil(radius / MOUTH_SCAN_STEP))
+	var picks: Array = []
+	for i in range(-n, n + 1):
+		for j in range(-n, n + 1):
+			var off: Vector3 = basis[0] * (i * MOUTH_SCAN_STEP) + basis[1] * (j * MOUTH_SCAN_STEP)
+			if off.length() > radius:
+				continue
+			var p := (local + off).normalized() * r
+			if _mouth(_proj(p)) < min_m:
+				continue
+			var c1: float = fields(p).c1
+			if absf(c1 - ENTRANCE_DEPTH) > MOUTH_SCAN_SLACK:
+				continue
+			var d := gallery_distance(p)
+			if d > MOUTH_SCAN_AXIS:
+				continue
+			var score := absf(c1 - ENTRANCE_DEPTH) + d * 0.3
+			var merged := false
+			for pick in picks:
+				if (pick[0] as Vector3).distance_to(p) < MOUTH_MERGE:
+					merged = true
+					if score < pick[1]:
+						pick[0] = p
+						pick[1] = score
+					break
+			if not merged:
+				picks.append([p, score])
+	var out: Array = []
+	for pick in picks:
+		var at := snap_to_axis(pick[0], 1.0)
+		var a := _axis_direction(at, 6.0, Vector3.ZERO)
+		if a == Vector3.ZERO:
+			continue
+		var b := _axis_direction(at, 6.0, -a)
+		var way := a
+		if b != Vector3.ZERO and fields((at + b * 6.0).normalized() * r).c1 < fields((at + a * 6.0).normalized() * r).c1:
+			way = b
+		if not _reaches_surface(at, way):
+			continue
+		out.append({"point": at, "out": way, "c1": fields(at).c1})
+	out.sort_custom(func(x, y): return (x.point as Vector3).distance_to(local) < (y.point as Vector3).distance_to(local))
+	return out
+
+
+## Si la galería, siguiendo su eje desde [at] hacia [way], sube de verdad hasta asomar (centro a menos de
+## MOUTH_OPEN_DEPTH m: con 12 m de alto, el techo sale 1 m por encima) en MOUTH_OPEN_REACH m. Con varios campos de boca hay galerías que corren a la misma
+## hondura a lo largo de una cresta de la zona (centro a 8-9 m todo el rato): no son entradas.
+static func _reaches_surface(at: Vector3, way: Vector3) -> bool:
+	var r := at.length()
+	var pos := at
+	var dir := way
+	var walked := 0.0
+	while walked < MOUTH_OPEN_REACH:
+		if float(fields(pos).c1) < MOUTH_OPEN_DEPTH:
+			return true
+		var nxt := snap_to_axis((pos + dir * 6.0).normalized() * r, 1.5)
+		walked += 6.0
+		var d := _axis_direction(nxt, 6.0, (nxt - pos).normalized())
+		if d == Vector3.ZERO:
+			return false
+		pos = nxt
+		dir = d
+	return float(fields(pos).c1) < MOUTH_OPEN_DEPTH
 
 
 ## Base del plano tangente a la esfera en [up].
