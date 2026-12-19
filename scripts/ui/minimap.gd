@@ -72,8 +72,10 @@ var _north := Vector3.BACK
 var _near_center := Vector3.ZERO
 var _near_radius := 0.0
 var _trail_source: Array = []
+var _river_source: Array = []
 var _site_source: Array = []
 var _near_trails: Array = []
+var _near_rivers: Array = []
 var _near_sites: Array = []
 
 
@@ -191,8 +193,10 @@ func _refresh_material() -> void:
 	_trail_center = Vector3.ZERO
 	_near_radius = 0.0
 	_trail_source = []
+	_river_source = []
 	_site_source = []
 	_near_trails.clear()
+	_near_rivers.clear()
 	_near_sites.clear()
 	_material = WorldMapUI.make_material(map, loader) if map != null else null
 	if _material != null:
@@ -300,19 +304,25 @@ func _draw_player(centre: Vector2) -> void:
 
 ## Distancias de cuerda en la esfera unidad. La mitad de SPAN cubre el aro a cualquier escala.
 ## Solo se cachean candidatos: la proyección y el recorte siguen al jugador en cada dibujo.
-func _select_nearby(trails: Array, sites: Array, planet_radius: float) -> void:
+func _select_nearby(trails: Array, rivers: Array, sites: Array, planet_radius: float) -> void:
 	if _near_radius == planet_radius and _near_center.distance_to(_center) * planet_radius < NEAR_MARGIN \
-			and is_same(trails, _trail_source) and is_same(sites, _site_source):
+			and is_same(trails, _trail_source) and is_same(rivers, _river_source) \
+			and is_same(sites, _site_source):
 		return
 	_near_center = _center
 	_near_radius = planet_radius
 	_trail_source = trails
+	_river_source = rivers
 	_site_source = sites
 	var reach := (SPAN * 0.5 + NEAR_MARGIN) / planet_radius
 	_near_trails.clear()
 	for piece: Dictionary in trails:
 		if (piece.center as Vector3).distance_to(_center) <= reach + float(piece.reach):
 			_near_trails.append(piece)
+	_near_rivers.clear()
+	for piece: Dictionary in rivers:
+		if (piece.center as Vector3).distance_to(_center) <= reach + float(piece.reach):
+			_near_rivers.append(piece)
 	_near_sites.clear()
 	for site: Dictionary in sites:
 		if (site.dir as Vector3).distance_to(_center) <= reach:
@@ -320,7 +330,7 @@ func _select_nearby(trails: Array, sites: Array, planet_radius: float) -> void:
 
 
 ## El mapa está orientado al norte. Girar la cámara solo cambia la flecha.
-## Reproyecta las sendas cuando se desplacen una décima de píxel por traslación
+## Reproyecta las sendas y los ríos cuando se desplacen una décima de píxel por traslación
 ## o por giro del plano tangente cerca de los polos.
 func _update_trails() -> void:
 	_trails.visible = _material != null
@@ -330,8 +340,10 @@ func _update_trails() -> void:
 	var lines := TrailMap.lines(core.get_trail_network()) if core != null else {}
 	var manager := SettlementManager.of(player.planet)
 	var pieces: Array = lines.get("fine", EMPTY)
-	var changed := not is_same(pieces, _trail_source)
-	_select_nearby(pieces, manager.map_positions() if manager != null else EMPTY, _material_map.radius)
+	var rivers: Array = RiverMap.lines(core.get_river_network()).get("fine", EMPTY) if core != null else EMPTY
+	var changed := not is_same(pieces, _trail_source) or not is_same(rivers, _river_source)
+	_select_nearby(pieces, rivers, manager.map_positions() if manager != null else EMPTY,
+		_material_map.radius)
 	var pixels := MAP_RADIUS * _ui_scale
 	var travel := _trail_center.distance_to(_center) * _material_map.radius * 2.0 / SPAN
 	if changed or (travel + _trail_east.distance_to(_east)) * pixels >= 0.1:
@@ -340,10 +352,24 @@ func _update_trails() -> void:
 		_trails.queue_redraw()
 
 
-## Las sendas del mundo (TrailMap) que cruzan el aro, recortadas en su borde.
+## Los ríos (RiverMap) y, encima, las sendas (TrailMap) que cruzan el aro, recortados en su borde.
 func _draw_trails() -> void:
-	if _material_map == null or _near_trails.is_empty():
+	if _material_map == null or (_near_trails.is_empty() and _near_rivers.is_empty()):
 		return
+	var s := _ui_scale
+	var pixels_per_meter := MAP_RADIUS * s * 2.0 / SPAN
+	for piece: Dictionary in _near_rivers:
+		var width := RiverMap.pixel_width(float(piece.width), 1.0 / pixels_per_meter, s)
+		for run in _clipped_runs(piece):
+			_trails.draw_polyline(run, RiverMap.COLOR, width, true)
+	for piece: Dictionary in _near_trails:
+		for run in _clipped_runs(piece):
+			_trails.draw_polyline(run, TrailMap.COLOR, 2.0 * s, true)
+
+
+## Un trozo de línea (TrailMap, RiverMap) proyectado en el aro y recortado en su borde: los tramos
+## que quedan dentro, en coordenadas de _trails. Vacío si el trozo no llega al aro.
+func _clipped_runs(piece: Dictionary) -> Array[PackedVector2Array]:
 	var s := _ui_scale
 	var centre := _map_centre
 	var radius := MAP_RADIUS * s
@@ -353,33 +379,31 @@ func _draw_trails() -> void:
 	# Lo que abarca el aro, en la esfera unidad.
 	var view := limit / pixels_per_meter / planet_radius
 	var runs: Array[PackedVector2Array] = []
-	for piece: Dictionary in _near_trails:
-		if (piece.center as Vector3).distance_to(_center) > float(piece.reach) + view:
-			continue
-		var run := PackedVector2Array()
-		var last: Variant = null
-		for dir: Vector3 in piece.points:
-			var at: Variant = _project(dir, planet_radius, pixels_per_meter)
-			if at != null and last != null:
-				var span := _inside(last, at, limit)
-				if span.x < 0.0:
+	if (piece.center as Vector3).distance_to(_center) > float(piece.reach) + view:
+		return runs
+	var run := PackedVector2Array()
+	var last: Variant = null
+	for dir: Vector3 in piece.points:
+		var at: Variant = _project(dir, planet_radius, pixels_per_meter)
+		if at != null and last != null:
+			var span := _inside(last, at, limit)
+			if span.x < 0.0:
+				if run.size() > 1:
+					runs.append(run)
+				run = PackedVector2Array()
+			else:
+				if span.x > 0.0 or run.is_empty():
 					if run.size() > 1:
 						runs.append(run)
+					run = PackedVector2Array([centre + (last as Vector2).lerp(at, span.x)])
+				run.append(centre + (last as Vector2).lerp(at, span.y))
+				if span.y < 1.0:
+					runs.append(run)
 					run = PackedVector2Array()
-				else:
-					if span.x > 0.0 or run.is_empty():
-						if run.size() > 1:
-							runs.append(run)
-						run = PackedVector2Array([centre + (last as Vector2).lerp(at, span.x)])
-					run.append(centre + (last as Vector2).lerp(at, span.y))
-					if span.y < 1.0:
-						runs.append(run)
-						run = PackedVector2Array()
-			last = at
-		if run.size() > 1:
-			runs.append(run)
-	for run in runs:
-		_trails.draw_polyline(run, TrailMap.COLOR, 2.0 * s, true)
+		last = at
+	if run.size() > 1:
+		runs.append(run)
+	return runs
 
 
 ## La parte del tramo de [a] a [b] que cae a menos de [r] del centro, como (t0, t1) a lo largo de él,

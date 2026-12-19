@@ -555,6 +555,7 @@ func _player_uv() -> Vector2:
 func _paint_overlay(canvas: Control) -> void:
 	if _world_map == null or not _world_map.is_ready():
 		return
+	_draw_rivers(canvas)
 	_draw_trails(canvas)
 	_draw_settlements(canvas)
 	_draw_body_labels(canvas)
@@ -674,6 +675,32 @@ func _draw_saved_markers(canvas: Control) -> void:
 		var point := _point_of_uv(_pending_marker_uv)
 		canvas.draw_arc(point, radius + 5.0 * ui_scale, 0.0, TAU, 48,
 			Color(1.0, 0.85, 0.45), 2.0 * ui_scale, true)
+
+
+## Los ríos (RiverMap), debajo de las sendas: de lejos con los trazos simplificados, cada trozo con
+## su anchura, y solo los que caen en el marco.
+func _draw_rivers(canvas: Control) -> void:
+	var loader = player.get("planet")
+	var core: Planet = loader.get("planet") if loader != null else null
+	var lines := RiverMap.lines(core.get_river_network()) if core != null else {}
+	if lines.is_empty():
+		return
+	var ms := _map_size()
+	var meters_per_px := TAU * _world_map.map.radius / maxf(ms.x, 1.0)
+	var runs: Array = lines.coarse_uv if meters_per_px > RiverMap.COARSE_FROM else lines.fine_uv
+	var ui_scale := MapMarkerEditor.ui_scale_for(get_viewport())
+	var view := Rect2(Vector2.ZERO, canvas.size)
+	for run: Dictionary in runs:
+		var box: Rect2 = run.box
+		var width := RiverMap.pixel_width(float(run.width), meters_per_px, ui_scale)
+		if not view.grow(width).intersects(Rect2(_offset + box.position * ms, box.size * ms)):
+			continue
+		var uvs: PackedVector2Array = run.points
+		var points := PackedVector2Array()
+		points.resize(uvs.size())
+		for i in uvs.size():
+			points[i] = _offset + uvs[i] * ms
+		canvas.draw_polyline(points, RiverMap.COLOR, width, true)
 
 
 ## Las sendas del mundo (TrailMap), por debajo de rótulos y marcadores: de lejos con los trazos

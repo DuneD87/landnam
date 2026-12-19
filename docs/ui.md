@@ -338,13 +338,23 @@ El mapa es el mismo dato horneado que el de la M y el mismo shader (`WorldMapUI.
 no hay costura en el antimeridiano ni estiramiento cerca de los polos. Cubre 3 km de lado a lado
 (`Minimap.SPAN`); el mapa tiene ~92 m por téxel, y más cerca solo se vería borroso. Sin la retícula de
 15°. La flecha es el rumbo del jugador (`WorldMapUI.player_forward`) y encima van los marcadores del
-mapa que caen dentro del aro, y debajo de ellos las sendas del mundo, recortadas en el aro
-(`TrailMap`, ver [trails.md](trails.md#en-el-mapa)). Mientras el mapa se hornea sale el disco vacío
+mapa que caen dentro del aro, y debajo de ellos las sendas del mundo y, más abajo aún, los ríos,
+recortados en el aro (`TrailMap`, ver [trails.md](trails.md#en-el-mapa), y `RiverMap`). Mientras el mapa se hornea sale el disco vacío
 con «Cartografiando…».
 
-El minimapa guarda las sendas y los poblados cercanos con 250 m de margen (`NEAR_MARGIN`).
+El minimapa guarda las sendas, los ríos y los poblados cercanos con 250 m de margen (`NEAR_MARGIN`).
 Repite la búsqueda al recorrer ese margen o al cambiar los datos del mapa. La proyección,
 el recorte en el aro y el estado de los poblados conocidos se actualizan en cada dibujo.
+
+Los ríos (`RiverMap`, en el mapa grande y en el minimapa) van como líneas azules y no en el shader:
+`world_map.gdshader` solo pinta agua donde el terreno queda bajo el nivel del mar, y un cauce de tierra
+adentro corre por encima, así que sin ellas se veía el surco del valle pero no el agua; y con ~92 m
+por téxel una imagen no daría cauces de 10 a 75 m. `RiverMap.lines` encadena los tramos de
+`Planet.get_river_network()` con agua sobre el mar siguiendo la corriente (en cada confluencia sigue
+el afluente más ancho), los parte en trozos de anchura parecida y de como mucho 1,5 km, y guarda el
+resultado en el propio campo (~50 ms una vez por partida). Cada trozo se dibuja con su anchura real a
+la escala de la vista, con un mínimo de 1 a 2 px según lo ancho que sea el río; de lejos (más de 40 m
+por píxel) el mapa grande usa los trazos simplificados a 60 m.
 
 La talla es una imagen horneada, `textures/ui/minimap_frame.png`, como la consola: la pinta
 `tools/ui/bake_minimap_frame.py` con las piezas de `bake_hotbar_console.py` (campos de distancia,
