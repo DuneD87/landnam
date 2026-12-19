@@ -10,6 +10,15 @@ render_mode blend_mix, depth_draw_always;
 #include "res://shaders/liquid/ocean_foam.gdshaderinc"
 #include "res://shaders/liquid/ocean_chop.gdshaderinc"
 #include "res://shaders/liquid/hull_waves.gdshaderinc"
+#include "res://shaders/lib/rain.gdshaderinc"
+
+// Marco de la proyección cenital del suelo (GroundFrame): el plano en el que se dibujan las ondas de
+// la lluvia.
+global uniform vec3 u_ground_frame_t;
+global uniform vec3 u_ground_frame_b;
+// Lluvia: fuerza de los aros de cada gota (de cerca) y la aspereza que deja donde ya no se resuelven.
+uniform float rain_ripple_strength : hint_range(0.0, 2.0) = 0.4;
+uniform float rain_far_variance : hint_range(0.0, 0.05) = 0.006;
 
 // Solo las mallas de RiverWater definen estos límites. El océano usa (0,0).
 // COLOR del río: pendiente, turbulencia, transición mar-río y distancia a la orilla.
@@ -433,7 +442,10 @@ void fragment() {
     // viento que no le caben, y el rizado de textura fundido o más pequeño que su huella.
     float detail=1.0-smoothstep(detail_fade_start,detail_fade_end,view_distance);
     float detail_seen=detail*(1.0-smoothstep(0.3,2.0,footprint));
-    float lost_slopes=(history.hidden+chop_hidden+far_detail_variance*(1.0-detail_seen))*far_roughness
+    // Lluvia que cae en este punto del agua: nada bajo un techo de la rejilla ni sobre la banquisa.
+    float rain_here=rain_intensity>0.001 ? rain_intensity*rain_exposure(surface_world,0.5)*(1.0-sea_ice) : 0.0;
+    float lost_slopes=(history.hidden+chop_hidden+far_detail_variance*(1.0-detail_seen)
+        +rain_here*rain_far_variance*(1.0-detail_seen))*far_roughness
         *mix(1.0,0.35+1.3*gust,far_gust_strength);
     float sigma=min(sqrt(lost_slopes),0.36);
     // Borreguillos que ya no caben en el píxel: solo su media, sin dibujo (un dibujo de manchas a
@@ -486,7 +498,15 @@ void fragment() {
     // tienden. La normal es la vertical menos el gradiente de altura.
     vec3 wave_slope=(history.detail+chop)*(1.0-foam*0.8)/max(1.0-history.pinch,0.4);
     wave_slope/=sqrt(1.0+dot(wave_slope,wave_slope)/0.81);
-    vec3 n=normalize(macro_normal-wave_slope+slope+current_slope*detail*(1.0-foam*0.8));
+    // Aros de las gotas en el plano del suelo, tangentes a la superficie.
+    vec3 rain_slope=vec3(0.0);
+    if(rain_here>0.001) {
+        vec2 rp=vec2(dot(surface_world,u_ground_frame_t),dot(surface_world,u_ground_frame_b));
+        vec2 rg=rain_ripples(rp,TIME,rain_here,footprint)*rain_ripple_strength*(1.0-foam*0.8);
+        rain_slope=u_ground_frame_t*rg.x+u_ground_frame_b*rg.y;
+        rain_slope-=macro_normal*dot(rain_slope,macro_normal);
+    }
+    vec3 n=normalize(macro_normal-wave_slope+slope+current_slope*detail*(1.0-foam*0.8)-rain_slope);
     vec3 ndx=dFdx(n), ndy=dFdy(n);
     float filtered_roughness=clamp(sqrt(roughness*roughness+min((dot(ndx,ndx)+dot(ndy,ndy))*specular_antialiasing,0.15)),0.04,1.0);
     // La pendiente perdida ensancha el lóbulo: alfa de Beckmann² = 2·sigma², y aquí alfa = rugosidad².

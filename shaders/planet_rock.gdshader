@@ -13,12 +13,14 @@ shader_type spatial;
 // - Envejecido: manchas grandes de tono (una roca no es de un color parejo) y chorreones del agua en
 //   las caras de lado.
 // - Nieve del clima frío, como opaque_planet_material.
+// - Lluvia (rain_wetness): lo que mira al cielo y no está bajo techo se oscurece y se alisa.
 
 render_mode depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
 
 #include "res://shaders/lib/planet_lighting.gdshaderinc"
 #include "res://shaders/lib/climate.gdshaderinc"
 #include "res://shaders/lib/stone_planes.gdshaderinc"
+#include "res://shaders/lib/rain.gdshaderinc"
 
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 
@@ -224,6 +226,15 @@ void fragment() {
 	AO = ao;
 	AO_LIGHT_AFFECT = direct_ao;
 	NORMAL = normalize(mat3(VIEW_MATRIX) * (MODEL_NORMAL_MATRIX * n_rock));
+
+	// Lluvia: se mojan antes y más las caras que miran arriba; las de abajo apenas. Bajo un techo de
+	// la rejilla (cueva, voladizo, tejado) siguen secas.
+	if (rain_wetness > 0.001) {
+		float facing_up = dot(normalize(MODEL_NORMAL_MATRIX * n_geo), planet_normal);
+		float wet = rain_wetness * smoothstep(-0.6, 0.3, facing_up) * rain_exposure(vertex_position_global, 0.5);
+		ALBEDO *= mix(1.0, 0.62, wet);
+		ROUGHNESS = mix(ROUGHNESS, max(ROUGHNESS * 0.5, 0.15), wet);
+	}
 
 	// Nieve y escarcha, con la normal de la malla en el mundo (la que decide qué mira al cielo).
 	if (v_snow_cover > 0.001 || v_glacier > 0.001) {

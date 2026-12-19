@@ -3,13 +3,22 @@ extends Node3D
 
 ## Gestiona los efectos de precipitación y su oclusión: un WeatherParticles por efecto más un
 ## WeatherOcclusionField compartido cuya textura de alturas se pasa cada frame al shader, que
-## oculta las gotas bajo techo (no llueve dentro de cuevas, pero sí fuera).
+## oculta las gotas bajo techo (no llueve dentro de cuevas, pero sí fuera). Con la lluvia van
+## además las salpicaduras (WeatherSplashParticles), la lluvia lejana (WeatherRainCurtain) y los
+## globales de shader de RainGlobals: lo que llueve, lo mojado que está el suelo (sube con la
+## lluvia y se seca despacio) y la rejilla de techos, que leen el terreno, el agua y las rocas.
 
 ## Si se desactiva, la precipitación se ve en todas partes (incluidas cuevas).
 @export var occlusion_enabled: bool = true
 
 ## Brillo de la precipitación en plena noche (0..1); sube a 1 de día.
 @export_range(0.0, 1.0, 0.01) var night_brightness: float = 0.06
+
+## Segundos de lluvia fuerte que tarda el suelo en empaparse (con lluvia floja tarda más y se queda
+## en menos: la humedad tiende a la raíz de la intensidad).
+@export var wet_time: float = 50.0
+## Segundos que tarda el suelo empapado en secarse del todo al escampar.
+@export var dry_time: float = 300.0
 
 ## El WeatherController lo activa para mantener viva la rejilla de oclusión sin precipitación (niebla pura).
 var field_force_active: bool = false
@@ -20,7 +29,12 @@ var _sun: Node3D
 var _effects: Dictionary = {}
 var _field: WeatherOcclusionField
 var _splash: WeatherSplashParticles
+var _curtain: WeatherRainCurtain
 var _submerged: bool = false
+var _rain := 0.0
+var _wetness := 0.0
+var _wet_started := false
+var _flash := -1.0
 
 
 func setup(player: Node3D, planet_center: Vector3, sun: Node3D = null) -> void:
@@ -37,6 +51,16 @@ func setup(player: Node3D, planet_center: Vector3, sun: Node3D = null) -> void:
 	_splash.name = "FX_rain_splash"
 	add_child(_splash)
 	_splash.setup(player, planet_center)
+	_curtain = WeatherRainCurtain.new()
+	_curtain.name = "FX_rain_curtain"
+	add_child(_curtain)
+	_curtain.setup(planet_center)
+
+
+## Planeta cuyo mar y ríos no reciben salpicaduras (ver WeatherOcclusionField.water_planet).
+func set_water_planet(planet: Planet) -> void:
+	if _field != null:
+		_field.water_planet = planet
 
 
 ## Registra (o reemplaza) un efecto con su preset.
@@ -55,8 +79,53 @@ func set_intensity(effect_name: String, value: float) -> void:
 	var fx: WeatherParticles = _effects.get(effect_name)
 	if fx != null:
 		fx.set_intensity(value)
-	if effect_name == "rain" and _splash != null:
+	if effect_name != "rain":
+		return
+	_rain = clampf(value, 0.0, 1.0)
+	if not _wet_started:
+		# Al cargar en plena lluvia el suelo ya está mojado.
+		_wet_started = true
+		_wetness = sqrt(_rain)
+	if _splash != null:
 		_splash.set_intensity(value)
+	if _curtain != null:
+		_curtain.set_intensity(value)
+
+
+## Viento en mundo (m/s): inclina la lluvia y la lluvia lejana.
+func set_wind(world_velocity: Vector3) -> void:
+	for effect_name in _effects:
+		_effects[effect_name].set_wind(world_velocity)
+	if _curtain != null:
+		_curtain.set_wind(world_velocity)
+
+
+## Destello del rayo (0..~1): enciende gotas, salpicaduras y lluvia lejana.
+func set_flash(value: float) -> void:
+	if value == _flash:
+		return
+	_flash = value
+	for effect_name in _effects:
+		_effects[effect_name].set_flash(value)
+	if _splash != null:
+		_splash.set_flash(value)
+	if _curtain != null:
+		_curtain.set_flash(value)
+
+
+## Humedad del suelo (0..1) que ven los shaders.
+func get_wetness() -> float:
+	return _wetness
+
+
+func _process(delta: float) -> void:
+	var dt := delta * maxf(WorldTime.speed, 1.0)
+	var target := sqrt(_rain)
+	if _wetness < target:
+		_wetness = minf(target, _wetness + dt * maxf(_rain, 0.1) / maxf(wet_time, 0.01))
+	else:
+		_wetness = maxf(target, _wetness - dt / maxf(dry_time, 0.01))
+	RainGlobals.set_rain(_rain, _wetness)
 
 
 func get_effect(effect_name: String) -> WeatherParticles:
@@ -89,7 +158,8 @@ func set_submerged(value: bool) -> void:
 func _physics_process(delta: float) -> void:
 	if _submerged:
 		return
-	if _field == null or (not _has_active_effect() and not field_force_active):
+	# Con el suelo aún mojado la rejilla sigue viva: el terreno la lee para no mojar bajo techo.
+	if _field == null or (not _has_active_effect() and not field_force_active and _wetness < 0.01):
 		return
 
 	# Actualiza el campo primero: así player_occluded refleja la posición de este frame, no la anterior.
@@ -112,6 +182,8 @@ func _physics_process(delta: float) -> void:
 		# Los splashes solo nacen en el disco del emisor: el campo se ahorra el rayo de suelo en
 		# el resto de la rejilla, que es ~9 de cada 10 celdas.
 		_field.set_ground_region(anchor, _splash.disc_radius)
+	if _curtain != null:
+		_curtain.set_sheltered(_field.player_occluded and not _field.has_open_sky)
 
 	var sun_light := _compute_sun_light()
 	for effect_name in _effects:
@@ -120,11 +192,15 @@ func _physics_process(delta: float) -> void:
 			lit_fx.set_sun_light(sun_light)
 	if _splash != null and _splash.emitting:
 		_splash.set_sun_light(sun_light)
+	if _curtain != null and _curtain.visible:
+		_curtain.set_sun_light(sun_light)
 
 	if not committed:
 		return
 	DebugStats.report_event(&"clima:textura_oclusion")
 	var tex := _field.get_height_texture()
+	RainGlobals.set_occlusion(tex, _field.center, _field.half_size(), _field.x_axis, _field.z_axis,
+		_field.up, _field.span(), _field.probe_below)
 	for effect_name in _effects:
 		var fx: WeatherParticles = _effects[effect_name]
 		if not fx.emitting:
@@ -144,6 +220,10 @@ func _physics_process(delta: float) -> void:
 func on_origin_shift(new_center: Vector3) -> void:
 	DebugStats.report_event(&"clima:rebase")
 	_planet_center = new_center
+	# La rejilla publicada está en el marco viejo hasta el próximo barrido.
+	RainGlobals.clear_occlusion()
+	if _curtain != null:
+		_curtain.shift_origin(new_center)
 	if _field != null and _field.has_method("set_planet_center"):
 		_field.set_planet_center(new_center)
 	for effect_name in _effects:

@@ -7,6 +7,7 @@ render_mode blend_mix;
 #include "res://shaders/lib/stone_planes.gdshaderinc"
 #include "res://shaders/lib/season.gdshaderinc"
 #include "res://shaders/lib/toon_light.gdshaderinc"
+#include "res://shaders/lib/rain.gdshaderinc"
 
 // Escala en 1/metros: 0.006 => manchas de ~170 m, que es lo que rompe una ladera entera.
 // Estaba en 0.15 (rasgos de ~7 m): a distancia se promediaba a cero y de cerca solo
@@ -49,6 +50,22 @@ uniform int has_water = 0;
 // la arena que la ola acaba de dejar. 0 = sin franja. shore_wet_darkening = cuánto albedo conserva.
 uniform float shore_wet_height : hint_range(0.0, 3.0, 0.05) = 0.6;
 uniform float shore_wet_darkening : hint_range(0.3, 1.0, 0.01) = 0.66;
+// Lluvia (rain_wetness, rain_intensity: ver shaders/lib/rain.gdshaderinc). El suelo al aire libre se
+// oscurece y se alisa al mojarse: lo áspero oscurece hasta wet_dark_rough, lo liso hasta wet_dark_smooth.
+uniform float wet_dark_rough : hint_range(0.3, 1.0, 0.01) = 0.58;
+uniform float wet_dark_smooth : hint_range(0.3, 1.0, 0.01) = 0.86;
+// Brillo especular de más (luz directa) en lo mojado y en los charcos.
+uniform float wet_specular_boost : hint_range(1.0, 12.0) = 5.0;
+// Charcos: en los rellanos (coseno de la pendiente entre start y full), en manchas de ruido de
+// ~1/puddle_scale m que crecen con la humedad hasta cubrir puddle_coverage del ruido; las sendas y
+// calles los juntan más (puddle_trail_bonus). Hasta puddle_distance m de la cámara.
+uniform float puddle_scale = 0.18;
+uniform float puddle_coverage : hint_range(0.0, 1.0) = 0.45;
+uniform float puddle_slope_start : hint_range(0.9, 1.0, 0.001) = 0.975;
+uniform float puddle_slope_full : hint_range(0.9, 1.0, 0.001) = 0.993;
+uniform float puddle_trail_bonus : hint_range(0.0, 1.0) = 0.25;
+uniform float puddle_distance = 180.0;
+uniform float puddle_ripple_strength : hint_range(0.0, 2.0) = 0.5;
 #define MAX_TEXTURES 8
 #define MAX_BIOMES 8 // máximo seguro (ajustable si necesitas más)
 #define MAX_HEIGHTS 24
@@ -236,6 +253,8 @@ varying float height;
 varying float v_fragment_ao;
 // Máscara de destellos de la nieve, de fragment() a light().
 varying float v_snow_sparkle;
+// Lo mojado del píxel (0..1, los charcos a 1): sube el brillo del sol en light().
+varying float v_wet;
 varying vec3 v_planet_up_view;
 global uniform vec3 sky_sun_direction;
 varying float v_surface_radius;
@@ -1060,6 +1079,8 @@ void fragment() {
 	if (debug_snow_view == 1 && cold > -50.0) {
 		snow_possible = true;
 	}
+	// Lo que cubre la nieve o el hielo (0..1): ahí la lluvia no moja.
+	float wet_snow = 0.0;
 	if (cold > -50.0 && underwater < 0.5 && snow_possible) {
 		// Manchas: el borde de la nieve se rompe a dos escalas (ventisqueros de ~30 m y calvas
 		// de pocos metros). Suman grados de frío, así que las manchas se cierran al enfriar.
@@ -1082,6 +1103,7 @@ void fragment() {
 		float snow = cover * hold * bare * (1.0 - trail_t * trail_snow_clear);
 		// Hielo glaciar donde el casquete no sostiene la nieve: seracs azules en vez de roca.
 		float ice = (glacier_texture_index >= 0) ? glacier * (1.0 - hold) * cover * bare : 0.0;
+		wet_snow = max(snow, ice);
 		if (debug_snow_view == 1) {
 			v_snow_sparkle = -1.0;
 			final_color = vec3(cover, hold, snow);
@@ -1194,6 +1216,44 @@ void fragment() {
 	}
 #endif
 
+    // Lluvia. El suelo al aire libre (rain_exposure: nada bajo techo, voladizo o en la cueva) se
+    // oscurece según lo poroso que es y se alisa; con el suelo ya empapado, en los rellanos llanos se
+    // hacen charcos: oscuros, lisos como un espejo, con la vertical del planeta por normal y los aros
+    // de las gotas. v_wet sube el brillo del sol en light().
+    v_wet = 0.0;
+    if (rain_wetness > 0.001 && underwater < 0.5) {
+        float exposure = rain_exposure(world_pos, 1.0 + 3.0 * (1.0 - slope_cos))
+            * (1.0 - smoothstep(0.5, 2.0, v_underground_depth)) * (1.0 - wet_snow);
+        float wet = rain_wetness * exposure;
+        if (wet > 0.001) {
+            final_color *= mix(1.0, mix(wet_dark_smooth, wet_dark_rough, clamp(final_roughness, 0.0, 1.0)), wet);
+            final_roughness = mix(final_roughness, max(final_roughness * 0.4, 0.12), wet);
+            v_wet = wet * 0.35;
+            float flat_ground = smoothstep(puddle_slope_start, puddle_slope_full, slope_cos)
+                * (1.0 - smoothstep(puddle_distance * 0.6, puddle_distance, view_dist));
+            if (flat_ground > 0.001 && rain_wetness > 0.25) {
+                float pn = noise(planet_pos * puddle_scale) * 0.75
+                    + noise(planet_pos * (puddle_scale * 4.3) + vec3(13.7)) * 0.25 + trail_t * puddle_trail_bonus;
+                float level = 1.0 - (rain_wetness - 0.25) / 0.75 * puddle_coverage;
+                float puddle = smoothstep(level, level + 0.05, pn) * flat_ground * exposure;
+                if (puddle > 0.001) {
+                    // Metros que cubre el píxel (sin derivadas: estamos dentro de ramas), estirado
+                    // al mirar el suelo de canto.
+                    float facing = max(abs(dot(normalize(camera_delta), planet_up)), 0.15);
+                    float footprint = 2.0 * view_dist / (PROJECTION_MATRIX[1][1] * VIEWPORT_SIZE.y * facing);
+                    vec2 rp = ground_frame_uv(u_ground_frame_t, u_ground_frame_b, world_pos, ground_origin, 1.0);
+                    vec2 rg = rain_ripples(rp, TIME, rain_intensity * exposure, footprint) * puddle_ripple_strength;
+                    vec3 puddle_normal = normalize(planet_up - u_ground_frame_t * rg.x - u_ground_frame_b * rg.y);
+                    final_color = mix(final_color, final_color * 0.35, puddle);
+                    final_roughness = mix(final_roughness, 0.03, puddle);
+                    final_normal = safe_normalize(mix(final_normal, puddle_normal, puddle), normal_world);
+                    final_ao = mix(final_ao, 1.0, puddle * 0.5);
+                    v_wet = max(v_wet, puddle);
+                }
+            }
+        }
+    }
+
     // Orilla mojada. Entera en la línea de agua, se seca hacia arriba y se disuelve hacia abajo (bajo
     // el agua el suelo ya se ve a través de ella): sin el tramo sumergido quedaría un escalón de
     // color justo en la línea de contacto.
@@ -1280,6 +1340,7 @@ void light()
     float specular = pow(ndoth, spec_power) * ndotl;
     specular *= light_visibility * terrain_specular_strength * SPECULAR_AMOUNT;
     specular *= specular_ao * (1.0 - roughness);
+    specular *= mix(1.0, wet_specular_boost, v_wet);
 
     SPECULAR_LIGHT += specular * LIGHT_COLOR;
 

@@ -305,6 +305,7 @@ func _setup_fx() -> void:
 	_fx.name = "WeatherFX"
 	add_child(_fx)
 	_fx.setup(_player, _planet_center, _sun)
+	_fx.set_water_planet(_planet)
 
 
 ## Crea la luz auxiliar del destello: DirectionalLight3D radial hacia abajo, con sombras, apagada por defecto.
@@ -761,6 +762,7 @@ func _update_wind(delta: float, st: WeatherState) -> void:
 		return
 	_planet.weather_wind_multiplier = st.wind_multiplier * _gusts.gain
 	_planet.weather_wind_speed_multiplier = st.wind_speed_multiplier * _gusts.gain
+	_push_rain_wind()
 	if _wind_base_direction.is_zero_approx() or absf(_gusts.veer - _wind_pushed_veer) < WIND_VEER_STEP:
 		return
 	# Gira alrededor de la vertical del jugador: es donde se nota, y lejos de él el viento solo es
@@ -772,6 +774,16 @@ func _update_wind(delta: float, st: WeatherState) -> void:
 			up = rel.normalized()
 	_planet.wind_direction = _wind_base_direction.rotated(up, _gusts.veer)
 	_wind_pushed_veer = _gusts.veer
+
+
+## El viento que inclina la lluvia: el mismo aire que empuja las velas (WindField), en la vertical
+## del jugador.
+func _push_rain_wind() -> void:
+	if _fx == null or _player == null or not is_instance_valid(_player):
+		return
+	var up := _player.global_position - _planet_center
+	_fx.set_wind(WindField.velocity(_planet.wind_direction, _planet.wind_speed_mps,
+		_planet.weather_wind_speed_multiplier, up))
 
 
 ## Oscurece sol y ambiente SOLO bajo la celda de nubes: el sol es una luz global, así que aplicar
@@ -878,6 +890,8 @@ func _apply_flash(flash: float) -> void:
 
 	if _atmosphere != null:
 		_atmosphere.lightning_flash = flash
+	if _fx != null:
+		_fx.set_flash(flash)
 
 
 ## Empuja al shader de atmósfera la rejilla de oclusión para que la niebla no entre en cuevas.

@@ -3,7 +3,9 @@ extends GPUParticles3D
 
 ## Emisor de precipitación genérico construido desde un preset. Simula en mundo
 ## (local_coords=false), así el jugador atraviesa la precipitación; la gravedad se reorienta
-## cada frame hacia el centro del planeta (abajo radial del jugador).
+## cada frame hacia el centro del planeta (abajo radial del jugador). El viento (set_wind) empuja
+## de lado la velocidad de salida y corre el volumen a barlovento, para que las gotas inclinadas
+## sigan cayendo alrededor del jugador.
 
 static var _shared_dot_texture: ImageTexture
 ## Fracción de preset.amount que se emite, según las opciones gráficas (SettingsManager).
@@ -12,6 +14,8 @@ static var amount_scale: float = 1.0
 const DRAW_SHADER := preload("res://shaders/weather/weather_particle.gdshader")
 # Salto (m) del volumen de emisión a partir del cual se considera teletransporte, no seguimiento.
 const TELEPORT_DISTANCE := 4.0
+# Cambio del arrastre lateral (m/s) a partir del cual se rehace la velocidad de salida del proceso.
+const WIND_STEP := 0.3
 
 var _preset: WeatherParticlePreset
 var _player: Node3D
@@ -22,6 +26,10 @@ var _draw_mat: ShaderMaterial
 var _anchor: Vector3
 var _anchor_valid: bool = false
 var _last_placed: Vector3 = Vector3.INF
+# Viento en mundo (m/s) y el arrastre lateral ya aplicado al proceso, en ejes del emisor.
+var _wind := Vector3.ZERO
+var _wind_local := Vector3.ZERO
+var _basis := Basis.IDENTITY
 
 
 func setup(player: Node3D, planet_center: Vector3, preset: WeatherParticlePreset) -> void:
@@ -42,8 +50,10 @@ func apply_preset(preset: WeatherParticlePreset) -> void:
 	_proc = _build_process_material(preset)
 	process_material = _proc
 	draw_pass_1 = _build_mesh(preset)
-	var reach := preset.box_extents + Vector3.ONE * (preset.initial_velocity_max \
+	var reach := preset.box_extents + Vector3.ONE * (preset.initial_velocity_max + preset.wind_max \
 		+ preset.gravity_strength * preset.lifetime) * preset.lifetime
+	_wind_local = Vector3.ZERO
+	_apply_wind()
 	visibility_aabb = AABB(-reach, reach * 2.0)
 
 
@@ -76,6 +86,45 @@ func _process(_delta: float) -> void:
 		_follow_player()
 
 
+## Viento en mundo (m/s). Solo se nota si el preset tiene wind_influence.
+func set_wind(world_velocity: Vector3) -> void:
+	_wind = world_velocity
+	if emitting:
+		_apply_wind()
+
+
+## Destello del rayo (0..~1).
+func set_flash(value: float) -> void:
+	if _draw_mat != null:
+		_draw_mat.set_shader_parameter("lightning_flash", value)
+
+
+# Arrastre lateral del preset en los ejes del emisor (tangente a la vertical del jugador).
+func _wind_drift_local() -> Vector3:
+	if _preset == null or _preset.wind_influence <= 0.0:
+		return Vector3.ZERO
+	var w := _wind * _preset.wind_influence
+	var local := Vector3(w.dot(_basis.x), 0.0, w.dot(_basis.z))
+	return local.limit_length(_preset.wind_max)
+
+
+# Rehace la velocidad de salida con el arrastre lateral, solo si ha cambiado lo bastante: cambiar
+# el ParticleProcessMaterial lo recompila en la GPU.
+func _apply_wind() -> void:
+	if _proc == null or _preset == null:
+		return
+	var drift := _wind_drift_local()
+	if drift.distance_to(_wind_local) < WIND_STEP:
+		return
+	_wind_local = drift
+	var down := Vector3(0.0, -1.0, 0.0)
+	var v_min := down * _preset.initial_velocity_min + drift
+	var v_max := down * _preset.initial_velocity_max + drift
+	_proc.direction = (v_min + v_max).normalized()
+	_proc.initial_velocity_min = v_min.length()
+	_proc.initial_velocity_max = v_max.length()
+
+
 func _build_process_material(preset: WeatherParticlePreset) -> ParticleProcessMaterial:
 	var pm := ParticleProcessMaterial.new()
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
@@ -90,6 +139,7 @@ func _build_process_material(preset: WeatherParticlePreset) -> ParticleProcessMa
 	pm.scale_min = preset.scale_min
 	pm.scale_max = preset.scale_max
 	pm.color = preset.color
+	pm.particle_flag_align_y = preset.streak
 	if preset.turbulence_strength > 0.0:
 		pm.turbulence_enabled = true
 		pm.turbulence_noise_strength = preset.turbulence_strength
@@ -110,6 +160,12 @@ func _build_draw_material(preset: WeatherParticlePreset) -> ShaderMaterial:
 	mat.set_shader_parameter("albedo_tex",
 		preset.texture if preset.texture != null else _get_dot_texture())
 	mat.set_shader_parameter("occ_enabled", 0.0)
+	mat.set_shader_parameter("streak_mode", 1.0 if preset.streak else 0.0)
+	mat.set_shader_parameter("streak_width", preset.streak_width)
+	mat.set_shader_parameter("streak_length", preset.streak_length)
+	mat.set_shader_parameter("min_pixel_width", preset.min_pixel_width)
+	mat.set_shader_parameter("big_fraction", preset.big_fraction)
+	mat.set_shader_parameter("backlight", preset.backlight)
 	_draw_mat = mat
 	return mat
 
@@ -156,8 +212,9 @@ static func _get_dot_texture() -> ImageTexture:
 
 
 ## Recoloca el volumen de emisión sobre el ancla (o el jugador) y orienta la gravedad hacia el
-## centro del planeta. Al saltar entre ancla y jugador corta la interpolación, para que las gotas
-## no nazcan repartidas por el camino durante un frame.
+## centro del planeta. Con viento lo corre a barlovento la mitad de lo que deriva una gota en su
+## vida. Al saltar entre ancla y jugador corta la interpolación, para que las gotas no nazcan
+## repartidas por el camino durante un frame.
 func _follow_player() -> void:
 	if _player == null or not is_instance_valid(_player):
 		return
@@ -171,7 +228,9 @@ func _follow_player() -> void:
 		ref = Vector3.RIGHT
 	var x_axis := ref.cross(up).normalized()
 	var z_axis := x_axis.cross(up).normalized()
-	global_transform = Transform3D(Basis(x_axis, up, z_axis), pos + up * _preset.volume_offset)
+	_basis = Basis(x_axis, up, z_axis)
+	var upwind := _basis * _wind_local * (-0.5 * _preset.lifetime)
+	global_transform = Transform3D(_basis, pos + up * _preset.volume_offset + upwind)
 	if jumped:
 		reset_physics_interpolation()
 	if _proc != null:

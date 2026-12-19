@@ -494,7 +494,7 @@ func _apply(key: String) -> void:
 		"graphics/weather_particles":
 			WeatherParticles.amount_scale = WEATHER_PARTICLE_SCALE[level(key, WEATHER_PARTICLE_SCALE.size())]
 			for node in get_tree().root.find_children("*", "GPUParticles3D", true, false):
-				if node is WeatherParticles:
+				if node is WeatherParticles or node is WeatherSplashParticles:
 					node.refresh_amount()
 		"graphics/fauna":
 			AmbientFaunaSpawner.population_scale = FAUNA_SCALE[level(key, FAUNA_SCALE.size())]

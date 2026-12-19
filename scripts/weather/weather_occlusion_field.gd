@@ -57,6 +57,10 @@ var up: Vector3 = Vector3.UP
 ## Lo enciende WeatherFX solo con lluvia activa: añade el rayo de suelo (canal G).
 var ground_enabled: bool = false
 
+## Planeta cuyo mar y ríos se miran en el rayo de suelo: el suelo bajo el agua queda sin dato (G = 0),
+## así no salen salpicaduras en el lecho; las ondas las pinta el shader del agua. Null = sin agua.
+var water_planet: Planet
+
 # Dónde caen de verdad los splashes (lo empuja WeatherFX). El canal G solo lo lee su shader, así
 # que fuera de esta región el rayo de suelo no lo mira nadie y no se lanza.
 var _ground_center: Vector3
@@ -88,6 +92,8 @@ var _w_up: Vector3 = Vector3.UP
 var _w_exclude: Array = []
 var _w_inv_span: float = 0.0
 var _w_ground: bool = false
+var _w_sea_radius: float = 0.0
+var _w_rivers: Dictionary = {}
 var _w_gu: float = 0.0
 var _w_gw: float = 0.0
 var _w_ghalf: float = 0.0
@@ -195,6 +201,12 @@ func _compute_frame() -> bool:
 	_w_center = pos
 	_w_inv_span = 1.0 / maxf(span(), 0.001)
 	_w_ground = ground_enabled
+	_w_sea_radius = 0.0
+	_w_rivers = {}
+	if _w_ground and water_planet != null and is_instance_valid(water_planet):
+		if water_planet.has_water:
+			_w_sea_radius = water_planet.radius - water_planet.water_radius
+		_w_rivers = water_planet.get_river_network()
 	var g := _ground_center - pos
 	_w_gu = g.dot(_w_x)
 	_w_gw = g.dot(_w_z)
@@ -323,6 +335,8 @@ func _probe_cell(i: int, j: int, n: int, space: PhysicsDirectSpaceState3D) -> Co
 		# rayo de techo ya encontró desde arriba; sin esto esa columna se queda sin splashes.
 		if ghit.is_empty():
 			ghit = hit
+		if not ghit.is_empty() and _is_under_water(ghit["position"]):
+			ghit = {}
 		if not ghit.is_empty():
 			var ghp: Vector3 = ghit["position"]
 			ground_norm = clampf(((ghp - _w_center).dot(_w_up) + probe_below) * _w_inv_span, 0.0, 1.0)
@@ -333,3 +347,16 @@ func _probe_cell(i: int, j: int, n: int, space: PhysicsDirectSpaceState3D) -> Co
 				_add_debug_line(gfrom, ghp, Color.BLUE)
 
 	return Color(ceil_norm, ground_norm, gn_x, gn_z)
+
+
+## ¿Queda [p] (mundo) bajo el mar o bajo un río? El mar no cuenta donde no llega (cuevas bajo tierra
+## firme, Planet.is_sea_blocked); solo se pregunta bajo su nivel, que es lo raro tierra adentro.
+func _is_under_water(p: Vector3) -> bool:
+	var local := p - _planet_center
+	var r := local.length()
+	if _w_sea_radius > 0.0 and r < _w_sea_radius - 0.05 and not water_planet.is_sea_blocked(p):
+		return true
+	if _w_rivers.is_empty():
+		return false
+	var river := RiverField.surface_at(_w_rivers, local)
+	return river > 0.0 and r < river - 0.05

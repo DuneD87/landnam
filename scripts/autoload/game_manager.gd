@@ -60,6 +60,7 @@ func _ready() -> void:
 	SettlementStreets.register_globals()
 	Farmland.register_globals()
 	CrowdShader.register_globals()
+	RainGlobals.register()
 
 
 func register_player(p: CharacterBody3D) -> void:

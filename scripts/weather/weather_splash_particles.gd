@@ -1,11 +1,17 @@
 class_name WeatherSplashParticles
 extends GPUParticles3D
 
-## Capa de salpicaduras de lluvia: emite un disco fino de partículas sobre el jugador y el shader
-## las posa sobre el terreno (canal G del campo de WeatherOcclusionField), como anillos planos que
-## crecen y se desvanecen. Simula en mundo (local_coords=false) y sigue al jugador en radial. [[weather_particles]]
+## Capa de salpicaduras de lluvia: emite un disco fino de partículas sobre el jugador y los shaders
+## las posan sobre el terreno (canal G del campo de WeatherOcclusionField). Cada una se dibuja en dos
+## pasadas: un anillo plano que crece y se desvanece (splash_particle.gdshader) y una corona que salta
+## con unas gotitas (splash_crown.gdshader). Los puntos de emisión se aprietan hacia el centro: cerca
+## de la cámara se ven más. Sobre el agua el campo no da suelo y no salen (allí pinta las ondas el
+## shader del agua). Simula en mundo (local_coords=false) y sigue al jugador en radial. [[weather_particles]]
 
 const DRAW_SHADER := preload("res://shaders/weather/splash_particle.gdshader")
+const CROWN_SHADER := preload("res://shaders/weather/splash_crown.gdshader")
+# Puntos de emisión precalculados (se elige uno al azar por partícula).
+const EMISSION_POINTS := 2048
 # Salto (m) del disco de emisión a partir del cual se considera teletransporte, no seguimiento.
 const TELEPORT_DISTANCE := 4.0
 
@@ -13,15 +19,19 @@ static var _shared_ring_texture: ImageTexture
 
 ## Mitad-extensión tangencial del disco de emisión (m). Debe caber dentro del half_size del campo.
 @export var disc_radius: float = 10.0
-@export var max_amount: int = 150
+@export var max_amount: int = 750
+## Reparto de los impactos en el disco: radio = disc_radius · u^esto. 0,5 = uniforme en área; más
+## alto los aprieta hacia el centro.
+@export var center_bias: float = 0.8
 @export var splash_lifetime: float = 0.45
 ## Tamaño base del quad del anillo (m); scale_min/max + la curva de crecimiento lo modulan.
-@export var ring_size: float = 0.5
-@export var color: Color = Color(0.85, 0.9, 1.0, 0.6)
+@export var ring_size: float = 0.34
+@export var color: Color = Color(0.85, 0.9, 1.0, 0.4)
 
 var _player: Node3D
 var _planet_center: Vector3
 var _draw_mat: ShaderMaterial
+var _crown_mat: ShaderMaterial
 # Punto donde nacen los splashes bajo techo (cielo abierto más cercano); si no es válido, el jugador.
 var _anchor: Vector3
 var _anchor_valid: bool = false
@@ -33,11 +43,13 @@ func setup(player: Node3D, planet_center: Vector3) -> void:
 	_planet_center = planet_center
 	local_coords = false
 	fixed_fps = 0
-	amount = maxi(max_amount, 1)
+	amount = maxi(roundi(max_amount * WeatherParticles.amount_scale), 1)
 	lifetime = maxf(splash_lifetime, 0.05)
 	preprocess = 0.0
 	process_material = _build_process_material()
+	draw_passes = 2
 	draw_pass_1 = _build_mesh()
+	draw_pass_2 = _build_crown_mesh()
 	visibility_aabb = AABB(Vector3.ONE * -disc_radius * 2.0, Vector3.ONE * disc_radius * 4.0)
 	set_intensity(0.0)
 	_follow_player()
@@ -52,6 +64,11 @@ func set_intensity(value: float) -> void:
 		emitting = should_emit
 		if should_emit:
 			_follow_player()
+
+
+## Recalcula el nº de partículas tras cambiar WeatherParticles.amount_scale (reinicia el emisor).
+func refresh_amount() -> void:
+	amount = maxi(roundi(max_amount * WeatherParticles.amount_scale), 1)
 
 
 ## WeatherFX empuja aquí dónde deben nacer los splashes: al aire libre (valid=false) sobre el
@@ -71,25 +88,35 @@ func set_sun_light(c: Color) -> void:
 	if _draw_mat == null:
 		return
 	_draw_mat.set_shader_parameter("sun_light", Vector3(c.r, c.g, c.b))
+	_crown_mat.set_shader_parameter("sun_light", Vector3(c.r, c.g, c.b))
+
+
+## Destello del rayo (0..~1).
+func set_flash(value: float) -> void:
+	if _draw_mat == null:
+		return
+	_draw_mat.set_shader_parameter("lightning_flash", value)
+	_crown_mat.set_shader_parameter("lightning_flash", value)
 
 
 ## Empuja el campo radial (mismo que la lluvia). Con enabled=false el shader oculta todo.
 func set_field(field_center: Vector3, field_x: Vector3, field_z: Vector3, field_up: Vector3,
 		field_half_size: float, field_span: float, field_below: float,
 		field_tex: Texture2D, enabled: bool) -> void:
-	if _draw_mat == null:
-		return
-	_draw_mat.set_shader_parameter("field_enabled", 1.0 if enabled else 0.0)
-	if not enabled:
-		return
-	_draw_mat.set_shader_parameter("field_tex", field_tex)
-	_draw_mat.set_shader_parameter("field_center", field_center)
-	_draw_mat.set_shader_parameter("field_x", field_x)
-	_draw_mat.set_shader_parameter("field_z", field_z)
-	_draw_mat.set_shader_parameter("field_up", field_up)
-	_draw_mat.set_shader_parameter("field_half_size", field_half_size)
-	_draw_mat.set_shader_parameter("field_span", field_span)
-	_draw_mat.set_shader_parameter("field_below", field_below)
+	for mat: ShaderMaterial in [_draw_mat, _crown_mat]:
+		if mat == null:
+			continue
+		mat.set_shader_parameter("field_enabled", 1.0 if enabled else 0.0)
+		if not enabled:
+			continue
+		mat.set_shader_parameter("field_tex", field_tex)
+		mat.set_shader_parameter("field_center", field_center)
+		mat.set_shader_parameter("field_x", field_x)
+		mat.set_shader_parameter("field_z", field_z)
+		mat.set_shader_parameter("field_up", field_up)
+		mat.set_shader_parameter("field_half_size", field_half_size)
+		mat.set_shader_parameter("field_span", field_span)
+		mat.set_shader_parameter("field_below", field_below)
 
 
 ## Rehace los splashes conservando el estado de emisión (tras estar ocultos, ver WeatherFX).
@@ -112,8 +139,9 @@ func shift_origin(new_center: Vector3) -> void:
 
 func _build_process_material() -> ParticleProcessMaterial:
 	var pm := ParticleProcessMaterial.new()
-	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	pm.emission_box_extents = Vector3(disc_radius, 0.5, disc_radius)
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_POINTS
+	pm.emission_point_texture = _build_emission_points()
+	pm.emission_point_count = EMISSION_POINTS
 	pm.direction = Vector3(0.0, -1.0, 0.0)
 	pm.spread = 0.0
 	pm.initial_velocity_min = 0.0
@@ -145,6 +173,30 @@ func _build_mesh() -> QuadMesh:
 	quad.size = Vector2.ONE
 	quad.material = _build_draw_material()
 	return quad
+
+
+func _build_crown_mesh() -> QuadMesh:
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE
+	var mat := ShaderMaterial.new()
+	mat.shader = CROWN_SHADER
+	mat.set_shader_parameter("field_enabled", 0.0)
+	quad.material = mat
+	_crown_mat = mat
+	return quad
+
+
+## Puntos del disco en los ejes del emisor (y = 0: el shader los posa en el suelo), apretados hacia
+## el centro según center_bias. Semilla fija: el reparto es el mismo en cada partida.
+func _build_emission_points() -> ImageTexture:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7151
+	var img := Image.create_empty(EMISSION_POINTS, 1, false, Image.FORMAT_RGBF)
+	for i in EMISSION_POINTS:
+		var r := disc_radius * pow(rng.randf(), center_bias)
+		var a := rng.randf() * TAU
+		img.set_pixel(i, 0, Color(cos(a) * r, rng.randf_range(-0.5, 0.5), sin(a) * r))
+	return ImageTexture.create_from_image(img)
 
 
 func _build_draw_material() -> ShaderMaterial:
