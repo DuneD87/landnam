@@ -17,7 +17,7 @@ situations = Dictionary[StringName, float]({
 })
 tell = 0.25
 windup_speed = 1.0
-end = 6.8
+end = 6.7
 track_windup = 240.0
 track_active = 120.0
 sound = &"sanity_whisper"

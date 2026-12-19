@@ -147,7 +147,116 @@
   "wraith/crawl_02": [],
   "wraith/crawl_03": [],
   "wraith/crawl_04": [],
-  "wraith/crawl_05": []
+  "wraith/crawl_05": [],
+  "goblin/chatter_01": [],
+  "goblin/chatter_02": [],
+  "goblin/chatter_03": [],
+  "goblin/chatter_04": [],
+  "goblin/chatter_05": [],
+  "goblin/snarl_01": [],
+  "goblin/snarl_02": [],
+  "goblin/snarl_03": [],
+  "goblin/snarl_04": [],
+  "goblin/snarl_05": [],
+  "goblin/screech_01": [
+   "player_agony"
+  ],
+  "goblin/screech_02": [
+   "player_agony"
+  ],
+  "goblin/screech_03": [
+   "player_agony"
+  ],
+  "goblin/screech_04": [
+   "player_agony"
+  ],
+  "goblin/screech_05": [
+   "player_agony"
+  ],
+  "goblin/hurt_01": [
+   "player_hurt"
+  ],
+  "goblin/hurt_02": [
+   "player_hurt"
+  ],
+  "goblin/hurt_03": [
+   "player_hurt"
+  ],
+  "goblin/hurt_04": [
+   "player_hurt"
+  ],
+  "goblin/hurt_05": [
+   "player_hurt"
+  ],
+  "goblin/death_01": [
+   "player_gurgle"
+  ],
+  "goblin/death_02": [
+   "player_gurgle"
+  ],
+  "goblin/death_03": [
+   "player_gurgle"
+  ],
+  "ogre/roar_01": [
+   "bear_roar",
+   "lion_roar"
+  ],
+  "ogre/roar_02": [
+   "bear_roar",
+   "lion_roar"
+  ],
+  "ogre/roar_03": [
+   "bear_roar",
+   "lion_roar"
+  ],
+  "ogre/roar_04": [
+   "bear_roar",
+   "lion_roar"
+  ],
+  "ogre/grunt_01": [
+   "bear_growl",
+   "bear_huff"
+  ],
+  "ogre/grunt_02": [
+   "bear_growl",
+   "bear_huff"
+  ],
+  "ogre/grunt_03": [
+   "bear_growl",
+   "bear_huff"
+  ],
+  "ogre/grunt_04": [
+   "bear_growl",
+   "bear_huff"
+  ],
+  "ogre/grunt_05": [
+   "bear_growl",
+   "bear_huff"
+  ],
+  "ogre/hurt_01": [
+   "bear_hurt"
+  ],
+  "ogre/hurt_02": [
+   "bear_hurt"
+  ],
+  "ogre/hurt_03": [
+   "bear_hurt"
+  ],
+  "ogre/hurt_04": [
+   "bear_hurt"
+  ],
+  "ogre/death_01": [
+   "bear_death",
+   "player_gurgle"
+  ],
+  "ogre/death_02": [
+   "bear_death",
+   "player_gurgle"
+  ],
+  "ogre/death_03": [
+   "bear_death",
+   "player_gurgle"
+  ]
  },
  "sources": {
   "437933": {
@@ -363,6 +472,36 @@
    "author": "Moss___6",
    "license": "http://creativecommons.org/publicdomain/zero/1.0/",
    "url": "https://freesound.org/s/830016/"
+  },
+  "519596": {
+   "title": "move and growl grizzly bear",
+   "author": "Nivatius",
+   "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+   "url": "https://freesound.org/s/519596/"
+  },
+  "519599": {
+   "title": "Grizzly Bear growl eating",
+   "author": "Nivatius",
+   "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+   "url": "https://freesound.org/s/519599/"
+  },
+  "763026": {
+   "title": "Bear Angry Growl",
+   "author": "celldroid",
+   "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+   "url": "https://freesound.org/s/763026/"
+  },
+  "519597": {
+   "title": "huf grizzly bear",
+   "author": "Nivatius",
+   "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+   "url": "https://freesound.org/s/519597/"
+  },
+  "519598": {
+   "title": "huf grizzly",
+   "author": "Nivatius",
+   "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+   "url": "https://freesound.org/s/519598/"
   }
  }
 }

@@ -77,6 +77,8 @@ var _pending_weather_data: Dictionary = {}
 ## Cthulhu: cuándo y dónde sale (solo en planetas con mar, mapa del mundo y clima).
 var cthulhu_director: CthulhuDirector
 var wraith_director: WraithDirector
+var goblin_director: WraithDirector
+var mouth_goblins: CaveMouthGoblins
 var cave_guardian: CaveGuardian
 var _pending_abyss_data: Dictionary = {}
 
@@ -533,7 +535,9 @@ func _setup_cthulhu() -> void:
 	cthulhu_director.setup(voxel_terrain, water_sphere, world_map, weather_controller, player)
 
 
-## Los espectros de las cuevas: salen bajo tierra, cerca del jugador.
+## Los monstruos de las cuevas: salen bajo tierra, cerca del jugador; los trasgos en el primer nivel y los
+## espectros más abajo (WraithDirector.SPECIES). Los trasgos también fuera, junto a las bocas
+## (CaveMouthGoblins).
 func _setup_wraiths() -> void:
 	if players.is_empty() or planet == null or planet.voxel_terrain == null:
 		return
@@ -544,7 +548,18 @@ func _setup_wraiths() -> void:
 	wraith_director.name = "WraithDirector"
 	wraith_director.add_to_group(&"wraith_director")
 	add_child(wraith_director)
-	wraith_director.setup(planet, player)
+	wraith_director.setup(planet, player, &"wraith")
+	goblin_director = WraithDirector.new()
+	goblin_director.name = "GoblinDirector"
+	goblin_director.add_to_group(&"goblin_director")
+	add_child(goblin_director)
+	goblin_director.setup(planet, player, &"goblin")
+	# Y fuera, junto a las bocas: un trasgo dice que hay una cueva cerca.
+	mouth_goblins = CaveMouthGoblins.new()
+	mouth_goblins.name = "CaveMouthGoblins"
+	mouth_goblins.add_to_group(&"cave_mouth_goblins")
+	add_child(mouth_goblins)
+	mouth_goblins.setup(planet, player)
 
 
 ## El guardián de las bajadas al nivel 2 de las cuevas (sellos, jefe y el estado guardado).

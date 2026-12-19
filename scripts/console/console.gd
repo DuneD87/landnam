@@ -365,6 +365,10 @@ func _register_commands() -> void:
 		_cmd_cthulhu, 0, func() -> PackedStringArray: return PackedStringArray(["spawn", "omen", "gaze", "minions", "leave", "reset", "off"])))
 	_add(ConsoleCommand.new("wraith", "wraith [amount] [distance] | spawn [amount] | status | clear", "CON_HELP_WRAITH", _cmd_wraith, 0,
 		func() -> PackedStringArray: return PackedStringArray(["spawn", "status", "clear"])))
+	_add(ConsoleCommand.new("goblin", "goblin [amount] [distance] | spawn [amount] | status | mouths | mouth [amount] | clear", "CON_HELP_GOBLIN", _cmd_goblin, 0,
+		func() -> PackedStringArray: return PackedStringArray(["spawn", "status", "mouths", "mouth", "clear"])))
+	_add(ConsoleCommand.new("ogre", "ogre [axe|hammer|maul|greatsword|labrys] [distance] | clear", "CON_HELP_OGRE", _cmd_ogre, 0,
+		func() -> PackedStringArray: return PackedStringArray(["axe", "hammer", "maul", "greatsword", "labrys", "clear"])))
 	_add(ConsoleCommand.new("guardian", "guardian [status | find | tp | wake | kill | reset]", "CON_HELP_GUARDIAN", _cmd_guardian, 0,
 		func() -> PackedStringArray: return PackedStringArray(["status", "find", "tp", "wake", "kill", "reset"])))
 	_add(ConsoleCommand.new("trail", "trail [tp]", "CON_HELP_TRAIL", _cmd_trail, 0,
@@ -724,29 +728,99 @@ func _cmd_weather(args: PackedStringArray) -> String:
 ## WraithDirector (fuera de la vista, como cuando salen solos), status dice cómo va su cuenta y clear
 ## los quita a todos.
 func _cmd_wraith(args: PackedStringArray) -> String:
+	return _cave_monsters(args, Wraith.SCENE_PATH, Wraith.WRAITH_GROUP, &"wraith_director", "CON_WRAITH")
+
+
+## Trasgos (Goblin): lo mismo que los espectros, con su director (GoblinDirector).
+## Un ogro delante (en el suelo, a [distance] m, 14 si no se dice), con el arma que se pida o una al azar;
+## clear los quita.
+func _cmd_ogre(args: PackedStringArray) -> String:
 	var player := _get_player() as PlayerController
 	if player == null or player.planet == null:
 		return _paint(COLOR_ERR, tr("CON_NO_PLAYER_PLANET"))
 	if args.size() > 0 and args[0].to_lower() == "clear":
 		var gone := 0
-		for node in get_tree().get_nodes_in_group(Wraith.WRAITH_GROUP):
+		for node in get_tree().get_nodes_in_group(Ogre.OGRE_GROUP):
 			node.queue_free()
 			gone += 1
-		return _paint(COLOR_OK, tr("CON_WRAITH_CLEARED") % gone)
-	var director := get_tree().get_first_node_in_group(&"wraith_director") as WraithDirector
+		return _paint(COLOR_OK, tr("CON_OGRE_CLEARED") % gone)
+	const WEAPONS := {"axe": 0, "hammer": 1, "maul": 2, "greatsword": 3, "labrys": 4}
+	var item: ItemData = null
+	var distance := 14.0
+	for arg in args:
+		if WEAPONS.has(arg.to_lower()):
+			item = load(Ogre.WEAPONS[WEAPONS[arg.to_lower()]]) as ItemData
+		elif arg.is_valid_float():
+			distance = clampf(arg.to_float(), 4.0, 60.0)
+	var up := -player.gravity_direction.normalized()
+	var forward := (-player.camera.global_basis.z).slide(up).normalized()
+	var space := player.get_world_3d().direct_space_state
+	var chest := player.global_position + up * 1.2
+	var aim := chest + forward * distance
+	var query := PhysicsRayQueryParameters3D.create(chest, aim, PhysicsLayers.WORLD)
+	var hit := space.intersect_ray(query)
+	if not hit.is_empty():
+		aim = hit.position - forward * 1.5
+	query = PhysicsRayQueryParameters3D.create(aim + up * 6.0, aim - up * 30.0, PhysicsLayers.WORLD)
+	hit = space.intersect_ray(query)
+	if hit.is_empty():
+		return _paint(COLOR_ERR, tr("CON_WRAITH_NO_ROOM"))
+	var ogre := (load(Ogre.OGRE_SCENE) as PackedScene).instantiate() as Ogre
+	if item != null:
+		ogre.weapon = item
+	get_tree().current_scene.add_child(ogre)
+	if item != null:
+		ogre.equip(item)
+	ogre.planets = player.planets
+	ogre.corpse_duration = 120.0
+	ogre.global_position = hit.position + up * 0.3
+	ogre.look_at(ogre.global_position + forward, up)
+	ogre.add_to_group("floating_origin")
+	return _paint(COLOR_OK, tr("CON_OGRE_SPAWNED") % String(ogre.weapon.id if ogre.weapon != null else &"-"))
+
+
+func _cmd_goblin(args: PackedStringArray) -> String:
+	if args.size() > 0 and args[0].to_lower() in ["mouths", "mouth"]:
+		var outside := get_tree().get_first_node_in_group(&"cave_mouth_goblins") as CaveMouthGoblins
+		if outside == null:
+			return _paint(COLOR_ERR, tr("CON_GOBLIN_NO_DIRECTOR"))
+		if args[0].to_lower() == "mouths":
+			return _paint(COLOR_OK, outside.describe())
+		var wanted := clampi(args[1].to_int(), 1, 12) if args.size() > 1 and args[1].is_valid_int() else -1
+		var made := outside.spawn_nearest(wanted)
+		if made == 0:
+			return _paint(COLOR_ERR, tr("CON_GOBLIN_NO_MOUTH"))
+		return _paint(COLOR_OK, tr("CON_GOBLIN_MOUTH_SPAWNED") % made)
+	return _cave_monsters(args, Goblin.GOBLIN_SCENE, Goblin.GOBLIN_GROUP, &"goblin_director", "CON_GOBLIN")
+
+
+## Los comandos de los monstruos de las cuevas: [scene_path] y [group] de la especie, el grupo de su
+## WraithDirector y el prefijo de sus textos ([texts]_SPAWNED, _CLEARED, _NO_DIRECTOR).
+func _cave_monsters(args: PackedStringArray, scene_path: String, group: StringName, director_group: StringName,
+		texts: String) -> String:
+	var player := _get_player() as PlayerController
+	if player == null or player.planet == null:
+		return _paint(COLOR_ERR, tr("CON_NO_PLAYER_PLANET"))
+	if args.size() > 0 and args[0].to_lower() == "clear":
+		var gone := 0
+		for node in get_tree().get_nodes_in_group(group):
+			node.queue_free()
+			gone += 1
+		return _paint(COLOR_OK, tr(texts + "_CLEARED") % gone)
+	var director := get_tree().get_first_node_in_group(director_group) as WraithDirector
 	if args.size() > 0 and args[0].to_lower() in ["spawn", "status"]:
 		if director == null:
-			return _paint(COLOR_ERR, tr("CON_WRAITH_NO_DIRECTOR"))
+			return _paint(COLOR_ERR, tr(texts + "_NO_DIRECTOR"))
 		if args[0].to_lower() == "status":
 			return _paint(COLOR_OK, director.describe())
 		var wanted := clampi(args[1].to_int(), 1, 12) if args.size() > 1 and args[1].is_valid_int() else -1
 		var made := director.spawn_group(wanted)
 		if made == 0:
 			return _paint(COLOR_ERR, tr("CON_WRAITH_NO_SPOT"))
-		return _paint(COLOR_OK, tr("CON_WRAITH_SPAWNED") % made)
+		return _paint(COLOR_OK, tr(texts + "_SPAWNED") % made)
 	var count := clampi(args[0].to_int(), 1, 12) if args.size() > 0 and args[0].is_valid_int() else 6
 	var distance := clampf(args[1].to_float(), 3.0, 60.0) if args.size() > 1 and args[1].is_valid_float() else 12.0
-	var scene: PackedScene = load(Wraith.SCENE_PATH)
+	var scene: PackedScene = load(scene_path)
 	var up := -player.gravity_direction.normalized()
 	var forward := (-player.camera.global_basis.z).slide(up).normalized()
 	var side := up.cross(forward)
@@ -780,7 +854,7 @@ func _cmd_wraith(args: PackedStringArray) -> String:
 		placed += 1
 	if placed == 0:
 		return _paint(COLOR_ERR, tr("CON_WRAITH_NO_ROOM"))
-	return _paint(COLOR_OK, tr("CON_WRAITH_SPAWNED") % placed)
+	return _paint(COLOR_OK, tr(texts + "_SPAWNED") % placed)
 
 
 ## Cthulhu (CthulhuDirector): sin argumento dice dónde está; spawn trae la tormenta y lo saca en unos

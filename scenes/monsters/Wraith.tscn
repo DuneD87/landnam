@@ -12,7 +12,7 @@
 [ext_resource type="Script" path="res://scripts/items/inventory.gd" id="10_inventory"]
 [ext_resource type="Script" path="res://scripts/player/animation_controller.gd" id="11_anim"]
 [ext_resource type="Script" path="res://scripts/npc/perception.gd" id="12_perception"]
-[ext_resource type="PackedScene" path="res://models/monsters/three_eyed_wraith/three_eyed_wraith.glb" id="13_model"]
+[ext_resource type="PackedScene" path="res://models/monsters/crimson_wraith/crimson_wraith.glb" id="13_model"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 radius = 0.3
@@ -28,7 +28,7 @@ animation = &"stalk"
 animation = &"run"
 
 [sub_resource type="AnimationNodeAnimation" id="Anim_swim_idle"]
-animation = &"climb_up"
+animation = &"climb_idle"
 
 [sub_resource type="AnimationNodeAnimation" id="Anim_swim"]
 animation = &"climb_up"
@@ -97,12 +97,12 @@ detect_state = &"CombatState"
 lose_state = &"IdleState"
 npc_type = &"Wraith"
 hit_stun_duration = 0.0
-sprint_anim_speed = 2.4
-run_clip_speed = 0.9
-sprint_clip_speed = 3.6
+sprint_anim_speed = 1.2
+run_clip_speed = 0.46
+sprint_clip_speed = 4.4
 head_bone = &"Head"
 head_radius = 0.14
-flinch_bones = Array[String](["Spine", "Chest", "Neck", "Head"])
+flinch_bones = Array[String](["Spine", "Spine1", "Spine2", "Neck", "Head"])
 hurt_sound = &"wraith_hurt"
 death_sound = &"wraith_death"
 alert_radius = 60.0
@@ -110,7 +110,7 @@ alert_sound = &"wraith_shriek"
 
 [node name="Movement" type="Node" parent="."]
 script = ExtResource("2_move")
-speed = 1.3
+speed = 0.9
 
 [node name="HealthComponent" type="Node" parent="."]
 script = ExtResource("3_health")
@@ -146,7 +146,7 @@ script = ExtResource("10_inventory")
 
 [node name="AnimationController" type="Node" parent="." node_paths=PackedStringArray("animator", "animation_tree")]
 script = ExtResource("11_anim")
-animator = NodePath("../NPCModel/three_eyed_wraith/AnimationPlayer")
+animator = NodePath("../NPCModel/crimson_wraith/AnimationPlayer")
 animation_tree = NodePath("../NPCModel/AnimationTree")
 blend_speed = 6.0
 
@@ -165,13 +165,13 @@ shape = SubResource("CapsuleShape3D_body")
 
 [node name="NPCModel" type="Node3D" parent="."]
 
-[node name="three_eyed_wraith" parent="NPCModel" instance=ExtResource("13_model")]
+[node name="crimson_wraith" parent="NPCModel" instance=ExtResource("13_model")]
 
 [node name="AnimationTree" type="AnimationTree" parent="NPCModel"]
 active = false
-root_node = NodePath("../three_eyed_wraith")
+root_node = NodePath("../crimson_wraith")
 tree_root = SubResource("Tree_wraith")
-anim_player = NodePath("../three_eyed_wraith/AnimationPlayer")
+anim_player = NodePath("../crimson_wraith/AnimationPlayer")
 parameters/bRun/blend_amount = 0.0
 parameters/bSprint/blend_amount = 0.0
 parameters/bSwimIdle/blend_amount = 0.0

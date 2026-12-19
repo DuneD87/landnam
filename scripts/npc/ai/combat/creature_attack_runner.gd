@@ -218,7 +218,8 @@ func _sweep_hit(hit: CreatureHit, sweeps: Array) -> void:
 			var dir := _controller.project_on_gravity_plane(box.owner_body.global_position - _npc.global_position)
 			var info := DamageInfo.create(hit.damage * _npc.damage_scale, _npc, result.point, dir,
 				hit.poise * _npc.damage_scale)
-			info.kind = hit.kind
+			# Quien hiere con un arma (Ogre.hit_kind) hiere como ella: corte o golpe.
+			info.kind = _npc.hit_kind(hit) if _npc.has_method(&"hit_kind") else hit.kind
 			info.penetration = hit.penetration
 			info.knockback = hit.knockback
 			info.parryable = hit.parryable
@@ -238,5 +239,6 @@ func _bone_world(bone: StringName) -> Vector3:
 		_bone_cache[bone] = _skeleton.find_bone(bone)
 	var idx: int = _bone_cache[bone]
 	if idx < 0:
-		return Vector3.INF
+		# Puntos que no son huesos (la cabeza del arma del ogro: Ogre.hit_point).
+		return _npc.hit_point(bone) if _npc.has_method(&"hit_point") else Vector3.INF
 	return _skeleton.global_transform * _skeleton.get_bone_global_pose(idx).origin

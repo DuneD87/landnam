@@ -112,6 +112,8 @@ var _depth_buffer: VoxelBuffer = null
 ## El generador sin cuevas (get_rock_depth) y su vóxel suelto, con el SDF en float.
 var _ground_generator: VoxelGeneratorGraph = null
 var _ground_buffer: VoxelBuffer = null
+## El vóxel suelto de get_generated_sdf.
+var _generated_buffer: VoxelBuffer = null
 
 func _build_generator(generator_config: Dictionary, graph_functions: Array, lod_index: int = 0,
 		graph_cache: Dictionary = {}) -> VoxelInstanceGenerator:
@@ -1625,6 +1627,21 @@ func get_ground_sdf(world_pos: Vector3) -> float:
 	var origin := Vector3i(voxel_terrain.to_local(world_pos).round())
 	_ground_generator.generate_block(_ground_buffer, origin, 0)
 	return _ground_buffer.get_voxel_f(0, 0, 0, VoxelBuffer.CHANNEL_SDF)
+
+
+## SDF de lo que genera el terreno en [world_pos] (m; negativo dentro de la roca): con las cuevas y los
+## techos que les ponen los poblados y las sendas, sin lo cavado ni lo construido. NAN sin generador. Un
+## vóxel del generador entero: para consultas sueltas (CaveMouthGoblins mira si una boca está abierta).
+func get_generated_sdf(world_pos: Vector3) -> float:
+	if voxel_terrain == null or voxel_terrain.generator == null:
+		return NAN
+	if _generated_buffer == null:
+		_generated_buffer = VoxelBuffer.new()
+		_generated_buffer.set_channel_depth(VoxelBuffer.CHANNEL_SDF, VoxelBuffer.DEPTH_32_BIT)
+		_generated_buffer.create(1, 1, 1)
+	var origin := Vector3i(voxel_terrain.to_local(world_pos).round())
+	voxel_terrain.generator.generate_block(_generated_buffer, origin, 0)
+	return _generated_buffer.get_voxel_f(0, 0, 0, VoxelBuffer.CHANNEL_SDF)
 
 
 ## La copia sin cuevas ya sale compilada. Si no había cuevas, el grafo original todavía

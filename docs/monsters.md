@@ -290,20 +290,26 @@ Con la comuna entera (entonces 80; ahora 40) todo lo de cada esbirro se multipli
   clip avanza ~1,1 m/s a ritmo 1; para correr a 5 m/s patina aunque se acelere al doble).
 - **Voz propia**.
 
-## Espectros de las cuevas (Three Eyed Wraith)
+## Espectros de las cuevas (Crimson Eyed Wraith)
 
-Criaturas de 1,9 m con tres ojos en la cara y uno en cada palma. Viven bajo tierra, en grupos de 3 a 5.
+Criaturas de 1,9 m con tres ojos en la cara y uno en cada palma. Viven en lo hondo de las cuevas (más
+abajo que los trasgos), en grupos de 3 a 5.
 Son fieras más (`Wraith`, `scripts/monsters/wraith.gd`, escena `scenes/monsters/Wraith.tscn`, sobre
 `NPCController`): persiguen con `CombatState` (perfil `data/fauna/combat/wraith_combat.tres`), en corro
 como los lobos, y si matan a alguien se lo comen (`Devouring`, clip `feed`).
 
 ### Cuándo salen
 
-Los saca `WraithDirector` (`scripts/monsters/wraith_director.gd`, lo crea `PlanetLoader`):
+Los saca `WraithDirector` (`scripts/monsters/wraith_director.gd`). `PlanetLoader` crea uno por especie
+(`SPECIES`: `wraith` y `goblin`, ver [Trasgos](#trasgos-de-las-cuevas-goblin-nightmare)), cada uno con
+su franja de roca encima del jugador:
 
-- Solo con el jugador **dentro de una cueva**: con 10 m de roca encima o más (`UndergroundDepth`, la
+- Los espectros, con el jugador en **lo hondo de las cuevas**: de 70 m de roca encima para abajo (lo
+  hondo del nivel 1, a 50±9 m, las bajadas y el nivel 2). Más arriba salen los trasgos. El sitio donde
+  salen puede tener 10 m menos (o más) que la franja: la galería sube y baja.
+- Se cuenta como **dentro de una cueva** con 10 m de roca encima o más (`UndergroundDepth`, la
   roca contra la superficie sin cuevas, la misma que oscurece las cuevas: la boca no cuenta; vale a
-  cualquier altura, también en una montaña) durante 45 s seguidos. Se lee en la cámara (donde la lee
+  cualquier altura, también en una montaña); la espera de 45 s corre solo dentro de la franja. Se lee en la cámara (donde la lee
   la luz del cielo), en la cabeza y a un metro de los pies, y vale la mayor; `wraith status` da las tres.
   Se lee con `Planet.get_underground_depth_generated`: el vóxel cargado de lo generado y sin editar no
   trae las capas (al leerlo con el VoxelTool solo vuelve la forma, y daba siempre 0), así que entonces
@@ -333,12 +339,15 @@ Los saca `WraithDirector` (`scripts/monsters/wraith_director.gd`, lo crea `Plane
 - **Vida** 150 (armadura 6 de corte, 4 de golpe, 3 de perforación) y guardia 60: un golpe suelto no los
   tambalea. Ven a 45 m (110° a cada lado, con línea de visión), oyen a 14 m y recuerdan 25 s. Avisan al
   grupo a 60 m.
-- **Andan** acechando (`stalk`, 1,3 m/s) y **corren** (`run`) a 4,2 m/s, hasta 7 m/s en carrera.
+- **Andan** acechando (`stalk`, encorvados y a tirones) y **corren** (`run`) a 4,2 m/s, hasta 7 m/s en
+  carrera. Antes de entrar se plantan y alzan los brazos (`threaten`, 1,8 s).
 - **Ataques**:
   - Zarpazo izquierdo y derecho (`claw_left` / `claw_right`): 18 cada uno, encadenados hasta tres.
+  - Ráfaga (`flurry`): tres golpes seguidos (10, 10 y 12).
   - Salto (`pounce`): de 3 a 8 m, cae con las dos zarpas y la cabeza (34, no se para con el escudo) y
-    puede seguir con un zarpazo. Al clip se le quita el avance de la raíz (lo hace el cuerpo, 5 m); el
-    arco hacia arriba se queda.
+    puede seguir con un zarpazo. Es el `Basic_Jump` del trasgo pasado a su esqueleto (Meshy no lo
+    sacaba para el espectro), sin el avance de la cadera (lo hace el cuerpo, 5 m) y con el arco hacia
+    arriba al 70 %.
   - **La mirada de las palmas** (`gaze`): de 3,5 a 18 m, cada 18 s como mucho. Se planta, alza las manos
     y, con las palmas hacia su presa (~5 s), la paraliza. Necesita verla (de sus palmas a los ojos de
     ella, sin roca en medio).
@@ -365,16 +374,18 @@ Los saca `WraithDirector` (`scripts/monsters/wraith_director.gd`, lo crea `Plane
     formantes de vocal, trozos de las voces CC0 del jugador bajados de tono y reverberación de cueva.
     Créditos en `docs/monster_audio_credits.md`.
 - **Ojos que brillan**: los tres de la cara y los de las palmas emiten en rojo (máscara
-  `three_eyed_wraith_eyes.png`, sacada de la textura por el rojo de los ojos; un material propio por
-  espectro, con la emisión que multiplica). En la oscuridad de la cueva se ven antes que el cuerpo.
+  `crimson_wraith_eyes.png`, `tools/monsters/make_eye_mask.py`: crece desde un punto de la UV de cada
+  ojo por el rojo de la textura, sin las encías; un material propio por espectro, con la emisión que
+  multiplica). En la oscuridad de la cueva se ven antes que el cuerpo.
   Brillan con un pulso leve, cuatro veces más durante la mirada y se apagan al morir.
-- Mueren cayéndose de lado (muerte de reserva hecha por código: no hay clip).
+- Mueren cayéndose de lado (`death`, hecha al exportar: no hay clip de Meshy).
 
 ### Trepar
 
 Mientras se agarra, su gravedad es la de la superficie (`NPCController._gravity_here`): anda por la
 pared o el techo como por el suelo, con la misma IA, el mismo `move_and_slide` y la animación de
-trepar (`climb_up` en el hueco `swim` del árbol; siempre mira hacia donde va). Va a 2,6 m/s.
+trepar (`climb_up` en el hueco `swim` del árbol y `climb_idle` en `swim_idle`; siempre mira hacia donde
+va). Va a 1,8 m/s.
 
 - **Cuándo sube.**
   - Cualquiera sube por la pared que tiene delante si su presa está más de 1,5 m por encima.
@@ -420,20 +431,39 @@ antorcha llega 1,6 veces más lejos y brilla 1,8 veces más (`VolumetricFire.boo
 
 ### Clips
 
-`models/monsters/three_eyed_wraith/three_eyed_wraith.glb` (10k triángulos, 46 huesos, mira a +Z):
-`idle`, `stalk`, `run`, `claw_left`, `claw_right`, `pounce`, `palm_gaze`, `feed` y `climb_up/down/left/right`
-(los ciclos con `-loop` en el nombre los pone en bucle Godot). Medidas, a ritmo 1: `stalk` avanza
-0,9 m/s, `run` 3,6 m/s; los zarpazos hieren entre 0,5 y 0,81 s; el salto despega a 0,5 s y cae a 1,47
-(sube 2,35 m); en `palm_gaze` las palmas miran al frente de 1,1 a 2,7 s. `feed` dura 3,7 s:
-el espectro hinca una rodilla, se apoya en una mano, da dos bocados y levanta la cabeza un momento.
-`BiteReach` ajusta la boca a la posición de los restos. Hechos en el juego
-(`Wraith.prepare_clips`, una vez para todos):
+`models/monsters/crimson_wraith/crimson_wraith.glb` (el FBX de Meshy con rig de Mixamo, 32 huesos, mira
+a +Z), sacado con `tools/monsters/blender/export_cave_mixamo.py` (Blender 4.5):
 
-- `gaze`: `palm_gaze` con el gesto sostenido prolongado 3,4 s, incluido el movimiento de cabeza y manos.
-- `feed` de reserva para las versiones del modelo que aún carecen del clip.
-- `drop`: `pounce` desde 0,8 s (en el aire, con las garras por delante), con la raíz quieta: la caída la
-  hace el cuerpo.
-- `death`: se cae de lado girando la raíz.
+```
+blender -b --factory-startup -P tools/monsters/blender/export_cave_mixamo.py -- \
+    wraith <Crimson_Eyed_Wraith…All_animation.fbx> models/monsters/crimson_wraith/crimson_wraith.glb \
+    --donor=<Goblin_Nightmare…All_animation.fbx>
+```
+
+| Clip | De dónde sale |
+|---|---|
+| `idle` | Postura del primer fotograma de `Right_Hand_Sword_Slash`, respirando (6,4 s) |
+| `walk` | `Walking` |
+| `stalk` | `test` (el andar encorvado a tirones), en el sitio |
+| `run` | `Run_02` |
+| `claw_left` | `Shield_Push_Left` desde el fotograma 9; hiere de 0,74 a 1,02 s |
+| `claw_right` | `Right_Hand_Sword_Slash`; hiere de 0,45 a 0,75 s |
+| `flurry` | `Punch_Combo` |
+| `palm_gaze` | `mage_soell_cast_3`: las palmas al frente de 1,0 a 2,6 s |
+| `threaten` | `test2` (alza los brazos) |
+| `pounce` | `Basic_Jump` del trasgo, pasado a su esqueleto (giro de cada hueso desde el reposo, en el espacio de la armadura) |
+| `drop` | El mismo salto desde el despegue, sin subir: la caída la hace el cuerpo |
+| `climb_up` / `climb_down` | `climbing_down_wall` (al revés para subir), tumbado contra la pared |
+| `climb_idle` | Un fotograma de ese clip, colgado y respirando |
+| `feed` | El aterrizaje agachado del salto del trasgo, más bajo (IK de las piernas) y dando bocados (1,6 s) |
+| `death` | Hecha al exportar: se le doblan las rodillas y cae de lado |
+
+Todos van sin avance de la cadera (lo hace el cuerpo). Los de trepar de Meshy suben de pie con la pared
+delante: se giran 90° para que la pared quede bajo los pies del modelo, como trepa en el juego.
+`Hang_and_Climb_Left` y los de lado metían las piernas en la pared: el espectro no los usa. `BiteReach`
+ajusta la boca a la posición de los restos. En el juego (`Wraith.prepare_clips`, una vez para todos)
+solo se hace `gaze`: `palm_gaze` con el gesto sostenido prolongado 3,4 s, incluido el movimiento de
+cabeza y manos.
 
 ### Consola
 
@@ -441,16 +471,101 @@ el espectro hinca una rodilla, se apoya en una mano, da dos bocados y levanta la
 la altura del jugador: dentro de una cueva, en ella (el `spawn` de los animales los pondría encima, en la
 superficie). `wraith spawn [cantidad]` saca un grupo como salen solos (bajo tierra, fuera de la vista, a por el
 jugador), sin esperas ni azar. `wraith status` dice cuánto lleva bajo tierra, la roca que tiene encima, la
-espera y cuántos quedan vivos. `wraith clear` los quita. Pruebas: `tests/monsters/test_wraith.tscn` y
-`test_wraith_climb.tscn`.
+espera y cuántos quedan vivos. `wraith clear` los quita. `goblin` hace lo mismo con los trasgos. Pruebas:
+`tests/monsters/test_wraith.tscn`, `test_wraith_climb.tscn`, `test_wraith_spawn.tscn` y
+`test_goblin.tscn`.
 
 ### Pendiente de los espectros
 
-- Clips de encajar un golpe y de morir (la muerte es de reserva, hecha por código).
-- Trepando solo se usa `climb_up`: `climb_down/left/right` servirían para bajar de cara o moverse de
-  lado sin girar el cuerpo.
+- Clips de encajar un golpe y de morir de Meshy (la muerte se hace al exportar).
+- Trepando solo se usa `climb_up`: `climb_down` (y en el trasgo `climb_left/right`) servirían para bajar
+  de cara o moverse de lado sin girar el cuerpo.
 - Saltar de una pared a otra, y subir a por la presa cuando es ella la que está en lo alto de una
   repisa.
+
+## Trasgos de las cuevas (Goblin Nightmare)
+
+Flacos, encorvados y más bajos que un hombre (la cabeza a ~1,1 m). Salen en el **primer nivel de las
+cuevas**, por encima de los espectros, en grupos de 2 a 4, y **fuera, rondando las bocas**; con algunos grupos va un ogro. Son el espectro sin lo sobrenatural
+(`Goblin`, `scripts/monsters/goblin.gd`, hereda de `Wraith`; escena `scenes/monsters/Goblin.tscn`, perfil
+`data/fauna/combat/goblin_combat.tres`): trepan por paredes y techo, se dejan caer encima, saltan, cazan
+en grupo y se comen lo que matan, pero las diferencias las dicen las propiedades de la escena:
+
+- Sin la mirada de las palmas, sin ojos que brillan (`eye_mask` vacío) y **sin miedo al fuego**
+  (`fears_fire`): la antorcha alzada no los aparta, hay que pelear.
+- Grupo propio (`creature_group` `goblin`): `wraith clear` no los quita ni ellos cuentan como espectros.
+- **Cuándo salen** (`WraithDirector`, especie `goblin`): con el jugador de 10 a 70 m de roca encima,
+  pasados 30 s en esa franja, un 25 % cada 3 s; 4 min sin otro grupo cuando se acaba uno. Suena su
+  parloteo desde donde salen.
+- **Fuera, junto a las bocas** (`CaveMouthGoblins`, `scripts/monsters/cave_mouth_goblins.gd`, lo crea
+  `PlanetLoader`): si das con un trasgo en la superficie, hay una cueva cerca.
+  - Con el jugador fuera (menos de 10 m de roca encima), cada 20 s o al moverse 60 m se buscan las bocas
+    del nivel 1 a 320 m (`CaveLevels.find_mouths`, en un hilo, unos 3-10 ms). Es una rejilla de 8 m
+    que descarta casi todo con el ruido de las bocas y se queda con los puntos del eje de la galería
+    cuyo centro está a 7 m bajo la superficie sin cuevas (`ENTRANCE_DEPTH`): ahí el techo llega
+    arriba. Las que caen a menos de 60 m son la misma boca.
+  - Cada boca nueva se mira una vez en el terreno (`_inspect`): la superficie sin cuevas encima de la
+    entrada (Newton con `Planet.get_ground_sdf`) y si el generador entero deja aire 1,5 m por debajo,
+    en la entrada o hasta 15 m hacia fuera (`Planet.get_generated_sdf`). Un poblado o una senda le
+    ponen techo a la cueva, y entonces no hay boca; sobre el mar tampoco cuenta.
+  - Cada 4 s, con menos de 2 grupos fuera, la boca abierta más cercana a 45-260 m sin grupo y con su
+    espera cumplida tiene un 30 % de sacar 1-3 trasgos en la superficie de alrededor (3-20 m de la
+    entrada, algo más hacia fuera): de pie, fuera de la roca, sin agua y, a menos de 150 m, donde el
+    jugador no los vea. Viven ahí (`set_home`, deambulan a 20 m) sin ir a por nadie; si ven al
+    jugador, pelean. La boca espera 10 min. Se quitan los que no cazan a nadie a más de 340 m y fuera
+    de la vista.
+  - Consola: `goblin mouths` lista las bocas que conoce (distancia, rumbo, abierta o tapada, espera) y
+    `goblin mouth [cantidad]` saca un grupo junto a la abierta más cercana. En el registro aparece como
+    `[Trasgos fuera]`.
+- **Vida** 80 (armadura 2 de corte, 1 de golpe, 1 de perforación), guardia 35. Ven a 35 m y oyen a
+  18 m. Más rápidos: persiguen a 4,6 m/s y rodean a 1,8.
+- **Ataques**: zarpazo (`claw`, 12), tajo hacia arriba (`slash`, tres golpes de 9-10), combo de cuatro
+  (`combo`, 7-9), salto (`pounce`, 20) y dejarse caer (`drop`, 18, con chillido).
+- **Voz** (`audio/monsters/goblin/`, eventos `combat_goblin_*`, `tools/audio/build_goblin_sounds.py`,
+  con las piezas de las de los espectros y de Cthulhu, más aguda): `chatter` (parloteo: acecha, espera y
+  come), `snarl` (ataca), `screech` (avisa y se deja caer), `hurt` y `death`. Secos, sin la
+  reverberación de cueva de los espectros: también salen fuera.
+- **Clips** (`models/monsters/goblin/goblin.glb`, `export_cave_mixamo.py -- goblin <fbx> <glb>`): `idle`,
+  `walk` (también para perseguir), `run`, `claw`, `slash` (`Charged_Upward_Slash`), `combo`
+  (`Weapon_Combo`), `pounce` y `drop` (`Basic_Jump`), `feed`, `death`, `climb_up/down`
+  (`climbing_down_wall`), `climb_left/right` (`Climb_*_with_Both_Limbs_inplace`) y `climb_idle`.
+- Prueba: `tests/monsters/test_goblin.tscn` (también la búsqueda de bocas).
+
+## El ogro de las cuevas (Pale Cave Ogre)
+
+Pálido, barrigón y dos veces y media más alto que un hombre (~4,4 m; la cabeza a 4,0 m de pie). Hasta
+2026-12-19 medía ~7 m (cuatro veces) y no cabía por todas las galerías. Va con los
+trasgos: un 35 % de sus grupos sale con un ogro (`Ogre.GROUP_CHANCE`), dentro del primer nivel de las
+cuevas (`WraithDirector`, especie `goblin`) y fuera, junto a las bocas (`CaveMouthGoblins`), si cabe
+(`Ogre.has_room`: 4,8 m libres encima y 0,9 m alrededor; en una galería baja no sale).
+
+- `Ogre` (`scripts/monsters/ogre.gd`) hereda de `Wraith` como el trasgo; escena `scenes/monsters/Ogre.tscn`
+  (modelo a escala 2,35, cápsula de 0,7 × 4,2 m), perfil `data/fauna/combat/ogre_combat.tres`.
+- No trepa (`climbs`), no tiene la mirada ni ojos que brillen y el fuego no lo aparta. Trasgos y ogro son
+  **aliados** (`allies`, por `npc_type`): no se hieren con los barridos del otro.
+- **Vida** 700 (armadura 8 de corte, 6 de golpe, 10 de perforación) y guardia 260: casi no se tambalea;
+  cuando lo hace, `hurt`. Ve a 40 m (ojos a 3,9 m) y oye a 25 m. Lento (persigue a 3,4 m/s) y embiste a
+  6,5.
+- **Arma de dos manos** al azar entre las del juego (`Ogre.WEAPONS`: gran hacha, martillo de guerra,
+  maza de piedra, espadón y labrys), a su escala (~2,4 m de hacha). Cuelga del esqueleto (que va escalado
+  con el modelo) y se coloca cada fotograma en el puño derecho (`_place_weapon`, en `skeleton_updated`).
+  El marco de agarre sale de los nudillos en reposo (`_grip_frame`): el mango del meñique al índice (+Y
+  del arma) y el filo hacia los nudillos (+Z). Los golpes de arma hieren con `weapon_head` y
+  `weapon_mid`, puntos sobre el arma (`Ogre.hit_point`, que `CreatureAttackRunner` usa para los nombres
+  de `CreatureHit.bones` que no son huesos), y con el tipo de daño del arma (`Ogre.hit_kind`).
+- **Ataques**: `smash`, de arriba abajo al suelo (60); `hammer`, el martillazo por encima de la cabeza
+  (70); `spin`, el barrido girando, que da a todo alrededor (45); y `charge`, la embestida con la cabeza
+  baja, de 6 a 15 m (40, 7 m de empujón). Ninguno se para con el escudo, y los de arma tienen
+  superarmadura en el golpe.
+- **Clips** (`models/monsters/ogre/ogre.glb`, `export_cave_mixamo.py -- ogre <fbx> <glb>`): `idle` (las
+  manos juntas delante, respirando: el primer fotograma de `Attack`), `walk`, `run`, `smash` (`Attack`),
+  `hammer` (`Heavy_Hammer_Swing`), `spin` (`Axe_Spin_Attack`), `charge` (`Male_Head_Down_Charge`, tres
+  veces seguidas), `hurt` (`Face_Punch_Reaction_1`) y `death` (`Fall_Dead_from_Abdominal_Injury`).
+- **Voz** (`audio/monsters/ogre/`, eventos `combat_ogre_*`, `tools/audio/build_ogre_sounds.py`: el oso y
+  el león bajados de velocidad con una garganta sintetizada): `roar` (avisa y ataca), `grunt` (espera su
+  turno), `hurt` y `death`, secos como los del trasgo. El golpe del arma suena a `swing_heavy`.
+- Consola: `ogre [axe|hammer|maul|greatsword|labrys] [distancia]` saca uno delante (14 m si no se dice)
+  y `ogre clear` los quita. Prueba: `tests/monsters/test_ogre.tscn`.
 
 ## El Terror Alado de Obsidiana (primer jefe)
 

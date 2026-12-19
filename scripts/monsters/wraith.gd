@@ -1,7 +1,8 @@
 class_name Wraith
 extends NPCController
 
-## El espectro de tres ojos (Three Eyed Wraith): vive en las cuevas, en grupos de 3 a 5. Es una fiera
+## El espectro de las cuevas (Crimson Eyed Wraith, el de los tres ojos y un ojo en cada palma): vive en lo
+## hondo de las cuevas, en grupos de 3 a 5 (WraithDirector). Es una fiera
 ## más (CombatState con su perfil, Perception, Devouring si mata a alguien), con lo que las demás no
 ## tienen:
 ##   - La mirada de las palmas (ataque "gaze"): alza las manos con los ojos que tiene en ellas hacia su
@@ -19,32 +20,38 @@ extends NPCController
 ##     sube si tiene la pared delante y la presa por encima. Desde arriba se deja caer sobre ella
 ##     (_drop_onto: el ataque drop, con su chillido). Se suelta al llegar al suelo, si le hieren en el
 ##     techo o pasado CLIMB_TIME, y sin daño por la caída.
-##   - Los ojos le brillan en la oscuridad (los de la cara y los de las palmas: una máscara de emisión
-##     sacada de la textura), más durante la mirada; se apagan al morir.
+##   - Los ojos le brillan en la oscuridad (los tres de la cara y los de las palmas: una máscara de
+##     emisión sacada de la textura, tools/monsters/make_eye_mask.py), más durante la mirada; se apagan
+##     al morir.
 ##   - Voz propia (audio/monsters/wraith, tools/audio/build_wraith_sounds.py): estertor, bufido,
 ##     chillido, quejido, muerte y los chasquidos de cuando trepa.
 ##
-## Clips (models/monsters/three_eyed_wraith/three_eyed_wraith.glb): idle, stalk, run, claw_left,
-## claw_right, pounce, palm_gaze, feed y climb_up/down/left/right. Aquí se prolonga palm_gaze
-## para sacar gaze, se recorta pounce para sacar drop y se genera death. Los modelos antiguos sin
-## feed conservan el ciclo provisional. Al salto (pounce) se le quita el avance de la raíz: lo hace
-## el cuerpo (el lunge del ataque); el arco hacia arriba se queda. Al drop, también el arco: cae el
-## cuerpo. Trepando suena climb_up (el hueco swim del árbol): siempre mira hacia donde va.
+## Clips (models/monsters/crimson_wraith/crimson_wraith.glb, sacados del FBX de Meshy con
+## tools/monsters/blender/export_cave_mixamo.py): idle, walk, stalk, run, claw_left, claw_right, flurry,
+## palm_gaze, threaten, pounce (el salto, pasado del rig del trasgo), drop, feed, death, climb_up,
+## climb_down y climb_idle. Todos sin avance de la cadera (lo hace el cuerpo: el lunge del ataque); al
+## pounce se le deja el arco hacia arriba y al drop no (cae el cuerpo). Los de trepar van tumbados
+## contra la pared. Aquí solo se prolonga palm_gaze para sacar gaze. Trepando suena climb_up (el hueco
+## swim del árbol; quieto, climb_idle): siempre mira hacia donde va.
+##
+## El trasgo de las cuevas (Goblin) es esta misma criatura sin la mirada, sin ojos que brillan y sin
+## miedo al fuego: lo dicen las propiedades de la escena (eye_mask, fears_fire, creature_group...).
 
 const WRAITH_GROUP := &"wraith"
 const SCENE_PATH := "res://scenes/monsters/Wraith.tscn"
-const LOOPS: Array[StringName] = [&"idle", &"stalk", &"run", &"climb_up", &"climb_down", &"climb_left",
-	&"climb_right", &"feed"]
+const LOOPS: Array[StringName] = [&"idle", &"walk", &"stalk", &"run", &"climb_up", &"climb_down",
+	&"climb_left", &"climb_right", &"climb_idle", &"feed"]
 
-## La mirada prolonga el tramo de palm_gaze con los ojos de las palmas al frente.
+## La mirada prolonga el tramo de palm_gaze con los ojos de las palmas al frente: las manos llegan
+## delante a 1,0 s, se quedan hasta 2,6 y vuelven.
 const GAZE_ID := &"gaze"
 const GAZE_CLIP := &"gaze"
-const GAZE_SPLIT := 1.3
-const GAZE_STRETCH_END := 2.4
+const GAZE_SPLIT := 1.05
+const GAZE_STRETCH_END := 2.5
 const GAZE_HOLD := 3.4
 ## Tramo del clip gaze (s) con las palmas hacia la presa: lo que dura la parálisis.
-const GAZE_FROM := 1.05
-const GAZE_TO := 2.75 + GAZE_HOLD
+const GAZE_FROM := 1.0
+const GAZE_TO := 2.6 + GAZE_HOLD
 ## Cordura por segundo mirándole de lleno y con la vista apartada (AbyssStare.stare_drain): de lleno
 ## toda la mirada (~5 s) quita ~30 %; apartando la vista, casi nada.
 const GAZE_DRAIN := Vector2(0.06, 0.005)
@@ -52,17 +59,6 @@ const GAZE_DRAIN := Vector2(0.06, 0.005)
 const GAZE_GAP := 7.0
 ## Cada cuánto mira si sus palmas ven a la presa (s).
 const SIGHT_EVERY := 0.2
-
-## Ciclo de reserva para modelos sin feed: pounce en FEED_POSE s con un descenso de FEED_DIP grados.
-const FEED_POSE := 0.4
-const FEED_LEN := 1.6
-const FEED_DIP := 28.0
-## Eje (marco del hueso Chest) sobre el que baja el pecho al comer.
-const FEED_AXIS := Vector3.RIGHT
-
-## Muerte de reserva: se cae de lado girando la raíz.
-const DEATH_TIME := 0.9
-const DEATH_TILT := 86.0
 
 ## Fuego: margen (m) fuera del círculo de luz donde se queda, y a qué velocidad sale de dentro.
 const WARD_MARGIN := 0.8
@@ -73,7 +69,8 @@ const WARD_HISS_EVERY := 3.0
 ## Trepar. Parte del grupo que va por paredes y techo cuando la presa está lejos (los demás solo suben
 ## si tienen la pared delante y la presa por encima).
 const CLIMBER_SHARE := 0.6
-const CLIMB_SPEED := 2.6
+## A lo que va por la pared (m/s): climb_up recorre unos 1,6 m/s.
+const CLIMB_SPEED := 1.8
 ## Distancia a la presa (m) en la que un trepador busca pared.
 const CLIMB_DISTANCE := Vector2(7.0, 35.0)
 ## Alcance de la búsqueda de pared (m), cada cuánto (s) y cuánto la persigue antes de rendirse (s).
@@ -103,25 +100,38 @@ const DROP_MIN_HEIGHT := 1.6
 const DROP_CHECK_EVERY := 0.25
 ## Lo que tarda la caída (s): de la distancia, entre estos.
 const DROP_TIME := Vector2(0.35, 0.75)
-const DROP_ATTACK := preload("res://data/fauna/combat/attacks/wraith_drop.tres")
-## El clip drop: pounce desde aquí (s), con las garras ya por delante.
-const DROP_CLIP := &"drop"
-const DROP_FROM := 0.8
+## El ataque de dejarse caer (cada especie el suyo, con su clip drop).
+@export var drop_attack: CreatureAttack = preload("res://data/fauna/combat/attacks/wraith_drop.tres")
 ## Sin daño por caer al soltarse (ms).
 const FALL_GRACE_MS := 3000
 ## Chasquidos trepando, cada tanto (s).
 const CRAWL_EVERY := Vector2(1.2, 2.6)
 
-## Ojos: la máscara de emisión (los ojos rojos de la textura) y lo que brillan.
-const EYE_MASK := preload("res://models/monsters/three_eyed_wraith/three_eyed_wraith_eyes.png")
-const EYE_COLOR := Color(1.0, 0.1, 0.03)
+## Ojos: lo que brillan (la máscara y el color, en eye_mask y eye_color).
 const EYE_GLOW := 2.5
 const EYE_GAZE_GLOW := 10.0
 ## Lo que tardan en encenderse del todo y en apagarse al morir (energía por segundo).
 const EYE_RISE := 20.0
 const EYE_FADE := 1.5
 
-const MODEL := preload("res://models/monsters/three_eyed_wraith/three_eyed_wraith.glb")
+const MODEL := preload("res://models/monsters/crimson_wraith/crimson_wraith.glb")
+
+## Grupo de la especie (la consola los quita por él).
+@export var creature_group: StringName = WRAITH_GROUP
+## Si el fuego lo aparta (la antorcha alzada, PlayerController.torch_ward).
+@export var fears_fire := true
+## Si trepa por paredes y techo (el ogro, no).
+@export var climbs := true
+## Otras especies (npc_type) que van con él: no se hieren ni se atacan (los trasgos y su ogro).
+@export var allies: Array[StringName] = []
+## Máscara de emisión de los ojos (sobre la UV del modelo) y su color. Sin máscara no brillan.
+@export var eye_mask: Texture2D = preload("res://models/monsters/crimson_wraith/crimson_wraith_eyes.png")
+@export var eye_color := Color(1.0, 0.1, 0.03)
+## Los ojos de las palmas: los huesos de las manos (en la muñeca) y los de la punta de los dedos.
+@export var palm_bones := PackedStringArray(["LeftHand", "RightHand"])
+@export var finger_bones := PackedStringArray(["Bone_028", "Bone_029"])
+## Los chasquidos de cuando trepa.
+@export var crawl_sound: StringName = &"wraith_crawl"
 
 ## Presa (instance_id) → msec desde el que se la puede volver a mirar.
 static var _gaze_free_at: Dictionary = {}
@@ -131,7 +141,7 @@ var target_visible := true
 
 var _combat: CreatureCombatState
 var _skel: Skeleton3D
-## Los ojos de las manos: entre el hueso de la palma (en la muñeca) y el nacimiento del dedo corazón.
+## Los ojos de las manos: a medio camino del hueso de la mano (en la muñeca) a la punta de los dedos.
 var _palm_l := -1
 var _palm_r := -1
 var _finger_l := -1
@@ -164,70 +174,19 @@ var _eye_material: StandardMaterial3D
 var _eye_glow := 0.0
 
 
-## Los clips de [player], listos: los ciclos en bucle, el salto sin avance de raíz y los hechos aquí.
-## Las animaciones del modelo las comparten todos los espectros: lo hecho una vez ya está.
-static func prepare_clips(player: AnimationPlayer, skel: Skeleton3D) -> void:
+## Los clips de [player], listos: los ciclos en bucle y la mirada sostenida. Las animaciones del modelo
+## las comparten todos los de la especie: lo hecho una vez ya está.
+static func prepare_clips(player: AnimationPlayer) -> void:
 	var library := player.get_animation_library(&"")
 	if library == null:
 		return
-	var pounce := player.get_animation(&"pounce")
-	if pounce != null:
-		if not pounce.has_meta(&"wraith_advance_stripped"):
-			_strip_root_advance(pounce)
-			pounce.set_meta(&"wraith_advance_stripped", true)
-		if not player.has_animation(&"feed"):
-			library.add_animation(&"feed", _make_feed(pounce, skel))
-		if not player.has_animation(DROP_CLIP):
-			library.add_animation(DROP_CLIP, _make_drop(pounce))
 	var gaze := player.get_animation(&"palm_gaze")
 	if gaze != null and not player.has_animation(GAZE_CLIP):
 		library.add_animation(GAZE_CLIP, _make_gaze(gaze))
-	if not player.has_animation(&"death"):
-		var death := _make_death(player, skel)
-		if death != null:
-			library.add_animation(&"death", death)
 	for clip in LOOPS:
 		var animation := player.get_animation(clip)
 		if animation != null:
 			animation.loop_mode = Animation.LOOP_LINEAR
-
-
-## El salto sube y avanza la raíz (2,35 m arriba, 1,85 adelante): el avance lo hace el cuerpo.
-static func _strip_root_advance(anim: Animation) -> void:
-	for track in anim.get_track_count():
-		if anim.track_get_type(track) != Animation.TYPE_POSITION_3D \
-				or String(anim.track_get_path(track).get_subname(0)) != "Root":
-			continue
-		for key in anim.track_get_key_count(track):
-			var value: Vector3 = anim.track_get_key_value(track, key)
-			anim.track_set_key_value(track, key, Vector3(value.x, value.y, 0.0))
-
-
-## pounce desde DROP_FROM, con el tiempo desde 0 y la raíz quieta donde empieza el salto: la caída
-## la hace el cuerpo.
-static func _make_drop(pounce: Animation) -> Animation:
-	var anim := Animation.new()
-	anim.length = maxf(pounce.length - DROP_FROM, 0.1)
-	for track in pounce.get_track_count():
-		var t := anim.add_track(pounce.track_get_type(track))
-		anim.track_set_path(t, pounce.track_get_path(track))
-		anim.track_set_interpolation_type(t, pounce.track_get_interpolation_type(track))
-		var is_root := pounce.track_get_type(track) == Animation.TYPE_POSITION_3D \
-			and String(pounce.track_get_path(track).get_subname(0)) == "Root"
-		if is_root:
-			var still: Variant = _sample(pounce, track, 0.0)
-			anim.track_insert_key(t, 0.0, still)
-			anim.track_insert_key(t, anim.length, still)
-			continue
-		var start: Variant = _sample(pounce, track, DROP_FROM)
-		if start != null:
-			anim.track_insert_key(t, 0.0, start)
-		for key in pounce.track_get_key_count(track):
-			var time := pounce.track_get_key_time(track, key)
-			if time > DROP_FROM:
-				anim.track_insert_key(t, time - DROP_FROM, pounce.track_get_key_value(track, key),
-					pounce.track_get_key_transition(track, key))
-	return anim
 
 
 ## Alarga el gesto sostenido y sus ajustes de postura durante GAZE_HOLD s.
@@ -252,55 +211,6 @@ static func _make_gaze(source: Animation) -> Animation:
 	return anim
 
 
-## Agachado como antes del salto (pounce en FEED_POSE) y el pecho bajando a la carne y volviendo.
-static func _make_feed(pounce: Animation, skel: Skeleton3D) -> Animation:
-	var anim := Animation.new()
-	anim.length = FEED_LEN
-	anim.loop_mode = Animation.LOOP_LINEAR
-	for track in pounce.get_track_count():
-		var type := pounce.track_get_type(track)
-		var value: Variant = _sample(pounce, track, FEED_POSE)
-		if value == null:
-			continue
-		var t := anim.add_track(type)
-		anim.track_set_path(t, pounce.track_get_path(track))
-		var bone := String(pounce.track_get_path(track).get_subname(0))
-		if type == Animation.TYPE_ROTATION_3D and (bone == "Chest" or bone == "Neck"):
-			var share := 1.0 if bone == "Chest" else 0.6
-			var q: Quaternion = value
-			var dip := q * Quaternion(FEED_AXIS, deg_to_rad(FEED_DIP * share))
-			anim.track_insert_key(t, 0.0, q)
-			anim.track_insert_key(t, 0.45, dip)
-			anim.track_insert_key(t, 0.75, q.slerp(dip, 0.7))
-			anim.track_insert_key(t, 1.05, dip)
-			anim.track_insert_key(t, FEED_LEN, q)
-		else:
-			anim.track_insert_key(t, 0.0, value)
-			anim.track_insert_key(t, FEED_LEN, value)
-	if skel != null and skel.find_bone("Chest") < 0:
-		push_warning("[Espectro] sin hueso Chest: comer no baja el pecho")
-	return anim
-
-
-## Se cae de lado: la raíz gira DEATH_TILT grados sobre la dirección en que mira.
-static func _make_death(player: AnimationPlayer, skel: Skeleton3D) -> Animation:
-	var root_node := player.get_node_or_null(player.root_node)
-	if skel == null or root_node == null:
-		return null
-	var bone := skel.find_bone("Root")
-	if bone < 0:
-		return null
-	var anim := Animation.new()
-	anim.length = DEATH_TIME
-	var track := anim.add_track(Animation.TYPE_ROTATION_3D)
-	anim.track_set_path(track, NodePath(String(root_node.get_path_to(skel)) + ":Root"))
-	var rest := skel.get_bone_rest(bone).basis.get_rotation_quaternion()
-	for key: Vector2 in [Vector2(0.0, 0.0), Vector2(0.3, 0.22), Vector2(0.75, 1.03), Vector2(DEATH_TIME, 1.0)]:
-		var tilt := Quaternion(Vector3.BACK, deg_to_rad(DEATH_TILT) * key.y)
-		anim.rotation_track_insert_key(track, key.x, tilt * rest)
-	return anim
-
-
 static func _sample(anim: Animation, track: int, time: float) -> Variant:
 	match anim.track_get_type(track):
 		Animation.TYPE_POSITION_3D:
@@ -316,9 +226,9 @@ func _ready() -> void:
 	var player := _anim_player()
 	_skel = get_skeleton()
 	if player != null:
-		prepare_clips(player, _skel)
+		prepare_clips(player)
 	super._ready()
-	add_to_group(WRAITH_GROUP)
+	add_to_group(creature_group)
 	# Solo choca con el mundo, como los esbirros y los compañeros: en grupo, en una cueva estrecha, se
 	# empujarían sin parar. El corro ya los reparte.
 	collision_mask = PhysicsLayers.WORLD
@@ -326,10 +236,10 @@ func _ready() -> void:
 	if animation_controller != null and animation_controller.animation_tree != null:
 		animation_controller.animation_tree.active = true
 	if _skel != null:
-		_palm_l = _skel.find_bone("Palm.L")
-		_palm_r = _skel.find_bone("Palm.R")
-		_finger_l = _skel.find_bone("Middle.L")
-		_finger_r = _skel.find_bone("Middle.R")
+		_palm_l = _skel.find_bone(palm_bones[0])
+		_palm_r = _skel.find_bone(palm_bones[1])
+		_finger_l = _skel.find_bone(finger_bones[0])
+		_finger_r = _skel.find_bone(finger_bones[1])
 	climber = randf() < CLIMBER_SHARE
 	_setup_eyes()
 
@@ -345,6 +255,13 @@ func _anim_player() -> AnimationPlayer:
 
 
 ## Va a por [target] (el jugador o uno de sus compañeros).
+func is_ally(other: Node) -> bool:
+	if super.is_ally(other):
+		return true
+	var npc := other as NPCController
+	return npc != null and npc != self and npc.npc_type in allies
+
+
 func hunt(target: Node3D) -> void:
 	if target == null or not is_instance_valid(target) or is_dead:
 		return
@@ -525,6 +442,8 @@ func _update_climb(delta: float) -> void:
 		_leap_time += delta
 		_leap_left -= delta
 		return
+	if not climbs and not _climbing:
+		return
 	if _climbing:
 		_follow_surface(delta)
 	else:
@@ -612,7 +531,7 @@ func _attach(hit: Dictionary) -> void:
 	velocity = Vector3.ZERO
 	movement.velocity = Vector3.ZERO
 	movement.gravity_velocity = 0.0
-	CombatFx.play(&"wraith_crawl", global_position)
+	CombatFx.play(crawl_sound, global_position)
 
 
 ## Agarrado: sigue la superficie. Una esquina hacia dentro delante (de la pared al techo) pasa a ella;
@@ -652,7 +571,7 @@ func _follow_surface(delta: float) -> void:
 		_crawl_clock -= delta
 		if _crawl_clock <= 0.0:
 			_crawl_clock = randf_range(CRAWL_EVERY.x, CRAWL_EVERY.y)
-			CombatFx.play(&"wraith_crawl", global_position)
+			CombatFx.play(crawl_sound, global_position)
 
 
 ## Se suelta. Se da la vuelta sobre el centro del cuerpo, no sobre los pies: colgado del techo, girar
@@ -724,7 +643,7 @@ func _drop_onto(target: Node3D, up: Vector3) -> void:
 		face = global_basis.z.slide(up).normalized()
 	if face != Vector3.ZERO:
 		global_basis = Basis.looking_at(-face, up)
-	_combat.force_attack(DROP_ATTACK)
+	_combat.force_attack(drop_attack)
 
 
 func _is_wall(hit: Dictionary, up: Vector3) -> bool:
@@ -739,9 +658,9 @@ func _ray(from: Vector3, to: Vector3) -> Dictionary:
 
 # --- Ojos -------------------------------------------------------------------------------------------
 
-## Su propio material, con los ojos (EYE_MASK) emitiendo: cada uno brilla por su cuenta.
+## Su propio material, con los ojos (eye_mask) emitiendo: cada uno brilla por su cuenta.
 func _setup_eyes() -> void:
-	if npc_model == null:
+	if npc_model == null or eye_mask == null:
 		return
 	for node in npc_model.find_children("*", "MeshInstance3D", true, false):
 		var mesh_instance := node as MeshInstance3D
@@ -754,8 +673,8 @@ func _setup_eyes() -> void:
 			continue
 		_eye_material = base.duplicate() as StandardMaterial3D
 		_eye_material.emission_enabled = true
-		_eye_material.emission = EYE_COLOR
-		_eye_material.emission_texture = EYE_MASK
+		_eye_material.emission = eye_color
+		_eye_material.emission_texture = eye_mask
 		# Por defecto el color se suma a la textura y brillaría el cuerpo entero: la máscara multiplica.
 		_eye_material.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
 		_eye_material.emission_energy_multiplier = 0.0
@@ -805,7 +724,7 @@ func _steer(dir: Vector3) -> Vector3:
 		movement.speed = CLIMB_SPEED * speed_scale
 	elif _wall_goal.is_finite():
 		dir = _wall_goal - global_position
-	var ward := PlayerController.torch_ward_at(global_position, WARD_MARGIN)
+	var ward := PlayerController.torch_ward_at(global_position, WARD_MARGIN) if fears_fire else {}
 	if ward.is_empty():
 		return dir
 	var center: Vector3 = ward["center"]
@@ -829,7 +748,7 @@ func _steer(dir: Vector3) -> Vector3:
 
 
 func _in_ward(point: Vector3) -> bool:
-	return not PlayerController.torch_ward_at(point, 0.0).is_empty()
+	return fears_fire and not PlayerController.torch_ward_at(point, 0.0).is_empty()
 
 
 func _hiss() -> void:

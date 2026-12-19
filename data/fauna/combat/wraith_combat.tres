@@ -6,14 +6,16 @@
 [ext_resource type="Resource" path="res://data/fauna/combat/attacks/wraith_pounce.tres" id="4_pounce"]
 [ext_resource type="Resource" path="res://data/fauna/combat/attacks/wraith_gaze.tres" id="5_gaze"]
 [ext_resource type="Script" path="res://scripts/npc/ai/combat/creature_combat_profile.gd" id="6_profile"]
+[ext_resource type="Resource" path="res://data/fauna/combat/attacks/wraith_flurry.tres" id="7_flurry"]
 
 [resource]
 script = ExtResource("6_profile")
-attacks = Array[ExtResource("1_attack")]([ExtResource("2_claw_l"), ExtResource("3_claw_r"), ExtResource("4_pounce"), ExtResource("5_gaze")])
+attacks = Array[ExtResource("1_attack")]([ExtResource("2_claw_l"), ExtResource("3_claw_r"), ExtResource("7_flurry"), ExtResource("4_pounce"), ExtResource("5_gaze")])
 disengage_distance = 120.0
-threaten_time = 0.6
+threaten_time = 1.8
+threaten_anim = &"threaten"
 chase_speed = 4.2
-circle_speed = 1.6
+circle_speed = 1.5
 sprint_speed = 7.0
 sprint_distance = 9.0
 sprint_stamina = 10.0

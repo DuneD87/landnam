@@ -1,0 +1,47 @@
+[gd_resource type="Resource" script_class="CreatureCombatProfile" format=3]
+
+[ext_resource type="Script" path="res://scripts/npc/ai/combat/creature_attack.gd" id="1_attack"]
+[ext_resource type="Resource" path="res://data/fauna/combat/attacks/ogre_smash.tres" id="2_smash"]
+[ext_resource type="Resource" path="res://data/fauna/combat/attacks/ogre_hammer.tres" id="3_hammer"]
+[ext_resource type="Resource" path="res://data/fauna/combat/attacks/ogre_spin.tres" id="4_spin"]
+[ext_resource type="Resource" path="res://data/fauna/combat/attacks/ogre_charge.tres" id="5_charge"]
+[ext_resource type="Script" path="res://scripts/npc/ai/combat/creature_combat_profile.gd" id="6_profile"]
+
+[resource]
+script = ExtResource("6_profile")
+attacks = Array[ExtResource("1_attack")]([ExtResource("2_smash"), ExtResource("3_hammer"), ExtResource("4_spin"), ExtResource("5_charge")])
+disengage_distance = 120.0
+threaten_time = 1.0
+chase_speed = 3.4
+circle_speed = 1.6
+sprint_speed = 6.5
+sprint_distance = 10.0
+sprint_stamina = 6.0
+chase_lead = 0.3
+recover_time = Vector2(0.8, 1.4)
+recover_turn_rate = 90.0
+circle_chance = 0.2
+circle_max_distance = 8.0
+circle_distance = 5.5
+circle_time = 1.5
+wait_distance = 8.0
+flank_bias = 0.2
+wait_time = Vector2(1.0, 2.0)
+wait_sound = &"ogre_grunt"
+wait_growl = Vector2(3.0, 6.0)
+search_lead = 4.0
+search_speed = 0.6
+repeat_penalty = 0.5
+max_combo = 2
+max_poise = 260.0
+poise_regen = 30.0
+poise_regen_delay = 2.5
+stagger_time = 1.6
+stagger_anims = Array[StringName]([&"hurt"])
+parried_time = 1.4
+action_fade_in = 0.25
+action_fade_out = 0.4
+attack_sound = &"ogre_roar"
+swing_sound = &"swing_heavy"
+stagger_sound = &"ogre_hurt"
+voice_pitch = 1.0

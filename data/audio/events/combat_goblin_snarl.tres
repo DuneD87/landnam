@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="SoundEvent" format=3]
+
+[ext_resource type="Script" path="res://scripts/audio/sound_event.gd" id="1_se"]
+[ext_resource type="AudioStream" path="res://audio/monsters/goblin/snarl_01.ogg" id="2_clip"]
+[ext_resource type="AudioStream" path="res://audio/monsters/goblin/snarl_02.ogg" id="3_clip"]
+[ext_resource type="AudioStream" path="res://audio/monsters/goblin/snarl_03.ogg" id="4_clip"]
+[ext_resource type="AudioStream" path="res://audio/monsters/goblin/snarl_04.ogg" id="5_clip"]
+[ext_resource type="AudioStream" path="res://audio/monsters/goblin/snarl_05.ogg" id="6_clip"]
+
+[resource]
+script = ExtResource("1_se")
+event_id = &"combat_goblin_snarl"
+streams = Array[AudioStream]([ExtResource("2_clip"), ExtResource("3_clip"), ExtResource("4_clip"), ExtResource("5_clip"), ExtResource("6_clip")])
+volume_db = -3.0
+volume_jitter_db = 1.5
+pitch_jitter = 0.08
+max_distance = 35.0
+unit_size = 3.5
+max_voices = 2
+cooldown = 0.60

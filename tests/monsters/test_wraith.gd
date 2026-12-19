@@ -54,8 +54,10 @@ func _run() -> void:
 	var model := Wraith.MODEL.instantiate()
 	var imported := model.get_node(^"AnimationPlayer") as AnimationPlayer
 	var feed := imported.get_animation(&"feed") if imported.has_animation(&"feed") else null
-	check(feed != null and feed.loop_mode == Animation.LOOP_LINEAR and is_equal_approx(feed.length, 3.7),
-		"el GLB trae el ciclo feed de 3,7 s")
+	check(feed != null and absf(feed.length - 1.6) < 0.05, "el GLB trae el ciclo feed de 1,6 s")
+	for clip in [&"idle", &"walk", &"stalk", &"run", &"claw_left", &"claw_right", &"flurry", &"palm_gaze", &"threaten",
+			&"pounce", &"drop", &"death", &"climb_up", &"climb_idle"]:
+		check(imported.has_animation(clip), "el GLB trae %s" % clip)
 	model.free()
 
 	var planet := _planet()
@@ -72,26 +74,29 @@ func _run() -> void:
 		"la mirada sostiene las palmas %.1f s más (%.2f s)" % [Wraith.GAZE_HOLD, gaze.length if gaze else 0.0])
 	check(player.has_animation(&"feed") and player.get_animation(&"feed").loop_mode == Animation.LOOP_LINEAR,
 		"come en bucle (feed)")
-	check(player.has_animation(&"death"), "tiene muerte de reserva")
+	check(player.has_animation(&"death"), "tiene muerte")
+	check(player.get_animation(&"climb_up").loop_mode == Animation.LOOP_LINEAR, "climb_up en bucle")
 	check(player.get_animation(&"stalk").loop_mode == Animation.LOOP_LINEAR, "stalk en bucle")
 	var pounce := player.get_animation(&"pounce")
 	var advance := 0.0
 	for track in pounce.get_track_count():
 		if pounce.track_get_type(track) == Animation.TYPE_POSITION_3D \
-				and String(pounce.track_get_path(track).get_subname(0)) == "Root":
-			advance = absf(pounce.position_track_interpolate(track, pounce.length).z)
-	check(advance < 0.01, "al salto se le quita el avance de la raíz (queda %.2f m)" % advance)
+				and String(pounce.track_get_path(track).get_subname(0)) == "Hips":
+			advance = absf(pounce.position_track_interpolate(track, pounce.length).z \
+				- pounce.position_track_interpolate(track, 0.0).z)
+	check(advance < 0.05, "al salto se le quita el avance de la cadera (queda %.2f m)" % advance)
 	# Las palmas, en alto en el tramo de la mirada.
 	var skel := wraith.get_skeleton()
 	player.play(Wraith.GAZE_CLIP)
 	player.seek((Wraith.GAZE_FROM + Wraith.GAZE_TO) * 0.5, true)
 	var eyes := wraith.eye_position() - wraith.global_position
-	check(eyes.y > 1.2, "a media mirada las palmas están en alto (%.2f m)" % eyes.y)
+	check(eyes.y > 0.9 and eyes.dot(wraith.global_basis.z) > 0.4,
+		"a media mirada las palmas están delante, en alto (%.2f m arriba, %.2f m delante)" % [eyes.y, eyes.dot(wraith.global_basis.z)])
 	player.seek(2.0, true)
 	var facing := skel.get_bone_global_pose(skel.find_bone("Head")).basis.get_rotation_quaternion()
 	player.seek(4.1, true)
 	var turned := skel.get_bone_global_pose(skel.find_bone("Head")).basis.get_rotation_quaternion()
-	check(facing.angle_to(turned) > deg_to_rad(1.0) and wraith.eye_position().y - wraith.global_position.y > 1.2,
+	check(facing.angle_to(turned) > deg_to_rad(1.0) and wraith.eye_position().y - wraith.global_position.y > 0.9,
 		"la mirada sostenida conserva el movimiento de la cabeza con las palmas en alto")
 	player.stop()
 	check(skel != null, "esqueleto")
@@ -151,7 +156,7 @@ func _feed(wraith: Wraith, skel: Skeleton3D) -> void:
 		low = minf(low, height)
 		high = maxf(high, height)
 		contact = minf(contact, state.mouth_transform().origin.distance_to(food.global_position))
-	check(continuous and high - low > 0.16, "feed repite el gesto completo sin reiniciarlo antes del cierre")
+	check(continuous and high - low > 0.1, "feed repite el gesto completo sin reiniciarlo antes del cierre")
 	check(contact < 0.12, "la boca llega al punto de alimentación (%.2f m)" % contact)
 	wraith.ai_controller.transition_to(&"IdleState")
 	wraith.meal = null

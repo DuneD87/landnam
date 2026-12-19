@@ -1,29 +1,41 @@
 class_name WraithDirector
 extends Node
 
-## Cuándo y dónde salen los espectros (Wraith) en las cuevas. Mientras el jugador anda bajo tierra (con
-## UNDER_DEPTH m de roca encima o más: dentro de la cueva, no en su boca), pasado FIRST_DELAY s ahí
-## abajo, cada CHECK_EVERY s hay SPAWN_CHANCE de que salga un grupo de GROUP_SIZE: a SPAWN_DISTANCE m,
+## Cuándo y dónde salen los monstruos de las cuevas: uno por especie (SPECIES), los espectros (Wraith) y
+## los trasgos (Goblin, a veces con un ogro: Ogre), cada uno con su franja de roca encima del jugador: los trasgos en el primer nivel
+## de las cuevas (de UNDER_DEPTH a 70 m de roca: dentro de la cueva, no en su boca), los espectros más
+## abajo (lo hondo del nivel 1, las bajadas y el nivel 2). Mientras el jugador anda en esa franja, pasado
+## first_delay s en ella, cada CHECK_EVERY s hay chance de que salga un grupo (group): a SPAWN_DISTANCE m,
 ## donde él no lo vea (detrás de un recodo o a su espalda), también bajo tierra, y van a por él (lo han
-## olido). Solo un grupo vivo a la vez; cuando ya no queda ninguno (muertos o idos), COOLDOWN s sin otro
-## (contando solo bajo tierra).
+## olido). Solo un grupo vivo a la vez por especie; cuando ya no queda ninguno (muertos o idos), cooldown
+## s sin otro (contando solo en la franja).
 ## Mientras el jugador sigue bajo tierra, el que pierde la presa (lo dejó de ver y se le pasó el
 ## recuerdo) lo vuelve a oler y va a por él otra vez: antes se quedaban quietos tras un recodo y se
 ## quitaban sin haber llegado. Se van (se quitan) los que no cazan a nadie cuando él ya ha salido, a
 ## más de FORGET m y fuera de su vista, y cualquiera a más de KEEP m. Cada salida va al registro con su
 ## motivo. No se guardan: al cargar la partida no hay ninguno.
 ##
-## Lo crea PlanetLoader. Consola: wraith spawn / wraith status.
+## Lo crea PlanetLoader (uno por especie). Consola: wraith spawn|status y goblin spawn|status.
+
+## Por especie: su escena, su nombre en el registro, la roca encima del jugador (m, de x a y) en la que
+## salen, el tamaño del grupo, la espera la primera vez, la probabilidad de cada mirada, la espera entre
+## grupos y lo que se oye al salir (CombatFx).
+const SPECIES := {
+	&"wraith": {"scene": "res://scenes/monsters/Wraith.tscn", "tag": "Espectros", "depth": Vector2(70.0, INF),
+		"group": Vector2i(3, 5), "first_delay": 45.0, "chance": 0.2, "cooldown": 300.0, "cue": &"sanity_whisper"},
+	&"goblin": {"scene": "res://scenes/monsters/Goblin.tscn", "tag": "Trasgos", "depth": Vector2(10.0, 70.0),
+		"group": Vector2i(2, 4), "first_delay": 30.0, "chance": 0.25, "cooldown": 240.0, "cue": &"goblin_chatter",
+		"ogre": Ogre.GROUP_CHANCE},
+}
 
 const CHECK_EVERY := 3.0
-## Roca encima del jugador (m, UndergroundDepth) para contar como dentro de la cueva, y la que pide el
-## sitio donde salen.
+## Roca encima del jugador (m, UndergroundDepth) para contar como dentro de la cueva (los que salieron
+## le siguen cazando mientras siga ahí), y la que pide como poco el sitio donde salen.
 const UNDER_DEPTH := 10.0
 const SPAWN_DEPTH := 8.0
-const FIRST_DELAY := 45.0
-const SPAWN_CHANCE := 0.2
-const COOLDOWN := 300.0
-const GROUP_SIZE := Vector2i(3, 5)
+## El sitio donde salen puede tener tanto menos (o más) roca encima que la franja de la especie: el
+## jugador está en ella, pero la galería sube y baja.
+const SPAWN_SLACK := 10.0
 ## Distancia en línea recta al jugador (m) del sitio donde sale el grupo, y cuánto se reparten.
 const SPAWN_DISTANCE := Vector2(14.0, 45.0)
 const SPREAD := 3.0
@@ -50,9 +62,20 @@ const CORPSE_TIME := 120.0
 
 var _player: PlayerController
 var _planet: Planet
+var _species: StringName = &"wraith"
+var _scene_path: String = SPECIES[&"wraith"].scene
+var _tag: String = SPECIES[&"wraith"].tag
+var _depth_range := Vector2(UNDER_DEPTH, INF)
+## La roca encima que se acepta en el sitio donde salen (sin setup: cualquiera bajo tierra).
+var _spot_depth := Vector2(SPAWN_DEPTH, INF)
+var _group_size: Vector2i = SPECIES[&"wraith"].group
+var _first_delay: float = SPECIES[&"wraith"].first_delay
+var _chance: float = SPECIES[&"wraith"].chance
+var _cooldown_time: float = SPECIES[&"wraith"].cooldown
+var _cue: StringName = SPECIES[&"wraith"].cue
 var _rng := RandomNumberGenerator.new()
 var _clock := 0.0
-## Segundos seguidos bajo tierra, y los que faltan para que pueda salir otro grupo.
+## Segundos seguidos en la franja de la especie, y los que faltan para que pueda salir otro grupo.
 var _under := 0.0
 var _cooldown := 0.0
 var _group: Array[Wraith] = []
@@ -61,11 +84,32 @@ var _no_spot_log := 0.0
 var _no_spot := 0
 
 
-func setup(planet: Planet, player: PlayerController) -> void:
+func setup(planet: Planet, player: PlayerController, species: StringName = &"wraith") -> void:
 	_planet = planet
 	_player = player
 	_rng.randomize()
-	print("[Espectros] listos: salen con %.0f m de roca encima tras %.0f s bajo tierra" % [UNDER_DEPTH, FIRST_DELAY])
+	var config: Dictionary = SPECIES[species]
+	_species = species
+	_scene_path = config.scene
+	_tag = config.tag
+	_depth_range = config.depth
+	_spot_depth = Vector2(maxf(SPAWN_DEPTH, _depth_range.x - SPAWN_SLACK), _depth_range.y + SPAWN_SLACK)
+	_group_size = config.group
+	_first_delay = config.first_delay
+	_chance = config.chance
+	_cooldown_time = config.cooldown
+	_cue = config.cue
+	print("[%s] listos: salen con %.0f-%.0f m de roca encima tras %.0f s ahí" \
+		% [_tag, _depth_range.x, _depth_range.y, _first_delay])
+
+
+func species() -> StringName:
+	return _species
+
+
+## Si [depth] m de roca encima del jugador están en la franja de la especie.
+func in_band(depth: float) -> bool:
+	return depth >= _depth_range.x and depth < _depth_range.y
 
 
 func _process(delta: float) -> void:
@@ -81,17 +125,17 @@ func _process(delta: float) -> void:
 	if _player.combat.is_dead():
 		return
 	_last_depth = _player_depth()
-	if _last_depth >= UNDER_DEPTH:
-		if _under < FIRST_DELAY and _under + step >= FIRST_DELAY:
-			print("[Espectros] ya pueden salir (roca encima %.1f m, espera %.0f s)" % [_last_depth, _cooldown])
+	if in_band(_last_depth):
+		if _under < _first_delay and _under + step >= _first_delay:
+			print("[%s] ya pueden salir (roca encima %.1f m, espera %.0f s)" % [_tag, _last_depth, _cooldown])
 		_under += step
 		if _alive() == 0:
 			_cooldown = maxf(0.0, _cooldown - step)
 	else:
 		_under = 0.0
-	if _alive() > 0 or _cooldown > 0.0 or _under < FIRST_DELAY:
+	if _alive() > 0 or _cooldown > 0.0 or _under < _first_delay:
 		return
-	if _rng.randf() < SPAWN_CHANCE:
+	if _rng.randf() < _chance:
 		spawn_group()
 
 
@@ -102,12 +146,12 @@ func spawn_group(count := -1) -> int:
 		_no_spot += 1
 		if _no_spot_log <= 0.0:
 			_no_spot_log = NO_SPOT_LOG_EVERY
-			print("[Espectros] sin sitio bajo tierra fuera de la vista (%d veces; roca encima %.1f m)" % [_no_spot, _last_depth])
+			print("[%s] sin sitio bajo tierra fuera de la vista (%d veces; roca encima %.1f m)" % [_tag, _no_spot, _last_depth])
 		return 0
 	_no_spot = 0
 	if count <= 0:
-		count = _rng.randi_range(GROUP_SIZE.x, GROUP_SIZE.y)
-	var scene := load(Wraith.SCENE_PATH) as PackedScene
+		count = _rng.randi_range(_group_size.x, _group_size.y)
+	var scene := load(_scene_path) as PackedScene
 	var up := -_player.gravity_direction.normalized()
 	var leader: Wraith = null
 	for i in count:
@@ -131,10 +175,45 @@ func spawn_group(count := -1) -> int:
 		_group.append(wraith)
 		# Lo han olido: van a por él. Sin verlo, a donde estaba (CombatState lo busca).
 		wraith.hunt(_player)
-	_cooldown = COOLDOWN
-	CombatFx.play(&"sanity_whisper", spot + up * 1.5, {"volume_offset_db": 4.0})
-	print("[Espectros] %d a %.0f m (roca encima del jugador %.0f m)" % [count, spot.distance_to(_player.global_position), _last_depth])
+	# Con algunos grupos de trasgos va un ogro, si cabe.
+	if _rng.randf() < float(SPECIES[_species].get("ogre", 0.0)):
+		var ogre := spawn_ogre(spot, up)
+		if ogre != null:
+			count += 1
+	_cooldown = _cooldown_time
+	CombatFx.play(_cue, spot + up * 1.5, {"volume_offset_db": 4.0})
+	print("[%s] %d a %.0f m (roca encima del jugador %.0f m)" % [_tag, count, spot.distance_to(_player.global_position), _last_depth])
 	return count
+
+
+## Un ogro junto a [spot] (en él o a unos metros, donde quepa: Ogre.has_room), que va a por el jugador
+## con el grupo. null si no cabe.
+func spawn_ogre(spot: Vector3, up: Vector3) -> Ogre:
+	var space := _player.get_world_3d().direct_space_state
+	var exclude: Array[RID] = [_player.get_rid()]
+	var at := Vector3.INF
+	for i in 10:
+		var ground := spot if i == 0 else _floor_near(spot, up)
+		if ground.is_finite() and Ogre.has_room(space, ground, up, exclude):
+			at = ground
+			break
+	if not at.is_finite():
+		print("[%s] el ogro no cabe junto al grupo" % _tag)
+		return null
+	var ogre := (load(Ogre.OGRE_SCENE) as PackedScene).instantiate() as Ogre
+	get_tree().current_scene.add_child(ogre)
+	ogre.planets = _player.planets
+	ogre.corpse_duration = CORPSE_TIME
+	ogre.global_position = at + up * 0.3
+	var to := (_player.global_position - at).slide(up)
+	if to.length_squared() > 0.01:
+		ogre.look_at(ogre.global_position - to, up)
+	ogre.add_to_group("floating_origin")
+	ogre.set_home(at)
+	_group.append(ogre)
+	ogre.hunt(_player)
+	print("[%s] con un ogro (%s)" % [_tag, ogre.weapon.id if ogre.weapon != null else &"sin arma"])
+	return ogre
 
 
 ## Roca encima del jugador (m): lo más de lo que se lee en la cámara (donde lo lee la luz del cielo,
@@ -159,9 +238,10 @@ func describe() -> String:
 	var depths := _depth_samples() if ready else Vector3(-1, -1, -1)
 	# En la cámara, lo que da el vóxel cargado a secas (lo que lee SkyLighting).
 	var loaded := _planet.get_underground_depth(_player.camera.global_position) if ready and _player.camera != null else -1.0
-	return ("bajo tierra %.0f s de %.0f (roca encima %.1f m, hace falta %.0f; cámara %.1f, cabeza %.1f, pies %.1f;" \
-		+ " vóxel cargado en la cámara %.1f), espera %.0f s, vivos %d, sin sitio %d veces") \
-		% [_under, FIRST_DELAY, _last_depth, UNDER_DEPTH, depths.x, depths.y, depths.z, loaded, _cooldown, _alive(), _no_spot]
+	return ("%s: en su franja %.0f s de %.0f (roca encima %.1f m, hace falta %.0f-%.0f; cámara %.1f, cabeza %.1f," \
+		+ " pies %.1f; vóxel cargado en la cámara %.1f), espera %.0f s, vivos %d, sin sitio %d veces") \
+		% [_tag, _under, _first_delay, _last_depth, _depth_range.x, _depth_range.y, depths.x, depths.y, depths.z,
+			loaded, _cooldown, _alive(), _no_spot]
 
 
 func _alive() -> int:
@@ -185,13 +265,13 @@ func _tidy() -> void:
 		var distance := wraith.global_position.distance_to(_player.global_position)
 		var idle := wraith.ai_controller.target == null
 		if distance > KEEP:
-			print("[Espectros] se quita uno a %.0f m (más de %.0f m: ¿se cayó del terreno?)" % [distance, KEEP])
+			print("[%s] se quita uno a %.0f m (más de %.0f m: ¿se cayó del terreno?)" % [_tag, distance, KEEP])
 			wraith.queue_free()
 			continue
 		if idle and _last_depth >= UNDER_DEPTH:
 			wraith.hunt(_player)
 		elif idle and distance > FORGET and not _in_view(camera, wraith.global_position):
-			print("[Espectros] se quita uno a %.0f m: sin presa y el jugador fuera de la cueva" % distance)
+			print("[%s] se quita uno a %.0f m: sin presa y el jugador fuera de la cueva" % [_tag, distance])
 			wraith.queue_free()
 			continue
 		kept.append(wraith)
@@ -250,7 +330,8 @@ func _walk(from: Vector3, heading: Vector3, up: Vector3, camera: Camera3D) -> Ve
 		var dist := ground.distance_to(from)
 		if dist < SPAWN_DISTANCE.x or dist > SPAWN_DISTANCE.y:
 			continue
-		if _depth(ground + up * 1.0) < SPAWN_DEPTH:
+		var rock := _depth(ground + up * 1.0)
+		if rock < _spot_depth.x or rock > _spot_depth.y:
 			continue
 		if not _in_view(camera, ground + up * 1.2):
 			return ground
