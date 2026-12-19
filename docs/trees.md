@@ -2,7 +2,8 @@
 
 Pinos, olivos, manzanos y almendros salen del generador **Branching** de la extensión
 Tree3D (repositorio `~/ProceduralPlanetItems`, `src/BranchingTree.cpp`). Las palmeras siguen
-con el generador de palmera de Tree3D y el impostor en aspa de siempre.
+con el generador de palmera de Tree3D, pero comparten con ellos shaders, relevos de LOD,
+impostor octaédrico y bandas lejanas ([Palmeras](#palmeras)).
 
 ## Generador Branching
 
@@ -104,12 +105,14 @@ La posición de cada tronco puede cambiar. Las bandas lejanas usan las mismas de
 - Manzanos y almendros mantienen sus bosquetes independientes de unos 80 m con
   0,00625 árboles/m² por variante ([estaciones](seasons.md)).
 - La transición a la arena usa 0,00135 árboles/m² por variante. En arena
-  `tree_generator_sand` emite por vértice con densidad 0,045.
+  `tree_generator_sand` siembra 0,0002 palmeras/m² por variante (una cada ~50 m entre las
+  dos). Antes emitía por vértice de la malla de LOD 4 (0,045 por vértice cada 16 m, unas
+  0,00018/m²) y no podía usar la rejilla de siembra de las bandas.
 
 El recorte alfa conserva más bordes de las hojas sin añadir geometría. Con follaje
 completo, el umbral se multiplica por 0,76 en la malla y por 0,86 en el impostor.
 Las tarjetas sin hoja y la sombra de las ramas desnudas conservan el umbral original.
-Las palmeras tienen sus propios materiales de hojas.
+Las palmeras usan el mismo `tree_foliage` con su textura de fronda (umbral 0,5).
 
 ## LODs y relevo al impostor
 
@@ -283,6 +286,50 @@ La geometría del LOD2 no proyecta (`TreeDetailRenderer.SHADOW_LODS`, `shadow_fa
 impostor, con el mismo tramado con que sale la sombra del LOD1). Sus ~4.400 árboles eran
 12 M de primitivas en las cascadas y ~0,6 ms de GPU; en la misma vista elevada con sol bajo
 no se distingue. Llevar también el LOD1 al impostor solo ahorraba ~0,1 ms más.
+
+## Palmeras
+
+`palm_01` y `palm_02` (Tree3D, `shape = 1`) van por el mismo camino que los Branching:
+`"tree_lods": {}` en sus cuatro entradas (arena y transición), detalle LOD0-2 por árbol con
+los relevos tramados, impostor octaédrico horneado desde su LOD2 y bandas 5 y 6. Antes
+cambiaban de malla por bloque a 270, 460 y 768 m con el impostor en aspa, sin relevos por
+árbol y sin bandas lejanas: en la costa se veían saltar y desaparecer donde el resto del
+bosque seguía hasta ~1,3 km.
+
+- **Datos por vértice**: el generador de palmera solo da posición, normal y UV.
+  `PalmVertexData` (`scripts/planet/palm_vertex_data.gd`, llamado desde
+  `TreeCrownShading.bake_lods`) añade los canales de la tabla de arriba: oclusión
+  (pie del tronco 0,62, tronco bajo el penacho 0,68, base de cada fronda 0,5 hasta 1 en la
+  punta, frondas que cuelgan bajo el ápice ×0,8), fase por fronda según su rumbo (las
+  frondas de dos LODs que apuntan al mismo sitio se mueven igual en el relevo), peso de
+  viento t^1,5 a lo largo de la fronda, aleatorio por fronda y UV2. Cada fronda es una
+  componente conexa; en las plegadas (LOD0-1) se unen además las dos mitades, que duplican el
+  vértice del raquis. El tronco sale con los triángulos al revés que la corteza Branching
+  (el material viejo llevaba `cull_mode = front`) y se invierten.
+- **Materiales**: `tree_bark` con `bark_default.jpg` un poco más cálida y sin musgo;
+  `tree_foliage` perenne con `shadow_card_keep_near/far = 1`: son pocas frondas y grandes, y
+  quitar el 30-75 % de tarjetas de la sombra dejaba huecos enteros.
+- **Textura** `palm_leaf.png`: el fondo no era transparente sino alfa 10-100 con un azul
+  ruidoso. Con el recorte a 0,42 pasaban motas del fondo y en los mipmaps el azul y su
+  cobertura se mezclaban con la hoja. Ahora solo queda la hoja (componente conexa desde su
+  núcleo opaco y 6 px de borde), con el color de los bordes rellenado desde la hoja y recortada
+  a su ancho: el 31,8 % central de la imagen, a 512 × 1024. `palm_frond_width` pasa de 3,0 a
+  0,955 (×0,318) para que la fronda mida lo mismo; cada tarjeta descarta un 70 % menos de
+  píxeles.
+- **Forma**: las frondas caían casi a plomo (`palm_frond_droop` 0,8 y 0,92, `tilt_spread`
+  1,45 y 1,3, y en `palm_01` `age_droop` 0,6): las viejas bajaban hasta 1,3 veces su largo bajo
+  el ápice y de lado la copa parecía mustia. Ahora salen hacia arriba, se arquean
+  (`palm_frond_arch` 0,2) y caen por la punta: `droop` 0,45 y 0,5, `tilt_spread` 0,6 y 0,7,
+  `age_droop` 0,5 en `palm_01`; `palm_02` con `tilt` 0,3, `age_spread` 0,6 y 14 frondas (10).
+- **LODs**: `PalmVertexData.LOD_QUALITY` = 1 / 0,6 / 0,45 / 0,15. Con el 0,35 de
+  `bake_lods()` el LOD2, del que se hornea el impostor, se quedaba con 4-5 frondas ensanchadas
+  ×1,6 y de lejos parecían palas. Ahora 7-8 frondas, ~180 triángulos, con `lod_twig_scale_2`
+  1,25.
+- **Colisión**: cilindro desde el suelo como los Branching, hasta media altura (el estípite
+  se curva 2-3 m hacia el ápice).
+- **Impostores**: `bake_tree_impostors` recorre `Presets.impostor_scenes()` (los Branching y
+  `PALM_SCENES`). Sin los atlas de `palm_0x` la palmera cae al aspa vieja, que no tiene
+  relevos y se vería encima del detalle.
 
 ## Impostores octaédricos
 

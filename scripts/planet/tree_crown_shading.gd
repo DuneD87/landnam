@@ -57,9 +57,12 @@ static func params_for(scene_name: String) -> Dictionary:
 	return params
 
 
-## bake_lods() de Tree3D con el sombreado por matas en los Branching. `scene_name`: nombre de la
-## escena del árbol (para los parámetros de la especie).
+## bake_lods() de Tree3D con el sombreado por matas en los Branching y los datos por vértice de las
+## palmeras (PalmVertexData). `scene_name`: nombre de la escena del árbol (para los parámetros de
+## la especie).
 static func bake_lods(tree: Tree3D, scene_name: String) -> Array:
+	if tree.shape == Tree3D.SHAPE_PALM:
+		return PalmVertexData.bake_lods(tree)
 	var lods: Array = tree.bake_lods()
 	if tree.shape != Tree3D.SHAPE_BRANCHING:
 		return lods

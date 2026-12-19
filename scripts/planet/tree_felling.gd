@@ -44,7 +44,8 @@ const PIERCE_FACTOR := 0.1
 const MAX_STUMPS := 128
 const MAX_FALLEN := 8
 const MAX_LOGS := 32
-## Alcance de las palmeras caídas y sus tocones (sin relevo de LODs).
+## Alcance de los árboles caídos y sus tocones sin detalle por LOD (items sin "tree_lods"; las
+## palmeras ya usan los LODs del bosque).
 const PALM_RANGE := 220.0
 
 var planet: Planet

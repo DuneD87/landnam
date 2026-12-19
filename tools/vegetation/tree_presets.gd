@@ -175,10 +175,26 @@ const SPECIES := {
 }
 
 
-## Hoja caduca: todos los árboles Branching. Pino y picea como un alerce (dorados en otoño, sin
+## Palmeras: generador de palmera de Tree3D, sin preset (sus parámetros y materiales están en la
+## escena). Entran en el horneado de impostores con los Branching.
+const PALM_SCENES: Array[String] = ["palm_01", "palm_02"]
+
+
+## Escenas con impostor octaédrico: los Branching y las palmeras.
+static func impostor_scenes() -> Array[String]:
+	var names: Array[String] = []
+	for scene_name in SCENES:
+		names.append(scene_name)
+	names.append_array(PALM_SCENES)
+	return names
+
+
+## Hoja caduca: todos los árboles Branching (las palmeras son perennes). Pino y picea como un alerce (dorados en otoño, sin
 ## acícula en invierno). El follaje cambia con las estaciones (shaders/lib/season.gdshaderinc) y
 ## el impostor lleva además el atlas sin hoja.
 static func is_deciduous(scene_name: String) -> bool:
+	if not SCENES.has(scene_name):
+		return false
 	return bool(SPECIES[SCENES[scene_name].species].foliage.get("deciduous", false))
 
 

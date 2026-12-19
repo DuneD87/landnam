@@ -361,8 +361,8 @@ func _set_forest_visible(visible: bool) -> void:
 		_planet.tree_detail_renderer.visible = visible
 
 
-## LOD0-2 del detalle cercano o, con lod 3, el impostor del item del instancer. Los árboles
-## sin detalle (palmeras) usan las cuatro mallas del item.
+## LOD0-2 del detalle cercano o, con lod 3, el impostor del item del instancer. Los items
+## sin "tree_lods" usan sus cuatro mallas.
 func _species_lod(sp: Dictionary, lod: int) -> Mesh:
 	var item = _planet.voxel_instancer.library.get_item(sp.ids[0])
 	var renderer: TreeDetailRenderer = _planet.tree_detail_renderer

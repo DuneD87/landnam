@@ -1,6 +1,6 @@
 extends Node
 
-## Hornea los atlas de impostor octaédrico de los árboles Branching a partir de sus escenas
+## Hornea los atlas de impostor octaédrico de los árboles Branching y las palmeras a partir de sus escenas
 ## (TreeOctaImpostor.SOURCE_LOD con los materiales de juego). Necesita renderer: no usar --headless.
 ##   godot --path . res://tools/vegetation/bake_tree_impostors.tscn [-- --only=olive_01]
 ## Rehornear tras cambiar los presets o las texturas de un árbol. Los caducos hornean también
@@ -17,7 +17,7 @@ func _ready() -> void:
 			only = arg.substr(7).split(",")
 	DirAccess.make_dir_recursive_absolute(TreeOctaImpostor.ATLAS_DIR)
 	await get_tree().process_frame
-	for scene_name in Presets.SCENES:
+	for scene_name in Presets.impostor_scenes():
 		if not only.is_empty() and scene_name not in only:
 			continue
 		var root: Node = load(TREE_DIR + scene_name + ".tscn").instantiate()

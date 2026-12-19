@@ -1135,10 +1135,14 @@ func _build_tree_packed_scene(scene_instantiated: Node, tree3d) -> Dictionary:
 	tree_mesh_child.owner = new_root
 
 	var collision_child: CollisionShape3D
-	if tree3d is Tree3D and tree3d.shape == Tree3D.SHAPE_BRANCHING:
+	if tree3d is Tree3D and tree3d.shape in [Tree3D.SHAPE_BRANCHING, Tree3D.SHAPE_PALM]:
 		# Solo el tronco, del suelo a la copa: el cilindro con la altura de toda la malla,
 		# centrado en el origen, dejaba media colisión bajo tierra y cortaba el paso bajo la copa.
+		# El estípite de la palmera se curva hacia arriba (hasta 2-3 m en el ápice): un cilindro
+		# recto hasta el penacho quedaría en el aire; llega a media altura.
 		var height: float = tree3d.get_collision_height()
+		if tree3d.shape == Tree3D.SHAPE_PALM:
+			height *= 0.5
 		var shape := CylinderShape3D.new()
 		shape.height = height
 		shape.radius = tree3d.get_collision_radius()

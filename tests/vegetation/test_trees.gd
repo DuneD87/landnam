@@ -23,8 +23,9 @@ func _run() -> void:
 		if item.has("tree_lods"):
 			tree_items.append(item)
 	# Nueve templados (pinos, olivos, manzanos, almendros) y siete del bioma nevado (tres piceas, un
-	# pino y dos abedules en la taiga, y la picea enana de la línea de árboles).
-	_check(tree_items.size() == 16, "Dieciséis árboles con relevo de bandas")
+	# pino y dos abedules en la taiga, y la picea enana de la línea de árboles), más las cuatro
+	# palmeras (dos variantes en la arena y en su transición).
+	_check(tree_items.size() == 20, "Veinte entradas de árboles con LOD")
 
 	for item in tree_items:
 		var scene_name: String = str(item.scene).get_file().get_basename()
@@ -33,18 +34,20 @@ func _run() -> void:
 		for child in root.get_children():
 			if child is Tree3D:
 				tree = child
-		_check(tree != null and tree.shape == Tree3D.SHAPE_BRANCHING, scene_name + ": forma Branching")
+		var palm: bool = tree != null and tree.shape == Tree3D.SHAPE_PALM
+		_check(tree != null and (palm or tree.shape == Tree3D.SHAPE_BRANCHING), scene_name + ": forma Branching o palmera")
 		if tree == null:
 			root.free()
 			continue
 		var lods: Array = TreeCrownShading.bake_lods(tree, scene_name)
-		_check_lods(scene_name, lods)
+		_check_lods(scene_name, lods, palm)
 		_check(TreeOctaImpostor.has_atlases(scene_name), scene_name + ": atlas de impostor horneados")
 		if TreeOctaImpostor.has_atlases(scene_name):
 			var atlas: Texture2D = load(TreeOctaImpostor.atlas_paths(scene_name)[0])
 			_check(atlas.get_width() == TreeOctaImpostor.FRAMES * TreeOctaImpostor.FRAME_PX,
 				scene_name + ": atlas de %d vistas de %d px" % [TreeOctaImpostor.FRAMES, TreeOctaImpostor.FRAME_PX])
-		_check_seasons(scene_name, tree)
+		if not palm:
+			_check_seasons(scene_name, tree)
 		_check(tree.get_collision_height() >= 1.0 and tree.get_collision_radius() > 0.05,
 			scene_name + ": cilindro de colisión del tronco")
 		root.free()
@@ -71,7 +74,7 @@ func _check_seasons(scene_name: String, tree: Tree3D) -> void:
 				path.get_file() + ": tamaño, mipmaps y compresión VRAM")
 
 
-func _check_lods(scene_name: String, lods: Array) -> void:
+func _check_lods(scene_name: String, lods: Array, palm: bool = false) -> void:
 	_check(lods.size() == 4, scene_name + ": cuatro LODs")
 	var size0: Vector3 = lods[0].get_aabb().size
 	var previous := 1 << 30
@@ -88,10 +91,10 @@ func _check_lods(scene_name: String, lods: Array) -> void:
 		var size: Vector3 = mesh.get_aabb().size
 		_check(lod == 3 or absf(size.y - size0.y) / size0.y < 0.15 and absf(size.x - size0.x) / size0.x < 0.3,
 			"%s: LOD%d conserva el tamaño del LOD0" % [scene_name, lod])
-	_check_vertex_data(scene_name, lods[0])
+	_check_vertex_data(scene_name, lods[0], palm)
 
 
-func _check_vertex_data(scene_name: String, mesh: Mesh) -> void:
+func _check_vertex_data(scene_name: String, mesh: Mesh, palm: bool = false) -> void:
 	_check(mesh.get_surface_count() >= 2, scene_name + ": madera y follaje en superficies separadas")
 	var wood := mesh.surface_get_arrays(0)
 	var wood_colors: PackedColorArray = wood[Mesh.ARRAY_COLOR]
@@ -124,7 +127,10 @@ func _check_vertex_data(scene_name: String, mesh: Mesh) -> void:
 		finite = finite and normals[k].is_finite() and is_equal_approx(normals[k].length(), 1.0)
 	_check(cards_ok, scene_name + ": tarjetas con aleatorio < 0,9 en COLOR.a y pesos de viento en [0, 1]")
 	_check(finite, scene_name + ": normales de tarjeta finitas y unitarias")
-	_check(outward > verts.size() * 0.85, scene_name + ": normales de copa hacia fuera (%d %%)" % (100 * outward / maxi(verts.size(), 1)))
+	# Desde el centro de las tarjetas. El de las frondas queda dentro del penacho, por encima de
+	# las que cuelgan: en la palmera ronda el 80-86 %.
+	var outward_min := 0.75 if palm else 0.85
+	_check(outward > verts.size() * outward_min, scene_name + ": normales de copa hacia fuera (%d %%)" % (100 * outward / maxi(verts.size(), 1)))
 
 
 func _check_registration(tree_items: Array, generators: Array, graphs: Array) -> void:
