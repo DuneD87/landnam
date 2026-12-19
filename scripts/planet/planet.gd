@@ -4,6 +4,8 @@ class_name Planet extends Node3D
 ## Nodo de un planeta: configura el terreno voxel y su shader de biomas, genera la vegetación
 ## (VoxelInstancer) con sus colisiones, y parchea el VoxelGraph (radio, ores) desde datos JSON.
 
+const LavaField = preload("res://scripts/planet/volcano/lava_field.gd")
+const Volcano = preload("res://scripts/planet/volcano/volcano.gd")
 const GrassGeometryLods = preload("res://scripts/planet/grass_geometry_lods.gd")
 const CAVE_PLANT_THRESHOLD := 0.30
 var _grass_lod_cache: Dictionary = {}
@@ -1475,6 +1477,28 @@ func setup_voxel_generator() -> void:
 		_publish_ore_drop_table()
 
 	_setup_river_water()
+	_setup_volcanoes()
+
+
+func _setup_volcanoes() -> void:
+	var previous := voxel_terrain.get_node_or_null("Volcanoes")
+	if previous != null:
+		previous.free()
+	if shader_material == null:
+		return
+	if climate.volcanic.is_empty():
+		shader_material.set_shader_parameter("cone_fraction", 0.0)
+		return
+	shader_material.set_shader_parameter("cone_fraction", PlanetRelief.CONE_FRACTION)
+	shader_material.set_shader_parameter("lava_channels", LavaField.texture(climate.volcanic))
+	var group := Node3D.new()
+	group.name = "Volcanoes"
+	voxel_terrain.add_child(group)
+	for i in climate.volcanic.size():
+		var volcano := Volcano.new()
+		volcano.name = "Volcano%d" % (i + 1)
+		volcano.build(self, climate.volcanic[i], climate.vents[i])
+		group.add_child(volcano)
 
 
 ## Lámina de agua a la altura de cada cauce.
@@ -1977,7 +2001,7 @@ func _river_cache_key(height_range: float) -> String:
 func relief_fingerprint() -> String:
 	var key := PlanetRelief.resource_fingerprint(definition.terrain_generator_path)
 	if not climate.volcanic.is_empty():
-		key += "|cones-v1|" + JSON.stringify(definition.climate_settings.regions.volcanic)
+		key += "|cones-v3|" + JSON.stringify(definition.climate_settings.regions.volcanic)
 	return key
 
 ## Empuja los parámetros de ore del JSON a los nodos nombrados del VoxelGraph (earth_ore_field.tres lo

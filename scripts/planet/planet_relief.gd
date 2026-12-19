@@ -1,4 +1,5 @@
 class_name PlanetRelief extends RefCounted
+const LavaField = preload("res://scripts/planet/volcano/lava_field.gd")
 
 ## Relieve grande del terreno v2 (data/graph_functions/earth_relief.tres), horneado en mapas esféricos.
 ##
@@ -79,6 +80,7 @@ static func _raise_cone(image: Image, radius: float, focus: Vector4, rim: float)
 	var width := image.get_width()
 	var height := image.get_height()
 	var size := focus.w * CONE_FRACTION
+	var tangent := LavaField.frame(axis)
 	var angle := 1.25 * size / radius
 	var lat := asin(axis.y)
 	var north := sin(minf(PI * 0.5, lat + angle))
@@ -116,6 +118,8 @@ static func _raise_cone(image: Image, radius: float, focus: Vector4, rim: float)
 			var ridges := sin(23.0 * a + n * 1.8) * smoothstep(0.14, 0.35, d)
 			var peak := rim * (1.0 - 0.42 * crater) + 28.0 * n + 12.0 * grit + 32.0 * ridges
 			var h := lerpf(base, peak, flank)
+			var point := Vector2(p.dot(tangent.x), p.dot(tangent.z))
+			h = LavaField.carve(focus, rim, point, point.length() / size, h)
 			image.set_pixel(x, y, Color(0.5 + h / (2.0 * H_RANGE), 0, 0))
 
 

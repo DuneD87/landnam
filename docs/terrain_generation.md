@@ -39,7 +39,9 @@ de regiones.
 `PlanetRelief` levanta los conos sobre una copia en memoria del relieve base antes de
 calcular los ríos, las sendas y los poblados. El radio del cono es el 55 % del radio
 de la región. Las aldeas se apartan de esa zona. El calor alrededor de la boca
-reduce la nieve visible y enciende fisuras en el material, sin simular fluidos.
+reduce la nieve visible. La caldera alimenta cuatro coladas y las rocas expulsadas
+dejan marcas de ceniza y brasas en las laderas. Los detalles del material, los
+impactos y el daño se describen en [volcanes activos](volcanoes.md).
 Cambiar los centros volcánicos invalida las cachés derivadas del relieve.
 
 Las pruebas `tests/climate/test_climate_graph.gd` y `tests/climate/test_climate_field.gd`

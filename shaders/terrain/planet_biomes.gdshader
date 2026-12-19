@@ -193,6 +193,8 @@ uniform int debug_underground_view : hint_range(0, 1) = 0;
 varying float v_underground_depth;
 varying vec2 v_regions;
 varying float v_vent;
+varying vec4 v_lava_local;
+#include "res://shaders/volcano/lava_channels.gdshaderinc"
 
 // --- Nieve y hielo del clima frío (climate.gdshaderinc) ---
 // La nieve NO es una banda de textura por latitud: la decide el campo de frío del planeta
@@ -445,11 +447,20 @@ void vertex() {
 	height = length(world_pos - (center - u_world_offset)) - radius;
 	v_regions = region_weights(world_pos - (center - u_world_offset), height);
 	v_vent = 0.0;
+	v_lava_local = vec4(0.0);
+	float closest_cone = 1.0;
 	if (v_regions.y > 0.0) {
 		vec3 surface = normalize(world_pos - (center - u_world_offset)) * radius;
 		for (int i = 0; i < region_counts.y; i++) {
 			vec4 focus = volcanic_centres[i];
 			float d = distance(surface, focus.xyz) / focus.w;
+			if (d < closest_cone) {
+				closest_cone = d;
+				vec3 axis = normalize(focus.xyz);
+				vec3 east = cross(vec3(0,1,0), axis);
+				east = length(east) > 0.000001 ? normalize(east) : vec3(1,0,0);
+				v_lava_local = vec4(dot(surface, east), dot(surface, cross(east, axis)), focus.w * cone_fraction, float(i));
+			}
 			v_vent = max(v_vent, 1.0 - smoothstep(0.06, 0.22, d));
 		}
 	}
@@ -894,15 +905,6 @@ void fragment() {
         float luma = dot(final_color, vec3(0.2126, 0.7152, 0.0722));
         vec3 basalt = mix(vec3(0.46, 0.44, 0.49), vec3(1.05, 0.44, 0.21), iron);
         final_color = mix(final_color, basalt * luma, regions.y);
-        // Fisuras calientes en roca firme, localizadas en la caldera. El
-        // ancho en pantalla suaviza los bordes al alejarse.
-        if (vent > 0.01 && underwater < 0.5) {
-            float fissure = seams + 0.34 * fast_noise_lite_open_simplex2_3d(planet_pos, 0.19, 7237);
-            float aa = max(fwidth(fissure), 0.008);
-            float crack = 1.0 - smoothstep(0.0, 0.038 + aa, abs(fissure));
-            float heat = vent * vent * smoothstep(0.31, 0.77, climate_value_noise(planet_pos * 0.014));
-            EMISSION = vec3(2.6, 0.43, 0.045) * heat * crack * min(1.0, 0.052 / aa);
-        }
     }
 
     // 6c) Sendas: el peso TRAIL_LAYER del vóxel (CUSTOM1, como las menas) pinta la tierra pisada
@@ -1151,6 +1153,10 @@ void fragment() {
 				}
 			}
 		}
+	}
+
+	if (regions.y > 0.01 && underwater < 0.5 && v_lava_local.z > 0.0) {
+		lava_stream(v_lava_local, regions.y, TIME, final_color, final_roughness, EMISSION);
 	}
 
 	if (debug_snow_view == 1) {
