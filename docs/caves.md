@@ -97,8 +97,49 @@ metro, y en una bajada de la partida medía 38 m de pared a pared con radio nomi
 se mide en el espejo (`CaveLevels.half_width`: hasta donde la distancia pasa del radio más la rugosidad
 mayor) y no se supone.
 
+## Cristales luminosos
+
+Cúmulos de prismas hexagonales que brillan por dentro y alumbran la galería alrededor, para que la cueva
+se pueda recorrer a medias sin antorcha: se va de un charco de luz al siguiente, y entre medias hay
+tramos negros donde hace falta el fuego (y donde esperan los espectros).
+
+- **Dónde.** Tres generadores de `data/planet/planet_earth.json` con el grafo de las gemas
+  (`cave_gem_graph_path` y su banda `cave_depth`, ver `docs/rocks.md`), por área (`EMIT_FROM_FACES`,
+  `density` 0,004) en suelo, paredes **y techos** (`max_slope_degrees` 180, alineados a la normal: en el
+  techo cuelgan hacia abajo). Cada color tiene su ruido 3D de periodo ~100 m (`frequency` 0,01): las
+  manchas de luz y los tramos oscuros se alternan a lo largo de la galería.
+
+| Color | Generador | Roca encima | `chance` | Manchas (`threshold`) |
+|---|---|---|---|---|
+| Azul | `glow_crystal_blue_generator` | 16–200 m (bocas hondas y los dos niveles) | 0,14 | 0 (media galería) |
+| Violeta | `glow_crystal_violet_generator` | 30–200 m | 0,09 | 0,25 (más sueltas) |
+| Verde | `glow_crystal_green_generator` | 92–220 m (solo el nivel 2) | 0,14 | 0 |
+
+- **La escena** (`scenes/planet/planet_items/rocks/glow_crystal_*.tscn`, `instance_as_scene` en la banda
+  de LOD 1, como las gemas): un `StaticBody3D` con `GlowCrystal` (`scripts/planet/glow_crystal.gd`), la
+  malla, una colisión convexa y una `OmniLight3D`. La forma es una de 6 variantes, elegida por la posición
+  (cada cúmulo sale siempre igual): un prisma alto en el centro (hasta ~1,9 m), otros más cortos y
+  abiertos alrededor y puntas pequeñas por fuera, con la base 0,3 m dentro de la roca. Mallas y
+  colisiones se hacen una vez y las comparten los tres colores.
+- **La luz.** Sin sombra (lo que cuesta de una luz en Forward+ es la sombra), alcance 13 m a escala 1
+  (energía 1,7), 1 m por delante de la roca, y se apaga de 42 a 56 m (`distance_fade`): de lejos solo queda la malla
+  brillando, así que solo cuentan las luces de cerca. El instancer escala la escena (0,75–1,3) y el
+  sombreado no escala el alcance con el nodo (los clústeres sí): `GlowCrystal` deja la luz a escala 1 y
+  multiplica el alcance por la del cúmulo. Uno de cada cinco cúmulos alumbra poco (×0,35) y el resto
+  varía ±15 %. Sin sombra, la luz cruzaría la roca, pero 13 m no llegan de una galería a otra ni a la
+  superficie (16 m de roca como mínimo).
+- **El material** (`shaders/caves/glow_crystal.gdshader`, `data/resources/caves/glow_crystal_*.tres`):
+  emisión que sube de la base a la punta (`COLOR.r` de la malla), brillo propio de cada prisma
+  (`COLOR.g`) y de cada cara, borde de Fresnel y un pulso lento con la fase de cada cúmulo. La luz no
+  late. El cuerpo es oscuro y liso: la antorcha le saca reflejos.
+- **No se pican**: son decorado con colisión. Los bloques del instancer ya guardados en una partida no
+  regeneran: en una zona ya tocada no salen hasta una zona nueva.
+- **Prueba**: `tests/planet/test_glow_crystal.tscn` (headless): mallas con las caras hacia fuera,
+  colisión, luz a escala 1 con el alcance escalado y el registro en el JSON.
+
 ## Pendiente
 
 - El coste de generar y mallar el nivel 2: hay más superficie bajo tierra en todos los LOD. Sin medir en
   partida.
-- Nada propio del nivel 2 salvo las gemas: ni roca, ni luz, ni criaturas.
+- Nada propio del nivel 2 salvo las gemas y los cristales verdes: ni roca ni criaturas.
+- Cristales luminosos: densidad y brillo sin afinar en la partida; picarlos (¿una piedra de luz?).

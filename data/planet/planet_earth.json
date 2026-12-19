@@ -1989,6 +1989,102 @@
 				}
 			},
 			{
+				"name": "glow_crystal_blue_generator",
+				"trail_filter": false,
+				"emit_mode": "EMIT_FROM_FACES",
+				"density": 0.004,
+				"chance": 0.14,
+				"lod_density_falloff": 1.0,
+				"min_height": -400.0,
+				"max_height": 1200.0,
+				"max_slope_degrees": 180.0,
+				"vertical_alignment": 0.0,
+				"min_scale": 0.75,
+				"max_scale": 1.3,
+				"snap_to_sdf": {
+					"search_distance": 3.0,
+					"samples": 6.0
+				},
+				"noise_graph": "cave_gem_graph_path",
+				"cave_depth": {
+					"min": 16.0,
+					"max": 200.0,
+					"soft": 3.0
+				},
+				"noise": {
+					"frequency": 0.01,
+					"octaves": 2.0,
+					"dimension": "3D",
+					"seed": 501.0,
+					"threshold": 0.0,
+					"falloff": 0.2
+				}
+			},
+			{
+				"name": "glow_crystal_violet_generator",
+				"trail_filter": false,
+				"emit_mode": "EMIT_FROM_FACES",
+				"density": 0.004,
+				"chance": 0.09,
+				"lod_density_falloff": 1.0,
+				"min_height": -400.0,
+				"max_height": 1200.0,
+				"max_slope_degrees": 180.0,
+				"vertical_alignment": 0.0,
+				"min_scale": 0.75,
+				"max_scale": 1.3,
+				"snap_to_sdf": {
+					"search_distance": 3.0,
+					"samples": 6.0
+				},
+				"noise_graph": "cave_gem_graph_path",
+				"cave_depth": {
+					"min": 30.0,
+					"max": 200.0,
+					"soft": 3.0
+				},
+				"noise": {
+					"frequency": 0.01,
+					"octaves": 2.0,
+					"dimension": "3D",
+					"seed": 503.0,
+					"threshold": 0.25,
+					"falloff": 0.2
+				}
+			},
+			{
+				"name": "glow_crystal_green_generator",
+				"trail_filter": false,
+				"emit_mode": "EMIT_FROM_FACES",
+				"density": 0.004,
+				"chance": 0.14,
+				"lod_density_falloff": 1.0,
+				"min_height": -400.0,
+				"max_height": 1200.0,
+				"max_slope_degrees": 180.0,
+				"vertical_alignment": 0.0,
+				"min_scale": 0.75,
+				"max_scale": 1.3,
+				"snap_to_sdf": {
+					"search_distance": 3.0,
+					"samples": 6.0
+				},
+				"noise_graph": "cave_gem_graph_path",
+				"cave_depth": {
+					"min": 92.0,
+					"max": 220.0,
+					"soft": 3.0
+				},
+				"noise": {
+					"frequency": 0.01,
+					"octaves": 2.0,
+					"dimension": "3D",
+					"seed": 507.0,
+					"threshold": 0.0,
+					"falloff": 0.2
+				}
+			},
+			{
 				"name": "river_stone",
 				"river_band": {
 					"height_m": [
@@ -4475,6 +4571,36 @@
 					1.0
 				],
 				"material_type": "STONE"
+			},
+			{
+				"scene": "res://scenes/planet/planet_items/rocks/glow_crystal_blue.tscn",
+				"generator": [
+					"glow_crystal_blue_generator"
+				],
+				"lod_index": [
+					1.0
+				],
+				"instance_as_scene": true
+			},
+			{
+				"scene": "res://scenes/planet/planet_items/rocks/glow_crystal_violet.tscn",
+				"generator": [
+					"glow_crystal_violet_generator"
+				],
+				"lod_index": [
+					1.0
+				],
+				"instance_as_scene": true
+			},
+			{
+				"scene": "res://scenes/planet/planet_items/rocks/glow_crystal_green.tscn",
+				"generator": [
+					"glow_crystal_green_generator"
+				],
+				"lod_index": [
+					1.0
+				],
+				"instance_as_scene": true
 			},
 			{
 				"scene": "res://scenes/planet/planet_items/rocks/river_stone_01.tscn",

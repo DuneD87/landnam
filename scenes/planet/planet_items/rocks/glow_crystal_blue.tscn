@@ -1,0 +1,24 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/planet/glow_crystal.gd" id="1_script"]
+[ext_resource type="Material" path="res://data/resources/caves/glow_crystal_blue.tres" id="2_material"]
+
+[node name="GlowCrystalBlue" type="StaticBody3D"]
+collision_mask = 0
+script = ExtResource("1_script")
+material = ExtResource("2_material")
+light_color = Color(0.45, 0.8, 1, 1)
+
+[node name="Crystals" type="MeshInstance3D" parent="."]
+
+[node name="Shape" type="CollisionShape3D" parent="."]
+
+[node name="Glow" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+light_color = Color(0.45, 0.8, 1, 1)
+light_energy = 1.7
+light_specular = 0.25
+distance_fade_enabled = true
+distance_fade_begin = 42.0
+distance_fade_length = 14.0
+omni_range = 13.0
