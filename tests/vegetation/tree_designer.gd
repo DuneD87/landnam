@@ -2,7 +2,8 @@ extends Node3D
 
 ## Diseñador de los árboles Branching: genera cada escena de tools/vegetation/tree_presets.gd
 ## en código y guarda una hoja por árbol en build/tree_quality/designer_<tag>_<escena>.png:
-## LOD0 a mediodía, LOD0 a contraluz, vista desde debajo de la copa y LOD1-LOD3.
+## LOD0 a mediodía, LOD0 a contraluz, vista desde debajo de la copa, la base de cerca si tiene
+## contrafuertes (branch_buttress) y LOD1-LOD3.
 ##   godot --path . res://tests/vegetation/tree_designer.tscn -- --tag=v1 [--only=olive_01,pine_01]
 ## Imprime los triángulos de cada LOD.
 ## --season=0.6: fija la fase del año (los árboles están en el polo norte del planeta de prueba:
@@ -137,6 +138,15 @@ func _design(scene_name: String) -> void:
 	_cam.position = Vector3(crown_radius * 0.45, 1.7, crown_radius * 0.45)
 	_cam.look_at(Vector3(-crown_radius * 0.3, aabb.end.y * 0.75, -crown_radius * 0.3))
 	shots.append(await _grab())
+	# Contrafuertes: la base del tronco de cerca, con luz rasante.
+	var params := Presets.params_for(scene_name)
+	if float(params.get("branch_buttress", 0.0)) > 0.0:
+		var flare := float(params.branch_flare_height)
+		_set_sun(Vector3(0.7, 0.45, 0.2))
+		_cam.position = Vector3(flare * 1.9, flare * 0.75, flare * 2.4)
+		_cam.look_at(Vector3(0.0, flare * 0.35, 0.0))
+		shots.append(await _grab())
+		_set_sun(Vector3(0.4, 0.8, 0.3))
 	for lod_i in range(1, 4):
 		inst.mesh = lods[lod_i]
 		_frame(aabb)
@@ -169,6 +179,9 @@ func _frame(aabb: AABB) -> void:
 
 
 func _grab() -> Image:
+	# Con la interpolación física del proyecto la cámara llega a su sitio en varios ticks de
+	# física; sin vsync, los 4 fotogramas de espera pueden caer en el mismo tick.
+	_cam.reset_physics_interpolation()
 	for i in 4:
 		await RenderingServer.frame_post_draw
 	return _vp.get_texture().get_image()

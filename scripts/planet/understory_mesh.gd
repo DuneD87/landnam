@@ -6,7 +6,8 @@ extends MeshInstance3D
 const Builder = preload("res://scripts/planet/understory_geometry.gd")
 @export_enum("wood_fern", "royal_fern", "round_shrub", "willow_shrub", "flowering_shrub", "wild_asparagus", "broadleaf", "wildflowers",
 	"dwarf_juniper", "dwarf_birch", "heather", "cottongrass", "reindeer_lichen", "arctic_poppy", "yarrow",
-	"wild_barley", "wild_bean", "wild_turnip", "wild_flax", "cattail", "waterweed")
+	"wild_barley", "wild_bean", "wild_turnip", "wild_flax", "cattail", "waterweed", "tree_fern", "heliconia",
+	"elephant_ear")
 var species: String = "wood_fern":
 	set(value):
 		species = value

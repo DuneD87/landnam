@@ -1,7 +1,9 @@
 extends Node
 
 const Builder = preload("res://scripts/planet/understory_geometry.gd")
-const SHRUBS := ["round_shrub_generator", "willow_shrub_generator", "flowering_shrub_generator"]
+## Siembra única hasta la banda 2: los arbustos y las plantas altas de la jungla.
+const SHRUBS := ["round_shrub_generator", "willow_shrub_generator", "flowering_shrub_generator",
+	"jungle_tree_ferns", "jungle_heliconia", "jungle_elephant_ear"]
 const JUNGLE := ["jungle_ferns", "jungle_broadleaf"]
 var _failures: int = 0
 

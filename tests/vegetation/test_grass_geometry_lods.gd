@@ -1,7 +1,8 @@
 extends SceneTree
 
 const GrassLods = preload("res://scripts/planet/grass_geometry_lods.gd")
-const SCENES := ["low_poly_grass", "low_poly_grass_green_yellow", "low_poly_grass_yellow", "low_poly_grass_tundra"]
+const SCENES := ["low_poly_grass", "low_poly_grass_green_yellow", "low_poly_grass_yellow", "low_poly_grass_tundra",
+	"low_poly_grass_jungle"]
 ## Las 64 hojas del asset más las añadidas para LOD0.
 const TOTAL_BLADES := 64 + GrassLods.EXTRA_BLADES
 var _failures: int = 0

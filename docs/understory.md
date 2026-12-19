@@ -1,6 +1,6 @@
 # Sotobosque estilizado
 
-La Tierra registra 19 especies de sotobosque en `planet_earth.json`. Sus prefabs
+La Tierra registra 24 especies de sotobosque en `planet_earth.json`. Sus prefabs
 están en `scenes/planet/planet_items/vegetation/understory/`. Se dibujan en
 multimallas. Las plantas recolectables tienen colisión de recogida cerca del
 jugador. La tabla reúne las ocho especies de la pradera templada.
@@ -19,6 +19,31 @@ jugador. La tabla reúne las ocho especies de la pradera templada.
 Las columnas de LOD cuentan triángulos por planta. Las densidades son anteriores
 a los filtros de ruido, bioma, altura y pendiente; no son una cuenta final de
 plantas por metro cuadrado.
+
+### Jungla
+
+| Especie | Prefab | Generador | Densidad nominal/m² | Escala | LOD0 | LOD1 | LOD2 | LOD3 |
+|---|---|---|---:|---|---:|---:|---:|---:|
+| Helecho alto | royal_fern | jungle_ferns | 0,11 | 1,1-2,1 | 2028 | 848 | 475 | 138 |
+| Planta de hojas anchas | broadleaf | jungle_broadleaf | 0,17 | 1,35-2,6 | 554 | 264 | 156 | 32 |
+| Helecho arborescente | tree_fern | jungle_tree_ferns | 0,012 | 1,6-2,7 | 4024 | 1644 | 764 | 217 |
+| Heliconia | heliconia | jungle_heliconia | 0,02 | 1,1-1,6 | 552 | 308 | 135 | 45 |
+| Oreja de elefante | elephant_ear | jungle_elephant_ear | 0,025 | 1,0-1,6 | 210 | 134 | 99 | 32 |
+
+- **Helecho arborescente**: estípite fibroso de 1,4 m en la malla (3-4 m en el mundo), más grueso
+  al pie, con peciolos secos bajo la corona; doce frondas de 13 pares de pinnas que se arquean y
+  caen por la punta, y tres báculos enrollados en el centro. El estípite usa tramos sin cono
+  (`taper` de `_stem`: cada tramo acaba con el ancho del siguiente) y 7 caras.
+- **Heliconia**: ocho hojas en pala (`PROFILE_PADDLE`) sobre peciolos largos, las viejas abiertas
+  y con la punta doblada, y tres inflorescencias de brácteas rojas en zigzag con la quilla amarilla
+  (flores todo el año).
+- **Oreja de elefante**: siete hojas acorazonadas (`PROFILE_HEART`) que cuelgan de peciolos
+  largos; las nuevas, más claras y erguidas.
+- Las tres son perennes (`kind` 3), se recogen como fibra y usan siembra única hasta la banda 2
+  (176 m), como los arbustos: plantas de 2 a 5 m no pueden aparecer de golpe a 88 m. Los morph del
+  helecho arborescente y la heliconia empiezan más lejos (22/48/80 y 16/36/60 m). Sin sombra.
+- `_leaf` admite un perfil (`PROFILE_LANCE` por defecto, el de siempre) y `_stem` un `taper` y un
+  número de caras; con los valores por defecto las demás especies no cambian.
 
 ## Modelo y material
 

@@ -15,7 +15,9 @@ const SPECIES := ["wood_fern", "royal_fern", "round_shrub", "willow_shrub",
 	"crop_sprout", "barley_young", "barley_ripe", "bean_young", "bean_ripe", "turnip_young", "turnip_ripe",
 	"flax_young", "flax_ripe",
 	# Sus parientes silvestres, que se arrancan para sacar la primera semilla (GroundPickup).
-	"wild_barley", "wild_bean", "wild_turnip", "wild_flax", "cattail", "waterweed"]
+	"wild_barley", "wild_bean", "wild_turnip", "wild_flax", "cattail", "waterweed",
+	# Jungla: helecho arborescente, heliconia y oreja de elefante.
+	"tree_fern", "heliconia", "elephant_ear"]
 const GRASS_SHADER = preload("res://shaders/grass_wind.gdshader")
 ## Ensanchado de las hojas supervivientes por LOD. grass_wind.gdshader usa el mismo
 ## factor para el morph continuo entre niveles (lod_width_growth).
@@ -28,6 +30,13 @@ const PART_FLOWER := 0.5
 const FLOWER_PINK := [Color(0.95, 0.39, 0.36), Color(0.98, 0.63, 0.51), Color(0.84, 0.32, 0.43)]
 const FLOWER_YELLOW := [Color(0.93, 0.63, 0.13), Color(0.97, 0.72, 0.19), Color(1.0, 0.83, 0.38)]
 const FLOWER_WHITE := [Color(0.95, 0.94, 0.9), Color(0.9, 0.88, 0.95), Color(0.86, 0.78, 0.92)]
+## Brácteas de la heliconia: rojo con la quilla amarilla.
+const BRACT_RED := [Color(0.86, 0.12, 0.1), Color(0.9, 0.2, 0.12), Color(0.78, 0.09, 0.12)]
+## Perfil de la hoja a lo largo de su eje (_append_leaf): lanceolada, en pala (heliconia, casi
+## del mismo ancho hasta la punta roma) o acorazonada (oreja de elefante, ancha desde la base).
+const PROFILE_LANCE := 0
+const PROFILE_PADDLE := 1
+const PROFILE_HEART := 2
 ## Estaciones por especie (shaders/lib/season.gdshaderinc, grass_wind.gdshader):
 ##   kind: 0 nada, 1 herbácea (se agosta con la pradera), 2 arbusto caduco (cambia de color y pierde
 ##         la hoja), 3 perenne (solo sus flores).
@@ -69,6 +78,10 @@ const SEASONS := {
 	"wild_bean": {"kind": 1, "bloom": [0.2, 0.3]},
 	"wild_turnip": {"kind": 1, "bloom": [0.12, 0.26]},
 	"wild_flax": {"kind": 1, "bloom": [0.24, 0.3]},
+	# Jungla: perennes; la heliconia tiene sus brácteas todo el año.
+	"tree_fern": {"kind": 3},
+	"heliconia": {"kind": 3, "bloom": [0.0, 2.0]},
+	"elephant_ear": {"kind": 3},
 }
 static var _cache: Dictionary = {}
 
@@ -106,6 +119,12 @@ static func build(species: String) -> Array:
 			builder._river_tuft(species == "cattail")
 		"wood_fern", "royal_fern":
 			builder._fern(species == "royal_fern")
+		"tree_fern":
+			builder._tree_fern()
+		"heliconia":
+			builder._heliconia()
+		"elephant_ear":
+			builder._elephant_ear()
 		"round_shrub", "flowering_shrub":
 			builder._round_shrub(species == "flowering_shrub")
 		"willow_shrub":
@@ -221,7 +240,7 @@ func _season_parameters(material: ShaderMaterial, species: String) -> void:
 ## part: PART_LEAF o PART_FLOWER (los pétalos se abren y cierran con las estaciones).
 func _leaf(a: Vector3, b: Vector3, c: Vector3, width: float, color: Color,
 		terminal: bool = false, facing: Vector3 = Vector3.UP, tier: int = -1,
-		segments: int = 0, part: float = PART_LEAF) -> void:
+		segments: int = 0, part: float = PART_LEAF, profile: int = PROFILE_LANCE) -> void:
 	var seed: float = _rng.randf()
 	if tier < 0:
 		tier = 3 if terminal else 0
@@ -230,19 +249,23 @@ func _leaf(a: Vector3, b: Vector3, c: Vector3, width: float, color: Color,
 			while tier < 3 and (selection & (1 << tier)) == 0:
 				tier += 1
 	_leaves.append({"a": a, "b": b, "c": c, "width": width, "color": color,
-		"seed": seed, "tier": clampi(tier, 0, 3), "facing": facing, "segments": segments, "part": part})
+		"seed": seed, "tier": clampi(tier, 0, 3), "facing": facing, "segments": segments, "part": part,
+		"profile": profile})
 	_height = maxf(_height, maxf(b.y, c.y))
 
 
 ## survival: último LOD en el que sigue el tallo. Los finos solo llegan a LOD1.
 ## part: PART_STEM, o PART_FLOWER para el tallo de una flor (se cierra con ella).
+## taper: radio de la punta / radio de la base (por defecto 0,6: cada tallo es un cono). sides:
+## caras en LOD0 (0 = 4, o 3 en los finos); los troncos gruesos usan más.
 func _stem(a: Vector3, b: Vector3, width: float, color: Color, survival: int = -1,
-		part: float = PART_STEM) -> void:
+		part: float = PART_STEM, taper: float = -1.0, sides: int = 0) -> void:
 	if a.distance_squared_to(b) < 0.000001:
 		return
 	if survival < 0:
 		survival = 1 if width < 0.008 else 3
-	_stems.append({"a": a, "b": b, "width": width, "color": color, "survival": survival, "part": part})
+	_stems.append({"a": a, "b": b, "width": width, "color": color, "survival": survival, "part": part,
+		"taper": taper, "sides": sides})
 	_height = maxf(_height, maxf(a.y, b.y))
 
 
@@ -264,26 +287,167 @@ func _fern(tall: bool) -> void:
 		var tip: Vector3 = radial * reach + Vector3.UP * top * 0.60
 		# Cada fronde tiene su propio tono: unas más viejas y oscuras, otras tiernas.
 		var frond_color: Color = _shade(leaf_color, _rng.randf_range(-0.07, 0.06), 0.10)
-		var previous: Vector3 = root
-		for step in range(1, 6):
-			var point := _curve(root, control, tip, step / 5.0)
-			_stem(previous, point, 0.011, frond_color.darkened(0.18))
-			previous = point
-		var pairs: int = 9 if tall else 11
-		for pair in pairs:
-			var t: float = 0.15 + float(pair) / float(pairs) * 0.78
-			var center := _curve(root, control, tip, t)
-			var span: float = reach * 0.40 * pow(1.0 - t, 0.55)
-			for sign_side in [-1.0, 1.0]:
-				var direction: Vector3 = side * sign_side + radial * 0.42
-				# Pinnas algo arqueadas: la punta cae un poco por debajo del raquis.
-				var end: Vector3 = center + direction * span - Vector3.UP * span * 0.10
-				var mid: Vector3 = center.lerp(end, 0.55) + Vector3.UP * span * 0.22
-				_leaf(center, mid, end, span * (0.34 if tall else 0.27),
-					frond_color.lightened(_rng.randf_range(0, 0.08) + t * 0.05), pair == 1)
-		var start := _curve(root, control, tip, 0.82)
-		_leaf(start, start.lerp(tip, 0.5) + Vector3.UP * 0.025, tip,
-			0.045, frond_color.lightened(0.10), true)
+		_frond(root, control, tip, radial, side, reach, 9 if tall else 11, 0.34 if tall else 0.27,
+			frond_color, 0.011, 0.045)
+
+
+## Fronda pinnada: raquis curvo de root a tip por control y pares de pinnas que se acortan hacia
+## la punta. radial y side: ejes horizontales de la fronda.
+func _frond(root: Vector3, control: Vector3, tip: Vector3, radial: Vector3, side: Vector3,
+		reach: float, pairs: int, pinna_width: float, frond_color: Color, rachis: float,
+		tip_width: float) -> void:
+	var previous: Vector3 = root
+	for step in range(1, 6):
+		var point := _curve(root, control, tip, step / 5.0)
+		_stem(previous, point, rachis, frond_color.darkened(0.18))
+		previous = point
+	for pair in pairs:
+		var t: float = 0.15 + float(pair) / float(pairs) * 0.78
+		var center := _curve(root, control, tip, t)
+		var span: float = reach * 0.40 * pow(1.0 - t, 0.55)
+		for sign_side in [-1.0, 1.0]:
+			var direction: Vector3 = side * sign_side + radial * 0.42
+			# Pinnas algo arqueadas: la punta cae un poco por debajo del raquis.
+			var end: Vector3 = center + direction * span - Vector3.UP * span * 0.10
+			var mid: Vector3 = center.lerp(end, 0.55) + Vector3.UP * span * 0.22
+			_leaf(center, mid, end, span * pinna_width,
+				frond_color.lightened(_rng.randf_range(0, 0.08) + t * 0.05), pair == 1)
+	var start := _curve(root, control, tip, 0.82)
+	_leaf(start, start.lerp(tip, 0.5) + Vector3.UP * 0.025, tip,
+		tip_width, frond_color.lightened(0.10), true)
+
+
+## Helecho arborescente: estípite fibroso algo curvado, con restos de frondas viejas, y una
+## corona de frondas largas que se arquean y caen por la punta; en el centro, báculos nuevos.
+## 1,9 m en la malla; el generador lo escala hasta 3-5 m.
+func _tree_fern() -> void:
+	var leaf_color := Color(0.36, 0.55, 0.24)
+	var bark := Color(0.27, 0.2, 0.14)
+	var crown := Vector3(_rng.randf_range(-0.06, 0.06), 1.42, _rng.randf_range(-0.06, 0.06))
+	_canopy_center = crown + Vector3.UP * 0.05
+	_canopy_size = Vector3(1.0, 0.45, 1.0)
+	_volume_strength = 0.35
+	_occlusion = 0.32
+	var bend := Vector3(crown.x * 0.4, 0.75, crown.z * 0.4) + Vector3(0.04, 0.0, -0.03)
+	var foot := Vector3(0.0, -0.05, 0.0)
+	var previous := foot
+	for step in range(1, 9):
+		var t: float = step / 8.0
+		var point := _curve(foot, bend, crown, t)
+		# El pie es más grueso: raíces adventicias apretadas alrededor del estípite. Cada tramo
+		# acaba con el ancho del siguiente (sin conos apilados).
+		var w0: float = lerpf(0.14, 0.075, sqrt((step - 1) / 8.0))
+		var w1: float = lerpf(0.14, 0.075, sqrt(t))
+		_stem(previous, point, w0, bark.lightened(_rng.randf_range(-0.04, 0.04)), 3, PART_STEM, w1 / w0, 7)
+		previous = point
+	# Peciolos secos de frondas viejas, cortos y caídos, bajo la corona.
+	for stub in 6:
+		var angle: float = stub * TAU / 6.0 + _rng.randf_range(-0.3, 0.3)
+		var radial := Vector3(cos(angle), 0.0, sin(angle))
+		var base: Vector3 = crown - Vector3.UP * _rng.randf_range(0.08, 0.3)
+		_stem(base, base + radial * 0.16 - Vector3.UP * 0.12, 0.014, Color(0.4, 0.3, 0.18), 1)
+	var count: int = 12
+	for frond in count:
+		var angle: float = frond * TAU / count + _rng.randf_range(-0.14, 0.14)
+		var radial := Vector3(cos(angle), 0, sin(angle))
+		var side := Vector3(-radial.z, 0, radial.x)
+		var reach: float = _rng.randf_range(0.85, 1.05)
+		var rise: float = _rng.randf_range(0.18, 0.34)
+		var root: Vector3 = crown + radial * 0.04
+		var control: Vector3 = root + radial * reach * 0.42 + Vector3.UP * rise * 1.6
+		var tip: Vector3 = root + radial * reach - Vector3.UP * _rng.randf_range(0.15, 0.4)
+		var frond_color: Color = _shade(leaf_color, _rng.randf_range(-0.08, 0.06), 0.10)
+		_frond(root, control, tip, radial, side, reach, 13, 0.42, frond_color, 0.016, 0.07)
+	# Báculos: frondas nuevas enrolladas en espiral, de pie en el centro.
+	for curl in 3:
+		var angle: float = curl * TAU / 3.0 + 0.5
+		var lean := Vector3(cos(angle), 0.0, sin(angle))
+		var base: Vector3 = crown + lean * 0.03
+		var top: Vector3 = base + lean * 0.05 + Vector3.UP * 0.2
+		_stem(base, top, 0.018, Color(0.45, 0.42, 0.22), 1)
+		var previous_curl := top
+		for k in range(1, 6):
+			var a: float = k * 1.1
+			var point := top + (lean * sin(a) + Vector3.UP * (1.0 - cos(a)) * 0.4) * 0.055 * (1.0 - k * 0.12)
+			_stem(previous_curl, point, 0.016, Color(0.45, 0.42, 0.22), 1)
+			previous_curl = point
+
+
+## Heliconia: matojo de hojas en pala sobre peciolos largos, erguidas y abiertas en abanico, con
+## dos o tres inflorescencias de brácteas rojas alternas en zigzag (pinzas de langosta).
+func _heliconia() -> void:
+	var leaf_color := Color(0.26, 0.47, 0.17)
+	_canopy_center = Vector3(0.0, 1.05, 0.0)
+	_canopy_size = Vector3(0.75, 0.75, 0.75)
+	_volume_strength = 0.3
+	_occlusion = 0.3
+	var leaves: int = 8
+	for leaf in leaves:
+		var angle: float = leaf * 2.399963 + _rng.randf_range(-0.2, 0.2)
+		var radial := Vector3(cos(angle), 0.0, sin(angle))
+		var age: float = float(leaf) / float(leaves - 1)
+		var root: Vector3 = radial * _rng.randf_range(0.02, 0.08)
+		var neck: Vector3 = root + radial * lerpf(0.22, 0.08, age) + Vector3.UP * lerpf(0.78, 1.0, age) * _rng.randf_range(0.9, 1.1)
+		var color: Color = _shade(leaf_color, lerpf(-0.06, 0.08, age) + _rng.randf_range(-0.03, 0.03), 0.08)
+		_stem(root, root.lerp(neck, 0.5), 0.034, color.darkened(0.15), 3)
+		_stem(root.lerp(neck, 0.5), neck, 0.026, color.darkened(0.1), 3)
+		var length: float = _rng.randf_range(0.68, 0.86)
+		# Las viejas se abren más y doblan la punta; las nuevas suben casi rectas.
+		var direction: Vector3 = (radial * lerpf(0.95, 0.35, age) + Vector3.UP * lerpf(0.55, 1.0, age)).normalized()
+		var tip: Vector3 = neck + direction * length - Vector3.UP * length * lerpf(0.35, 0.05, age)
+		var mid: Vector3 = neck + direction * length * 0.55 + Vector3.UP * length * 0.08
+		var facing: Vector3 = (Vector3.UP * 0.6 + radial).normalized().rotated(direction, _rng.randf_range(-0.6, 0.6))
+		_leaf(neck, mid, tip, _rng.randf_range(0.24, 0.3), color, leaf % 2 == 0, facing, -1, 4,
+			PART_LEAF, PROFILE_PADDLE)
+	# Inflorescencias al final, para no mover las hojas.
+	for spike in 3:
+		var lean := Vector3(cos(spike * 2.1 + 0.4), 0.0, sin(spike * 2.1 + 0.4))
+		var base := lean * 0.05
+		var top: Vector3 = base + lean * 0.12 + Vector3.UP * _rng.randf_range(1.05, 1.3)
+		_stem(base, top, 0.02, Color(0.42, 0.5, 0.2), 2, PART_FLOWER)
+		var side := lean.cross(Vector3.UP).normalized()
+		var bracts: int = 6
+		for b in bracts:
+			var t: float = 0.62 + 0.36 * float(b) / bracts
+			var at: Vector3 = base.lerp(top, t)
+			var out: Vector3 = side * (1.0 if b % 2 == 0 else -1.0)
+			var size: float = lerpf(0.22, 0.12, float(b) / bracts)
+			var red: Color = BRACT_RED[_rng.randi() % BRACT_RED.size()]
+			var end: Vector3 = at + out * size + Vector3.UP * size * 0.55
+			_leaf(at, at + out * size * 0.45 - Vector3.UP * size * 0.1, end, size * 0.55, red,
+				true, (Vector3.UP + lean * 0.3).normalized(), 3 if b < 3 else 1, 2, PART_FLOWER)
+			# Quilla amarilla en la punta de la bráctea.
+			_leaf(end - out * size * 0.25, end + Vector3.UP * size * 0.12, end + out * size * 0.12 + Vector3.UP * size * 0.2,
+				size * 0.22, Color(0.98, 0.78, 0.2), true, Vector3.UP, 1, 0, PART_FLOWER)
+
+
+## Oreja de elefante: pocas hojas acorazonadas muy grandes, colgando de peciolos largos que salen
+## de la base; las nuevas, más claras y erguidas en el centro.
+func _elephant_ear() -> void:
+	var leaf_color := Color(0.2, 0.4, 0.14)
+	_canopy_center = Vector3(0.0, 0.55, 0.0)
+	_canopy_size = Vector3(0.8, 0.5, 0.8)
+	_volume_strength = 0.3
+	_occlusion = 0.28
+	var leaves: int = 7
+	for leaf in leaves:
+		var angle: float = leaf * 2.399963 + _rng.randf_range(-0.25, 0.25)
+		var radial := Vector3(cos(angle), 0.0, sin(angle))
+		var age: float = float(leaf) / float(leaves - 1)
+		var root: Vector3 = radial * 0.03
+		var neck: Vector3 = root + radial * lerpf(0.42, 0.12, age) + Vector3.UP * lerpf(0.62, 0.92, age)
+		var color: Color = _shade(leaf_color, lerpf(-0.04, 0.12, age) + _rng.randf_range(-0.03, 0.03), 0.08)
+		var arch: Vector3 = root.lerp(neck, 0.5) + Vector3.UP * 0.08 - radial * 0.05
+		_stem(root, arch, 0.026, color.lightened(0.15), 3)
+		_stem(arch, neck, 0.02, color.lightened(0.18), 3)
+		# La lámina cuelga del peciolo hacia fuera: la punta abajo.
+		var length: float = _rng.randf_range(0.62, 0.78)
+		var direction: Vector3 = (radial * lerpf(0.75, 0.55, age) - Vector3.UP * lerpf(0.65, 0.2, age)).normalized()
+		var tip: Vector3 = neck + direction * length
+		var mid: Vector3 = neck + direction * length * 0.5 + Vector3.UP * length * 0.12
+		var facing: Vector3 = (Vector3.UP + radial * 0.6).normalized()
+		_leaf(neck, mid, tip, length * _rng.randf_range(0.82, 0.92), color, leaf % 2 == 1, facing, -1, 4,
+			PART_LEAF, PROFILE_HEART)
 
 
 ## Mata redonda: una copa de varios bultos (lóbulos) y no una cúpula perfecta, con tallos leñosos
@@ -1362,7 +1526,7 @@ func _append_leaf(leaf: Dictionary, lod: int) -> void:
 		var center := _curve(leaf.a, leaf.b, leaf.c, t)
 		var tangent: Vector3 = ((leaf.b - leaf.a) * (1.0 - t) + (leaf.c - leaf.b) * t).normalized()
 		var row_normal: Vector3 = side.cross(tangent).normalized()
-		var profile: float = 0.13 + sin(PI * pow(t, 0.80)) * 0.87
+		var profile: float = _profile(leaf.profile, t)
 		for column in columns:
 			var u: float = float(column) / (columns - 1)
 			var width: float = leaf.width * width_gain * profile
@@ -1382,6 +1546,16 @@ func _append_leaf(leaf: Dictionary, lod: int) -> void:
 		_triangle(last + column, base + segments * columns, last + column + 1)
 	_leaf_normals(base, first_index)
 	_volume_normals(base, first_index)
+
+
+## Ancho relativo de la hoja en t (0 en el arranque, 1 en la punta).
+static func _profile(kind: int, t: float) -> float:
+	match kind:
+		PROFILE_PADDLE:
+			return 0.3 + 0.7 * pow(sin(PI * pow(t, 0.85)), 0.35)
+		PROFILE_HEART:
+			return lerpf(0.82, 1.0, t / 0.3) if t < 0.3 else pow((1.0 - t) / 0.7, 0.8)
+	return 0.13 + sin(PI * pow(t, 0.80)) * 0.87
 
 
 func _leaf_normals(first_vertex: int, first_index: int) -> void:
@@ -1459,9 +1633,12 @@ func _append_stem(stem: Dictionary, lod: int) -> void:
 		return
 	# Las ramitas finas no necesitan cuatro caras ni de cerca.
 	var sides: int = 4 if lod == 0 and stem.width >= 0.008 else 3
+	if stem.sides > 0:
+		sides = maxi(stem.sides - lod, 3)
 	for ring in 2:
 		var center: Vector3 = stem.a if ring == 0 else stem.b
-		var radius: float = stem.width * (0.5 if ring == 0 else 0.30)
+		var tip_radius: float = 0.30 if stem.taper < 0.0 else 0.5 * stem.taper
+		var radius: float = stem.width * (0.5 if ring == 0 else tip_radius)
 		for face in sides:
 			var angle: float = TAU * face / sides
 			var n: Vector3 = side * cos(angle) + normal * sin(angle)

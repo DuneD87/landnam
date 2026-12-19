@@ -44,6 +44,10 @@ const SPECIES := {
 	"olive": {"lobes": 10},
 	"apple": {"lobes": 10},
 	"almond": {"lobes": 10},
+	# Jungla: copas grandes. La ceiba es una sombrilla plana (matas a lo ancho, no por pisos).
+	"kapok": {"lobes": 18, "flatten": 0.7},
+	"mahogany": {"lobes": 16},
+	"cecropia": {"lobes": 8},
 }
 
 const _SKY_DIRS_ELEVATION := [90.0, 60.0, 30.0]

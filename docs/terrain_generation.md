@@ -27,6 +27,11 @@ suelo habitual entre 160 y 285 m de cota. En los solapamientos domina el basalto
 Las plantas regionales usan `region` en la configuración del generador. La vegetación
 habitual cede el sitio en los núcleos. Las especies de ribera se mantienen en
 la jungla. Los helechos y plantas de hoja ancha tropicales usan una siembra única.
+La jungla tiene un dosel cerrado de caobas con ceibas emergentes, lianas colgando de las ramas
+y enredaderas por los fustes, manchas de yarumos blanquecinos, palmeras solo en la orilla,
+helechos arborescentes, heliconias y orejas de elefante por debajo, y clapas de hierba
+verde amarillenta que llega a la cintura ([árboles](trees.md#jungla),
+[sotobosque](understory.md#jungla), [hierba](grass_lods.md#hierba-alta-de-la-jungla)).
 El terreno calcula los pesos por vértice, con los materiales de barro vegetal y
 roca angulosa. El mapa, el minimapa y el impostor usan el mismo shader compartido
 de regiones.

@@ -14,6 +14,8 @@ func _run() -> void:
 	var vegetation: Dictionary = config.data.vegetation_settings
 	var planet := Planet.new(VoxelLodTerrain.new())
 	planet.radius = 30000.0
+	# Con el clima real: la hierba de la jungla solo se registra si hay regiones.
+	planet.climate = ClimateField.new(config.data.climate_settings, planet.radius)
 	var items: int = 0
 	var cfg: Dictionary = {}
 	var bands_by_scene := {}
@@ -35,9 +37,9 @@ func _run() -> void:
 		items += 1
 	await _check_generator_cache(vegetation)
 	Settings.set_value("graphics/grass_distance", distance_setting)
-	_check(bands_by_scene.size() == 4, "Cuatro variantes de hierba")
-	_check(planet._next_library_id == 12, "Registradas las 12 bandas")
-	_check(planet.item_transparent_materials.size() == 12, "Cada banda recibe luz y viento")
+	_check(bands_by_scene.size() == 5, "Cinco variantes de hierba (con la alta de la jungla)")
+	_check(planet._next_library_id == 15, "Registradas las 15 bandas")
+	_check(planet.item_transparent_materials.size() == 15, "Cada banda recibe luz y viento")
 	var morph_end: Array = cfg.lod_morph_end_m
 	for id in planet._next_library_id:
 		var item = planet.voxel_instancer.library.get_item(id)

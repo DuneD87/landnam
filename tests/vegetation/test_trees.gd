@@ -5,6 +5,7 @@ extends Node
 ##   godot --headless --path . res://tests/vegetation/test_trees.tscn
 
 ## Presupuesto de triángulos por LOD (el pino, la especie más cargada, ronda 10,4k en LOD0).
+const Presets = preload("res://tools/vegetation/tree_presets.gd")
 const MAX_TRIANGLES := [11000, 4000, 1400, 500]
 
 var _failures := 0
@@ -24,8 +25,9 @@ func _run() -> void:
 			tree_items.append(item)
 	# Nueve templados (pinos, olivos, manzanos, almendros) y siete del bioma nevado (tres piceas, un
 	# pino y dos abedules en la taiga, y la picea enana de la línea de árboles), más un abedul de
-	# ribera, cuatro palmeras y cuatro árboles para la jungla.
-	_check(tree_items.size() == 25, "Veinticinco entradas de árboles con LOD")
+	# ribera, cuatro palmeras y ocho entradas para la jungla (dos palmeras de orilla, dos caobas
+	# del dosel, dos ceibas emergentes y dos yarumos).
+	_check(tree_items.size() == 29, "Veintinueve entradas de árboles con LOD")
 
 	for item in tree_items:
 		var scene_name: String = str(item.scene).get_file().get_basename()
@@ -46,8 +48,10 @@ func _run() -> void:
 			var atlas: Texture2D = load(TreeOctaImpostor.atlas_paths(scene_name)[0])
 			_check(atlas.get_width() == TreeOctaImpostor.FRAMES * TreeOctaImpostor.FRAME_PX,
 				scene_name + ": atlas de %d vistas de %d px" % [TreeOctaImpostor.FRAMES, TreeOctaImpostor.FRAME_PX])
-		if not palm:
+		if not palm and Presets.is_deciduous(scene_name):
 			_check_seasons(scene_name, tree)
+		elif not palm:
+			_check_evergreen(scene_name, tree)
 		_check(tree.get_collision_height() >= 1.0 and tree.get_collision_radius() > 0.05,
 			scene_name + ": cilindro de colisión del tronco")
 		root.free()
@@ -57,7 +61,16 @@ func _run() -> void:
 	get_tree().quit(1 if _failures > 0 else 0)
 
 
-## Todos los árboles Branching son caducos: follaje y corteza marcados y atlas sin hoja del
+## Los perennes de la jungla (ceiba, caoba y yarumo) no cambian con las estaciones ni llevan atlas sin hoja.
+func _check_evergreen(scene_name: String, tree: Tree3D) -> void:
+	var foliage := tree.twig_materials[0] as ShaderMaterial
+	var bark := tree.material_trunk as ShaderMaterial
+	_check(foliage != null and foliage.get_shader_parameter("deciduous") != true, scene_name + ": follaje perenne")
+	_check(bark != null and bark.get_shader_parameter("deciduous") != true, scene_name + ": corteza de perenne")
+	_check(not TreeOctaImpostor.has_atlases(scene_name, true), scene_name + ": sin atlas de invierno")
+
+
+## Los árboles Branching caducos (todos salvo los de la jungla): follaje y corteza marcados y atlas sin hoja del
 ## impostor (con mipmaps, como el normal: sin ellos el bosque lejano parpadea en invierno).
 func _check_seasons(scene_name: String, tree: Tree3D) -> void:
 	var foliage := tree.twig_materials[0] as ShaderMaterial

@@ -1,6 +1,7 @@
 # Árboles
 
-Pinos, olivos, manzanos y almendros salen del generador **Branching** de la extensión
+Pinos, olivos, manzanos, almendros, piceas, abedules y los árboles de la jungla (ceibas, caobas y
+yarumos, [más abajo](#jungla)) salen del generador **Branching** de la extensión
 Tree3D (repositorio `~/ProceduralPlanetItems`, `src/BranchingTree.cpp`). Las palmeras siguen
 con el generador de palmera de Tree3D, pero comparten con ellos shaders, relevos de LOD,
 impostor octaédrico y bandas lejanas ([Palmeras](#palmeras)).
@@ -22,6 +23,34 @@ Tree3D con `shape = 3`. Sustituye a proctree, que bifurcaba siempre en dos con t
   normales se mezclan con las de un elipsoide que envuelve la copa (`branch_crown_normal`).
 - **LODs** del mismo esqueleto: menos lados y anillos, ramas finas fuera, y menos tarjetas
   pero más grandes (1 / 0,5 / 0,26 / 0,14 de las tarjetas).
+- **Contrafuertes** (`branch_buttress`, 0 por defecto): el ensanche de la raíz se concentra en un
+  tablón fino por lóbulo (`branch_root_lobes`), con alcance (×0,55-1,15) y altura (×0,6-1,1)
+  distintos en cada uno; entre tablones queda el tronco casi limpio. La falda hasta
+  `branch_flare_height` × 1,1 va en un tubo aparte con 10 / 5 / 3 / 2 lados por tablón según el LOD
+  y 12 / 6 / 3 / 2 anillos; su último anillo se apoya en el polígono del tronco de encima, sin
+  rendijas. Normales de la superficie real (las aletas se iluminan de lado), no las radiales.
+- **Separación de anillos** (`branch_ring_spacing`, 1 por defecto): multiplica la de la madera. Va
+  en metros sin escalar, así que en los árboles grandes de ramas largas y rectas se gastaban miles
+  de triángulos en anillos que no doblan nada.
+- **Lianas y enredaderas** (`branch_lianas` y `branch_climbers`, 0 por defecto), con su propio
+  generador aleatorio y añadidas después de calcular la copa, así que el resto del árbol no cambia:
+  - Las lianas cuelgan de las ramas principales, entre el 30 y el 85 % de su largo
+    (`branch_liana_length` es el largo máximo como fracción de la altura). Salen de lado y caen con
+    una S suave.
+  - Las que bajan de 0,8 m se clavan en el suelo y su peso de viento baja a 0 abajo.
+  - Una de cada tres hace un bucle hasta otra rama. Su comba queda por encima del 45 % de la base
+    de la copa.
+  - Las enredaderas suben rectas por el hueco entre dos contrafuertes y luego dan vueltas al fuste
+    (paso de 2,5-4 m sin escalar) hasta la base de la copa.
+  - Las dos llevan tarjetas de hoja: `branch_vine_leaves` por metro, de `branch_vine_leaf_size` m.
+    Usan su propio "fuera" (horizontal en las lianas, radial al fuste en las enredaderas) en vez de
+    la normal de la copa, que debajo de ella mira al suelo.
+  - Tubos de 4 / 3 lados en LOD0 / LOD1, con anillos cada 0,8 m en las colgantes, 0,5 m en los
+    bucles y 0,45 m en las enredaderas, y el doble en LOD1. Desde LOD2 no se dibujan: son más finas
+    que un píxel. Sus hojas siguen en todos los LODs y en el impostor.
+  - Grosor: `branch_liana_radius`, sin pasar del 90 % de la rama de la que cuelgan.
+- Con los parámetros nuevos a su valor por defecto la malla es idéntica a la de antes (comprobado
+  con un hash de vértices, colores e índices de los 14 árboles del resto de biomas).
 
 Datos horneados por vértice (los leen `tree_bark`, `tree_foliage` y `tree_wind`):
 
@@ -89,6 +118,7 @@ aumentan el ancho de la copa y el diámetro del tronco.
 | Taiga | Piceas de 17 a 35 m según la variante y pinos de 17 a 26 m |
 | Abedulares | Abedules de 11 a 18 m |
 | Límite del bosque | Piceas de 2,8 a 5,5 m |
+| Jungla | Yarumos de 15 a 24 m, caobas de 22 a 34 m, ceibas de 38 a 52 m y palmeras de orilla de 10 a 23 m |
 
 ## Distribución
 
@@ -113,6 +143,64 @@ El recorte alfa conserva más bordes de las hojas sin añadir geometría. Con fo
 completo, el umbral se multiplica por 0,76 en la malla y por 0,86 en el impostor.
 Las tarjetas sin hoja y la sombra de las ramas desnudas conservan el umbral original.
 Las palmeras usan el mismo `tree_foliage` con su textura de fronda (umbral 0,5).
+
+## Jungla
+
+Bosque amazónico en las regiones `jungle` ([terrain_generation.md](terrain_generation.md)), por
+pisos:
+
+- **Dosel**: `mahogany_01` y `mahogany_02` (caoba).
+  - Fuste alto y limpio, con musgo y contrafuertes cortos (`buttress` 0,6).
+  - La copa empieza a 2/3 de la altura. Es ancha y plana, de hoja pinnada brillante y oscura
+    (`twig_mahogany.png`), con las hojas en racimos al final de las ramas (`leaf_start` 0,5).
+  - Seis lianas y dos enredaderas.
+  - `jungle_canopy`, 0,0017 árboles/m² por variante desde 10 m sobre el mar: con copas de ~20 m
+    de ancho el dosel queda cerrado. Sustituyen a los olivos que había de forma provisional.
+- **Emergentes**: `kapok_01` y `kapok_02` (ceiba), fuste recto, liso y gris, tablones de raíz de
+  hasta ~6 m (`buttress` 0,85, `root_flare` 4, seis o cinco tablones) y copa en sombrilla ancha y
+  plana muy por encima del dosel, de hoja oscura (`albedo_tint` 0,6 / 0,74 / 0,58). Lleva nueve
+  (siete) lianas largas y dos enredaderas. `jungle_emergent`, 0,00011/m² por variante (unas dos
+  por hectárea), pendiente hasta 22°.
+- **Yarumo** (cecropia), `cecropia_01` y `cecropia_02`: el pionero de los claros.
+  - Fuste delgado, blanquecino y anillado, sin ramas hasta el 60 % de la altura.
+  - Seis o siete ramas en candelabro que se curvan hacia el cielo (`l1_gravity` 1,5). En cada
+    punta lleva una roseta de hojas peltadas en estrella con el envés plateado
+    (`twig_cecropia.png`).
+  - Copa abierta: se ve el cielo entre las rosetas.
+  - Sin lianas.
+  - Generador `jungle_cecropia`: 0,0016/m² por variante en manchas de ruido (frecuencia 0,012),
+    desde 4 m sobre el mar.
+- **Palmeras**: solo en la orilla, entre 1 y 14 m sobre el mar (`jungle_palms`, 0,003/m² por
+  variante); el perfil costero es suave y la franja de cota es una franja de costa.
+- **Perennes**: `deciduous` falso en follaje y corteza; no tienen atlas de invierno.
+- **Madera al talarlos**:
+
+  | Árbol | Vida | Madera |
+  |---|---:|---:|
+  | Ceiba | 250 | 10-16 |
+  | Caoba | 160 | 6-10 |
+  | Yarumo | 90 | 3-6 |
+
+- Diseñados a 16, 13 y 12 m y escalados por `height_m`. El generador cuenta los anillos en metros
+  sin escalar.
+- La ceiba lleva `ring_spacing` 2,4 para que quepan las lianas: la madera de las ramas finas era la
+  mayor parte de sus triángulos.
+- Triángulos por LOD, dentro del presupuesto de `test_trees`:
+
+  | Árbol | LOD0 | LOD1 | LOD2 | LOD3 |
+  |---|---:|---:|---:|---:|
+  | Ceiba | ~10 500 | 3 650 | 1 150 | 440 |
+  | Caoba | 8 100-9 600 | 3 000-3 400 | 1 050-1 250 | 420-450 |
+  | Yarumo | ~2 400 | 950 | 290 | 80 |
+- Ramitas pintadas por código (`tools/vegetation/paint_tropical_twigs.gd`, como
+  `paint_cold_twigs.gd`):
+  - ceiba: hojas palmeadas de 5-7 folíolos en ramos;
+  - caoba: hojas pinnadas;
+  - yarumo: roseta de hojas peltadas de 8-10 lóbulos, escorzadas, con el haz oscuro y el envés
+    plateado en las que cuelgan.
+
+  Después, `fill_transparent_color.py`.
+- `tree_designer` añade una toma de la base de cerca para las especies con contrafuertes.
 
 ## LODs y relevo al impostor
 
@@ -551,5 +639,8 @@ movido; los tres deben ser 0. `EVENTS` lista los cuerpos que el instancer crea y
 ## Texturas de corteza
 
 CC0 de Poly Haven (polyhaven.com), 1k, color, normal (OpenGL) y rugosidad: `pine_bark`
-(pino), `tree_bark_03` (olivo), `trident_maple_bark` (manzano) y `jolcham_oak_bark_01`
-(almendro), en `textures/planet/vegetation/tree/trunk/bark_<especie>_*.jpg`.
+(pino), `tree_bark_03` (olivo), `trident_maple_bark` (manzano), `jolcham_oak_bark_01`
+(almendro), `chinese_hackberry_bark` (ceiba) y `japanese_hackberry_bark` (caoba), en
+`textures/planet/vegetation/tree/trunk/bark_<especie>_*.jpg`. La del yarumo
+(`bark_cecropia_*`) sale de la de la ceiba con `tools/vegetation/make_cecropia_bark.py`:
+la aclara, alisa el relieve y le suma nueve anillos ondulados por repetición.

@@ -115,9 +115,21 @@ pradera calva. Las variantes amarilla y verde-amarilla mantienen sus densidades:
 la hierba principal de sus biomas. En el planeta real las máscaras de bioma
 (`noise_graph`) se aplican además del ruido.
 
+### Hierba alta de la jungla
+
+`low_poly_grass_jungle.tscn` es la misma malla con un gradiente verde amarillento
+(raíz `(0,26, 0,34, 0,10)`, punta `(0,70, 0,76, 0,30)`). La siembran `jungle_grass`
+(bandas 0 y 1, 1,3 /m² dentro de las manchas) y `jungle_grass_far` (banda 2,
+0,8 /m²), solo en las regiones `jungle` (`"region": "jungle"`). Escala 1,7-2,2: la
+mayoría de las puntas de la malla quedan entre 0,4 y 0,6 m, así que la mata típica
+llega a la cintura (~1-1,1 m) y alguna hoja pasa de 1,5 m; la verde normal (0,75-2,0)
+se queda por debajo de la rodilla de media. Manchas más marcadas que las del prado
+(frecuencia 0,03, `threshold` −0,1, `falloff` 0,25: ~40 % del suelo, clapas de
+15-30 m), con la misma semilla en las dos capas.
+
 ## Modelo, paleta e iluminación
 
-Los cuatro materiales de `low_poly_grass*.tscn` tienen su propio gradiente en
+Los cinco materiales de `low_poly_grass*.tscn` tienen su propio gradiente en
 sRGB. La raíz se mezcla al 52 % con el tono de suelo de cada variante. Entre
 28 y 105 m se suavizan las normales y se aproxima el color al suelo antes de
 aplicar el cambio estacional. Las mallas fuente permanecen intactas. El juego

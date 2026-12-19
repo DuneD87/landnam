@@ -2171,9 +2171,9 @@
 				"name": "jungle_canopy",
 				"region": "jungle",
 				"emit_mode": "EMIT_FROM_FACES",
-				"density": 0.005,
+				"density": 0.0017,
 				"lod_density_falloff": 1.0,
-				"min_height": -33,
+				"min_height": -40,
 				"max_height": 280,
 				"max_slope_degrees": 34,
 				"offset_along_normal": -0.42,
@@ -2194,10 +2194,10 @@
 				"name": "jungle_palms",
 				"region": "jungle",
 				"emit_mode": "EMIT_FROM_FACES",
-				"density": 0.0021,
+				"density": 0.003,
 				"lod_density_falloff": 1.0,
-				"min_height": -38,
-				"max_height": 230,
+				"min_height": -49,
+				"max_height": -36,
 				"max_slope_degrees": 30,
 				"offset_along_normal": -0.24,
 				"min_scale": 1,
@@ -2218,7 +2218,7 @@
 				"noise": {"frequency": 0.045, "octaves": 2, "dimension": "3D", "seed": 1201, "on_scale": 0.2},
 				"region": "jungle",
 				"emit_mode": "EMIT_FROM_FACES",
-				"density": 0.085,
+				"density": 0.11,
 				"lod_density_falloff": 1.0,
 				"min_height": -38,
 				"max_height": 275,
@@ -2241,7 +2241,7 @@
 				"noise": {"frequency": 0.06, "octaves": 2, "dimension": "3D", "seed": 1207, "on_scale": 0.2},
 				"region": "jungle",
 				"emit_mode": "EMIT_FROM_FACES",
-				"density": 0.14,
+				"density": 0.17,
 				"lod_density_falloff": 1.0,
 				"min_height": -39,
 				"max_height": 245,
@@ -2258,6 +2258,125 @@
 					"search_distance": 1.0,
 					"samples": 4
 				}
+			},
+			{
+				"name": "jungle_emergent",
+				"region": "jungle",
+				"emit_mode": "EMIT_FROM_FACES",
+				"density": 0.00011,
+				"lod_density_falloff": 1.0,
+				"min_height": -30,
+				"max_height": 200,
+				"max_slope_degrees": 22,
+				"offset_along_normal": -0.6,
+				"min_scale": 1,
+				"max_scale": 1,
+				"noise_graph": "surface_graph_path",
+				"climate": {"max": 40, "soft": 2.0},
+				"trail_clearance": 6.0,
+				"snap_to_sdf": {"search_distance": 5.0, "samples": 8}
+			},
+			{
+				"name": "jungle_cecropia",
+				"noise": {"frequency": 0.012, "octaves": 2, "dimension": "3D", "seed": 1229, "threshold": -0.2, "falloff": 0.3},
+				"region": "jungle",
+				"emit_mode": "EMIT_FROM_FACES",
+				"density": 0.0016,
+				"lod_density_falloff": 1.0,
+				"min_height": -46,
+				"max_height": 220,
+				"max_slope_degrees": 30,
+				"offset_along_normal": -0.3,
+				"min_scale": 1,
+				"max_scale": 1,
+				"noise_graph": "surface_graph_path",
+				"climate": {"max": 40, "soft": 2.0},
+				"trail_clearance": 4.0,
+				"snap_to_sdf": {"search_distance": 5.0, "samples": 8}
+			},
+			{
+				"name": "jungle_tree_ferns",
+				"noise": {"frequency": 0.03, "octaves": 2, "dimension": "3D", "seed": 1211, "on_scale": 0.2},
+				"region": "jungle",
+				"emit_mode": "EMIT_FROM_FACES",
+				"density": 0.012,
+				"lod_density_falloff": 1.0,
+				"min_height": -38,
+				"max_height": 260,
+				"max_slope_degrees": 32,
+				"offset_along_normal": -0.05,
+				"min_scale": 1.6,
+				"max_scale": 2.7,
+				"noise_graph": "surface_graph_path",
+				"climate": {"max": 40, "soft": 2.0},
+				"trail_clearance": 2.0,
+				"snap_to_sdf": {"search_distance": 1.0, "samples": 4}
+			},
+			{
+				"name": "jungle_heliconia",
+				"noise": {"frequency": 0.05, "octaves": 2, "dimension": "3D", "seed": 1213, "on_scale": 0.2},
+				"region": "jungle",
+				"emit_mode": "EMIT_FROM_FACES",
+				"density": 0.02,
+				"lod_density_falloff": 1.0,
+				"min_height": -39,
+				"max_height": 220,
+				"max_slope_degrees": 32,
+				"offset_along_normal": -0.04,
+				"min_scale": 1.1,
+				"max_scale": 1.6,
+				"noise_graph": "surface_graph_path",
+				"climate": {"max": 40, "soft": 2.0},
+				"snap_to_sdf": {"search_distance": 1.0, "samples": 4}
+			},
+			{
+				"name": "jungle_elephant_ear",
+				"noise": {"frequency": 0.07, "octaves": 2, "dimension": "3D", "seed": 1217, "on_scale": 0.2},
+				"region": "jungle",
+				"emit_mode": "EMIT_FROM_FACES",
+				"density": 0.025,
+				"lod_density_falloff": 1.0,
+				"min_height": -40,
+				"max_height": 200,
+				"max_slope_degrees": 30,
+				"offset_along_normal": -0.03,
+				"min_scale": 1.0,
+				"max_scale": 1.6,
+				"noise_graph": "surface_graph_path",
+				"climate": {"max": 40, "soft": 2.0},
+				"snap_to_sdf": {"search_distance": 1.0, "samples": 4}
+			},
+			{
+				"name": "jungle_grass",
+				"noise": {"frequency": 0.03, "octaves": 3, "dimension": "3D", "seed": 1223, "threshold": -0.1, "falloff": 0.25, "on_scale": 0.3},
+				"region": "jungle",
+				"emit_mode": "EMIT_FROM_FACES",
+				"density": 1.3,
+				"lod_density_falloff": 0.7,
+				"lod_scale_gain": 1.0,
+				"min_height": -45,
+				"max_height": 260,
+				"max_slope_degrees": 35,
+				"offset_along_normal": 0.0,
+				"min_scale": 1.7,
+				"max_scale": 2.2,
+				"noise_graph": "surface_graph_path",
+				"climate": {"max": 40, "soft": 2.0}
+			},
+			{
+				"name": "jungle_grass_far",
+				"noise": {"frequency": 0.03, "octaves": 3, "dimension": "3D", "seed": 1223, "threshold": -0.1, "falloff": 0.25, "on_scale": 0.3},
+				"region": "jungle",
+				"emit_mode": "EMIT_FROM_FACES",
+				"density": 0.8,
+				"lod_density_falloff": 1.0,
+				"min_height": -45,
+				"max_height": 260,
+				"max_slope_degrees": 35,
+				"min_scale": 1.7,
+				"max_scale": 2.2,
+				"noise_graph": "surface_graph_path",
+				"climate": {"max": 40, "soft": 2.0}
 			},
 			{
 				"name": "volcanic_rock",
@@ -4489,16 +4608,16 @@
 				"material_type": "WOOD"
 			},
 			{
-				"scene": "res://scenes/planet/planet_items/vegetation/trees/olive_01.tscn",
+				"scene": "res://scenes/planet/planet_items/vegetation/trees/mahogany_01.tscn",
 				"generator": [
 					"jungle_canopy"
 				],
 				"tree_lods": {},
 				"height_m": [
-					13,
-					21
+					26,
+					34
 				],
-				"wind_speed": 0.3,
+				"wind_speed": 0.24,
 				"lod_index": [
 					4.0
 				],
@@ -4506,16 +4625,84 @@
 				"material_type": "WOOD"
 			},
 			{
-				"scene": "res://scenes/planet/planet_items/vegetation/trees/olive_02.tscn",
+				"scene": "res://scenes/planet/planet_items/vegetation/trees/mahogany_02.tscn",
 				"generator": [
 					"jungle_canopy"
 				],
 				"tree_lods": {},
 				"height_m": [
-					10,
-					17
+					22,
+					30
 				],
-				"wind_speed": 0.3,
+				"wind_speed": 0.24,
+				"lod_index": [
+					4.0
+				],
+				"collision_distance_m": 200.0,
+				"material_type": "WOOD"
+			},
+			{
+				"scene": "res://scenes/planet/planet_items/vegetation/trees/cecropia_01.tscn",
+				"generator": [
+					"jungle_cecropia"
+				],
+				"tree_lods": {},
+				"height_m": [
+					18,
+					24
+				],
+				"wind_speed": 0.32,
+				"lod_index": [
+					4.0
+				],
+				"collision_distance_m": 200.0,
+				"material_type": "WOOD"
+			},
+			{
+				"scene": "res://scenes/planet/planet_items/vegetation/trees/cecropia_02.tscn",
+				"generator": [
+					"jungle_cecropia"
+				],
+				"tree_lods": {},
+				"height_m": [
+					15,
+					21
+				],
+				"wind_speed": 0.32,
+				"lod_index": [
+					4.0
+				],
+				"collision_distance_m": 200.0,
+				"material_type": "WOOD"
+			},
+			{
+				"scene": "res://scenes/planet/planet_items/vegetation/trees/kapok_01.tscn",
+				"generator": [
+					"jungle_emergent"
+				],
+				"tree_lods": {},
+				"height_m": [
+					42,
+					52
+				],
+				"wind_speed": 0.18,
+				"lod_index": [
+					4.0
+				],
+				"collision_distance_m": 200.0,
+				"material_type": "WOOD"
+			},
+			{
+				"scene": "res://scenes/planet/planet_items/vegetation/trees/kapok_02.tscn",
+				"generator": [
+					"jungle_emergent"
+				],
+				"tree_lods": {},
+				"height_m": [
+					38,
+					48
+				],
+				"wind_speed": 0.18,
 				"lod_index": [
 					4.0
 				],
@@ -4621,6 +4808,138 @@
 						64
 					]
 				}
+			},
+			{
+				"scene": "res://scenes/planet/planet_items/vegetation/understory/tree_fern.tscn",
+				"generator": [
+					"jungle_tree_ferns"
+				],
+				"wind_speed": 0.16,
+				"lod_index": [
+					0,
+					1,
+					2
+				],
+				"pickup": true,
+				"pickup_item": "plant_fiber",
+				"collision_distance_m": 12.0,
+				"instance_as_scene": false,
+				"cast_shadow": false,
+				"lod3_impostor": false,
+				"understory_lods": {
+					"single_band": true,
+					"split_m": 40,
+					"split_fade_m": 18,
+					"fade_width_m": 28,
+					"max_distance_m": 176.0,
+					"lod_morph_start_m": [
+						22,
+						48,
+						80
+					],
+					"lod_morph_end_m": [
+						32,
+						64,
+						110
+					]
+				}
+			},
+			{
+				"scene": "res://scenes/planet/planet_items/vegetation/understory/heliconia.tscn",
+				"generator": [
+					"jungle_heliconia"
+				],
+				"wind_speed": 0.16,
+				"lod_index": [
+					0,
+					1,
+					2
+				],
+				"pickup": true,
+				"pickup_item": "plant_fiber",
+				"collision_distance_m": 12.0,
+				"instance_as_scene": false,
+				"cast_shadow": false,
+				"lod3_impostor": false,
+				"understory_lods": {
+					"single_band": true,
+					"split_m": 40,
+					"split_fade_m": 18,
+					"fade_width_m": 28,
+					"max_distance_m": 176.0,
+					"lod_morph_start_m": [
+						16,
+						36,
+						60
+					],
+					"lod_morph_end_m": [
+						24,
+						50,
+						82
+					]
+				}
+			},
+			{
+				"scene": "res://scenes/planet/planet_items/vegetation/understory/elephant_ear.tscn",
+				"generator": [
+					"jungle_elephant_ear"
+				],
+				"wind_speed": 0.16,
+				"lod_index": [
+					0,
+					1,
+					2
+				],
+				"pickup": true,
+				"pickup_item": "plant_fiber",
+				"collision_distance_m": 12.0,
+				"instance_as_scene": false,
+				"cast_shadow": false,
+				"lod3_impostor": false,
+				"understory_lods": {
+					"single_band": true,
+					"split_m": 40,
+					"split_fade_m": 18,
+					"fade_width_m": 28,
+					"max_distance_m": 176.0,
+					"lod_morph_start_m": [
+						14,
+						30,
+						48
+					],
+					"lod_morph_end_m": [
+						20,
+						42,
+						64
+					]
+				}
+			},
+			{
+				"scene": "res://scenes/planet/planet_items/vegetation/grass/low_poly_grass_jungle.tscn",
+				"generator": [
+					"jungle_grass"
+				],
+				"wind_speed": 0.2,
+				"lod_index": [
+					0.0,
+					1.0
+				],
+				"instance_as_scene": false,
+				"cast_shadow": false,
+				"grass_lods": {"split_m": 40.0, "split_fade_m": 12.0, "fade_width_m": 24.0, "lod_morph_start_m": [10.0, 24.0, 46.0], "lod_morph_end_m": [16.0, 34.0, 62.0]}
+			},
+			{
+				"scene": "res://scenes/planet/planet_items/vegetation/grass/low_poly_grass_jungle.tscn",
+				"generator": [
+					"jungle_grass_far"
+				],
+				"wind_speed": 0.2,
+				"lod_index": [
+					2.0
+				],
+				"instance_as_scene": false,
+				"cast_shadow": false,
+				"grass_lods": {"fade_width_m": 24.0, "max_distance_m": 130.0, "lod_morph_start_m": [10.0, 24.0, 46.0], "lod_morph_end_m": [16.0, 34.0, 62.0]}
 			},
 			{
 				"scene": "res://scenes/planet/planet_items/rocks/basalt_01.tscn",

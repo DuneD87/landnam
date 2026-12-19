@@ -26,9 +26,98 @@ const SCENES := {
 	"spruce_03": {"species": "spruce", "seed": 47, "overrides": {"branch_height": 20.0, "branch_l1_gravity": 0.7, "branch_crown_base": 0.14}},
 	"birch_01": {"species": "birch", "seed": 7, "overrides": {}},
 	"birch_02": {"species": "birch", "seed": 23, "overrides": {"branch_crown_shape": 1, "branch_l1_length": 0.45, "branch_crown_base": 0.3, "branch_lean": 0.12, "branch_l1_count": 18, "branch_l2_count": 7}},
+	# Jungla (perennes): ceiba emergente que sobresale del dosel, caoba del dosel y yarumo
+	# (cecropia), el pionero de los claros y las orillas.
+	"kapok_01": {"species": "kapok", "seed": 17, "overrides": {}},
+	"kapok_02": {"species": "kapok", "seed": 53, "overrides": {"branch_split_count": 5, "branch_split_angle": 64.0, "branch_crown_base": 0.72, "branch_split_height": 0.73, "branch_root_lobes": 5, "branch_lianas": 7}},
+	"mahogany_01": {"species": "mahogany", "seed": 9, "overrides": {}},
+	"mahogany_02": {"species": "mahogany", "seed": 41, "overrides": {"branch_split_count": 4, "branch_crown_shape": 7, "branch_split_height": 0.58, "branch_crown_base": 0.6, "branch_lean": 0.1, "branch_l1_count": 15}},
+	"cecropia_01": {"species": "cecropia", "seed": 21, "overrides": {}},
+	"cecropia_02": {"species": "cecropia", "seed": 61, "overrides": {"branch_l1_count": 7, "branch_lean": 0.1, "branch_crown_base": 0.66}},
 }
 
 const SPECIES := {
+	# Ceiba: fuste recto, liso y gris, con tablones de raíz (buttress) de hasta ~6 m; se abre en
+	# pocos líderes muy separados y la copa es una sombrilla ancha y plana por encima del dosel,
+	# de hoja oscura y brillante. Lianas colgando de las ramas maestras y enredaderas por el fuste.
+	"kapok": {
+		"bark": "kapok", "twig": "twig_kapok.png",
+		"params": {
+			"branch_height": 16.0, "branch_trunk_radius": 0.36, "branch_trunk_taper": 0.6,
+			"branch_root_flare": 4.0, "branch_flare_height": 2.4, "branch_root_lobes": 6,
+			"branch_lobe_depth": 0.04, "branch_buttress": 0.85, "branch_gnarl": 0.02, "branch_lean": 0.03,
+			"branch_wobble": 0.03,
+			"branch_split_height": 0.7, "branch_split_count": 4, "branch_split_angle": 60.0,
+			"branch_crown_base": 0.7, "branch_crown_shape": 2,
+			"branch_l1_count": 18, "branch_l1_length": 0.4, "branch_l1_angle": 72.0, "branch_l1_angle_top": 60.0,
+			"branch_l1_gravity": 0.35, "branch_l1_radius": 0.5,
+			"branch_l2_count": 5, "branch_l2_length": 0.55, "branch_l2_angle": 50.0, "branch_l2_gravity": 0.1,
+			"branch_l2_radius": 0.55,
+			"branch_twig_count": 7, "branch_twig_angle": 40.0, "branch_leaf_size": 2.4, "branch_leaf_width": 1.0,
+			"branch_leaf_jitter": 0.25, "branch_leaf_up": 0.5, "branch_leaf_droop": 0.2, "branch_leaf_cross": 0.2,
+			"branch_leaf_start": 0.3, "branch_leaf_outward": 0.3,
+			"branch_crown_normal": 0.75, "branch_crown_ao": 0.45, "branch_bark_tile": 0.8, "branch_lod_card_boost": 1.1,
+			"branch_ring_spacing": 2.4,
+			"branch_lianas": 9, "branch_liana_length": 0.75, "branch_liana_radius": 0.06, "branch_climbers": 2,
+			"branch_vine_leaves": 1.5, "branch_vine_leaf_size": 0.8,
+		},
+		"foliage": {"albedo_tint": Color(0.6, 0.74, 0.58), "transmission_color": Color(0.5, 0.75, 0.3),
+			"deciduous": false},
+		"bark_material": {"moss_amount": 0.25, "deciduous": false},
+	},
+	# Caoba: árbol del dosel, más bajo que la ceiba; fuste alto y limpio con contrafuertes cortos
+	# y musgo, y la copa arriba, ancha y plana, en racimos de hojas al final de las ramas.
+	"mahogany": {
+		"bark": "mahogany", "twig": "twig_mahogany.png",
+		"params": {
+			"branch_height": 13.0, "branch_trunk_radius": 0.3, "branch_trunk_taper": 0.45,
+			"branch_root_flare": 2.6, "branch_flare_height": 1.3, "branch_root_lobes": 5,
+			"branch_lobe_depth": 0.06, "branch_buttress": 0.6, "branch_gnarl": 0.06, "branch_lean": 0.06,
+			"branch_wobble": 0.08,
+			"branch_split_height": 0.64, "branch_split_count": 3, "branch_split_angle": 48.0,
+			"branch_crown_base": 0.66, "branch_crown_shape": 2,
+			"branch_l1_count": 13, "branch_l1_length": 0.42, "branch_l1_angle": 74.0, "branch_l1_angle_top": 55.0,
+			"branch_l1_gravity": 0.3, "branch_l1_radius": 0.55,
+			"branch_l2_count": 6, "branch_l2_length": 0.5, "branch_l2_angle": 50.0, "branch_l2_gravity": 0.15,
+			"branch_l2_radius": 0.55,
+			"branch_twig_count": 10, "branch_twig_angle": 40.0, "branch_leaf_size": 1.6, "branch_leaf_width": 1.0,
+			"branch_leaf_jitter": 0.25, "branch_leaf_up": 0.55, "branch_leaf_droop": 0.25, "branch_leaf_cross": 0.2,
+			"branch_leaf_start": 0.5, "branch_leaf_outward": 0.35,
+			"branch_crown_normal": 0.72, "branch_crown_ao": 0.5, "branch_bark_tile": 0.65, "branch_lod_card_boost": 1.1,
+			"branch_ring_spacing": 1.5,
+			"branch_lianas": 6, "branch_liana_length": 0.7, "branch_liana_radius": 0.05, "branch_climbers": 2,
+			"branch_vine_leaves": 1.5, "branch_vine_leaf_size": 0.7,
+		},
+		"foliage": {"albedo_tint": Color(0.95, 1.0, 0.95), "transmission_color": Color(0.75, 0.95, 0.45),
+			"deciduous": false},
+		"bark_material": {"moss_amount": 0.55, "deciduous": false},
+	},
+	# Yarumo (cecropia): fuste delgado, blanquecino y anillado sin ramas hasta arriba; pocas ramas
+	# en candelabro que se curvan hacia el cielo, y en cada punta una roseta de hojas enormes en
+	# estrella, con el envés plateado. Copa abierta: se ve el cielo entre las rosetas.
+	"cecropia": {
+		"bark": "cecropia", "twig": "twig_cecropia.png",
+		"params": {
+			"branch_height": 12.0, "branch_trunk_radius": 0.15, "branch_trunk_taper": 0.55,
+			"branch_root_flare": 1.7, "branch_flare_height": 0.7, "branch_root_lobes": 5,
+			"branch_lobe_depth": 0.18, "branch_buttress": 0.0, "branch_gnarl": 0.0, "branch_lean": 0.05,
+			"branch_wobble": 0.04,
+			"branch_split_height": 1.0, "branch_split_count": 1, "branch_split_angle": 5.0,
+			"branch_crown_base": 0.6, "branch_crown_shape": 3,
+			"branch_l1_count": 6, "branch_l1_length": 0.42, "branch_l1_angle": 78.0, "branch_l1_angle_top": 55.0,
+			"branch_l1_gravity": 1.5, "branch_l1_radius": 0.6,
+			"branch_l2_count": 1, "branch_l2_length": 0.4, "branch_l2_angle": 40.0, "branch_l2_gravity": 0.9,
+			"branch_l2_radius": 0.7,
+			"branch_twig_count": 3, "branch_twig_angle": 20.0, "branch_leaf_size": 2.0, "branch_leaf_width": 1.0,
+			"branch_leaf_jitter": 0.15, "branch_leaf_up": 0.7, "branch_leaf_droop": 0.1, "branch_leaf_cross": 0.35,
+			"branch_leaf_start": 0.8, "branch_leaf_outward": 0.25,
+			"branch_crown_normal": 0.6, "branch_crown_ao": 0.35, "branch_bark_tile": 1.2, "branch_lod_card_boost": 1.15,
+			"branch_ring_spacing": 1.0, "branch_lianas": 0, "branch_climbers": 0,
+		},
+		"foliage": {"albedo_tint": Color(1.0, 1.0, 1.0), "transmission_color": Color(0.6, 0.8, 0.35),
+			"deciduous": false},
+		"bark_material": {"moss_amount": 0.12, "deciduous": false},
+	},
 	# Picea: un solo guía hasta la punta, verticilos de ramas casi horizontales desde el suelo que
 	# se levantan arriba, y ramillas colgantes (la "peineta" de la picea de Noruega).
 	"spruce": {
@@ -189,7 +278,8 @@ static func impostor_scenes() -> Array[String]:
 	return names
 
 
-## Hoja caduca: todos los árboles Branching (las palmeras son perennes). Pino y picea como un alerce (dorados en otoño, sin
+## Hoja caduca: los árboles Branching salvo los de la jungla (ceiba, caoba y yarumo, perennes como las
+## palmeras). Pino y picea como un alerce (dorados en otoño, sin
 ## acícula en invierno). El follaje cambia con las estaciones (shaders/lib/season.gdshaderinc) y
 ## el impostor lleva además el atlas sin hoja.
 static func is_deciduous(scene_name: String) -> bool:
