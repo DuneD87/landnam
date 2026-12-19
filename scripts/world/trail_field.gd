@@ -28,23 +28,34 @@ class_name TrailField extends RefCounted
 ## necesita un árbol, y cuatro veces menos de compilar por generador).
 
 const FILE_MAGIC := "GVTF"
-## 4: horneado sin cuevas, como los ríos.
-const FILE_VERSION := 4
+## 4: horneado sin cuevas, como los ríos. 5: la rasante (juego "grade"). 6: sin frenar el suavizado
+## en las laderas (TrailNetwork._smooth). 7: vados que solo cortan y extremos sueltos al suelo
+## (TrailGrade).
+const FILE_VERSION := 7
+## La cota de la rasante va en la convención de SettlementFlatten: (m sobre el radio) / GRADE_FACTOR,
+## que el nodo convierte directamente en la SDF de la senda. Lleva un temblor (el nodo lee como 0 las
+## zonas constantes) y dos téxeles del polo abren su lectura a todo el relieve.
+const GRADE_FACTOR := 1000.0
+const _GRADE_DITHER := 2.0e-6
+const _GRADE_RANGE := Vector2(-1.2, 2.2)
 ## Holgura que se suma al radio de la compuerta y al de la banda (m).
 const _MARGIN := 2.5
 
 
-## Reparte [strokes] (de TrailNetwork) en capas y las rasteriza. Devuelve el campo:
+## Reparte [strokes] (de TrailNetwork) en capas y las rasteriza. [grade] es la rasante de
+## TrailGrade.profiles ({"h", "w"} por trazo), o {} sin ella. Devuelve el campo:
 ## {"strokes", "radius", "layers", "unresolved" (trozos que no cupieron en ninguna capa),
 ##  "terrain": {"size", "rb", "dmax", "g0", "g1", "images": [{"u", "v", "d"} por capa]},
-##  "trees": igual con tree_field_size}.
-static func build(strokes: Array[PackedVector3Array], radius: float, cfg: Dictionary) -> Dictionary:
+##  "trees": igual con tree_field_size,
+##  "grade" (solo con rasante): igual con grade_field_size e imágenes [{"h", "w"} por capa]}.
+static func build(strokes: Array[PackedVector3Array], radius: float, cfg: Dictionary,
+		grade := {}) -> Dictionary:
 	var terrain_size: Vector2i = cfg.get("field_size", Vector2i(8192, 4096))
 	var tree_size: Vector2i = cfg.get("tree_field_size", Vector2i(4096, 2048))
 	var terrain := params(terrain_size, radius)
 	var trees := params(tree_size, radius)
 	var count := maxi(int(cfg.get("layers", 2)), 1)
-	var pieces := _pieces(strokes, float(cfg.get("piece_length", 400.0)), radius)
+	var pieces := _pieces(strokes, float(cfg.get("piece_length", 400.0)), radius, grade)
 	var reach := float(cfg.get("layer_reach", 2.0 * terrain.g1 + terrain.texel))
 	var layered := _color(pieces, radius, reach, count)
 	var layer_of: PackedInt32Array = layered.layer
@@ -57,8 +68,20 @@ static func build(strokes: Array[PackedVector3Array], radius: float, cfg: Dictio
 					mine.append(_tipped(pieces[k], strokes, float(group.g0) / radius))
 			images.append(_paint(mine, group.size, radius, group.rb, group.dmax))
 		group.images = images
-	return {"strokes": strokes, "radius": radius, "layers": count, "unresolved": layered.unresolved,
+	var out := {"strokes": strokes, "radius": radius, "layers": count, "unresolved": layered.unresolved,
 		"pieces": pieces.size(), "terrain": terrain, "trees": trees}
+	if not grade.is_empty():
+		var graded := params(cfg.get("grade_field_size", tree_size), radius)
+		var images: Array = []
+		for layer in count:
+			var mine: Array = []
+			for k in pieces.size():
+				if layer_of[k] == layer:
+					mine.append(pieces[k])
+			images.append(_paint_grade(mine, graded.size, radius, graded.rb))
+		graded.images = images
+		out.grade = graded
+	return out
 
 
 ## Radios de la compuerta y la banda para una imagen de [size] en un planeta de [radius]. El téxel más
@@ -75,8 +98,8 @@ static func params(size: Vector2i, radius: float) -> Dictionary:
 
 
 ## Parte los trazos en trozos de como mucho [length] m que comparten el punto del corte. Cada trozo
-## lleva su trazo y los índices de sus puntos en él (i0, i1).
-static func _pieces(strokes: Array[PackedVector3Array], length: float, radius: float) -> Array:
+## lleva su trazo y los índices de sus puntos en él (i0, i1), y con [grade] su rasante ("h", "w").
+static func _pieces(strokes: Array[PackedVector3Array], length: float, radius: float, grade := {}) -> Array:
 	var out: Array = []
 	for s in strokes.size():
 		var line := strokes[s]
@@ -85,7 +108,11 @@ static func _pieces(strokes: Array[PackedVector3Array], length: float, radius: f
 		for i in range(1, line.size()):
 			run += line[i].distance_to(line[i - 1]) * radius
 			if run >= length or i == line.size() - 1:
-				out.append({"stroke": s, "i0": start, "i1": i, "points": line.slice(start, i + 1)})
+				var piece := {"stroke": s, "i0": start, "i1": i, "points": line.slice(start, i + 1)}
+				if not grade.is_empty():
+					piece.h = (grade.h[s] as PackedFloat32Array).slice(start, i + 1)
+					piece.w = (grade.w[s] as PackedFloat32Array).slice(start, i + 1)
+				out.append(piece)
 				start = i
 				run = 0.0
 	return out
@@ -222,6 +249,11 @@ static func _split(pieces: Array, near: Array, k: int, cell: float) -> int:
 	var second := {"stroke": piece.stroke, "i0": piece.i0 + mid, "i1": piece.i1, "points": pts.slice(mid)}
 	piece.i1 = piece.i0 + mid
 	piece.points = pts.slice(0, mid + 1)
+	for c in ["h", "w"]:
+		if piece.has(c):
+			var values: PackedFloat32Array = piece[c]
+			second[c] = values.slice(mid)
+			piece[c] = values.slice(0, mid + 1)
 	var n := pieces.size()
 	pieces.append(second)
 	near.append({})
@@ -359,6 +391,130 @@ static func _paint(lines: Array, size: Vector2i, radius: float, rb: float, dmax:
 	}
 
 
+## Rasteriza la rasante de los trozos de una capa (con "h" y "w"): cada téxel a menos de [reach] m de
+## alguno lleva la cota y el peso del punto más cercano. {"h": Image RF (cota / GRADE_FACTOR), "w":
+## Image R8}. Las puntas no se recortan: la que apaga la senda es la compuerta D del juego del terreno.
+static func _paint_grade(lines: Array, size: Vector2i, radius: float, reach: float) -> Dictionary:
+	var w := size.x
+	var h := size.y
+	var best := PackedFloat32Array()
+	best.resize(w * h)
+	best.fill(1.0e20)
+	var bh := PackedFloat32Array()
+	var bw := PackedByteArray()
+	bh.resize(w * h)
+	bw.resize(w * h)
+	var cosl := PackedFloat32Array()
+	var sinl := PackedFloat32Array()
+	cosl.resize(w)
+	sinl.resize(w)
+	for x in w:
+		var lon := (float(x) / w - 0.5) * TAU
+		cosl[x] = cos(lon)
+		sinl[x] = sin(lon)
+	var row_y := PackedFloat32Array()
+	var row_st := PackedFloat32Array()
+	row_y.resize(h)
+	row_st.resize(h)
+	for y in h:
+		var yy := RiverField.inv_node_v(float(y) / h)
+		row_y[y] = yy
+		row_st[y] = sqrt(maxf(1.0 - yy * yy, 0.0))
+	var ang := reach / radius
+	for piece: Dictionary in lines:
+		var line: PackedVector3Array = piece.points
+		var heights: PackedFloat32Array = piece.h
+		var weights: PackedFloat32Array = piece.w
+		for k in line.size() - 1:
+			var a := line[k]
+			var b := line[k + 1]
+			var pa := a * radius
+			var ab := b * radius - pa
+			var ab2 := ab.length_squared()
+			var lat_a := asin(clampf(a.y, -1.0, 1.0))
+			var lat_b := asin(clampf(b.y, -1.0, 1.0))
+			var y_lo := clampi(int(floor(RiverField.node_v(sin(minf(maxf(lat_a, lat_b) + ang, PI * 0.5))) * h)), 0, h - 1)
+			var y_hi := clampi(int(ceil(RiverField.node_v(sin(maxf(minf(lat_a, lat_b) - ang, -PI * 0.5))) * h)), 0, h - 1)
+			var xa := fposmod(0.5 - atan2(a.z, a.x) / TAU, 1.0) * w
+			var xb := fposmod(0.5 - atan2(b.z, b.x) / TAU, 1.0) * w
+			if xb - xa > w * 0.5:
+				xb -= w
+			elif xa - xb > w * 0.5:
+				xb += w
+			for y in range(y_lo, y_hi + 1):
+				var st: float = row_st[y]
+				var yy: float = row_y[y]
+				var span_f := reach * w / maxf(radius * st * TAU, 1.0e-3)
+				var x_lo := 0
+				var x_hi := w - 1
+				if span_f < w * 0.5:
+					x_lo = int(floor(minf(xa, xb) - span_f))
+					x_hi = int(ceil(maxf(xa, xb) + span_f))
+				var row := y * w
+				var py := yy * radius
+				for xr in range(x_lo, x_hi + 1):
+					var xi := posmod(xr, w)
+					var vx := st * cosl[xi] * radius - pa.x
+					var vy := py - pa.y
+					var vz := -st * sinl[xi] * radius - pa.z
+					var t := 0.0
+					if ab2 > 1.0e-9:
+						t = clampf((vx * ab.x + vy * ab.y + vz * ab.z) / ab2, 0.0, 1.0)
+					var ox := ab.x * t - vx
+					var oy := ab.y * t - vy
+					var oz := ab.z * t - vz
+					var d := sqrt(ox * ox + oy * oy + oz * oz)
+					var i := row + xi
+					if d >= reach or d >= best[i]:
+						continue
+					best[i] = d
+					bh[i] = lerpf(heights[k], heights[k + 1], t) / GRADE_FACTOR
+					bw[i] = int(clampf(lerpf(weights[k], weights[k + 1], t), 0.0, 1.0) * 255.0 + 0.5)
+	# El temblor, distinto en cada téxel vecino: nunca dos iguales seguidos.
+	for y in h:
+		var row := y * w
+		for x in w:
+			var i := row + x
+			if best[i] < 1.0e19:
+				var j := (x * 7 + y * 13) % 5
+				bh[i] += _GRADE_DITHER * float(j - 2)
+				if bw[i] > 0:
+					bw[i] = maxi(bw[i] - j, 1)
+	bh[0] = _GRADE_RANGE.x
+	bh[1] = _GRADE_RANGE.y
+	return {
+		"h": Image.create_from_data(w, h, false, Image.FORMAT_RF, bh.to_byte_array()),
+		"w": Image.create_from_data(w, h, false, Image.FORMAT_R8, bw),
+	}
+
+
+## Cota de la rasante (m sobre el radio) y su peso en la dirección [up], leídos del juego "grade" como
+## los lee el grafo: de la capa con la senda más cercana. Vector2(cota, peso); peso 0 sin rasante o
+## lejos de las sendas.
+static func grade_at(field: Dictionary, up: Vector3) -> Vector2:
+	if not field.has("grade"):
+		return Vector2.ZERO
+	var terrain: Dictionary = field.terrain
+	var graded: Dictionary = field.grade
+	var uv := Vector2(fposmod(0.5 - atan2(up.z, up.x) / TAU, 1.0), RiverField.node_v(up.normalized().y))
+	var best := INF
+	var out := Vector2.ZERO
+	for k in (terrain.images as Array).size():
+		var layer: Dictionary = terrain.images[k]
+		var d := float(terrain.dmax) * (1.0 - sample(layer.d, uv))
+		if d >= float(terrain.g1):
+			continue
+		var u := float(terrain.rb) * (2.0 * sample(layer.u, uv) - 1.0)
+		var v := float(terrain.rb) * (2.0 * sample(layer.v, uv) - 1.0)
+		var gate := smoothstep(float(terrain.g1), float(terrain.g0), d)
+		var eff := sqrt(u * u + v * v) + (1.0 - gate) * 1000.0
+		if eff < best:
+			best = eff
+			var g: Dictionary = graded.images[k]
+			out = Vector2(sample(g.h, uv) * GRADE_FACTOR, sample(g.w, uv))
+	return out
+
+
 ## Distancia efectiva (m) a la senda más cercana en la dirección [up] desde el centro del planeta,
 ## leída de las imágenes del juego [group] ("terrain" o "trees") igual que la lee el grafo; INF lejos
 ## de todas. Con "trees" es lo que dibuja de lejos planet_biomes.gdshader (trail_far.gdshaderinc).
@@ -408,6 +564,18 @@ static func save_to(field: Dictionary, path: String, key: String) -> void:
 				var data := (layer[channel] as Image).get_data()
 				f.store_32(data.size())
 				f.store_buffer(data)
+	var graded: Dictionary = field.get("grade", {})
+	f.store_8(1 if not graded.is_empty() else 0)
+	if not graded.is_empty():
+		f.store_32(graded.size.x)
+		f.store_32(graded.size.y)
+		for k in ["texel", "g0", "g1", "rb", "dmax"]:
+			f.store_double(float(graded[k]))
+		for layer: Dictionary in graded.images:
+			for channel in ["h", "w"]:
+				var data := (layer[channel] as Image).get_data()
+				f.store_32(data.size())
+				f.store_buffer(data)
 	var strokes: Array = field.strokes
 	f.store_32(strokes.size())
 	for line: PackedVector3Array in strokes:
@@ -448,6 +616,23 @@ static func load_from(path: String, key: String) -> Dictionary:
 			images.append(entry)
 		group.images = images
 		out[name] = group
+	if f.get_8() != 0:
+		var size := Vector2i(f.get_32(), f.get_32())
+		var graded := {"size": size}
+		for k in ["texel", "g0", "g1", "rb", "dmax"]:
+			graded[k] = f.get_double()
+		var images: Array = []
+		for layer in out.layers:
+			var entry := {}
+			for channel in ["h", "w"]:
+				var n := f.get_32()
+				var format := Image.FORMAT_RF if channel == "h" else Image.FORMAT_R8
+				if n != size.x * size.y * (4 if channel == "h" else 1):
+					return {}
+				entry[channel] = Image.create_from_data(size.x, size.y, false, format, f.get_buffer(n))
+			images.append(entry)
+		graded.images = images
+		out.grade = graded
 	var strokes: Array[PackedVector3Array] = []
 	for s in f.get_32():
 		var n := f.get_32()

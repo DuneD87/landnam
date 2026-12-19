@@ -24,7 +24,7 @@ const FACTOR := 1.0e6
 ## shader: cambiarlas no pide trazar otra vez la red.
 const LOOK_KEYS := ["half_width", "edge_softness", "width_variation", "edge_noise_period", "dip",
 	"clearance_max_lod", "texture_index", "albedo", "edge_blend", "edge_sharpness", "fade_start", "fade_end",
-	"snow_clear", "snow_tint", "far_distance"]
+	"snow_clear", "snow_tint", "far_distance", "bench_margin", "bank_slope", "grade_reach", "grade_blend", "grade_blend_quad", "fill_slope"]
 ## Índices de parámetro de SdfSphereHeightmap: imagen, radio, factor.
 const _P_IMAGE := 0
 const _P_RADIUS := 1
@@ -60,9 +60,48 @@ static func build_field(generator: VoxelGeneratorGraph, radius: float, sea_heigh
 	var strokes: Array[PackedVector3Array] = net.strokes
 	if strokes.is_empty():
 		return {}
-	var field := TrailField.build(strokes, radius, cfg)
+	var grade := {}
+	if TrailGrade.enabled(cfg):
+		grade = _grade(strokes, generator, radius, sea_height, rivers, cfg)
+		# Donde la rasante no cabe (riscos que el relieve de 92 m no ve, laderas que no dejan bajar de
+		# la pendiente), esas celdas pasan a costar grade_reroute_penalty veces más y se traza de nuevo.
+		var penalty := PackedFloat32Array()
+		var factor := float(cfg.get("grade_reroute_penalty", 8.0))
+		for round_ in int(cfg.get("grade_reroute", 0)):
+			var bad := TrailGrade.trouble_cells(strokes, grade, size, radius, cfg)
+			if bad.is_empty():
+				break
+			if penalty.is_empty():
+				penalty.resize(size.x * size.y)
+				penalty.fill(1.0)
+			var fresh := 0
+			for c: int in bad:
+				if penalty[c] <= 1.0:
+					fresh += 1
+				penalty[c] *= factor
+			print("[trails] rasante: %d celdas donde no cabe (%d nuevas), se traza de nuevo" % [bad.size(), fresh])
+			net = TrailNetwork.build(img.get_data().to_float32_array(), size, radius, -height_range,
+				height_range * 2.0, sea_height, rivers, cfg, penalty)
+			strokes = net.strokes
+			if strokes.is_empty():
+				return {}
+			grade = _grade(strokes, generator, radius, sea_height, rivers, cfg)
+		if not grade.is_empty():
+			print("[trails] rasante: al final, %d celdas donde no cabe" % TrailGrade.trouble_cells(
+				strokes, grade, size, radius, cfg).size())
+	var field := TrailField.build(strokes, radius, cfg, grade)
 	field.stats = net.stats
 	return field
+
+
+static func _grade(strokes: Array[PackedVector3Array], generator: VoxelGenerator, radius: float,
+		sea_height: float, rivers: Dictionary, cfg: Dictionary) -> Dictionary:
+	var started := Time.get_ticks_msec()
+	var grade := TrailGrade.profiles(strokes, generator, radius, radius + sea_height, rivers, cfg)
+	var gs: Dictionary = grade.stats
+	print("[trails] rasante: %d puntos, %d cruces enganchados, %d tramos aún por encima de la pendiente, %.1f s" % [
+		int(gs.points), int(gs.contacts), int(gs.steep), (Time.get_ticks_msec() - started) / 1000.0])
+	return grade
 
 
 ## Mete en [target] (un VoxelGeneratorGraph o una VoxelGraphFunction) el juego [group] del campo
@@ -96,6 +135,8 @@ static func apply(target, field: Dictionary, group: String, cfg: Dictionary) -> 
 	if layers.size() > k:
 		push_warning("[trails] el campo trae %d capas y el grafo, %d: sobran sendas." % [layers.size(), k])
 	_set_input(functions, SPHERE_NODE, "radius", radius)
+	if group == "terrain":
+		_apply_grade(functions, field, cfg)
 
 	var half := float(cfg.get("half_width", 1.2))
 	var soft := float(cfg.get("edge_softness", 0.35))
@@ -109,6 +150,58 @@ static func apply(target, field: Dictionary, group: String, cfg: Dictionary) -> 
 		if noise != null:
 			noise.period = float(cfg.get("edge_noise_period", 30.0))
 	return true
+
+
+## La rasante del campo (su juego "grade") en los nodos trail_gh_k y trail_gw_k, o imágenes neutras
+## (peso 0: el terreno tal cual) si el campo no la trae; y la forma de la explanación: plana hasta
+## half_width + bench_margin m del eje, taludes de bank_slope y hasta grade_reach m, sin mover el
+## terreno más de h · (grade_blend + grade_blend_quad · h), con h lo que queda hasta grade_reach.
+static func _apply_grade(functions: Array, field: Dictionary, cfg: Dictionary) -> void:
+	var radius := float(field.radius)
+	var graded: Dictionary = field.get("grade", {})
+	var layers: Array = graded.get("images", [])
+	var g1 := float(field.terrain.g1)
+	var k := 0
+	while _owner(functions, "trail_gh_%d" % k) != null:
+		var h: Image
+		var w: Image
+		if k < layers.size():
+			h = layers[k].h
+			w = layers[k].w
+		else:
+			h = Image.create(4, 2, false, Image.FORMAT_RF)
+			w = Image.create(4, 2, false, Image.FORMAT_R8)
+		var fn := _owner(functions, "trail_gh_%d" % k)
+		var node := fn.find_node_by_name("trail_gh_%d" % k)
+		fn.set_node_param(node, _P_IMAGE, h)
+		fn.set_node_param(node, _P_RADIUS, radius)
+		fn.set_node_param(node, _P_FACTOR, TrailField.GRADE_FACTOR)
+		fn = _owner(functions, "trail_gw_%d" % k)
+		node = fn.find_node_by_name("trail_gw_%d" % k)
+		fn.set_node_param(node, _P_IMAGE, w)
+		fn.set_node_param(node, _P_RADIUS, radius)
+		fn.set_node_param(node, _P_FACTOR, FACTOR)
+		_set_input(functions, "trail_scale_gw_%d" % k, "b", -1.0 / FACTOR)
+		for sel in ["trail_gh_select_%d" % k, "trail_gw_select_%d" % k]:
+			var sel_fn := _owner(functions, sel)
+			if sel_fn != null:
+				sel_fn.set_node_param(sel_fn.find_node_by_name(sel), 0, g1)
+		k += 1
+	var bench := float(cfg.get("half_width", 1.2)) + float(cfg.get("bench_margin", 0.8))
+	_set_input(functions, "trail_bench", "b", bench)
+	_set_input(functions, "trail_bank", "b", float(cfg.get("bank_slope", 1.5)))
+	_set_input(functions, "trail_fill_bank", "b", float(cfg.get("fill_slope", 0.8)))
+	# Hasta grade_reach m, sin pasar de la compuerta: más allá la distancia salta a mil y la holgura
+	# caería a 0 de golpe.
+	var outer := minf(float(cfg.get("grade_reach", 20.0)), float(field.terrain.g0) - 1.0)
+	_set_input(functions, "trail_grade_blend", "b", float(cfg.get("grade_blend", 0.6)))
+	_set_input(functions, "trail_grade_blend_quad", "b", float(cfg.get("grade_blend_quad", 0.1)))
+	var room_fn := _owner(functions, "trail_grade_room")
+	if room_fn != null:
+		room_fn.set_node_default_input(room_fn.find_node_by_name("trail_grade_room"), 0, outer)
+	var sel_fn := _owner(functions, "trail_grade_select")
+	if sel_fn != null:
+		sel_fn.set_node_param(sel_fn.find_node_by_name("trail_grade_select"), 0, outer)
 
 
 ## Copia de [graph] (el grafo de densidad de un generador de vegetación) con la densidad a 0 hasta

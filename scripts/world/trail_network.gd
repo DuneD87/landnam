@@ -2,7 +2,8 @@ class_name TrailNetwork extends RefCounted
 
 ## Sendas del mundo trazadas sobre el relieve: puntos de paso repartidos por tierra firme y unidos por
 ## el camino que menos cuesta andar. La pendiente encarece cada celda, el mar no se cruza y un cauce
-## solo por un vado caro. Las sendas que se trazan después aprovechan las de antes (lo pisado cuesta
+## solo por un vado caro. Con max_grade ningún paso entre celdas sube más que eso (las laderas se
+## cruzan en diagonal o en zigzag) y climb_cost encarece cada metro de subida (ver _grid). Las sendas que se trazan después aprovechan las de antes (lo pisado cuesta
 ## reuse_factor de lo que costaba), así se juntan en troncos y ramas en vez de correr paralelas.
 ##
 ## La rejilla es el relieve horneado con bake_sphere_bumpmap (convención acos con los centros de
@@ -16,6 +17,10 @@ class_name TrailNetwork extends RefCounted
 ## Vecinos hacia delante de cada celda: con los de atrás que pone la celda vecina, la vecindad de 8.
 const _NX := [1, -1, 0, 1]
 const _NY := [0, 1, 1, 1]
+## Con max_grade, también los saltos de caballo hacia delante: 16 rumbos en vez de 8, para que una
+## senda pueda cruzar una ladera casi a nivel en más direcciones.
+const _KX := [1, -1, 2, -2]
+const _KY := [2, 2, 1, 1]
 ## Celdas que se recorre un brazo desde el cruce para saber hacia dónde sale.
 const _ARM_STEPS := 3
 ## Dos brazos de un cruce siguen de largo como una sola senda si salen a más de unos 115°.
@@ -27,9 +32,12 @@ const _FINAL_STEP := 12.0
 
 ## Traza la red. [dem] son alturas normalizadas en [height_min, height_min + height_span] (m sobre el
 ## radio), [sea_height] la altura del mar sobre el radio y [rivers] la red de Planet.get_river_network().
+## [penalty] (vacío, o uno por celda) multiplica lo que cuesta pasar por cada celda sin mover los
+## anclajes: TrailGrade.trouble_cells marca así las celdas donde la rasante no cabe.
 ## Devuelve {"strokes": Array[PackedVector3Array], "stats": {...}}.
 static func build(dem: PackedFloat32Array, size: Vector2i, radius: float, height_min: float,
-		height_span: float, sea_height: float, rivers: Dictionary, cfg: Dictionary) -> Dictionary:
+		height_span: float, sea_height: float, rivers: Dictionary, cfg: Dictionary,
+		penalty := PackedFloat32Array()) -> Dictionary:
 	var w := size.x
 	var h := size.y
 	var heights := PackedFloat32Array()
@@ -39,17 +47,24 @@ static func build(dem: PackedFloat32Array, size: Vector2i, radius: float, height
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(cfg.get("seed", 1))
 
-	var cost := _cell_costs(heights, _river_cells(rivers, w, h), w, h, radius, sea_height, cfg)
-	var astar := _grid(cost, heights, w, h, radius)
+	var ford := _river_cells(rivers, w, h)
+	var slope := _slopes(heights, w, h, radius)
+	var cost := _cell_costs(heights, slope, ford, w, h, sea_height, cfg)
+	var astar := _grid(cost, heights, ford, w, h, radius, cfg)
+	if penalty.size() == w * h:
+		for i in w * h:
+			if penalty[i] > 1.0 and astar.has_point(i):
+				astar.set_point_weight_scale(i, astar.get_point_weight_scale(i) * penalty[i])
 	var anchors := _anchors(cost, heights, w, h, radius, float(cfg.get("anchor_spacing", 3000.0)), cfg, rng)
 	var links := _links(anchors, w, h, radius, cfg, rng)
 	var trodden := PackedByteArray()
 	trodden.resize(w * h)
 	var edges := {}
-	_route(astar, cost, anchors, links, trodden, edges, cfg)
+	_route(astar, cost, anchors, links, trodden, edges, w, h, cfg)
 	var spurs := _spurs(astar, cost, heights, anchors, trodden, edges, w, h, radius, cfg, rng)
 	var adj := _adjacency(edges, w * h)
 	_drop_triangles(adj, w)
+	_join_crossings(adj, w)
 	var junctions := 0
 	var ends := 0
 	for cell: int in adj:
@@ -95,10 +110,27 @@ static func build(dem: PackedFloat32Array, size: Vector2i, radius: float, height
 		"strokes": out.size(), "junctions": junctions, "ends": ends, "km": length / 1000.0}}
 
 
+## Pendiente del relieve en cada celda (m por m, el módulo del gradiente).
+static func _slopes(heights: PackedFloat32Array, w: int, h: int, radius: float) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(w * h)
+	var dy_m := PI * radius / h
+	for y in h:
+		var dx_m := maxf(TAU * radius * sin((y + 0.5) / h * PI) / w, 1.0)
+		var row := y * w
+		var up := maxi(y - 1, 0) * w
+		var down := mini(y + 1, h - 1) * w
+		for x in w:
+			var gx := (heights[row + (x + 1) % w] - heights[row + (x + w - 1) % w]) / (2.0 * dx_m)
+			var gy := (heights[down + x] - heights[up + x]) / (2.0 * dy_m)
+			out[row + x] = sqrt(gx * gx + gy * gy)
+	return out
+
+
 ## Coste de pisar cada celda (multiplica la distancia), o 0 si no se pisa: mar, más allá de
 ## max_latitude o más empinada que max_slope.
-static func _cell_costs(heights: PackedFloat32Array, ford: PackedByteArray, w: int, h: int,
-		radius: float, sea_height: float, cfg: Dictionary) -> PackedFloat32Array:
+static func _cell_costs(heights: PackedFloat32Array, slope: PackedFloat32Array, ford: PackedByteArray,
+		w: int, h: int, sea_height: float, cfg: Dictionary) -> PackedFloat32Array:
 	var max_lat := deg_to_rad(float(cfg.get("max_latitude", 66.0)))
 	var max_slope := float(cfg.get("max_slope", 0.6))
 	var slope_cost := float(cfg.get("slope_cost", 30.0))
@@ -106,23 +138,15 @@ static func _cell_costs(heights: PackedFloat32Array, ford: PackedByteArray, w: i
 	var shore := sea_height + float(cfg.get("shore_margin", 1.5))
 	var out := PackedFloat32Array()
 	out.resize(w * h)
-	var dy_m := PI * radius / h
 	for y in h:
 		var theta := (y + 0.5) / h * PI
 		if absf(PI * 0.5 - theta) > max_lat:
 			continue
-		var dx_m := TAU * radius * sin(theta) / w
 		var row := y * w
-		var up := maxi(y - 1, 0) * w
-		var down := mini(y + 1, h - 1) * w
 		for x in w:
 			var i := row + x
-			if heights[i] <= shore:
-				continue
-			var gx := (heights[row + (x + 1) % w] - heights[row + (x + w - 1) % w]) / (2.0 * dx_m)
-			var gy := (heights[down + x] - heights[up + x]) / (2.0 * dy_m)
-			var s := sqrt(gx * gx + gy * gy)
-			if s > max_slope:
+			var s := slope[i]
+			if heights[i] <= shore or s > max_slope:
 				continue
 			out[i] = (1.0 + slope_cost * s * s) * (ford_cost if ford[i] != 0 else 1.0)
 	return out
@@ -157,9 +181,21 @@ static func _river_cells(rivers: Dictionary, w: int, h: int) -> PackedByteArray:
 	return out
 
 
-## La rejilla de AStar3D: un punto por celda pisable, a su altura, unido a sus 8 vecinas.
-static func _grid(cost: PackedFloat32Array, heights: PackedFloat32Array, w: int, h: int,
-		radius: float) -> AStar3D:
+## La rejilla de AStar3D: un punto por celda pisable, unido a sus 8 vecinas.
+##
+## Con max_grade > 0 la pendiente la mide cada arista, no la celda: dos celdas solo se unen si el
+## desnivel entre ellas no pasa de max_grade de su distancia. Una ladera fuerte se puede cruzar casi a
+## nivel pero no subir de frente, y así salen las travesías, los collados y los zigzags. Se unen también
+## los saltos de caballo (16 rumbos) si las dos celdas por las que pasan se pisan y no son cauce.
+##
+## climb_cost encarece subir y bajar: los puntos van a la altura de la celda por climb_cost, y como
+## AStar3D cuenta la distancia en 3D una arista con pendiente g cuesta √(1 + (climb_cost · g)²) veces
+## su largo. Lo que la exageración alarga en horizontal (el radio crece con la altura) se le devuelve
+## al peso del punto.
+static func _grid(cost: PackedFloat32Array, heights: PackedFloat32Array, ford: PackedByteArray, w: int,
+		h: int, radius: float, cfg: Dictionary) -> AStar3D:
+	var max_grade := float(cfg.get("max_grade", 0.0))
+	var climb := float(cfg.get("climb_cost", 0.0))
 	var astar := AStar3D.new()
 	var count := 0
 	for c in cost:
@@ -170,7 +206,13 @@ static func _grid(cost: PackedFloat32Array, heights: PackedFloat32Array, w: int,
 		for x in w:
 			var i := y * w + x
 			if cost[i] > 0.0:
-				astar.add_point(i, cell_dir(x + 0.5, y + 0.5, w, h) * (radius + heights[i]), cost[i])
+				if climb > 0.0:
+					var lift := radius + heights[i] * climb
+					astar.add_point(i, cell_dir(x + 0.5, y + 0.5, w, h) * lift, cost[i] * radius / lift)
+				else:
+					astar.add_point(i, cell_dir(x + 0.5, y + 0.5, w, h) * (radius + heights[i]), cost[i])
+	var dy_m := PI * radius / h
+	var knights := max_grade > 0.0
 	for y in h:
 		for x in w:
 			var i := y * w + x
@@ -181,9 +223,62 @@ static func _grid(cost: PackedFloat32Array, heights: PackedFloat32Array, w: int,
 				if ny >= h:
 					continue
 				var j: int = ny * w + posmod(x + _NX[k], w)
-				if cost[j] > 0.0:
+				if cost[j] > 0.0 and _climbable(heights, i, j, _NX[k], _NY[k], y, dy_m, w, h, radius, max_grade):
+					astar.connect_points(i, j)
+			if not knights:
+				continue
+			for k in 4:
+				var ny: int = y + _KY[k]
+				if ny >= h:
+					continue
+				var j: int = ny * w + posmod(x + _KX[k], w)
+				if cost[j] <= 0.0 or not _climbable(heights, i, j, _KX[k], _KY[k], y, dy_m, w, h, radius, max_grade):
+					continue
+				var mids := _knight_mids(i, _KX[k], _KY[k], w)
+				if cost[mids.x] > 0.0 and cost[mids.y] > 0.0 and ford[mids.x] == 0 and ford[mids.y] == 0:
 					astar.connect_points(i, j)
 	return astar
+
+
+## Si la arista de la celda [i] (fila [y]) a la [j], [dx] y [dy] celdas más allá, no pasa de
+## [max_grade] de pendiente (siempre, sin límite).
+static func _climbable(heights: PackedFloat32Array, i: int, j: int, dx: int, dy: int, y: int, dy_m: float,
+		w: int, h: int, radius: float, max_grade: float) -> bool:
+	if max_grade <= 0.0:
+		return true
+	var dx_m := TAU * radius * sin((y + 0.5 + dy * 0.5) / h * PI) / w
+	var run := sqrt(dx * dx * dx_m * dx_m + dy * dy * dy_m * dy_m)
+	return absf(heights[j] - heights[i]) <= max_grade * run
+
+
+## Las dos celdas por las que pasa el salto de caballo de [i] en ([dx], [dy]): las que tocan el punto
+## medio del salto.
+static func _knight_mids(i: int, dx: int, dy: int, w: int) -> Vector2i:
+	var x := i % w
+	var y := i / w
+	if absi(dy) == 2:
+		var sy := signi(dy)
+		return Vector2i((y + sy) * w + x, (y + sy) * w + posmod(x + dx, w))
+	var sx := signi(dx)
+	return Vector2i(y * w + posmod(x + sx, w), (y + dy) * w + posmod(x + sx, w))
+
+
+## Si las celdas [a] y [b] son un salto de caballo.
+static func _is_knight(a: int, b: int, w: int) -> bool:
+	var dy := absi(b / w - a / w)
+	var dx := absi(b % w - a % w)
+	dx = mini(dx, w - dx)
+	return (dx == 1 and dy == 2) or (dx == 2 and dy == 1)
+
+
+## Salto de caballo de [a] a [b] en celdas: ([dx], [dy]) con el antimeridiano en cuenta.
+static func _knight_step(a: int, b: int, w: int) -> Vector2i:
+	var dx := b % w - a % w
+	if dx > w / 2:
+		dx -= w
+	elif dx < -w / 2:
+		dx += w
+	return Vector2i(dx, b / w - a / w)
 
 
 ## Puntos de paso: una espiral de Fibonacci sobre la esfera con un punto cada [spacing] m, cada uno
@@ -285,31 +380,52 @@ static func _find(parent: PackedInt32Array, k: int) -> int:
 
 ## Traza los pares de [anchors] en orden, marcando lo pisado en [trodden] y las aristas en [edges].
 static func _route(astar: AStar3D, cost: PackedFloat32Array, anchors: PackedInt32Array,
-		links: Array[Vector2i], trodden: PackedByteArray, edges: Dictionary, cfg: Dictionary) -> void:
+		links: Array[Vector2i], trodden: PackedByteArray, edges: Dictionary, w: int, h: int, cfg: Dictionary) -> void:
 	for link in links:
-		_trace(astar, cost, anchors[link.x], anchors[link.y], trodden, edges, cfg)
+		_trace(astar, cost, anchors[link.x], anchors[link.y], trodden, edges, w, h, cfg)
 
 
 ## Traza de la celda [a] a la [b] por donde menos cuesta y lo marca en [trodden] y [edges] ({clave:
 ## true}, clave de _edge_key); lo pisado pasa a costar reuse_factor de lo que costaba. Un trazado que
 ## rodea más de max_detour veces la línea recta se descarta: no merece una senda. Devuelve si se trazó.
 static func _trace(astar: AStar3D, cost: PackedFloat32Array, a: int, b: int, trodden: PackedByteArray,
-		edges: Dictionary, cfg: Dictionary) -> bool:
-	var path := astar.get_id_path(a, b)
-	if path.size() < 2:
+		edges: Dictionary, w: int, h: int, cfg: Dictionary) -> bool:
+	var found := astar.get_id_path(a, b)
+	if found.size() < 2:
 		return false
 	var length := 0.0
-	for k in path.size() - 1:
-		length += astar.get_point_position(path[k]).distance_to(astar.get_point_position(path[k + 1]))
-	if length > float(cfg.get("max_detour", 2.2)) * astar.get_point_position(a).distance_to(astar.get_point_position(b)):
+	var prev_dir := cell_dir((found[0] % w) + 0.5, (found[0] / w) + 0.5, w, h)
+	for k in range(1, found.size()):
+		var dir := cell_dir((found[k] % w) + 0.5, (found[k] / w) + 0.5, w, h)
+		length += prev_dir.distance_to(dir)
+		prev_dir = dir
+	var ends := cell_dir((a % w) + 0.5, (a / w) + 0.5, w, h).distance_to(cell_dir((b % w) + 0.5, (b / w) + 0.5, w, h))
+	if length > float(cfg.get("max_detour", 2.2)) * ends:
 		return false
+	# Un salto de caballo pasa a dos pasos por una de las celdas que salta (la pisada, si la hay): así
+	# las sendas que se cruzan comparten celda y hacen cruce.
+	var path := PackedInt64Array([found[0]])
+	for k in range(1, found.size()):
+		var from := found[k - 1]
+		var to := found[k]
+		if _is_knight(from, to, w):
+			var step := _knight_step(from, to, w)
+			var mids := _knight_mids(from, step.x, step.y, w)
+			var mid := mids.x
+			if trodden[mids.y] != 0 and trodden[mids.x] == 0:
+				mid = mids.y
+			elif trodden[mids.x] == trodden[mids.y] and cost[mids.y] < cost[mids.x]:
+				mid = mids.y
+			path.append(mid)
+		path.append(to)
 	var reuse := float(cfg.get("reuse_factor", 0.5))
 	var n := trodden.size()
 	for k in path.size():
 		var c := path[k]
 		if trodden[c] == 0:
 			trodden[c] = 1
-			astar.set_point_weight_scale(c, cost[c] * reuse)
+			if astar.has_point(c):
+				astar.set_point_weight_scale(c, astar.get_point_weight_scale(c) * reuse)
 		if k > 0:
 			edges[_edge_key(path[k - 1], c, n)] = true
 	return true
@@ -345,7 +461,7 @@ static func _spurs(astar: AStar3D, cost: PackedFloat32Array, heights: PackedFloa
 						if dist < best_dist:
 							best_dist = dist
 							best = j
-		if best >= 0 and _trace(astar, cost, p, anchors[best], trodden, edges, cfg):
+		if best >= 0 and _trace(astar, cost, p, anchors[best], trodden, edges, w, h, cfg):
 			count += 1
 	return count
 
@@ -403,6 +519,31 @@ static func _drop_triangles(adj: Dictionary, w: int) -> void:
 						break
 			if not dropped:
 				k += 1
+
+
+## Dos diagonales pisadas que se cruzan en aspa entre cuatro celdas (dos sendas que se cruzan sin
+## compartir celda): la primera pasa a dar un codo por una de las otras dos, que queda de cruce. Sin
+## celda común no hay cruce, y las dos sendas se rasterizarían y se rasantearían cada una a su altura.
+static func _join_crossings(adj: Dictionary, w: int) -> void:
+	for a: int in adj.keys():
+		var na: Array = adj[a]
+		var k := 0
+		while k < na.size():
+			var b: int = na[k]
+			k += 1
+			if b < a or not _diagonal(a, b, w):
+				continue
+			var c := (a / w) * w + b % w
+			var d := (b / w) * w + a % w
+			if not adj.has(c) or not (adj[c] as Array).has(d):
+				continue
+			na.erase(b)
+			(adj[b] as Array).erase(a)
+			for pair in [[a, c], [c, b]]:
+				if not (adj[pair[0]] as Array).has(pair[1]):
+					adj[pair[0]].append(pair[1])
+					adj[pair[1]].append(pair[0])
+			k = 0
 
 
 static func _diagonal(a: int, b: int, w: int) -> bool:
@@ -549,6 +690,10 @@ static func _walk(adj: Dictionary, node: int, nb: int, steps: int) -> int:
 ## Suaviza un trazo sin mover sus extremos y le da un serpenteo suave; lo devuelve remuestreado a
 ## _FINAL_STEP en direcciones unitarias. La curva mínima que deja (unos 200 m de radio) es la que la
 ## imagen del campo de sendas reproduce sin error apreciable (TrailField).
+##
+## No se suaviza menos en las laderas: probado (frenar el suavizado donde la ladera pasa de max_grade),
+## la rasante salía igual y las curvas de menos de 60 m se triplicaban; en ellas el vector al eje del
+## campo se equivoca y la senda se borra a trozos.
 static func _smooth(points: PackedVector3Array, radius: float, cfg: Dictionary, noise_seed: int) -> PackedVector3Array:
 	var pins := PackedByteArray()
 	pins.resize(points.size())

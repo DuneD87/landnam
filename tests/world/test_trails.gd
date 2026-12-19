@@ -103,6 +103,7 @@ func _run() -> void:
 	_check_clearance(field)
 	_check_map_lines(field, strokes)
 	_check_network()
+	_check_grade(strokes)
 	print("TRAIL TESTS: %d failures" % failures)
 	get_tree().quit(1 if failures > 0 else 0)
 
@@ -234,6 +235,134 @@ func _check_network() -> void:
 	check(int(spurred.stats.spurs) > 0 and int(spurred.stats.junctions) > int(net.stats.junctions),
 		"los ramales añaden cruces (%d ramales, %d → %d cruces)" % [int(spurred.stats.spurs),
 		int(net.stats.junctions), int(spurred.stats.junctions)])
+
+
+## La rasante: el perfil de TrailGrade sobre un cerro no pasa de la pendiente (salvo donde topa con el
+## corte máximo), los cruces se enganchan a una cota y el grafo deja la senda plana a su cota con
+## taludes, sin tocar el terreno lejos de ella. Y la red con max_grade no sube ningún paso de más.
+func _check_grade(strokes: Array[PackedVector3Array]) -> void:
+	var cfg := {"grade_limit": 0.12, "grade_max_cut": 5.0, "grade_smooth": 20.0}
+	var line := _line(Vector2(-900, 0), Vector2(1800, 0))
+	for hill in [[25.0, false], [60.0, true]]:
+		var ground := PackedFloat32Array()
+		for p in line:
+			var x := (p * RADIUS - origin * RADIUS).dot(east)
+			# Un cerro (25 m: hasta un 14 % de pendiente; 60 m: un 34 %) con baches de un metro.
+			ground.append(150.0 + float(hill[0]) * exp(-pow(x / 150.0, 2.0)) + sin(x * 0.7))
+		var out := TrailGrade.profile(line, ground, RADIUS, -100.0, {}, cfg)
+		var h: PackedFloat32Array = out.h
+		var worst := 0.0
+		var deepest := 0.0
+		for i in range(1, line.size()):
+			var run := line[i].distance_to(line[i - 1]) * RADIUS
+			worst = maxf(worst, absf(h[i] - h[i - 1]) / run)
+			deepest = maxf(deepest, absf(h[i] - ground[i]))
+		if hill[1]:
+			# El tope (5 m) va contra el suelo suavizado: contra el de los baches, un metro más, y la cima
+			# suavizada queda algo más baja.
+			check(deepest <= 8.0 and worst > 0.13,
+				"en un cerro de %.0f m no corta ni rellena más de lo que se le deja (%.1f m) y sube más (%.3f)" % [hill[0], deepest, worst])
+		else:
+			check(worst <= 0.121 and deepest <= 6.0,
+				"en un cerro de %.0f m la rasante no pasa de la pendiente (%.3f, %.1f m de corte o relleno)" % [hill[0], worst, deepest])
+
+	var main := strokes[0]
+	var branch := strokes[1]
+	var hs: Array = []
+	for pair in [[main, 150.0], [branch, 155.0]]:
+		var flat := PackedFloat32Array()
+		flat.resize((pair[0] as PackedVector3Array).size())
+		flat.fill(pair[1])
+		hs.append(flat)
+	var two: Array[PackedVector3Array] = [main, branch]
+	var contacts := TrailGrade.pin_crossings(two, hs, RADIUS, cfg)
+	var end_h: float = (hs[1] as PackedFloat32Array)[branch.size() - 1]
+	check(contacts == 1 and absf(end_h - 150.0) < 0.1 and absf((hs[0] as PackedFloat32Array)[0] - 150.0) < 0.01,
+		"la que llega se engancha a la cota de la que pasa (%d contactos, %.2f m en la punta)" % [contacts, end_h])
+
+	# Con el suelo a 140 m: los extremos sueltos bajan a él con su rampa; la punta enganchada, no.
+	var pinned: Array = []
+	var grounds: Array = []
+	for pair in [[main, 150.0], [branch, 155.0]]:
+		var flat := PackedFloat32Array()
+		flat.resize((pair[0] as PackedVector3Array).size())
+		flat.fill(pair[1])
+		pinned.append(flat)
+		var low := flat.duplicate()
+		low.fill(140.0)
+		grounds.append(low)
+	TrailGrade.pin_crossings(two, pinned, RADIUS, cfg, grounds)
+	var p_main: PackedFloat32Array = pinned[0]
+	var p_branch: PackedFloat32Array = pinned[1]
+	var mid := p_main[p_main.size() / 2]
+	check(absf(p_main[0] - 140.0) < 0.01 and absf(p_main[p_main.size() - 1] - 140.0) < 0.01
+			and absf(p_branch[0] - 140.0) < 0.01 and absf(mid - 150.0) < 0.01
+			and absf(p_branch[branch.size() - 1] - mid) < 0.5,
+		"los extremos sueltos bajan al suelo (%.2f, %.2f), el medio y la punta enganchada no (%.2f, %.2f)" % [
+			p_main[0], p_branch[0], mid, p_branch[branch.size() - 1]])
+
+	# Un risco de 20 m bajo la rasante: su celda se marca para trazar de nuevo; la rasante lisa, no.
+	var sh := PackedFloat32Array()
+	sh.resize(main.size())
+	sh.fill(150.0)
+	var sw := sh.duplicate()
+	sw.fill(1.0)
+	var sg := sh.duplicate()
+	var spike := main.size() / 2
+	sg[spike] = 170.0
+	var trouble := TrailGrade.trouble_cells([main] as Array[PackedVector3Array], {"h": [sh], "w": [sw], "g": [sg]},
+		Vector2i(512, 256), RADIUS, cfg)
+	var smooth_trouble := TrailGrade.trouble_cells([main] as Array[PackedVector3Array], {"h": [sh], "w": [sw], "g": [sh]},
+		Vector2i(512, 256), RADIUS, cfg)
+	var spike_cell := TrailNetwork.cell_of(main[spike], 512, 256)
+	check(trouble.size() == 1 and trouble.has(spike_cell.y * 512 + spike_cell.x) and smooth_trouble.is_empty(),
+		"un risco bajo la rasante marca su celda (%d celdas; sin risco %d)" % [trouble.size(), smooth_trouble.size()])
+
+	# El grafo: suelo a 150 m y la rasante a 153 (un relleno de 3 m) en todas las sendas.
+	var grade := {"h": [], "w": []}
+	for stroke in strokes:
+		var rh := PackedFloat32Array()
+		var rw := PackedFloat32Array()
+		rh.resize(stroke.size())
+		rw.resize(stroke.size())
+		rh.fill(153.0)
+		rw.fill(1.0)
+		grade.h.append(rh)
+		grade.w.append(rw)
+	var field := TrailField.build(strokes, RADIUS, CFG, grade)
+	var at_axis := TrailField.grade_at(field, _dir(Vector2(-600, _main_y(-600))))
+	check(absf(at_axis.x - 153.0) < 0.05 and at_axis.y > 0.95, "la CPU lee la rasante (%.2f m, peso %.2f)" % [at_axis.x, at_axis.y])
+	var gen := _generator(field, 150.0)
+	var probe := SettlementField.GroundProbe.new(gen, RADIUS, RADIUS + 400.0)
+	var surface := {}
+	for off in [0.0, 1.5, 3.0, 4.5, 6.0, 30.0]:
+		surface[off] = probe.radius_at(_dir(Vector2(-600, _main_y(-600) + off))) - RADIUS
+	check(absf(surface[0.0] - 152.88) < 0.3 and absf(surface[1.5] - 152.88) < 0.4,
+		"la senda va plana a la cota de la rasante (%.2f m en el eje, %.2f a 1,5 m)" % [surface[0.0], surface[1.5]])
+	# Explanación hasta 2 m (half_width 1,2 + 0,8) y talud de relleno de 0,8: a 3 m, 0,8 m por debajo
+	# de la cota; a 4,5 m, 2 m; a 6 m ya habría bajado 3,2 m y manda el terreno.
+	check(absf(surface[3.0] - 152.2) < 0.4 and absf(surface[4.5] - 151.0) < 0.3,
+		"el relleno baja en talud (%.2f m a 3 m, %.2f a 4,5 m)" % [surface[3.0], surface[4.5]])
+	check(absf(surface[6.0] - 150.0) < 0.2 and absf(surface[30.0] - 150.0) < 0.2,
+		"más allá del talud el terreno no cambia (%.2f m a 6 m, %.2f a 30 m)" % [surface[6.0], surface[30.0]])
+	var none := _generator(TrailField.build(strokes, RADIUS, CFG), 150.0)
+	var bare := SettlementField.GroundProbe.new(none, RADIUS, RADIUS + 400.0).radius_at(_dir(Vector2(-600, _main_y(-600)))) - RADIUS
+	check(absf(bare - 149.88) < 0.3, "sin rasante la senda sigue el suelo (%.2f m)" % bare)
+
+	# La red sobre una sierra: ninguna arista sube más que max_grade.
+	var w := 512
+	var hh := 256
+	var dem := PackedFloat32Array()
+	dem.resize(w * hh)
+	for y in hh:
+		for xx in w:
+			var meters := -80.0 if y > hh / 2 else 60.0 + 220.0 * maxf(sin(xx * 0.09) * cos(y * 0.05), 0.0)
+			dem[y * w + xx] = (meters + 500.0) / 1000.0
+	var ncfg := {"anchor_spacing": 2500.0, "anchor_max_height": 400.0, "seed": 3, "max_grade": 0.15,
+		"climb_cost": 6.0, "max_detour": 4.0}
+	var net := TrailNetwork.build(dem, Vector2i(w, hh), RADIUS, -500.0, 1000.0, -50.0, {}, ncfg)
+	check((net.strokes as Array).size() > 5, "con max_grade sigue habiendo sendas (%d, %.0f km)" % [
+		(net.strokes as Array).size(), float(net.stats.km)])
 
 
 ## Altura en el plano del eje de la senda que pasa de largo en [x].
