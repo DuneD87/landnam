@@ -359,6 +359,8 @@ func _register_commands() -> void:
 	_add(ConsoleCommand.new("weather", "weather <event|reset|list>", "CON_HELP_WEATHER", _cmd_weather, 1,
 		_complete_weather))
 	_add(ConsoleCommand.new("tp", "tp <x> <y> <z>", "CON_HELP_TP", _cmd_tp, 3))
+	_add(ConsoleCommand.new("fasttravel", "fasttravel [on|off]", "CON_HELP_FASTTRAVEL", _cmd_fasttravel, 0,
+		func() -> PackedStringArray: return PackedStringArray(["on", "off"])))
 	_add(ConsoleCommand.new("cthulhu", "cthulhu [spawn | omen | gaze [distance] | minions | leave | reset | off <part>]", "CON_HELP_CTHULHU",
 		_cmd_cthulhu, 0, func() -> PackedStringArray: return PackedStringArray(["spawn", "omen", "gaze", "minions", "leave", "reset", "off"])))
 	_add(ConsoleCommand.new("wraith", "wraith [amount] [distance] | spawn [amount] | status | clear", "CON_HELP_WRAITH", _cmd_wraith, 0,
@@ -850,6 +852,16 @@ func _cmd_tp(args: PackedStringArray) -> String:
 	var pos := Vector3(args[0].to_float(), args[1].to_float(), args[2].to_float())
 	player.global_position = pos
 	return _paint(COLOR_OK, tr("CON_TP_DONE") % str(pos))
+
+
+## Viaje rápido de depuración (FastTravel): Ctrl + clic en el mapa del mundo. Se guarda en los ajustes.
+func _cmd_fasttravel(args: PackedStringArray) -> String:
+	var on := not FastTravel.is_enabled()
+	if args.size() >= 1:
+		on = args[0].to_lower() in ["on", "1", "true"]
+	Settings.set_value(FastTravel.SETTING, on)
+	Settings.save()
+	return _paint(COLOR_OK, tr("CON_FASTTRAVEL") % ("ON" if on else "OFF"))
 
 
 ## La senda del mundo más cercana (Planet.get_trail_network): a cuántos metros y en qué rumbo, o con

@@ -79,6 +79,8 @@ const DEFAULTS := {
 	"controls/gamepad_deadzone": 0.2,
 	## Acción -> eventos serializados, solo de las acciones que el jugador ha cambiado.
 	"controls/bindings": {},
+	## Viaje rápido de depuración: Ctrl + clic en el mapa del mundo (FastTravel, consola "fasttravel").
+	"debug/fast_travel": false,
 }
 
 ## Ajustes que se leen al cargar el planeta: cambiarlos con el mundo cargado no tiene efecto

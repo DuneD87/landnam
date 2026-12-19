@@ -38,6 +38,7 @@ var _status: Label
 var _info_left: Label
 var _info_right: Label
 var _mark_here_button: Button
+var _hint: Label
 var _marker_editor: MapMarkerEditor
 var _planet_id := ""
 var _editing_marker := 0
@@ -97,6 +98,7 @@ func open() -> void:
 	_resolve_world_map()
 	visible = true
 	_refresh_map_source()
+	_hint.text = tr("MAP_HINT") + ("  ·  " + tr("MAP_HINT_TRAVEL") if FastTravel.is_enabled() else "")
 
 
 func close() -> void:
@@ -239,10 +241,10 @@ func _build_header() -> Control:
 
 func _build_footer() -> Control:
 	var column := VBoxContainer.new()
-	var hint := Label.new()
-	hint.text = "MAP_HINT"
-	hint.add_theme_color_override("font_color", Color(0.65, 0.7, 0.78))
-	column.add_child(hint)
+	_hint = Label.new()
+	_hint.text = "MAP_HINT"
+	_hint.add_theme_color_override("font_color", Color(0.65, 0.7, 0.78))
+	column.add_child(_hint)
 	var footer := HBoxContainer.new()
 	footer.add_theme_constant_override("separation", 24)
 	column.add_child(footer)
@@ -469,6 +471,10 @@ func _on_frame_input(event: InputEvent) -> void:
 				else:
 					if _dragging and not _panning:
 						var id := _marker_at(event.position)
+						if event.ctrl_pressed and FastTravel.is_enabled():
+							_dragging = false
+							_travel_to(_uv_at(event.position))
+							return
 						if id != 0:
 							_edit_marker_at(markers.get_marker(id).uv, id)
 						else:
@@ -536,6 +542,14 @@ func _uv_at(point: Vector2) -> Vector2:
 	if uv.x < 0.0 or uv.x > 1.0 or uv.y < 0.0 or uv.y > 1.0:
 		return Vector2(-1.0, -1.0)
 	return uv
+
+
+## Viaje rápido de depuración (FastTravel): cierra el mapa y deja al jugador en ese punto.
+func _travel_to(uv: Vector2) -> void:
+	if uv.x < 0.0 or player == null or not ("fast_travel" in player) or player.fast_travel == null:
+		return
+	if player.fast_travel.travel(WorldMapData.uv_to_dir(uv)):
+		close()
 
 
 func _point_of_uv(uv: Vector2) -> Vector2:

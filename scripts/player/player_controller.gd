@@ -104,6 +104,8 @@ var fishing: PlayerFishing
 var sailing: PlayerSailing
 ## A caballo (docs/horses.md).
 var riding: PlayerRiding
+## Viaje rápido de depuración desde el mapa (FastTravel, "fasttravel on").
+var fast_travel: FastTravel
 ## El círculo de lo que va a allanar la azada (ver TerrainLeveling).
 var hoe_preview: HoePreview
 ## El replanteo de las calzadas trazadas con el pico o el martillo en la mano (RoadGuide).
@@ -762,6 +764,9 @@ func _ready():
 	riding = PlayerRiding.new()
 	add_child(riding)
 	riding.setup(self)
+	fast_travel = FastTravel.new()
+	fast_travel.setup(self)
+	add_child(fast_travel)
 	hoe_preview = HoePreview.new()
 	hoe_preview.setup(self)
 	add_child(hoe_preview)
@@ -2356,6 +2361,10 @@ func _physics_step(delta: float):
 		# lo que se ha movido durante el sueño.
 		if is_instance_valid(_platform_body):
 			_platform_prev_xform = _platform_body.global_transform
+		camera_controller.update_camera_transform()
+		return
+	# Esperando a que el suelo de destino tenga colisión (al empezar o tras un viaje rápido): quieto.
+	if _awaiting_ground:
 		camera_controller.update_camera_transform()
 		return
 	# A caballo el cuerpo lo lleva la silla (PlayerRiding), también con un menú abierto.

@@ -48,3 +48,18 @@ godot --headless --path . res://tests/ui/test_map_markers.tscn
 Con render real, añadir `-- --capture` guarda una vista de los iconos y la ficha en
 `build/ui/map_markers.png`, y vistas de la ficha y del selector de iconos en 720p y 1440p
 en esa misma carpeta.
+
+## Viaje rápido (depuración)
+
+`fasttravel on` en la consola activa el viaje rápido, y **Ctrl + clic** en el mapa deja al jugador
+de pie en ese punto; el pie del mapa lo recuerda mientras esté activo. Se guarda en
+`user://settings.cfg` (`debug/fast_travel`) y vale para todas las partidas hasta `fasttravel off`.
+
+`FastTravel` (`scripts/player/fast_travel.gd`, hijo del jugador) toma la altura del SDF del generador
+(`NewGameLanding.surface_radius_at`), así que no hace falta que el destino esté cargado, pero no ve lo
+cavado ni lo construido. Por debajo del nivel del mar aparece flotando en el agua. En tierra se
+queda quieto (`_awaiting_ground`, como al empezar partida) hasta que el suelo tiene colisión, con
+un tope de 15 s. Antes de viajar baja del caballo, se levanta del lecho y suelta lo que estuviera
+trepando; el giro hacia la nueva vertical conserva el rumbo del cuerpo y de la cámara. No se puede
+viajar muerto ni sentado en el trono. Los compañeros se quedan atrás y vuelven solos con su
+teletransporte de seguimiento.
