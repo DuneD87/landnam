@@ -1,7 +1,8 @@
 class_name WeatherDriftParticles
 extends GPUParticles3D
 
-## Nieve levantada por el viento: jirones alargados que corren a ras de suelo en la dirección del viento,
+## Nieve levantada por el viento: jirones alargados que corren a ras de suelo en la dirección del viento
+## (el shader los orienta con wind_dir: sin turbulencia, que los giraba cada uno a un lado),
 ## donde el suelo está nevado y sopla fuerte (WeatherController._update_snow: la intensidad sale del
 ## viento físico y de la nieve bajo el jugador). Nacen en una caja plana alrededor del jugador, corrida a
 ## barlovento, y viajan con el viento; drift_particle.gdshader los posa sobre el suelo del campo de
@@ -19,13 +20,13 @@ static var _wisp_texture: ImageTexture
 
 ## Semilado de la caja de emisión (m), alrededor del jugador.
 @export var box_radius: float = 12.0
-@export var max_amount: int = 2400
+@export var max_amount: int = 1300
 @export var drift_lifetime: float = 1.6
 ## Fracción de la velocidad del viento a la que corre la nieve (el aire va más deprisa que ella).
 @export var wind_follow: float = 0.75
 ## Sin viento no hay jirones: por debajo de esto (m/s) se usa este mínimo para orientar la caja.
 @export var min_speed: float = 2.0
-@export var color: Color = Color(0.95, 0.97, 1.0, 0.32)
+@export var color: Color = Color(0.95, 0.97, 1.0, 0.2)
 
 var _player: Node3D
 var _planet_center: Vector3
@@ -152,6 +153,7 @@ func _apply_wind() -> void:
 	_proc.initial_velocity_max = speed * 1.2
 	if _draw_mat != null:
 		_draw_mat.set_shader_parameter("wind_speed", speed)
+		_draw_mat.set_shader_parameter("wind_dir", _basis * dir)
 
 
 func _build_process_material() -> ParticleProcessMaterial:
@@ -166,12 +168,8 @@ func _build_process_material() -> ParticleProcessMaterial:
 	pm.gravity = Vector3.ZERO
 	pm.color = color
 	pm.particle_flag_align_y = true
-	# Turbulencia: los jirones culebrean en vez de ir en fila.
-	pm.turbulence_enabled = true
-	pm.turbulence_noise_strength = 2.5
-	pm.turbulence_noise_scale = 6.0
-	pm.turbulence_influence_min = 0.05
-	pm.turbulence_influence_max = 0.12
+	# Sin turbulencia: se aplica cada fotograma y en medio segundo cambiaba la velocidad por la del
+	# ruido (3D), y cada jirón corría hacia un lado. El culebreo lo pone el shader.
 	var grad := Gradient.new()
 	grad.offsets = PackedFloat32Array([0.0, 0.25, 0.7, 1.0])
 	grad.colors = PackedColorArray([Color(1, 1, 1, 0), Color.WHITE, Color.WHITE, Color(1, 1, 1, 0)])
@@ -213,11 +211,13 @@ func _follow_player() -> void:
 	_basis = Basis(x_axis, up, z_axis)
 	var drift := _wind_local if is_finite(_wind_local.x) else Vector3.ZERO
 	global_transform = Transform3D(_basis, pos + _basis * drift * (-0.5 * drift_lifetime))
+	if _draw_mat != null and drift.length_squared() > 0.0001:
+		_draw_mat.set_shader_parameter("wind_dir", _basis * drift.normalized())
 	if jumped:
 		reset_physics_interpolation()
 
 
-## Jirón (alfa): largo en x, fino en y, que se deshilacha en hebras y se afina en las puntas.
+## Jirón (alfa): largo en x, fino en y, con hebras blandas sobre un cuerpo de bruma, afinado en las puntas.
 static func _get_wisp_texture() -> ImageTexture:
 	if _wisp_texture != null:
 		return _wisp_texture
@@ -227,8 +227,8 @@ static func _get_wisp_texture() -> ImageTexture:
 	rng.seed = 6113
 	# Hebras: perfiles a lo largo con su altura, grosor y fuerza.
 	var strands := []
-	for i in 9:
-		strands.append({"y": rng.randf_range(-0.55, 0.55), "width": rng.randf_range(0.06, 0.2),
+	for i in 7:
+		strands.append({"y": rng.randf_range(-0.5, 0.5), "width": rng.randf_range(0.14, 0.34),
 			"strength": rng.randf_range(0.35, 1.0), "phase": rng.randf() * TAU, "wave": rng.randf_range(1.0, 3.0)})
 	var img := Image.create_empty(w, h, false, Image.FORMAT_RGBA8)
 	for y in h:
@@ -241,8 +241,9 @@ static func _get_wisp_texture() -> ImageTexture:
 				var cy: float = s.y + sin(u * TAU * s.wave + s.phase) * 0.08
 				var d: float = (v - cy) / s.width
 				a = maxf(a, s.strength * exp(-d * d))
-			var body := exp(-v * v * 2.5) * 0.35
-			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, clampf(maxf(a * 0.8, body) * ends, 0.0, 1.0)))
+			var body := exp(-v * v * 2.0) * 0.5
+			var edge := 1.0 - smoothstep(0.6, 1.0, absf(v))
+			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, clampf(maxf(a * 0.7, body) * ends * edge, 0.0, 1.0)))
 	img.generate_mipmaps()
 	_wisp_texture = ImageTexture.create_from_image(img)
 	return _wisp_texture

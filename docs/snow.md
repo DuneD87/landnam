@@ -51,9 +51,15 @@ nevados, 15 % en cumbres, más con frío y ×1,8 en invierno, ×0,2 en verano).
 
 `WeatherDriftParticles` (scripts/weather/weather_drift_particles.gd): con viento entre
 `drift_wind_start` 7 y `drift_wind_full` 18 m/s sobre suelo nevado, jirones que corren pegados al suelo
-(hasta 1,5 m, casi todos más bajos) en 12 m alrededor del jugador. Nacen corridos a barlovento y van con
+(hasta 1 m, casi todos más bajos) en 12 m alrededor del jugador. Nacen corridos a barlovento y van con
 el viento (`wind_follow` 0,75). `drift_particle.gdshader` los posa en el suelo de la rejilla de
-oclusión (`rain_field_ground`) y los estira a lo largo del viento. No salen a cubierto ni bajo el agua.
+oclusión (`rain_field_ground`) y los estira a lo largo de `wind_dir`, la dirección del viento, con un
+leve culebreo propio (`wobble`) y hebras que corren por dentro (`strand_flow`). No se orientan con la
+velocidad de la partícula ni llevan turbulencia: la turbulencia de `ParticleProcessMaterial` se aplica
+cada fotograma, en medio segundo cambiaba la velocidad por la del ruido y cada jirón apuntaba a un lado
+(rayas sueltas y cruces vistas desde arriba). Jirones anchos y tenues (1,6–4,2 × 0,28–0,75 m, alfa
+0,2, 1300 como máximo) para que se lean como un velo que corre y no como arañazos. No salen a cubierto
+ni bajo el agua.
 La intensidad la calcula `WeatherController._update_snow` (`get_drift`).
 
 ## Nieve reciente
