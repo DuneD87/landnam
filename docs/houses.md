@@ -230,6 +230,16 @@ Si se desmonta la obra o se le quitan todos los bloques, la casa se va (`House` 
 con la cámara a menos de 120 m y pasados 10 s desde que aparece); sus hogueras quedan como hogueras
 sueltas, que ya se pueden desmontar.
 
+## En los poblados
+
+Las casas de los poblados son casas de estas, con medidas fijas (los prefabs de
+`tools/build_settlement_prefabs.tscn`, ver [Poblados](settlements.md#prefabs-y-plantillas)), y llevan su
+nodo House en modo de poblado (`House.create_village`): los mismos remates, la campana y los bancos, pero
+no se guardan (salen del plano) y en cada hogar arde una lumbre de decorado (`SettlementFire`) de
+`VILLAGE_LIT` (17 a 8 h, hora del sitio), con su humo; la herrería, sin lumbre. Su primera mirada (los
+remates, de 4 a 15 ms) va de una casa por fotograma. Si el jugador la toca y pasa a la partida, `adopt` la
+vuelve una casa normal: se guarda y sus hogares son hogueras de verdad.
+
 ## Guardado
 
 La casa se guarda como un objeto del planeta: su marco, la forma con sus medidas y la grid (las casas

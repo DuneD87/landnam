@@ -6,24 +6,27 @@
 
 [sub_resource type="Resource" id="Resource_kv6av"]
 script = ExtResource("1_6lrhi")
-pose = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.8, 0, 8.6)
-grounded = true
+kind = &"chest"
+pose = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.5, 1, 2.5)
 
 [sub_resource type="Resource" id="Resource_nv24x"]
 script = ExtResource("1_6lrhi")
-kind = &"crate"
-pose = Transform3D(0.9800666, 0, 0.19866933, 0, 1, 0, -0.19866933, 0, 0.9800666, 2.3, 0, 8.7)
-grounded = true
+pose = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.5, 1, 2.5)
 
 [sub_resource type="Resource" id="Resource_edgrr"]
 script = ExtResource("1_6lrhi")
-kind = &"chest"
-pose = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 8, 1, 6.3)
+kind = &"sack"
+pose = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.5, 1, 2.5)
 
 [sub_resource type="Resource" id="Resource_uhixy"]
+script = ExtResource("1_6lrhi")
+pose = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.4, 0, 8.7)
+grounded = true
+
+[sub_resource type="Resource" id="Resource_fxto0"]
 script = ExtResource("3_upb3k")
 kind = &"garden"
-pose = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.5, 0, -1)
+pose = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.5, 0, -2.2)
 size = Vector2(7, 3)
 stands = PackedVector3Array(-1.25, 0, 0.5, 1.25, 0, -0.5)
 looks = PackedVector3Array(-0.25, 0, 0.5, 2.25, 0, -0.5)
@@ -32,7 +35,18 @@ looks = PackedVector3Array(-0.25, 0, 0.5, 2.25, 0, -0.5)
 script = ExtResource("2_uuse0")
 id = &"casa"
 blueprint_path = "res://data/settlements/prefabs/casa.json"
-door_cell = Vector2i(5, 7)
-beds = Array[Transform3D]([Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.7, 1, 3.1), Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 1, 3.1), Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.2, 1, 3.1)])
-workplaces = Array[ExtResource("3_upb3k")]([SubResource("Resource_uhixy")])
-props = Array[ExtResource("1_6lrhi")]([SubResource("Resource_kv6av"), SubResource("Resource_nv24x"), SubResource("Resource_edgrr")])
+door_cell = Vector2i(6, 7)
+foundation_material = "drystone"
+beds = Array[Transform3D]([Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.5, 1, 3), Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.5, 1, 5), Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 3, 1, 6.5)])
+workplaces = Array[ExtResource("3_upb3k")]([SubResource("Resource_fxto0")])
+props = Array[ExtResource("1_6lrhi")]([SubResource("Resource_kv6av"), SubResource("Resource_nv24x"), SubResource("Resource_edgrr"), SubResource("Resource_uhixy")])
+design = {
+"chimneys": 1,
+"diameter": 9,
+"floors": 1,
+"length": 11,
+"shape": "long",
+"top": "thatch",
+"width": 7,
+"wing": 4
+}

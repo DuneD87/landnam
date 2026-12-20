@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://r3vekpm5ry56"
-path="res://.godot/imported/poblado.svg-68c162e8368214cef2bc37b86d1f43fa.ctex"
+uid="uid://cgxo5iokwip87"
+path="res://.godot/imported/castillo.svg-7286a215dadd29d58ba2cfe96ea4e603.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://textures/icons/settlements/poblado.svg"
-dest_files=["res://.godot/imported/poblado.svg-68c162e8368214cef2bc37b86d1f43fa.ctex"]
+source_file="res://textures/icons/settlements/castillo.svg"
+dest_files=["res://.godot/imported/castillo.svg-7286a215dadd29d58ba2cfe96ea4e603.ctex"]
 
 [params]
 

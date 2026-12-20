@@ -375,7 +375,7 @@ func _register_commands() -> void:
 		func() -> PackedStringArray: return PackedStringArray(["status", "find", "tp", "wake", "kill", "reset"])))
 	_add(ConsoleCommand.new("trail", "trail [tp]", "CON_HELP_TRAIL", _cmd_trail, 0,
 		func() -> PackedStringArray: return PackedStringArray(["tp"])))
-	_add(ConsoleCommand.new("village", "village [tp [granja|aldea|poblado|villa] | trust <0-100> | grudge <0-100> | quest <fetch|hunt|rescue|escort|errand|beast>]", "CON_HELP_VILLAGE", _cmd_village, 0,
+	_add(ConsoleCommand.new("village", "village [tp [granja|aldea|villa|castillo] | trust <0-100> | grudge <0-100> | quest <fetch|hunt|rescue|escort|errand|beast>]", "CON_HELP_VILLAGE", _cmd_village, 0,
 		func() -> PackedStringArray: return PackedStringArray(["tp", "trust", "grudge"])))
 	_add(ConsoleCommand.new("settler", "settler [amount] [kit]", "CON_HELP_SETTLER", _cmd_settler, 0,
 		func() -> PackedStringArray: return PackedStringArray(["kit"])))

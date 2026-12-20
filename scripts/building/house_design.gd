@@ -124,6 +124,8 @@ const _UPPER_HALF := Basis(Vector3.RIGHT, PI)
 static var _memo := {}
 ## Las piezas del tejado por los vecinos más bajos: máscara → [id, giro, eje reflejado o -1].
 static var _pieces := {}
+## Guarda _memo y _pieces: los poblados sacan casas en hilos (SettlementLayout, SettlementWalls).
+static var _lock := Mutex.new()
 
 
 # --- Medidas ---------------------------------------------------------------------------------------
@@ -377,10 +379,11 @@ static func roofs(design: Dictionary) -> Array:
 static func _cached(design: Dictionary) -> Dictionary:
 	var d := normalize(design)
 	var key := str(d)
-	if _memo.has(key):
-		return _memo[key]
-	if _memo.size() > 64:
-		_memo.clear()
+	_lock.lock()
+	var known: Dictionary = _memo.get(key, {})
+	_lock.unlock()
+	if not known.is_empty():
+		return known
 	var fp := {}
 	var size := span(d)
 	match str(d.shape):
@@ -461,7 +464,11 @@ static func _cached(design: Dictionary) -> Dictionary:
 				"rect": Rect2i(Vector2i.ONE, size) if shape in ["long", "tower"] else Rect2i(),
 				"crest": shape in ["long", "ell"]}]
 	var out := {"fp": fp, "walls": wall_cells, "inside": inside, "deck": deck, "notches": notch, "roofs": roof_list}
+	_lock.lock()
+	if _memo.size() > 64:
+		_memo.clear()
 	_memo[key] = out
+	_lock.unlock()
 	return out
 
 
@@ -1133,8 +1140,10 @@ static func roof_piece(levels: Dictionary, c: Vector2i) -> Array:
 	for i in [1, 3, 5, 7]:
 		if mask & (1 << (i - 1)) or mask & (1 << ((i + 1) % 8)):
 			mask &= ~(1 << i)
+	_lock.lock()
 	if _pieces.is_empty():
 		_fill_pieces()
+	_lock.unlock()
 	if not _pieces.has(mask):
 		push_warning("[HouseDesign] Sin pieza de tejado para la máscara %d" % mask)
 		return [BlockDatabase.BLOCK_THATCH_SLOPE_ID, Basis.IDENTITY, -1]

@@ -1,0 +1,51 @@
+[gd_resource type="Resource" script_class="SettlementPrefab" format=3]
+
+[ext_resource type="Script" path="res://scripts/world/settlement_prop.gd" id="1_78e2p"]
+[ext_resource type="Script" path="res://scripts/world/settlement_prefab.gd" id="2_qo055"]
+[ext_resource type="Script" path="res://scripts/world/settlement_workplace.gd" id="3_8jxth"]
+
+[sub_resource type="Resource" id="Resource_ride0"]
+script = ExtResource("1_78e2p")
+kind = &"chest"
+pose = Transform3D(-1, 0, 8.742278e-08, 0, 1, 0, -8.742278e-08, 0, -1, 2.5, 1, 4.5)
+
+[sub_resource type="Resource" id="Resource_67hgl"]
+script = ExtResource("1_78e2p")
+pose = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.5, 1, 2.5)
+
+[sub_resource type="Resource" id="Resource_8veg7"]
+script = ExtResource("1_78e2p")
+kind = &"sack"
+pose = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.5, 1, 2.5)
+
+[sub_resource type="Resource" id="Resource_go37x"]
+script = ExtResource("1_78e2p")
+pose = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.4, 0, 6.7)
+grounded = true
+
+[sub_resource type="Resource" id="Resource_m7a3f"]
+script = ExtResource("3_8jxth")
+pose = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 5.5, 0, -1.7)
+size = Vector2(2.6, 3.2)
+stands = PackedVector3Array(0, 0, 1.25)
+looks = PackedVector3Array(0, 0, 0.45)
+
+[resource]
+script = ExtResource("2_qo055")
+id = &"casa_corta"
+blueprint_path = "res://data/settlements/prefabs/casa_corta.json"
+door_cell = Vector2i(5, 5)
+foundation_material = "drystone"
+beds = Array[Transform3D]([Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.5, 1, 3), Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.5, 1, 3)])
+workplaces = Array[ExtResource("3_8jxth")]([SubResource("Resource_m7a3f")])
+props = Array[ExtResource("1_78e2p")]([SubResource("Resource_ride0"), SubResource("Resource_67hgl"), SubResource("Resource_8veg7"), SubResource("Resource_go37x")])
+design = {
+"chimneys": 1,
+"diameter": 9,
+"floors": 1,
+"length": 9,
+"shape": "long",
+"top": "thatch",
+"width": 5,
+"wing": 4
+}

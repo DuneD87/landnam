@@ -151,6 +151,12 @@ func setup(planet: Node3D, terrain: Node3D, player: Node3D, field: Dictionary, c
 		ProcMesh.warm_textures(preload("res://scripts/world/bedroll_visual.gd").make_mesh())
 		for kind in [&"barrel", &"crate", &"sack"]:
 			ProcMesh.warm_textures(SettlementDecor.prop_mesh(kind))
+		# La leñera y las hojas de madera curtida de las casas, de los postigos y de los portones (DoorMesh
+		# las guarda): la primera de cada una costaba de 15 a 25 ms al levantar el poblado.
+		ProcMesh.warm_textures(SettlementDecor.woodpile_mesh())
+		for cells: Vector2i in [Vector2i(1, 2), Vector2i(2, 2), Vector2i(2, 4)]:
+			for side: int in [1, -1]:
+				DoorMesh.make(cells, side, DoorMesh.WEATHERED)
 	for t in SettlementField.load_templates():
 		var prefabs: Array = t.all_prefabs()
 		for p: SettlementPrefab in prefabs:
@@ -333,13 +339,14 @@ func _build(v: int, b: int) -> void:
 	if _claimed.has(key) or _is_up(key):
 		return
 	var info: Dictionary = _villages[v].buildings[b]
-	var prefab: SettlementPrefab = _prefabs.get(info.prefab)
+	var prefab := _prefab_of(info)
 	if prefab == null or prefab.load_data().is_empty():
 		return
 	var data := prefab.load_data()
 	var frame := _terrain.global_transform
 	var basis := frame.basis * (info.basis as Basis)
-	var shift := _centering(data)
+	# Las casas de HouseDesign van sin centrar: su nodo House lee la grid en el marco del blueprint.
+	var shift := _centering(data) if prefab.design.is_empty() else Vector3.ZERO
 	var grids := GridBlueprint.create_grids(data, _planet, frame * (info.origin as Vector3) - basis * shift,
 		basis, String(info.prefab))
 	var opacity: Array[Dictionary] = []
@@ -419,6 +426,33 @@ func _advance(deadline: int) -> void:
 	if not grids.is_empty() and (grids[0] as GridBase).settlement == key:
 		_place_beds(key, grids[0], prefab, shift)
 		_place_work(key)
+		if not prefab.design.is_empty():
+			_place_house(key, grids[0], prefab)
+
+
+## El nodo House de la casa [key] (de HouseDesign: [prefab].design) sobre su grid principal [grid]: los
+## remates, los hogares con su humo a su hora, la campana y los bancos. Va con su decorado: se quita con
+## ella, salvo que pase a la partida (_claim).
+func _place_house(key: String, grid: GridBase, prefab: SettlementPrefab) -> void:
+	var v := int(key.get_slice(":", 0))
+	var plan: Dictionary = _villages[v]
+	var center: Vector3 = (plan.center as Vector3) * float(plan.ground)
+	var hour := func() -> float: return Seasons.solar_hour(center)
+	var house := House.create_village(_planet, grid.get_grid_world_transform(), prefab.design, grid.grid_id, hour,
+		prefab.kind != &"smithy")
+	house.name = "SettlementHouse_%s" % key.replace(":", "_")
+	(_decor.get_or_add(key, [] as Array[Node3D]) as Array).append(house)
+
+
+## El prefab de la construcción [info] del plano: el de su plantilla o, una obra de la muralla, el que se
+## hace en memoria la primera vez (SettlementRampart.prefab).
+func _prefab_of(info: Dictionary) -> SettlementPrefab:
+	var prefab: SettlementPrefab = _prefabs.get(info.prefab)
+	if prefab == null and info.has("part"):
+		prefab = SettlementRampart.prefab(info)
+		_prefabs[prefab.id] = prefab
+		_scene_paths[prefab.id] = SettlementDecor.scene_paths(prefab)
+	return prefab
 
 
 ## Los lechos de la casa [key] en su grid principal [grid] (corrida [shift], _centering): el del jugador
@@ -489,7 +523,9 @@ func _place_work(key: String) -> void:
 func _build_grounds(v: int, plan: Dictionary) -> Array[Node3D]:
 	var frame := _planet.global_transform.affine_inverse() * _terrain.global_transform
 	var nodes: Array[Node3D] = []
-	if not (plan.get("wall", {}) as Dictionary).is_empty():
+	# La muralla de piedra no es decorado: sus obras se levantan como casas (pendiente).
+	var fence: Dictionary = plan.get("wall", {})
+	if not fence.is_empty() and StringName(fence.kind) != &"stone":
 		var wall := SettlementWall.build(plan.wall, frame, hash([v, "wall"]))
 		wall.name = "SettlementWall_%d" % v
 		nodes.append(wall)
@@ -587,6 +623,12 @@ func _claim(key: String) -> void:
 	for grid: GridBase in _built.get(key, []):
 		if grid.settlement == key:
 			grid.settlement = ""
+	# Su nodo House se queda con ella y se guarda.
+	var decor: Array = _decor.get(key, [])
+	for node in decor.duplicate():
+		if node is House and is_instance_valid(node):
+			(node as House).adopt()
+			decor.erase(node)
 	_built.erase(key)
 	_claimed[key] = true
 	if _far != null:
@@ -627,7 +669,7 @@ static func of(loader: Object) -> SettlementManager:
 
 
 ## Los poblados para el mapa: [{"v", "dir": su centro (unitario, marco del terreno, como los trazos de
-## TrailMap), "kind": la plantilla (&"granja", &"aldea", &"poblado", &"villa"), "name": "" si el jugador
+## TrailMap), "kind": la plantilla (&"granja", &"aldea", &"villa", &"castillo"), "name": "" si el jugador
 ## no lo conoce}]. Lo conoce si lo ha visto de cerca o si un encargo abierto lo nombra.
 func map_sites() -> Array:
 	var sites := map_positions()
@@ -695,7 +737,11 @@ func village_of(v: int) -> SettlementVillage:
 
 ## Si el poblado [v] tiene todas sus casas levantadas (o ya son de la partida): puede tener gente.
 func village_ready(v: int) -> bool:
-	for b in (_villages[v].buildings as Array).size():
+	var buildings: Array = _villages[v].buildings
+	for b in buildings.size():
+		# La muralla no hace falta para que salga la gente: se sigue levantando.
+		if (buildings[b] as Dictionary).has("part"):
+			continue
 		var key := _key(v, b)
 		if not _claimed.has(key) and (not _built.has(key) or _queued.has(Vector2i(v, b))):
 			return false

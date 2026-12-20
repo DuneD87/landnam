@@ -1,23 +1,24 @@
 [gd_resource type="Resource" script_class="SettlementTemplate" format=3]
 
-[ext_resource type="Script" path="res://scripts/world/settlement_prefab.gd" id="1_mktyy"]
-[ext_resource type="Resource" path="res://data/settlements/prefabs/choza.tres" id="2_0jf3c"]
-[ext_resource type="Resource" path="res://data/settlements/prefabs/casa.tres" id="3_n7cml"]
-[ext_resource type="Resource" path="res://data/settlements/prefabs/casa_tablas.tres" id="4_0q4u6"]
-[ext_resource type="Resource" path="res://data/settlements/prefabs/casa_turba.tres" id="5_m6ype"]
-[ext_resource type="Resource" path="res://data/settlements/prefabs/granero.tres" id="6_j4fan"]
-[ext_resource type="Resource" path="res://data/settlements/prefabs/herreria.tres" id="7_f51bx"]
-[ext_resource type="Resource" path="res://data/settlements/prefabs/puesto_comida.tres" id="8_2ff0c"]
-[ext_resource type="Resource" path="res://data/settlements/prefabs/casa_larga.tres" id="9_7dxym"]
-[ext_resource type="Script" path="res://scripts/world/settlement_template.gd" id="10_6bfe3"]
+[ext_resource type="Script" path="res://scripts/world/settlement_prefab.gd" id="1_0jf3c"]
+[ext_resource type="Resource" path="res://data/settlements/prefabs/choza.tres" id="2_n7cml"]
+[ext_resource type="Resource" path="res://data/settlements/prefabs/casa_corta.tres" id="3_0q4u6"]
+[ext_resource type="Resource" path="res://data/settlements/prefabs/casa.tres" id="4_m6ype"]
+[ext_resource type="Resource" path="res://data/settlements/prefabs/casa_redonda.tres" id="5_j4fan"]
+[ext_resource type="Resource" path="res://data/settlements/prefabs/casa_ele.tres" id="6_f51bx"]
+[ext_resource type="Resource" path="res://data/settlements/prefabs/granero.tres" id="7_2ff0c"]
+[ext_resource type="Resource" path="res://data/settlements/prefabs/herreria.tres" id="8_7dxym"]
+[ext_resource type="Resource" path="res://data/settlements/prefabs/puesto_comida.tres" id="9_6bfe3"]
+[ext_resource type="Resource" path="res://data/settlements/prefabs/casa_larga.tres" id="10_kbgv0"]
+[ext_resource type="Script" path="res://scripts/world/settlement_template.gd" id="11_4xxdu"]
 
 [resource]
-script = ExtResource("10_6bfe3")
+script = ExtResource("11_4xxdu")
 id = &"aldea"
 display_name = "SETTLEMENT_HAMLET"
-weight = 0.36
-center = ExtResource("9_7dxym")
-buildings = Array[ExtResource("1_mktyy")]([ExtResource("2_0jf3c"), ExtResource("3_n7cml"), ExtResource("4_0q4u6"), ExtResource("5_m6ype"), ExtResource("6_j4fan"), ExtResource("7_f51bx"), ExtResource("8_2ff0c")])
+weight = 0.3
+center = ExtResource("10_kbgv0")
+buildings = Array[ExtResource("1_0jf3c")]([ExtResource("2_n7cml"), ExtResource("3_0q4u6"), ExtResource("4_m6ype"), ExtResource("5_j4fan"), ExtResource("6_f51bx"), ExtResource("7_2ff0c"), ExtResource("8_7dxym"), ExtResource("9_6bfe3")])
 count_min = 5
 count_max = 8
 plaza_radius = 11.0

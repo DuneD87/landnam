@@ -1,0 +1,52 @@
+[gd_resource type="Resource" script_class="SettlementPrefab" format=3]
+
+[ext_resource type="Script" path="res://scripts/world/settlement_prop.gd" id="1_a0t5q"]
+[ext_resource type="Script" path="res://scripts/world/settlement_prefab.gd" id="2_7adg7"]
+[ext_resource type="Script" path="res://scripts/world/settlement_workplace.gd" id="3_f0a31"]
+
+[sub_resource type="Resource" id="Resource_ojdr3"]
+script = ExtResource("1_a0t5q")
+kind = &"chest"
+pose = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.5, 1, 2.5)
+
+[sub_resource type="Resource" id="Resource_425n5"]
+script = ExtResource("1_a0t5q")
+pose = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.5, 1, 2.5)
+
+[sub_resource type="Resource" id="Resource_b1c8h"]
+script = ExtResource("1_a0t5q")
+kind = &"sack"
+pose = Transform3D(-1, 0, 8.742278e-08, 0, 1, 0, -8.742278e-08, 0, -1, 7.5, 1, 6.5)
+
+[sub_resource type="Resource" id="Resource_q7315"]
+script = ExtResource("1_a0t5q")
+pose = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.4, 0, 13.7)
+grounded = true
+
+[sub_resource type="Resource" id="Resource_shdx7"]
+script = ExtResource("3_f0a31")
+kind = &"garden"
+pose = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.5, 0, -2.2)
+size = Vector2(7, 3)
+stands = PackedVector3Array(-1.25, 0, 0.5, 1.25, 0, -0.5)
+looks = PackedVector3Array(-0.25, 0, 0.5, 2.25, 0, -0.5)
+
+[resource]
+script = ExtResource("2_7adg7")
+id = &"casa_ele"
+blueprint_path = "res://data/settlements/prefabs/casa_ele.json"
+door_cell = Vector2i(4, 7)
+foundation_material = "drystone"
+beds = Array[Transform3D]([Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.5, 1, 3), Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.5, 1, 5), Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.5, 1, 3), Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.5, 1, 8)])
+workplaces = Array[ExtResource("3_f0a31")]([SubResource("Resource_shdx7")])
+props = Array[ExtResource("1_a0t5q")]([SubResource("Resource_ojdr3"), SubResource("Resource_425n5"), SubResource("Resource_b1c8h"), SubResource("Resource_q7315")])
+design = {
+"chimneys": 1,
+"diameter": 9,
+"floors": 1,
+"length": 13,
+"shape": "ell",
+"top": "thatch",
+"width": 7,
+"wing": 5
+}

@@ -1,0 +1,49 @@
+[gd_resource type="Resource" script_class="SettlementPrefab" format=3]
+
+[ext_resource type="Script" path="res://scripts/world/settlement_prop.gd" id="1_xehnn"]
+[ext_resource type="Script" path="res://scripts/world/settlement_prefab.gd" id="2_klvp8"]
+[ext_resource type="Script" path="res://scripts/world/settlement_workplace.gd" id="3_3kddt"]
+
+[sub_resource type="Resource" id="Resource_wbv0j"]
+script = ExtResource("1_xehnn")
+kind = &"chest"
+pose = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.5, 1, 2.5)
+
+[sub_resource type="Resource" id="Resource_vemr2"]
+script = ExtResource("1_xehnn")
+pose = Transform3D(-1, 0, 8.742278e-08, 0, 1, 0, -8.742278e-08, 0, -1, 13.5, 1, 8.5)
+
+[sub_resource type="Resource" id="Resource_07cfo"]
+script = ExtResource("1_xehnn")
+kind = &"sack"
+pose = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14.5, 1, 2.5)
+
+[sub_resource type="Resource" id="Resource_15nx4"]
+script = ExtResource("3_3kddt")
+kind = &"bench"
+pose = Transform3D(-1, 0, 8.742278e-08, 0, 1, 0, -8.742278e-08, 0, -1, 3.5, 1, 8.5)
+indoor = true
+size = Vector2(1.3, 0.6)
+stands = PackedVector3Array(0, 0, 0.75)
+looks = PackedVector3Array(0, 0, 0)
+
+[resource]
+script = ExtResource("2_klvp8")
+id = &"salon"
+kind = &"hall"
+blueprint_path = "res://data/settlements/prefabs/salon.json"
+door_cell = Vector2i(8, 9)
+foundation_material = "drystone"
+beds = Array[Transform3D]([Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.5, 1, 8), Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.5, 1, 3), Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 5, 1, 8.5), Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9.5, 1, 3), Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 12, 1, 8.5), Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 13.5, 1, 3)])
+workplaces = Array[ExtResource("3_3kddt")]([SubResource("Resource_15nx4")])
+props = Array[ExtResource("1_xehnn")]([SubResource("Resource_wbv0j"), SubResource("Resource_vemr2"), SubResource("Resource_07cfo")])
+design = {
+"chimneys": 2,
+"diameter": 9,
+"floors": 2,
+"length": 15,
+"shape": "long",
+"top": "thatch",
+"width": 9,
+"wing": 4
+}

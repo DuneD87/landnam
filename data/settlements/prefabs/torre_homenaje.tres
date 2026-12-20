@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="SettlementPrefab" format=3]
+
+[ext_resource type="Script" path="res://scripts/world/settlement_prop.gd" id="1_jhl3s"]
+[ext_resource type="Script" path="res://scripts/world/settlement_prefab.gd" id="2_hhibg"]
+[ext_resource type="Script" path="res://scripts/world/settlement_workplace.gd" id="3_ybuk6"]
+
+[sub_resource type="Resource" id="Resource_rpvsl"]
+script = ExtResource("1_jhl3s")
+kind = &"chest"
+pose = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.5, 1, 2.5)
+
+[resource]
+script = ExtResource("2_hhibg")
+id = &"torre_homenaje"
+kind = &"keep"
+blueprint_path = "res://data/settlements/prefabs/torre_homenaje.json"
+door_cell = Vector2i(5, 9)
+foundation_material = "drystone"
+beds = Array[Transform3D]([Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.5, 1, 8), Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.5, 1, 3), Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.5, 1, 3), Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.5, 1, 8)])
+props = Array[ExtResource("1_jhl3s")]([SubResource("Resource_rpvsl")])
+design = {
+"chimneys": 0,
+"diameter": 9,
+"floors": 4,
+"length": 11,
+"shape": "tower",
+"top": "battlements",
+"width": 9,
+"wing": 4
+}

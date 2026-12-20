@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="SettlementPrefab" format=3]
+
+[ext_resource type="Script" path="res://scripts/world/settlement_prop.gd" id="1_khcdc"]
+[ext_resource type="Script" path="res://scripts/world/settlement_prefab.gd" id="2_hlc4s"]
+[ext_resource type="Script" path="res://scripts/world/settlement_workplace.gd" id="3_8tnxf"]
+
+[resource]
+script = ExtResource("2_hlc4s")
+id = &"iglesia_grande"
+kind = &"church"
+blueprint_path = "res://data/settlements/prefabs/iglesia_grande.json"
+door_cell = Vector2i(6, 23)
+foundation_material = "drystone"
+design = {
+"chimneys": 0,
+"diameter": 9,
+"floors": 3,
+"length": 11,
+"shape": "bell",
+"top": "thatch",
+"width": 9,
+"wing": 4
+}

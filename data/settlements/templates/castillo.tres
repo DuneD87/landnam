@@ -1,0 +1,37 @@
+[gd_resource type="Resource" script_class="SettlementTemplate" format=3]
+
+[ext_resource type="Script" path="res://scripts/world/settlement_prefab.gd" id="1_mp60h"]
+[ext_resource type="Resource" path="res://data/settlements/prefabs/casa.tres" id="2_lwq5i"]
+[ext_resource type="Resource" path="res://data/settlements/prefabs/casa_corta.tres" id="3_pukws"]
+[ext_resource type="Resource" path="res://data/settlements/prefabs/casa_alta.tres" id="4_vm0w2"]
+[ext_resource type="Resource" path="res://data/settlements/prefabs/casa_ele.tres" id="5_cista"]
+[ext_resource type="Resource" path="res://data/settlements/prefabs/casa_torre.tres" id="6_2ntsh"]
+[ext_resource type="Resource" path="res://data/settlements/prefabs/choza.tres" id="7_wnjrl"]
+[ext_resource type="Resource" path="res://data/settlements/prefabs/herreria.tres" id="8_agmws"]
+[ext_resource type="Resource" path="res://data/settlements/prefabs/torre_homenaje.tres" id="9_kp743"]
+[ext_resource type="Resource" path="res://data/settlements/prefabs/salon.tres" id="10_tawfs"]
+[ext_resource type="Resource" path="res://data/settlements/prefabs/iglesia_grande.tres" id="11_bs18i"]
+[ext_resource type="Resource" path="res://data/settlements/prefabs/tienda.tres" id="12_qnxmp"]
+[ext_resource type="Resource" path="res://data/settlements/prefabs/puesto_comida.tres" id="13_267d1"]
+[ext_resource type="Resource" path="res://data/settlements/prefabs/puesto_pieles.tres" id="14_57pao"]
+[ext_resource type="Resource" path="res://data/settlements/prefabs/puesto_cacharros.tres" id="15_f5uu7"]
+[ext_resource type="Script" path="res://scripts/world/settlement_template.gd" id="16_fhmxw"]
+
+[resource]
+script = ExtResource("16_fhmxw")
+id = &"castillo"
+display_name = "SETTLEMENT_CASTLE"
+weight = 0.14
+center = ExtResource("11_bs18i")
+buildings = Array[ExtResource("1_mp60h")]([ExtResource("2_lwq5i"), ExtResource("2_lwq5i"), ExtResource("3_pukws"), ExtResource("3_pukws"), ExtResource("4_vm0w2"), ExtResource("4_vm0w2"), ExtResource("5_cista"), ExtResource("6_2ntsh"), ExtResource("6_2ntsh"), ExtResource("7_wnjrl"), ExtResource("8_agmws")])
+count_min = 18
+count_max = 30
+plaza_radius = 18.0
+wall = &"stone"
+layout = &"streets"
+plaza_buildings = Array[ExtResource("1_mp60h")]([ExtResource("12_qnxmp"), ExtResource("12_qnxmp"), ExtResource("13_267d1"), ExtResource("14_57pao"), ExtResource("15_f5uu7"), ExtResource("13_267d1"), ExtResource("14_57pao"), ExtResource("15_f5uu7"), ExtResource("8_agmws")])
+plaza_count_min = 7
+plaza_count_max = 10
+street_length = 72.0
+wall_lots = 12
+castle = Array[ExtResource("1_mp60h")]([ExtResource("9_kp743"), ExtResource("10_tawfs")])

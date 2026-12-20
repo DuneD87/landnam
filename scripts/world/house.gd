@@ -74,6 +74,9 @@ const STRAW_ALBEDO := preload("res://textures/build_materials/straw/straw_albedo
 
 ## Las grids de casa: no se derrumban (PlanetGrid.compute_anchor_cells).
 static var _anchored := {}
+## El fotograma en que una casa de poblado hizo su primera mirada: una por fotograma (los remates cuestan
+## de 4 a 15 ms, y un poblado levanta decenas de casas).
+static var _village_turn := -1
 static var _smoke_mesh: QuadMesh
 static var _fringe_material: ShaderMaterial
 
@@ -91,6 +94,14 @@ var entity_id := ""
 var save_category := "planet"
 var discard_on_load := true
 
+## La casa de un poblado (SettlementManager, create_village): no se guarda (sale del plano), y sus hogares
+## son lumbres de decorado (SettlementFire) que arden de VILLAGE_LIT.x a VILLAGE_LIT.y según la hora del
+## sitio ([village_hour]); sin [village_fires] (la herrería, con su fragua), ni lumbre ni humo. Al pasar a
+## la partida (adopt) es una casa como las demás.
+var village := false
+var village_hour := Callable()
+var village_fires := true
+
 ## Si la obra está acabada (lo que vio la última mirada).
 var built := false
 ## La hoguera de cada hogar (null si aún no la hay).
@@ -106,6 +117,36 @@ var _decor_version := -1
 var _filled := {}
 var _check_left := 0.0
 var _orphan_left := ORPHAN_GRACE
+
+
+## Las horas en que arden los hogares de las casas de los poblados (de una a la otra, pasando la noche).
+const VILLAGE_LIT := Vector2(17.0, 8.0)
+
+
+## La casa de un poblado (sin guardar): como create, con la hora del sitio [hour] (Callable -> float) y,
+## con [fires], sus lumbres.
+static func create_village(planet: Node3D, placement: Transform3D, house_design: Dictionary, grid: String,
+		hour: Callable, fires := true) -> House:
+	var house := (load(SCENE) as PackedScene).instantiate() as House
+	house.design = HouseDesign.normalize(house_design)
+	house.village = true
+	house.village_hour = hour
+	house.village_fires = fires
+	planet.add_child(house)
+	house.global_transform = placement
+	house.grid_id = grid
+	return house
+
+
+## La casa del poblado pasa a ser de la partida (el jugador la ha tocado): se guarda y sus hogares son
+## hogueras de verdad.
+func adopt() -> void:
+	if not village:
+		return
+	_release_fires()
+	village = false
+	village_fires = true
+	add_to_group(GameManager.SAVEABLE_GROUP)
 
 
 ## Una casa nueva en [planet] con el marco de su grid en [placement] (mundo) y las medidas [house_design]
@@ -136,7 +177,8 @@ static func containing(tree: SceneTree, world_pos: Vector3) -> House:
 
 func _ready() -> void:
 	add_to_group(GROUP)
-	add_to_group(GameManager.SAVEABLE_GROUP)
+	if not village:
+		add_to_group(GameManager.SAVEABLE_GROUP)
 	if entity_id == "":
 		entity_id = "house_%d_%d" % [Time.get_unix_time_from_system(), randi()]
 	_decor = MeshInstance3D.new()
@@ -159,6 +201,11 @@ func _process(delta: float) -> void:
 	_check_left -= delta
 	if _check_left > 0.0 or design.is_empty():
 		return
+	if village and _decor_version < 0:
+		var frame := Engine.get_process_frames()
+		if _village_turn == frame:
+			return
+		_village_turn = frame
 	_check_left = CHECK
 	var grid := GridManager.get_grid(grid_id) if grid_id != "" else null
 	var has_blocks := grid != null and grid.get_block_count() > 0
@@ -189,11 +236,21 @@ func contains(world_pos: Vector3) -> bool:
 	return HouseDesign.holds(design, global_transform.affine_inverse() * world_pos)
 
 
-## La hoguera del hogar [i], si la hay.
+## La hoguera del hogar [i], si la hay (en un poblado, null: son lumbres de decorado).
 func fire(i: int) -> Campfire:
 	if i < 0 or i >= _fires.size() or not is_instance_valid(_fires[i]):
 		return null
 	return _fires[i] as Campfire
+
+
+## Si arde el hogar [i] (la hoguera o, en un poblado, su lumbre).
+func _burning(i: int) -> bool:
+	if i < 0 or i >= _fires.size() or not is_instance_valid(_fires[i]):
+		return false
+	var node: Object = _fires[i]
+	if node is Campfire:
+		return (node as Campfire).lit
+	return node is SettlementFire and (node as SettlementFire).lit
 
 
 func _has_site() -> bool:
@@ -209,6 +266,9 @@ func _has_site() -> bool:
 ## Una hoguera en cada hogar: la que ya esté ahí (cargada con la partida) o una nueva. Si se quitó el
 ## hogar (el suelo bajo él), no se pone.
 func _ensure_fires() -> void:
+	if village:
+		_ensure_village_fires()
+		return
 	var count := HouseDesign.hearth_count(design)
 	_fires.resize(count)
 	var grid := GridManager.get_grid(grid_id)
@@ -235,12 +295,38 @@ func _ensure_fires() -> void:
 			stray.hearth = false
 
 
-## Sin casa, sus hogueras quedan como hogueras sueltas: se pueden desmontar.
+## Sin casa, sus hogueras quedan como hogueras sueltas: se pueden desmontar. (Las lumbres de un poblado
+## se van con ella.)
 func _release_fires() -> void:
 	for node in _fires:
-		if is_instance_valid(node):
+		if not is_instance_valid(node):
+			continue
+		if node is Campfire:
 			(node as Campfire).hearth = false
+		else:
+			(node as Node).queue_free()
 	_fires.clear()
+
+
+## Las lumbres de la casa de un poblado: una en cada hogar que siga en pie, encendidas a su hora.
+func _ensure_village_fires() -> void:
+	var count := HouseDesign.hearth_count(design) if village_fires else 0
+	_fires.resize(count)
+	var grid := GridManager.get_grid(grid_id)
+	var h: float = village_hour.call() if village_hour.is_valid() else 12.0
+	var lit := not is_nan(h) and (h >= VILLAGE_LIT.x or h < VILLAGE_LIT.y)
+	for i in count:
+		if not is_instance_valid(_fires[i]):
+			_fires[i] = null
+			var under := Vector3i((HouseDesign.hearth(design, i) / HouseDesign.CELL).floor()) + Vector3i.DOWN
+			if grid == null or not grid.has_block(under):
+				continue
+			var flame := SettlementFire.new()
+			flame.name = "Hearth%d" % i
+			add_child(flame)
+			flame.position = HouseDesign.hearth(design, i)
+			_fires[i] = flame
+		(_fires[i] as SettlementFire).set_lit(lit)
 
 
 # --- La campana ----------------------------------------------------------------------------------
@@ -324,7 +410,7 @@ func _update_smoke(grid: GridBase) -> void:
 	var wind := _wind()
 	for i in _smoke.size():
 		var top := Vector3i((HouseDesign.chimney_mouth(design, i) / HouseDesign.CELL).floor()) + Vector3i.DOWN
-		var lit := built and i < count and fire(i) != null and fire(i).lit and grid != null and grid.has_block(top)
+		var lit := built and i < count and _burning(i) and grid != null and grid.has_block(top)
 		var emitter := _smoke[i]
 		if emitter.emitting != lit:
 			emitter.emitting = lit

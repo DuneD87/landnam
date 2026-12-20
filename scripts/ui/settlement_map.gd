@@ -1,8 +1,8 @@
 class_name SettlementMap extends RefCounted
 
 ## Los poblados en el mapa grande (WorldMapUI) y en el minimapa (Minimap): un icono por plantilla
-## (textures/icons/settlements): la granja con su cerca, la aldea con dos casas, el poblado con la iglesia
-## y la villa tras la empalizada. Son trazos blancos sobre otros de tinta: el blanco se tiñe (en hueso los
+## (textures/icons/settlements): la granja con su cerca, la aldea con dos casas, la villa tras su muralla
+## de piedra y la villa con castillo, con la torre del homenaje. Son trazos blancos sobre otros de tinta: el blanco se tiñe (en hueso los
 ## que el jugador conoce, SettlementManager.map_sites con nombre; apagados los demás) y la tinta los hace
 ## legibles sobre cualquier terreno. De lejos en el mapa grande, solo un punto.
 
@@ -16,8 +16,8 @@ const OUTLINE := GameTheme.INK
 const ICONS := {
 	&"granja": preload("res://textures/icons/settlements/granja.svg"),
 	&"aldea": preload("res://textures/icons/settlements/aldea.svg"),
-	&"poblado": preload("res://textures/icons/settlements/poblado.svg"),
 	&"villa": preload("res://textures/icons/settlements/villa.svg"),
+	&"castillo": preload("res://textures/icons/settlements/castillo.svg"),
 }
 
 

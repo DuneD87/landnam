@@ -25,6 +25,7 @@ const COLORS := {
 	"stone": Color("968b79"), "wood": Color("6a492d"), "glass": Color("2e383d"), "thatch": Color("8d7749"),
 	"plaster": Color("d4ccb9"), "planks": Color("594433"), "shingles": Color("73604c"), "turf": Color("4c5926"),
 	"ashlar": Color("989286"), "cloth": Color("af8b70"),
+	"drystone": Color("6e6b63"), "straw": Color("8d806b"), "weathered": Color("696259"),
 }
 const DEFAULT_COLOR := Color("8a7a66")
 const PALISADE_COLOR := Color("5e4630")
@@ -185,6 +186,10 @@ static func village_arrays(plan: Dictionary, data: Dictionary, skip: Dictionary,
 			continue
 		var info: Dictionary = buildings[b]
 		var entry: Dictionary = data.get(info.prefab, {})
+		if entry.is_empty() and info.has("part"):
+			# Una obra de la muralla: su blueprint se rehace aquí, en el hilo (SettlementRampart).
+			entry = {"bp": SettlementRampart.part_blueprint(info.part.design, info.part),
+				"foundation": WallDesign.WALL}
 		if entry.is_empty():
 			continue
 		var bp: Dictionary = entry.bp
@@ -222,6 +227,7 @@ static func village_arrays(plan: Dictionary, data: Dictionary, skip: Dictionary,
 static func building_mesh(st: SurfaceTool, blocks: Dictionary, size: float, skirt: bool) -> void:
 	var cubes: Array[Vector3i] = []
 	var thatch: Array[Vector3i] = []
+	var hips: Array[Vector3i] = []
 	for pos: Vector3i in blocks:
 		var info: Dictionary = blocks[pos]
 		var id := int(info.block_id)
@@ -231,6 +237,8 @@ static func building_mesh(st: SurfaceTool, blocks: Dictionary, size: float, skir
 			cubes.append(pos)
 		elif id in THATCH_IDS:
 			thatch.append(pos)
+		elif id in ThatchRoofMesh.HIP_IDS:
+			hips.append(pos)
 		else:
 			var rot: Basis = info.get("rotation_basis", Basis.IDENTITY)
 			var flip := false
@@ -245,6 +253,7 @@ static func building_mesh(st: SurfaceTool, blocks: Dictionary, size: float, skir
 			ChunkMeshBuilder._emit_from_block_type(st, id, Vector3(pos) * size, rot, size, flip, hidden, mat)
 	_cubes(st, blocks, cubes, size)
 	_thatch(st, blocks, thatch, size)
+	_hips(st, blocks, hips, size)
 	if skirt and not blocks.is_empty():
 		_skirt(st, blocks, size)
 
@@ -356,6 +365,41 @@ static func _thatch(st: SurfaceTool, blocks: Dictionary, cells: Array[Vector3i],
 				left.erase(pos + step * run)
 				run += 1
 			_extrude(st, ridge if int(key[0]) == 7 else slope, float(run), Vector3(pos) * size, rot, size, flip)
+
+
+## Las piezas de los tejados a cuatro aguas, en L y redondos ([cells], ThatchRoofMesh.HIP_IDS) sin sus
+## capas: la cara de arriba de cada celda, a la altura de ThatchRoofMesh (la distancia, la mayor de las de
+## los dos ejes, a la vecina más baja, hasta una celda), en ocho triángulos (las esquinas, los medios de
+## los cantos y el centro). La vecina es más baja si no tiene nada en la fila de la pieza ni en la de encima.
+static func _hips(st: SurfaceTool, blocks: Dictionary, cells: Array[Vector3i], size: float) -> void:
+	var t := ThatchRoofMesh.THICKNESS
+	for pos in cells:
+		var lower: Array[Vector2i] = []
+		for n: Vector2i in ThatchRoofMesh.NEIGHBORS:
+			var at := pos + Vector3i(n.x, 0, n.y)
+			if not blocks.has(at) and not blocks.has(at + Vector3i.UP):
+				lower.append(n)
+		var height := func(q: Vector2) -> float:
+			var h := 1.0
+			for n in lower:
+				var dx := maxf(0.0, maxf(n.x - q.x, q.x - (n.x + 1)))
+				var dz := maxf(0.0, maxf(n.y - q.y, q.y - (n.y + 1)))
+				h = minf(h, maxf(dx, dz))
+			return h + t
+		var ring: Array[Vector2] = [Vector2(0, 0), Vector2(0.5, 0), Vector2(1, 0), Vector2(1, 0.5), Vector2(1, 1),
+			Vector2(0.5, 1), Vector2(0, 1), Vector2(0, 0.5)]
+		var mid := Vector3(0.5, height.call(Vector2(0.5, 0.5)), 0.5)
+		st.set_color(color_of(String((blocks[pos] as Dictionary).get("material_id", ""))))
+		for i in ring.size():
+			var qa := ring[i]
+			var qb := ring[(i + 1) % ring.size()]
+			var a := Vector3(qa.x, height.call(qa), qa.y)
+			var b := Vector3(qb.x, height.call(qb), qb.y)
+			# La normal hacia arriba: (b - a) × (c - a) con y > 0.
+			if (a - mid).cross(b - mid).y > 0.0:
+				ThatchRoofMesh._triangle(st, mid, a, b, Vector3(pos) * size, Basis.IDENTITY, size, false)
+			else:
+				ThatchRoofMesh._triangle(st, mid, b, a, Vector3(pos) * size, Basis.IDENTITY, size, false)
 
 
 ## El perfil [outline] (Z, Y, antihorario) extruido a lo largo de X de 0 a [length] celdas, con las

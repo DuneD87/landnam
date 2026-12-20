@@ -6,18 +6,46 @@
 
 [sub_resource type="Resource" id="Resource_4prbn"]
 script = ExtResource("1_1pw2k")
-pose = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, 0, 8.6)
-grounded = true
+kind = &"chest"
+pose = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9.5, 1, 2.5)
 
 [sub_resource type="Resource" id="Resource_mbkfu"]
 script = ExtResource("1_1pw2k")
-kind = &"crate"
-pose = Transform3D(0.9553365, 0, 0.29552022, 0, 1, 0, -0.29552022, 0, 0.9553365, 2.3, 5, 4)
+pose = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, 10.5, 1, 4.5)
+
+[sub_resource type="Resource" id="Resource_kgxyn"]
+script = ExtResource("1_1pw2k")
+kind = &"sack"
+pose = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, 10.5, 1, 5.5)
+
+[sub_resource type="Resource" id="Resource_2hqn4"]
+script = ExtResource("1_1pw2k")
+pose = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.4, 0, 8.7)
+grounded = true
+
+[sub_resource type="Resource" id="Resource_hc8o8"]
+script = ExtResource("3_l03mu")
+pose = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 6.5, 0, -1.7)
+size = Vector2(2.6, 3.2)
+stands = PackedVector3Array(0, 0, 1.25)
+looks = PackedVector3Array(0, 0, 0.45)
 
 [resource]
 script = ExtResource("2_y647n")
 id = &"casa_alta"
 blueprint_path = "res://data/settlements/prefabs/casa_alta.json"
-door_cell = Vector2i(4, 7)
-beds = Array[Transform3D]([Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 3.1, 1, 5.4), Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 5.6, 1, 4), Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 5.6, 1, 5.4)])
-props = Array[ExtResource("1_1pw2k")]([SubResource("Resource_4prbn"), SubResource("Resource_mbkfu")])
+door_cell = Vector2i(6, 7)
+foundation_material = "drystone"
+beds = Array[Transform3D]([Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.5, 1, 3), Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.5, 1, 3), Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 10, 1, 6.5), Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10.5, 1, 3)])
+workplaces = Array[ExtResource("3_l03mu")]([SubResource("Resource_hc8o8")])
+props = Array[ExtResource("1_1pw2k")]([SubResource("Resource_4prbn"), SubResource("Resource_mbkfu"), SubResource("Resource_kgxyn"), SubResource("Resource_2hqn4")])
+design = {
+"chimneys": 1,
+"diameter": 9,
+"floors": 2,
+"length": 11,
+"shape": "long",
+"top": "thatch",
+"width": 7,
+"wing": 4
+}

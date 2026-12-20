@@ -1637,7 +1637,7 @@ CRAFT_BY_HAND_TITLE,CRAFT BY HAND,FABRICAR A MANO,
 ,,,## Settlements
 SETTLEMENT_FARM,Farmstead,Granja,
 SETTLEMENT_HAMLET,Hamlet,Aldea,
-SETTLEMENT_VILLAGE,Village,Poblado,
+SETTLEMENT_CASTLE,Castle town,Villa con castillo,
 SETTLEMENT_TOWN,Town,Villa,
 VILLAGER_TALK,Talk,Hablar,aldeanos
 VILLAGER_GIFT,Give a gift,Regalar,aldeanos

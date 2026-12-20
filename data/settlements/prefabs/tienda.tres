@@ -6,87 +6,69 @@
 
 [sub_resource type="Resource" id="Resource_1limi"]
 script = ExtResource("1_twdwv")
-kind = &"sign"
-pose = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 10, 3.3, 5.6)
+kind = &"goods"
+pose = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.3, 2, 7.5)
 item = &"waterskin"
+scale = 1.4
 
 [sub_resource type="Resource" id="Resource_duc0l"]
 script = ExtResource("1_twdwv")
-kind = &"crate"
-pose = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.6, 1, 2.5)
-
-[sub_resource type="Resource" id="Resource_pd4ot"]
-script = ExtResource("1_twdwv")
-kind = &"crate"
-pose = Transform3D(0.921061, 0, 0.38941833, 0, 1, 0, -0.38941833, 0, 0.921061, 2.6, 1.55, 2.5)
-
-[sub_resource type="Resource" id="Resource_7b6ux"]
-script = ExtResource("1_twdwv")
-pose = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.6, 1, 2.5)
-
-[sub_resource type="Resource" id="Resource_mtqh0"]
-script = ExtResource("1_twdwv")
-kind = &"sack"
-pose = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.6, 1, 2.4)
-
-[sub_resource type="Resource" id="Resource_ygp7a"]
-script = ExtResource("1_twdwv")
-kind = &"sack"
-pose = Transform3D(0.5403023, 0, 0.84147096, 0, 1, 0, -0.84147096, 0, 0.5403023, 8.3, 1, 2.6)
-
-[sub_resource type="Resource" id="Resource_yujj1"]
-script = ExtResource("1_twdwv")
-kind = &"chest"
-pose = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 1, 2.4)
-
-[sub_resource type="Resource" id="Resource_r4ug7"]
-script = ExtResource("1_twdwv")
-pose = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0, 8.6)
-grounded = true
-
-[sub_resource type="Resource" id="Resource_anr0e"]
-script = ExtResource("1_twdwv")
 kind = &"goods"
-pose = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.2, 2, 7.5)
-item = &"waterskin"
-scale = 1.4
-
-[sub_resource type="Resource" id="Resource_gvr7b"]
-script = ExtResource("1_twdwv")
-kind = &"goods"
-pose = Transform3D(0.9553365, 0, 0.29552022, 0, 1, 0, -0.29552022, 0, 0.9553365, 5.05, 2, 7.5)
+pose = Transform3D(0.9553365, 0, 0.29552022, 0, 1, 0, -0.29552022, 0, 0.9553365, 9.05, 2, 7.5)
 item = &"torch_01"
 scale = 1.4
 
-[sub_resource type="Resource" id="Resource_vx0im"]
+[sub_resource type="Resource" id="Resource_pd4ot"]
 script = ExtResource("1_twdwv")
 kind = &"goods"
-pose = Transform3D(0.8253356, 0, 0.5646425, 0, 1, 0, -0.5646425, 0, 0.8253356, 5.9, 2, 7.5)
+pose = Transform3D(0.8253356, 0, 0.5646425, 0, 1, 0, -0.5646425, 0, 0.8253356, 9.8, 2, 7.5)
 item = &"bedroll"
 scale = 1.4
 
-[sub_resource type="Resource" id="Resource_skuh3"]
+[sub_resource type="Resource" id="Resource_7b6ux"]
 script = ExtResource("1_twdwv")
 kind = &"goods"
-pose = Transform3D(0.62161, 0, 0.7833269, 0, 1, 0, -0.7833269, 0, 0.62161, 6.75, 2, 7.5)
+pose = Transform3D(0.62161, 0, 0.7833269, 0, 1, 0, -0.7833269, 0, 0.62161, 10.55, 2, 7.5)
 item = &"fishing_rod"
 scale = 1.4
 
-[sub_resource type="Resource" id="Resource_a8yb1"]
+[sub_resource type="Resource" id="Resource_mtqh0"]
+script = ExtResource("1_twdwv")
+kind = &"sign"
+pose = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 12, 3.3, 4.5)
+item = &"waterskin"
+
+[sub_resource type="Resource" id="Resource_ygp7a"]
+script = ExtResource("1_twdwv")
+pose = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.4, 0, 8.7)
+grounded = true
+
+[sub_resource type="Resource" id="Resource_yujj1"]
 script = ExtResource("3_xi2tc")
 kind = &"shop"
-pose = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.5, 1, 6.2)
+pose = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9.5, 1, 6.2)
 indoor = true
 size = Vector2(1, 1)
 stands = PackedVector3Array(0, 0, 0)
-looks = PackedVector3Array(0, 0, 1.8000002)
+looks = PackedVector3Array(0, 0, 2)
 
 [resource]
 script = ExtResource("2_grd4c")
 id = &"tienda"
 kind = &"shop"
 blueprint_path = "res://data/settlements/prefabs/tienda.json"
-door_cell = Vector2i(8, 7)
-beds = Array[Transform3D]([Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 3.1, 1, 3.6), Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 7, 1, 3.6)])
-workplaces = Array[ExtResource("3_xi2tc")]([SubResource("Resource_a8yb1")])
-props = Array[ExtResource("1_twdwv")]([SubResource("Resource_1limi"), SubResource("Resource_duc0l"), SubResource("Resource_pd4ot"), SubResource("Resource_7b6ux"), SubResource("Resource_mtqh0"), SubResource("Resource_ygp7a"), SubResource("Resource_yujj1"), SubResource("Resource_r4ug7"), SubResource("Resource_anr0e"), SubResource("Resource_gvr7b"), SubResource("Resource_vx0im"), SubResource("Resource_skuh3")])
+door_cell = Vector2i(6, 7)
+foundation_material = "drystone"
+beds = Array[Transform3D]([Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.5, 1, 3), Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.5, 1, 5)])
+workplaces = Array[ExtResource("3_xi2tc")]([SubResource("Resource_yujj1")])
+props = Array[ExtResource("1_twdwv")]([SubResource("Resource_1limi"), SubResource("Resource_duc0l"), SubResource("Resource_pd4ot"), SubResource("Resource_7b6ux"), SubResource("Resource_mtqh0"), SubResource("Resource_ygp7a")])
+design = {
+"chimneys": 1,
+"diameter": 9,
+"floors": 1,
+"length": 11,
+"shape": "long",
+"top": "thatch",
+"width": 7,
+"wing": 4
+}

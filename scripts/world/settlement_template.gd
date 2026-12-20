@@ -1,6 +1,6 @@
 class_name SettlementTemplate extends Resource
 
-## Una clase de poblado (granja, aldea, poblado): qué construcciones lleva y cuánto sitio ocupa. Cada
+## Una clase de poblado (granja, aldea, villa, castillo): qué construcciones lleva y cuánto sitio ocupa. Cada
 ## sitio elige una al azar por su peso (SettlementField) y SettlementLayout la reparte alrededor de la
 ## plaza. Los poblados de otro bioma o de otra gente serán plantillas nuevas, no código nuevo.
 
@@ -19,7 +19,8 @@ class_name SettlementTemplate extends Resource
 @export var plaza_radius: float = 9.0
 ## Hasta cuánto más allá de la plaza se reparten las construcciones (m).
 @export var ring_depth: float = 16.0
-## La cerca alrededor (SettlementWall): &"" ninguna, &"fence" cerca de varas, &"palisade" empalizada.
+## La cerca alrededor (SettlementWall): &"" ninguna, &"fence" cerca de varas, &"palisade" empalizada;
+## &"stone" la muralla de piedra (SettlementRampart, solo con layout &"streets").
 @export var wall: StringName = &""
 ## Cómo se reparten: &"ring" en corona alrededor de la plaza, o &"streets" (la villa): la principal al
 ## fondo de la plaza, [plaza_buildings] en corona a su alrededor y [buildings] a los dos lados de [streets]
@@ -34,12 +35,18 @@ class_name SettlementTemplate extends Resource
 @export var streets: int = 4
 @export var street_length: float = 50.0
 @export var street_width: float = 5.0
+## Con la muralla de piedra: cuántas de [buildings] se ponen además por dentro de sus lienzos, de espaldas a
+## ellos y con la puerta hacia dentro (SettlementLayout._wall_lots).
+@export var wall_lots: int = 0
+## El castillo (SettlementLayout._castle): si lleva estas, un recinto pequeño amurallado al fondo de la
+## villa con la primera (la torre del homenaje) y las demás (el salón) dentro.
+@export var castle: Array[SettlementPrefab] = []
 
 
 ## Todas las construcciones que puede llevar: la principal, las de la plaza y las demás, sin repetir.
 func all_prefabs() -> Array[SettlementPrefab]:
 	var out: Array[SettlementPrefab] = []
-	for p: SettlementPrefab in [center] + buildings + plaza_buildings:
+	for p: SettlementPrefab in [center] + buildings + plaza_buildings + castle:
 		if p != null and not out.has(p):
 			out.append(p)
 	return out
