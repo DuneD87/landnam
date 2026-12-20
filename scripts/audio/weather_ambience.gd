@@ -1,7 +1,7 @@
 class_name WeatherAmbience
 extends Node
 
-## Lecho sonoro del clima: lluvia, viento y truenos. Misma idea que WaterAmbience — todas las camas
+## Lecho sonoro del clima: lluvia, viento, ventisca y truenos. Misma idea que WaterAmbience — todas las camas
 ## suenan a la vez y lo que cambia son sus volúmenes— y las mismas fuentes: lo que suena sale del
 ## estado que el WeatherController está aplicando de verdad este frame (ya interpolado), no del
 ## evento de destino, que llega antes que el mundo.
@@ -9,14 +9,20 @@ extends Node
 ## Bajo techo la lluvia se agacha y, si hay clip para ello, cede el sitio al de interior. Eso lo
 ## decide el MISMO barrido de oclusión que decide si te caen gotas encima, así que el sonido y las
 ## partículas entran y salen de la cueva a la vez.
+##
+## Nieve: con nevada y viento fuerte, o con viento que levanta la nieve del suelo, suena el aullido de
+## la ventisca (wind_blizzard), que se come parte del viento fuerte. Y la nieve apaga lo lejano: la que
+## cae y la que cubre el suelo bajan el corte de agudos por distancia de los sonidos del mundo
+## (AudioManager.snow_hush); lo cercano sigue nítido.
 
 const BED_RAIN_LIGHT := 0
 const BED_RAIN_HEAVY := 1
 const BED_RAIN_INDOOR := 2
 const BED_WIND_LIGHT := 3
 const BED_WIND_STRONG := 4
+const BED_WIND_BLIZZARD := 5
 const EVENTS: Array[StringName] = [
-	&"rain_light", &"rain_heavy", &"rain_indoor", &"wind_light", &"wind_strong",
+	&"rain_light", &"rain_heavy", &"rain_indoor", &"wind_light", &"wind_strong", &"wind_blizzard",
 ]
 
 const UPDATE_INTERVAL := 0.1
@@ -38,6 +44,16 @@ const UPDATE_INTERVAL := 0.1
 @export var wind_altitude_full: float = 1200.0
 ## Cuánto puede subir la altitud el factor de viento, sumado.
 @export_range(0.0, 1.0) var wind_altitude_boost: float = 0.35
+
+@export_group("Nieve")
+## Viento (el factor 0..1 de abajo) al que empieza el aullido de la ventisca y al que suena entero.
+@export_range(0.0, 1.0) var blizzard_wind_start: float = 0.45
+@export_range(0.0, 1.0) var blizzard_wind_full: float = 0.9
+## Parte del viento fuerte que cede a la ventisca cuando aúlla entera.
+@export_range(0.0, 1.0) var blizzard_takes_wind: float = 0.5
+## Cuánto apagan lo lejano la nevada y la nieve del suelo (0..1, a AudioManager.snow_hush).
+@export_range(0.0, 1.0) var hush_from_snowfall: float = 0.85
+@export_range(0.0, 1.0) var hush_from_ground: float = 0.5
 
 @export_group("Truenos")
 ## Segundos de retardo entre el destello y el trueno, de un rayo pegado a uno lejano. Es la
@@ -66,6 +82,8 @@ var _weather: WeatherController
 var last_rain: float = 0.0
 var last_wind: float = 0.0
 var last_sheltered: bool = false
+var last_blizzard: float = 0.0
+var last_hush: float = 0.0
 
 
 ## Lo llama el WeatherController cuando termina de montarse.
@@ -94,6 +112,9 @@ func _compute_target() -> void:
 	last_rain = 0.0
 	last_wind = 0.0
 	last_sheltered = false
+	last_blizzard = 0.0
+	last_hush = 0.0
+	AudioManager.snow_hush = 0.0
 	if _weather == null or not is_instance_valid(_weather) or not _weather.enabled:
 		return
 	var st := _weather.get_resolved_state()
@@ -115,8 +136,18 @@ func _compute_target() -> void:
 		_mixer.target[BED_RAIN_INDOOR] = last_rain
 
 	var strong := last_wind
+	var snowfall := clampf(_weather.get_local_precipitation().y, 0.0, 1.0)
+	var howl := smoothstep(blizzard_wind_start, maxf(blizzard_wind_full, blizzard_wind_start + 0.01), last_wind)
+	last_blizzard = howl * maxf(snowfall, _weather.get_drift()) * (sheltered_outdoor_gain if last_sheltered else 1.0)
 	_mixer.target[BED_WIND_LIGHT] = last_wind * (1.0 - strong)
-	_mixer.target[BED_WIND_STRONG] = last_wind * strong
+	_mixer.target[BED_WIND_STRONG] = last_wind * strong * (1.0 - blizzard_takes_wind * last_blizzard)
+	_mixer.target[BED_WIND_BLIZZARD] = last_blizzard
+
+	# La nieve apaga lo lejano; bajo techo pesa poco (ya lo apagan las paredes).
+	last_hush = maxf(snowfall * hush_from_snowfall, _weather.get_ground_snow() * hush_from_ground)
+	if last_sheltered:
+		last_hush *= 0.3
+	AudioManager.snow_hush = last_hush
 
 
 ## Fuerza del viento en [0,1]: la del clima con sus rachas, subida por la altitud. En una cima

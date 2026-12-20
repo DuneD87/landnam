@@ -11,3 +11,4 @@ esta página. Descargadas en octubre de 2026.
 | --- | --- |
 | Lago con temporal (`lake_storm`) | [WindDrivenWavesLakeNov2012.wav](https://freesound.org/s/169883/) (kvgarlic) |
 | Lluvia bajo techo (`rain_indoor`) | [Rain Indoor Cabin (loop)](https://freesound.org/s/232731/) (PhilllChabbb) |
+| Ventisca (`wind_blizzard`) | [Storm_Boelo_Heavy_Wind_Gusts_Whistling_5](https://freesound.org/s/875997/) (SignatureSoundsOrg) |

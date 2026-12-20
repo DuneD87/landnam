@@ -31,6 +31,11 @@ BEDS = {
     # golpes graves del techo. Ya está pensada como bucle; se cierra igual para que no chasquee.
     "rain_indoor": {"source": 232731, "dur": None, "fade": 1.0, "match": "rain_light", "gain_db": 0.0,
         "label": "Lluvia bajo techo"},
+    # Temporal Boelo en Dundee (Escocia): ráfagas fuertes con silbido, grabadas al aire libre. Es el
+    # aullido de la ventisca; WeatherAmbience lo sube con el viento mientras nieva. La fuente va a
+    # 96 kHz y se baja a 48 kHz.
+    "wind_blizzard": {"source": 875997, "dur": 30.0, "fade": 3.0, "match": "wind_strong", "gain_db": 0.0,
+        "label": "Ventisca", "rate": 48000},
 }
 
 
@@ -66,11 +71,26 @@ def close_loop(seg, rate, fade):
     return loop
 
 
+def downsample(x, rate, target):
+    """Baja la frecuencia por un factor entero con un FIR de ventana (corte en el 90 % del nuevo Nyquist)."""
+    k = rate // target
+    if k <= 1 or rate % target:
+        return x, rate
+    taps = 127
+    n = np.arange(taps) - (taps - 1) / 2
+    h = np.sinc(n * 0.9 / k) * np.blackman(taps)
+    h /= h.sum()
+    out = np.stack([np.convolve(x[:, c], h, mode="same")[::k] for c in range(x.shape[1])], axis=1)
+    return out, target
+
+
 def build(name, spec):
     meta, _, _ = source(spec["source"])
     x, rate = sf.read(os.path.join(CACHE, "%d.ogg" % spec["source"]), always_2d=True)
     if x.shape[1] == 1:
         x = np.repeat(x, 2, axis=1)
+    if spec.get("rate"):
+        x, rate = downsample(x, rate, spec["rate"])
     fade = spec["fade"]
     if spec["dur"] is None:
         seg = x

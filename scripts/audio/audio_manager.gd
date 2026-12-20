@@ -17,6 +17,9 @@ const POOL_2D_SIZE := 16
 const FILTERED_BUSES: Array[StringName] = [&"SFX", &"Ambient", &"Voice"]
 const OPEN_AIR_CUTOFF_HZ := 20500.0
 const UNDERWATER_CUTOFF_HZ := 480.0
+## Corte de agudos por distancia de las voces 3D (el de Godot por defecto) y el de la nieve.
+const OPEN_AIR_DISTANCE_CUTOFF_HZ := 5000.0
+const SNOW_DISTANCE_CUTOFF_HZ := 1400.0
 ## Segundos que tarda el filtro en abrirse o cerrarse al cruzar la superficie.
 const UNDERWATER_FADE_TIME := 0.35
 
@@ -39,6 +42,10 @@ var _underwater: bool = false
 var _underwater_blend: float = 0.0
 ## Índices [bus, efecto] de cada filtro paso bajo encontrado en FILTERED_BUSES.
 var _filters: Array[Vector2i] = []
+
+## Nieve que apaga lo lejano (0..1, la pone WeatherAmbience): baja el corte de agudos por distancia de
+## las voces 3D, así que lo cercano sigue nítido y lo lejano llega sordo, como sobre la nieve.
+var snow_hush: float = 0.0
 ## Volumen del layout de cada bus (dB), guardado la primera vez que se toca desde opciones.
 var _mix_db: Dictionary = {}
 
@@ -112,6 +119,7 @@ func play_event_3d(ev: SoundEvent, world_pos: Vector3, opts: Dictionary = {}) ->
 	player.unit_size = ev.unit_size
 	player.attenuation_model = ev.attenuation
 	player.attenuation_filter_db = ev.high_frequency_attenuation_db
+	player.attenuation_filter_cutoff_hz = lerpf(OPEN_AIR_DISTANCE_CUTOFF_HZ, SNOW_DISTANCE_CUTOFF_HZ, snow_hush)
 	player.global_position = world_pos
 	player.set_meta(&"event_id", event_key)
 	player.set_meta(&"source_id", opts.get("source_id", 0))

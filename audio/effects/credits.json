@@ -9,6 +9,11 @@
    "file": "audio/effects/rain_indoor.wav",
    "source": 232731,
    "dur": 15.29
+  },
+  "wind_blizzard": {
+   "file": "audio/effects/wind_blizzard.wav",
+   "source": 875997,
+   "dur": 30.0
   }
  },
  "sources": {
@@ -35,6 +40,12 @@
    "author": "Universfield",
    "license": "https://pixabay.com/service/license-summary/",
    "url": "https://pixabay.com/users/universfield-28281460/"
+  },
+  "875997": {
+   "title": "Storm_Boelo_Heavy_Wind_Gusts_Whistling_5",
+   "author": "SignatureSoundsOrg",
+   "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+   "url": "https://freesound.org/s/875997/"
   }
  },
  "clips": {

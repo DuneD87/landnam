@@ -600,6 +600,8 @@ func _cmd_audio(args: PackedStringArray) -> String:
 		out += _paint(COLOR_INFO, tr("CON_AUDIO_WEATHER")) + "\n"
 		out += "  %s [color=%s]%.2f[/color]  (%s)\n" % [tr("CON_AUDIO_RAIN"), COLOR_OK, amb.last_rain, roof]
 		out += "  %s [color=%s]%.2f[/color]\n" % [tr("CON_AUDIO_WIND"), COLOR_OK, amb.last_wind]
+		out += "  blizzard [color=%s]%.2f[/color]  hush [color=%s]%.2f[/color]\n" % [COLOR_OK, amb.last_blizzard,
+			COLOR_OK, amb.last_hush]
 	return out.strip_edges()
 
 
