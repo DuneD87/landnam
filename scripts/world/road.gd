@@ -196,10 +196,22 @@ static func plan(terrain: VoxelLodTerrain, vertices: PackedVector3Array, road_wi
 ## ("sides"), y si no lo hay ("missing"). Se mide al poner el punto: luego el terreno puede no estar
 ## cargado.
 static func sample(terrain: VoxelLodTerrain, a: Vector3, b: Vector3, road_width: float) -> Dictionary:
-	var out := {"line": PackedVector3Array(), "along": (b - a).normalized(), "center": PackedFloat32Array(),
-		"sides": PackedVector2Array(), "missing": PackedByteArray()}
+	return sample_with(terrain_ground(terrain), a, b, road_width)
+
+
+## El suelo de [terrain] como lo mide _ground: (at, up) -> altura del suelo (m según [up]) sobre o bajo
+## [at] (marco del terreno), o NAN. Sin terreno, siempre NAN.
+static func terrain_ground(terrain: VoxelLodTerrain) -> Callable:
 	var tool := TerrainLeveling.voxel_tool(terrain) if terrain != null else null
 	var to_world := terrain.global_transform if terrain != null else Transform3D()
+	return func(at: Vector3, up: Vector3) -> float: return _ground(tool, to_world, at, up)
+
+
+## Como sample, con el suelo de [ground] (como terrain_ground): sirve sin terreno cargado, con el suelo
+## leído del generador (los poblados lo trazan en hilos, SettlementWalls).
+static func sample_with(ground: Callable, a: Vector3, b: Vector3, road_width: float) -> Dictionary:
+	var out := {"line": PackedVector3Array(), "along": (b - a).normalized(), "center": PackedFloat32Array(),
+		"sides": PackedVector2Array(), "missing": PackedByteArray()}
 	var steps := maxi(1, ceili(a.distance_to(b) / PIECE))
 	for s in steps + 1:
 		var p := a.lerp(b, float(s) / steps)
@@ -207,7 +219,7 @@ static func sample(terrain: VoxelLodTerrain, a: Vector3, b: Vector3, road_width:
 		var across := (out.along as Vector3).cross(up).normalized() * road_width * 0.4
 		var h := PackedFloat32Array()
 		for offset: Vector3 in [Vector3.ZERO, across, -across]:
-			h.append(_ground(tool, to_world, p + offset, up))
+			h.append(float(ground.call(p + offset, up)))
 		var known: Array[float] = []
 		for value in h:
 			if not is_nan(value):

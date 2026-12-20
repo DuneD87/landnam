@@ -27,11 +27,20 @@ class_name SettlementPrefab extends Resource
 ## Su decorado (barriles, mercancía, letrero...): ver SettlementProp.
 @export var props: Array[SettlementProp] = []
 
+## Las medidas de la casa (HouseDesign) si es una de ellas: el poblado le pone su nodo House (los remates,
+## los hogares con su humo, la campana y los bancos) y no la centra en su grid (SettlementManager).
+@export var design: Dictionary = {}
+
 static var _cache := {}
+## El blueprint de un prefab hecho en memoria (las obras de la muralla de piedra: SettlementRampart.prefab):
+## si lo hay, load_data lo da en vez de leer blueprint_path.
+var built_data := {}
 
 
 ## El blueprint leído (se lee una vez por ruta). {} si no se puede.
 func load_data() -> Dictionary:
+	if not built_data.is_empty():
+		return built_data
 	if _cache.has(blueprint_path):
 		return _cache[blueprint_path]
 	var data := {}

@@ -91,6 +91,11 @@ No se puede trazar si:
 
 ## El plan (`WallDesign.plan`)
 
+El suelo se mide con una función (`ground_at`, como `Road.terrain_ground`): sin ella, la del terreno
+cargado. Los poblados la trazan con el suelo del generador, en hilos (`SettlementRampart`, ver
+[Poblados](settlements.md#la-muralla-de-piedra)); por eso los memos de `WallDesign` y `HouseDesign` van
+con cerrojo.
+
 **Los niveles.** El suelo del primer punto da el radio `r0`. Las torres, el portón y los extremos de cada
 lado van fijos a un número entero de metros por encima o por debajo de él. Así la base de los lienzos,
 el suelo de las torres y el del portón casan fila con fila. El adarve (lo alto del muro, `b + 3·pisos`)

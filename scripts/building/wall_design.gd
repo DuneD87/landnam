@@ -82,6 +82,8 @@ const _SLOPE := BlockDatabase.BLOCK_SLOPE_ID
 
 static var _gate_memo := {}
 static var _tower_memo := {}
+## Guarda los dos memos: los poblados trazan murallas en hilos (SettlementWalls).
+static var _memo_lock := Mutex.new()
 
 
 # --- Medidas ---------------------------------------------------------------------------------------
@@ -222,9 +224,12 @@ static func gate_length(d: Dictionary) -> int:
 ## "parts": [{"kind": "run", "gate" o "tower", "placement", "data", "deps": [["side", lado, tramo] o
 ## ["pad", punto]], "side" (lienzos y portón), "span" (lienzos: Vector2 de lo que abarcan sus columnas, m
 ## a lo largo del lado), "vertex" y "design" (las torres)}], "problem", "length", "hits", "stones"}.
+## [ground_at]: el suelo, como Road.terrain_ground (sin él, el de [terrain]) para las explanadas de las torres.
 static func plan(terrain: VoxelLodTerrain, vertices: PackedVector3Array, edges: Array[Dictionary], closed: bool,
 		towers: PackedByteArray, gates: Dictionary, flip: bool, design: Dictionary, sea_radius := 0.0,
-		full := false, posterns := {}) -> Dictionary:
+		full := false, posterns := {}, ground_at := Callable()) -> Dictionary:
+	if not ground_at.is_valid():
+		ground_at = Road.terrain_ground(terrain)
 	var d := normalize(design)
 	var out := {"r0": 0.0, "levels": PackedInt32Array(), "sides": [], "towers": [], "runs": [], "parts": [],
 		"problem": Problem.NONE, "length": 0.0, "hits": 0, "stones": 0, "closed": closed, "design": d}
@@ -318,8 +323,6 @@ static func plan(terrain: VoxelLodTerrain, vertices: PackedVector3Array, edges: 
 	out.sides = sides
 
 	# Las torres: mirando hacia dentro, a su nivel, con una puerta al adarve por cada lienzo que llega.
-	var tool := TerrainLeveling.voxel_tool(terrain) if terrain != null else null
-	var to_world := terrain.global_transform if terrain != null else Transform3D()
 	var tower_list: Array = []
 	for i in n:
 		if not has_tower.call(i):
@@ -327,7 +330,7 @@ static func plan(terrain: VoxelLodTerrain, vertices: PackedVector3Array, edges: 
 			continue
 		var tower := _tower(d, vertices, sides, i, closed, r0 + levels[i])
 		tower.pad_width = pad_radius(d) * 2.0
-		tower.pad = _pad(tool, to_world, tower.center, (tower.placement as Transform3D).basis.x,
+		tower.pad = _pad(ground_at, tower.center, (tower.placement as Transform3D).basis.x,
 			pad_radius(d), sea_radius)
 		tower.problem = _from_road(int(tower.pad.problems[0]))
 		hits += int(tower.pad.hits)
@@ -674,7 +677,7 @@ static func _stair_cells(tower: Dictionary, floors: int) -> Dictionary:
 ## La explanada de una torre: una calzada de un tramo ([along], 1 m) en [center] (marco del terreno, a su
 ## nivel) de [radius] m, con lo que hay que mover (como Road.layout): el suelo medido en el centro y en dos
 ## anillos.
-static func _pad(tool: VoxelTool, to_world: Transform3D, center: Vector3, along: Vector3, radius: float,
+static func _pad(ground: Callable, center: Vector3, along: Vector3, radius: float,
 		sea_radius: float) -> Dictionary:
 	var up := center.normalized()
 	var x := _flat(along, up).normalized()
@@ -685,7 +688,7 @@ static func _pad(tool: VoxelTool, to_world: Transform3D, center: Vector3, along:
 		for k in int(ring[1]):
 			var angle := TAU * k / float(ring[1])
 			var p := center + (x * cos(angle) + z * sin(angle)) * float(ring[0])
-			var h := Road._ground(tool, to_world, p, up)
+			var h := float(ground.call(p, up))
 			if is_nan(h):
 				missing += 1
 			else:
@@ -700,7 +703,7 @@ static func _pad(tool: VoxelTool, to_world: Transform3D, center: Vector3, along:
 		deepest = maxf(deepest, absf(h))
 	var volume := maxf(moved / maxi(diffs.size(), 1) * area, area * Road.MIN_WORK)
 	var problem := Road.Problem.NONE
-	if tool == null or missing * 2 > diffs.size() + missing:
+	if missing * 2 > diffs.size() + missing:
 		problem = Road.Problem.NOT_GROUND
 	elif sea_radius > 0.0 and center.length() < sea_radius:
 		problem = Road.Problem.IN_WATER
@@ -738,16 +741,28 @@ static func _span_deps(side: Dictionary, s: int, from: float, to: float) -> Arra
 
 static func _tower_stones(d: Dictionary) -> int:
 	var key := str(tower_design(d))
-	if not _tower_memo.has(key):
-		_tower_memo[key] = int(HouseDesign.cost(tower_design(d)).get(&"stone_01", 0))
-	return _tower_memo[key]
+	_memo_lock.lock()
+	var known: int = _tower_memo.get(key, -1)
+	_memo_lock.unlock()
+	if known < 0:
+		known = int(HouseDesign.cost(tower_design(d)).get(&"stone_01", 0))
+		_memo_lock.lock()
+		_tower_memo[key] = known
+		_memo_lock.unlock()
+	return known
 
 
 static func _gate_stones(d: Dictionary) -> int:
 	var key := str(d)
-	if not _gate_memo.has(key):
-		_gate_memo[key] = int(BuildCost.of_blueprint(gate_blueprint(d)).get(&"stone_01", 0))
-	return _gate_memo[key]
+	_memo_lock.lock()
+	var known: int = _gate_memo.get(key, -1)
+	_memo_lock.unlock()
+	if known < 0:
+		known = int(BuildCost.of_blueprint(gate_blueprint(d)).get(&"stone_01", 0))
+		_memo_lock.lock()
+		_gate_memo[key] = known
+		_memo_lock.unlock()
+	return known
 
 
 # --- Los lienzos -----------------------------------------------------------------------------------
@@ -864,7 +879,45 @@ static func _run_part(d: Dictionary, side: Dictionary, run: Dictionary) -> Dicti
 		var e0 := origin_s + sigma * x
 		var e1 := origin_s + sigma * (x + 1)
 		span = Vector2(minf(span.x, minf(e0, e1)), maxf(span.y, maxf(e0, e1)))
-	return {"kind": "run", "placement": frame, "data": _wrap(cells.blocks, cells.props), "span": span}
+	return {"kind": "run", "placement": frame, "data": _wrap(cells.blocks, cells.props), "span": span,
+		"columns": pack_columns(columns)}
+
+
+## Las columnas de un lienzo (x → como en _columns_in) en poco sitio, para guardarlas y rehacer su
+## blueprint con unpack_columns y run_blueprint_from: por columna, x, b, las filas (bit z) y 1 la almena
+## + 2 el postigo.
+static func pack_columns(columns: Dictionary) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	var keys := columns.keys()
+	keys.sort()
+	for x: int in keys:
+		var col: Dictionary = columns[x]
+		var rows: PackedByteArray = col.rows
+		var mask := 0
+		for z in rows.size():
+			if rows[z] == 1:
+				mask |= 1 << z
+		out.append_array([x, int(col.b), mask, (1 if col.merlon else 0) | (2 if col.get("door", false) else 0)])
+	return out
+
+
+## Las columnas de pack_columns, como las de _columns_in, en un muro de [thickness] m.
+static func unpack_columns(packed: PackedInt32Array, thickness: int) -> Dictionary:
+	var out := {}
+	for i in range(0, packed.size(), 4):
+		var rows := PackedByteArray()
+		rows.resize(thickness)
+		for z in thickness:
+			rows[z] = 1 if packed[i + 2] & (1 << z) else 0
+		out[packed[i]] = {"b": packed[i + 1], "rows": rows, "merlon": packed[i + 3] & 1 != 0,
+			"door": packed[i + 3] & 2 != 0}
+	return out
+
+
+## El blueprint de un lienzo de medidas [d] con sus columnas guardadas con pack_columns.
+static func run_blueprint_from(d: Dictionary, packed: PackedInt32Array) -> Dictionary:
+	var cells := _column_cells(d, unpack_columns(packed, int(d.thickness)))
+	return _wrap(cells.blocks, cells.props)
 
 
 ## Lo que puede abarcar el lienzo [run] de [side] (m a lo largo del lado): contra el portón o en punta, a
@@ -1110,7 +1163,8 @@ static func _gate_part(d: Dictionary, side: Dictionary, r0: float) -> Dictionary
 	var level := r0 + int(gate.level)
 	var mid := up * (level - CELL + FLOOR_LIFT)
 	var origin := mid - x_axis * (gate_length(d) * 0.5) - z_axis * (depth * 0.5)
-	return {"kind": "gate", "placement": Transform3D(Basis(x_axis, up, z_axis), origin), "data": gate_blueprint(d)}
+	return {"kind": "gate", "placement": Transform3D(Basis(x_axis, up, z_axis), origin), "data": gate_blueprint(d),
+		"design": d}
 
 
 ## El blueprint del portón (X a lo largo del muro, +Z hacia dentro): dos torres de GATE_TOWER × (grueso
