@@ -69,6 +69,20 @@ const STREET_SPREAD := 0.6
 const WAY_TOLERANCE := 0.4
 ## Lo que hay como mucho entre dos postes de un cercado (m).
 const PEN_STEP := 2.0
+## Con esto, el trazado de la villa dice por qué no cabe (tools/settlement_plan_preview). Solo para
+## herramientas: no se toca desde los hilos.
+static var verbose := false
+## El castillo (_castle): el lado de su recinto (m, de eje a eje del muro), sus medidas de muralla, los
+## rumbos que prueba (desde el fondo, frente a la llegada) y lo que se aparta de la plaza (m).
+const CASTLE_SIDE := 44.0
+const CASTLE_WALL := {"floors": 2, "thickness": 2, "tower_shape": "tower", "tower_size": 7, "tower_above": 1,
+	"tower_top": "battlements", "gate_width": 4, "gate_height": 4}
+const CASTLE_BEARINGS: Array[float] = [0.0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05]
+const CASTLE_GAP := 3.0
+## Lo que queda entre la cara de dentro de la muralla y la espalda de una casa arrimada a ella (m), y
+## entre dos de esas casas como poco.
+const WALL_LOT_GAP := 1.0
+const WALL_LOT_SPACING := Vector2(2.0, 4.0)
 ## Bloques del zócalo y de la rampa (BlockDatabase.BLOCK_CUBE_ID, BLOCK_SLOPE_ID).
 const _CUBE_BLOCK := 0
 const _RAMP_BLOCK := 1
@@ -107,7 +121,9 @@ static func find_center(site: Dictionary, ground: Callable, cfg: Dictionary) -> 
 ## {"template", "center", "ground", "into", "extent" (m del centro al borde de lo más lejano),
 ##  "buildings": [{"prefab", "kind", "origin", "basis" (la pose de su grid principal), "door" (el
 ##  umbral, en el suelo de dentro), "extra": PackedInt32Array de x, y, z, bloque, cuartos de vuelta,
-##  "work": sus sitios de trabajo (_workplace), "props": su decorado ({"kind", "pose", "item", "scale"})}],
+##  "work": sus sitios de trabajo (_workplace), "props": su decorado ({"kind", "pose", "item", "scale"}),
+##  en la villa "wall_lot" (arrimada a la muralla) o "castle" (dentro del castillo), y las obras de las
+##  murallas con "part" (SettlementRampart.as_buildings)}],
 ##  "wall": la cerca (_wall; {} sin ella)}
 ## [trail_axis]: la distancia al eje de las sendas, más fina que [trail_distance] (la del campo del
 ## terreno, la que se pinta), para que las calles de la villa vayan encima; sin ella, [trail_distance].
@@ -184,6 +200,11 @@ static func _plan_streets(template: SettlementTemplate, center: Dictionary, c: V
 	var ground_r := float(center.ground)
 	var plaza := template.plaza_radius
 	var half := template.street_width * 0.5
+	# La villa amurallada necesita un llano que el aplanado pueda hacer: se descarta pronto (antes de leer
+	# el suelo de cada casa) donde el relieve se aparta de su plano más de lo que el aplanado mueve.
+	if template.wall == &"stone" and not _flat_enough(c, right, fwd, template.street_length + 10.0, ground, cfg):
+		_why("demasiado relieve para una villa amurallada")
+		return {}
 	var placed: Array = []
 	var rects: Array = []
 	var keep := func(spot: Dictionary) -> void:
@@ -200,6 +221,18 @@ static func _plan_streets(template: SettlementTemplate, center: Dictionary, c: V
 	for way: PackedVector2Array in ways:
 		var end := way[way.size() - 1]
 		bearings.append(atan2(end.x, end.y))
+	# El castillo, al fondo (o donde no lo cruce ninguna de esas calles), con lo de dentro; las demás calles
+	# no pasan por él.
+	var castle := {}
+	if not template.castle.is_empty():
+		castle = _castle(template, c, right, fwd, ground_r, measures, ground, trail_distance, cfg, ways, plaza,
+			half)
+		if castle.is_empty():
+			_why("el castillo no cabe")
+			return {}
+		rects.append(castle.rect)
+		for spot: Dictionary in castle.spots:
+			keep.call(spot)
 	var others: Array[float] = [PI, PI * 0.5, -PI * 0.5, PI * 0.28, -PI * 0.28, PI * 0.75, -PI * 0.75]
 	for bearing in others:
 		if ways.size() >= template.streets:
@@ -208,9 +241,11 @@ static func _plan_streets(template: SettlementTemplate, center: Dictionary, c: V
 		var free := true
 		for other in bearings:
 			free = free and absf(angle_difference(b, other)) > STREET_SPREAD
+		var dir := Vector2(sin(b), cos(b))
+		if free and not castle.is_empty():
+			free = not _segment_in(dir * (plaza - 1.0), dir * outer, PackedVector2Array(castle.rect))
 		if not free:
 			continue
-		var dir := Vector2(sin(b), cos(b))
 		ways.append(PackedVector2Array([dir * (plaza - 1.0), dir * outer]))
 		bearings.append(b)
 	# Los tramos de calle ([a, b, radial, desde dónde y hasta dónde hay solares]): los de las radiales (con
@@ -221,7 +256,11 @@ static func _plan_streets(template: SettlementTemplate, center: Dictionary, c: V
 		for i in way.size() - 1:
 			segments.append([way[i], way[i + 1], true, 5.0 if i == 0 else 0.0,
 				_inside(way[i], way[i + 1], template.street_length)])
+	# Más allá de la principal, que va en el borde de la plaza (la iglesia mide hasta 25 m de fondo).
 	var ring_r := template.street_length * RING_AT
+	if template.center != null and measures.has(template.center.id):
+		var main := _street_shape(template.center, measures[template.center.id])
+		ring_r = maxf(ring_r, plaza + float(main.z1) - float(main.z0) + half + 1.5)
 	var chords := ceili(TAU / deg_to_rad(RING_CHORD))
 	for i in chords:
 		var a0 := TAU * i / chords
@@ -233,26 +272,55 @@ static func _plan_streets(template: SettlementTemplate, center: Dictionary, c: V
 	for seg: Array in segments:
 		corridors.append([seg[0], seg[1], half])
 
-	# La principal, al fondo de la plaza.
+	# Las cuerdas de la ronda no pasan por el castillo.
+	if not castle.is_empty():
+		var poly := PackedVector2Array(castle.rect)
+		segments = segments.filter(func(seg: Array) -> bool:
+			return seg[2] or not _segment_in(seg[0], seg[1], poly))
+		corridors.clear()
+		for seg: Array in segments:
+			corridors.append([seg[0], seg[1], half])
+
+	var street_main: SettlementPrefab = null
+	# La principal, al fondo de la plaza (con castillo, a un lado, donde quepa entre las calles). Si no
+	# cabe y la plantilla la tiene entre las de las calles, una de esas (la villa con castillo: la iglesia
+	# grande o, si no, la de siempre).
 	if template.center != null:
-		var m: Dictionary = measures.get(template.center.id, {})
-		if m.is_empty():
-			return {}
-		var shape := _street_shape(template.center, m)
-		for attempt in TRIES:
-			# Al fondo y, si una calle entra por ahí, a un lado.
-			var theta: float = [0.0, 0.2, -0.2, 0.4, -0.4, 0.8, -0.8, 1.2][attempt % 8]
-			var out := Vector2(sin(theta), cos(theta))
-			# La cara de la puerta en el borde de la plaza: el centro de la huella, detrás de ella.
-			var back := float(shape.door_z) - (float(shape.z0) + float(shape.z1)) * 0.5
-			var r := plaza + back + 1.0 * (attempt / 8)
-			var spot := _place(template.center, m, shape, c, right, fwd, ground_r, out * r, -out, rects, ground,
-				trail_distance, cfg, corridors)
-			if not spot.is_empty():
-				keep.call(spot)
+		var thetas: Array = [0.0, 0.2, -0.2, 0.4, -0.4, 0.8, -0.8, 1.2]
+		if not castle.is_empty():
+			thetas = [0.95, -0.95, 1.25, -1.25, 1.6, -1.6, 2.0, -2.0, 2.4, -2.4, 2.75, -2.75, 0.7, -0.7]
+		var mains: Array[SettlementPrefab] = [template.center]
+		if not castle.is_empty() and template.center.kind == &"church":
+			var plain := SettlementField.prefab(&"iglesia")
+			if plain != null and plain != template.center and measures.has(plain.id):
+				mains.append(plain)
+		var first := placed.size()
+		for main in mains:
+			var m: Dictionary = measures.get(main.id, {})
+			if m.is_empty():
+				continue
+			var shape := _street_shape(main, m)
+			for attempt in TRIES:
+				# Al fondo y, si una calle entra por ahí, a un lado.
+				var theta: float = thetas[attempt % thetas.size()]
+				var out := Vector2(sin(theta), cos(theta))
+				# La cara de la puerta en el borde de la plaza: el centro de la huella, detrás de ella.
+				var back := float(shape.door_z) - (float(shape.z0) + float(shape.z1)) * 0.5
+				var r := plaza + back + 1.0 * (attempt / thetas.size())
+				var spot := _place(main, m, shape, c, right, fwd, ground_r, out * r, -out, rects, ground,
+					trail_distance, cfg, corridors)
+				if not spot.is_empty():
+					keep.call(spot)
+					break
+			if placed.size() > first:
 				break
-		if placed.is_empty():
-			return {}
+		if placed.size() == first:
+			if castle.is_empty():
+				_why("la principal (%s) no cabe" % template.center.id)
+				return {}
+			# Con castillo, la iglesia puede ir a una calle: la primera parcela donde quepa.
+			_why("la principal (%s) va a una calle" % template.center.id)
+			street_main = template.center
 
 	# Las de la plaza, en corona con la puerta al centro.
 	var around := rng.randi_range(template.plaza_count_min, template.plaza_count_max)
@@ -298,6 +366,8 @@ static func _plan_streets(template: SettlementTemplate, center: Dictionary, c: V
 		var side: float = lot[1]
 		var t: float = lot[2]
 		var prefab: SettlementPrefab = template.buildings[rng.randi() % template.buildings.size()]
+		if street_main != null:
+			prefab = street_main
 		var m: Dictionary = measures.get(prefab.id, {})
 		var shape := _street_shape(prefab, m)
 		var width: float = float(shape.x1) - float(shape.x0)
@@ -316,14 +386,46 @@ static func _plan_streets(template: SettlementTemplate, center: Dictionary, c: V
 			stuck += 1
 			continue
 		keep.call(spot)
-		street_count += 1
+		if prefab == street_main:
+			street_main = null
+		else:
+			street_count += 1
 		lot[2] = t + width + rng.randf_range(STREET_LOT_GAP.x, STREET_LOT_GAP.y)
+	if street_main != null:
+		_why("la principal (%s) no cabe ni en una calle" % street_main.id)
+		return {}
 	if placed.size() < template.count_min:
+		_why("caben %d de %d como poco" % [placed.size(), template.count_min])
 		return {}
 	var extent := plaza
 	for rect: Array in rects:
 		for q: Vector2 in rect:
 			extent = maxf(extent, q.length())
+
+	# La muralla de piedra (SettlementRampart), con un portón donde sale cada calle; si no cabe, no hay
+	# villa (el sitio prueba las demás plantillas). Las calles llegan a sus portones y lo pasan, y por
+	# dentro de los lienzos se arriman más casas.
+	var wall := {}
+	if template.wall == &"stone":
+		wall = SettlementRampart.plan(c, right, fwd, rects, plaza, ways, ground, cfg, rng)
+		if wall.has("problem"):
+			_why("la muralla no se puede: %s %s" % [WallDesign.Problem.keys()[int(wall.problem)], wall.get("stats", {})])
+			return {}
+		ways = _through_gates(ways, wall)
+		corridors.clear()
+		for way: PackedVector2Array in ways:
+			for i in way.size() - 1:
+				corridors.append([way[i], way[i + 1], half])
+		for seg: Array in segments:
+			if not seg[2]:
+				corridors.append([seg[0], seg[1], half])
+		for spot: Dictionary in _wall_lots(template, wall, c, right, fwd, ground_r, measures, rects, ground,
+				trail_distance, cfg, rng, corridors):
+			keep.call(spot)
+		for q: Vector2 in wall.plane:
+			extent = maxf(extent, q.length())
+	elif template.wall != &"":
+		wall = _wall(template, c, right, fwd, rects, ground, trail_distance, cfg, bearings, false)
 
 	# El suelo de las calles y de la plaza, para pintarlas (SettlementStreets): las radiales y las cuerdas
 	# de la ronda.
@@ -341,12 +443,269 @@ static func _plan_streets(template: SettlementTemplate, center: Dictionary, c: V
 			points.append(mid)
 		if points.size() >= 2:
 			streets.append({"points": points, "width": template.street_width})
-	var wall := {}
-	if template.wall != &"":
-		wall = _wall(template, c, right, fwd, rects, ground, trail_distance, cfg, bearings, false)
-	return {"template": template.id, "center": c, "ground": ground_r, "into": fwd, "extent": extent,
+	# Las obras de las murallas (la del castillo y la de la villa) van como construcciones, después de las
+	# casas: se levantan como ellas (SettlementManager) y salen de lejos (SettlementFar).
+	var out := {"template": template.id, "center": c, "ground": ground_r, "into": fwd, "extent": extent,
 		"buildings": placed, "wall": wall, "streets": streets,
 		"plaza": {"radius": plaza, "center": c * ground_r}}
+	if not castle.is_empty():
+		placed.append_array(SettlementRampart.as_buildings(castle.wall))
+		out.castle = {"plane": castle.wall.plane, "gate_points": castle.wall.gate_points,
+			"stats": castle.wall.stats}
+		castle.wall.erase("parts")
+	if StringName(wall.get("kind", &"")) == &"stone":
+		placed.append_array(SettlementRampart.as_buildings(wall))
+		wall.erase("parts")
+	return out
+
+
+## El castillo de la villa [template] (template.castle: la torre del homenaje y el salón): un recinto
+## cuadrado de CASTLE_SIDE m con torres cuadradas en las esquinas y el portón en el lado que da a la plaza,
+## a CASTLE_GAP m de ella, en el primero de CASTLE_BEARINGS que no cruce ninguna calle ([ways], de
+## [street_half] m de medio ancho). Dentro, la torre al fondo y el salón a un lado, con las puertas al
+## patio. {"rect": el recinto con sus torres en el plano, "spots": las construcciones (como _place), "wall":
+## su muralla (SettlementRampart.build)} o {} si no cabe.
+static func _castle(template: SettlementTemplate, c: Vector3, right: Vector3, fwd: Vector3, ground_r: float,
+		measures: Dictionary, ground: Callable, trail_distance: Callable, cfg: Dictionary, ways: Array,
+		plaza: float, street_half: float) -> Dictionary:
+	var d := WallDesign.normalize(CASTLE_WALL)
+	var reach := WallDesign.tower_reach(d)
+	var half := CASTLE_SIDE * 0.5
+	# En la primera pasada (sin aplanar) la torre y el salón aguantan el doble de desnivel: se aplanará.
+	var inner_cfg := cfg
+	if bool(cfg.get("rampart_loose", false)):
+		inner_cfg = cfg.duplicate()
+		inner_cfg.max_step = float(cfg.max_step) * 2.0
+		inner_cfg.max_grade = float(cfg.get("max_grade", 0.0)) * 2.0
+	var inner := half - int(d.thickness) * 0.5 - 1.0
+	var outer := half + reach
+	for bearing in CASTLE_BEARINGS:
+		var o := Vector2(sin(bearing), cos(bearing))
+		var t := Vector2(o.y, -o.x)
+		var center := o * (plaza + CASTLE_GAP + outer)
+		var rect: Array[Vector2] = []
+		for q: Vector2 in [Vector2(-outer, -outer), Vector2(outer, -outer), Vector2(outer, outer), Vector2(-outer, outer)]:
+			rect.append(center + t * q.x + o * q.y)
+		# Ninguna calle por el recinto.
+		var crossed := false
+		for way: PackedVector2Array in ways:
+			for i in way.size() - 1:
+				for k in 4:
+					var e0: Vector2 = rect[k]
+					var e1: Vector2 = rect[(k + 1) % 4]
+					var hit: Variant = Geometry2D.segment_intersects_segment(way[i], way[i + 1], e0, e1)
+					crossed = crossed or hit != null
+				var mid := (way[i] + way[i + 1]) * 0.5
+				crossed = crossed or Geometry2D.is_point_in_polygon(mid, PackedVector2Array(rect))
+		if crossed:
+			_why("castillo a %.2f: lo cruza una calle" % bearing)
+			continue
+		# Las esquinas, en orden antihorario; el lado 0 (de la esquina 0 a la 1) da a la plaza.
+		var plane := PackedVector2Array()
+		for q: Vector2 in [Vector2(-half, -half), Vector2(half, -half), Vector2(half, half), Vector2(-half, half)]:
+			plane.append(center + t * q.x + o * q.y)
+		# Lo de dentro no pisa las torres de las esquinas. (Antes que la muralla, que cuesta más.)
+		var rects: Array = []
+		for q: Vector2 in plane:
+			var r := reach + 0.5
+			rects.append([q + Vector2(-r, -r), q + Vector2(r, -r), q + Vector2(r, r), q + Vector2(-r, r)])
+		var spots: Array = []
+		var ok := true
+		for k in template.castle.size():
+			var prefab := template.castle[k]
+			var m: Dictionary = measures.get(prefab.id, {})
+			if m.is_empty():
+				ok = false
+				break
+			# Por delante solo lo justo: la rampa, si hace falta, baja al patio.
+			var shape := _street_shape(prefab, m)
+			var depth := float(shape.z1) - float(shape.z0)
+			var width := float(shape.x1) - float(shape.x0)
+			var spot := {}
+			for slide: float in [0.0, -3.0, 3.0, -6.0, 6.0]:
+				var pc: Vector2
+				var w: Vector2
+				if k == 0:
+					# La torre, al fondo, con la puerta al patio (hacia el portón).
+					pc = center + o * (inner - depth * 0.5) + t * slide
+					w = -o
+				else:
+					# El salón (y lo demás), a los lados, con la puerta al patio.
+					var side := -1.0 if k % 2 == 1 else 1.0
+					pc = center + t * side * (inner - depth * 0.5) + o * (slide - 2.0)
+					w = -t * side
+				spot = _place(prefab, m, shape, c, right, fwd, ground_r, pc, w, rects, ground, trail_distance,
+					inner_cfg)
+				if not spot.is_empty() and width > 0.0:
+					break
+			if spot.is_empty():
+				_why("castillo a %.2f: %s no cabe dentro" % [bearing, prefab.id])
+				ok = false
+				break
+			spot.building.castle = true
+			rects.append(spot.rect)
+			spots.append(spot)
+		if not ok:
+			continue
+		var wall := SettlementRampart.build(c, right, fwd, plane, {0: CASTLE_SIDE * 0.5}, {}, ground, cfg, d)
+		if wall.has("problem"):
+			_why("castillo a %.2f: su muralla no se puede (%s)" % [bearing, WallDesign.Problem.keys()[int(wall.problem)]])
+			continue
+		return {"rect": rect, "spots": spots, "wall": wall}
+	return {}
+
+
+## Si el suelo alrededor de [c] hasta [reach] m (el centro, un anillo a la mitad y otro en [reach]) se
+## aparta de su plano (mínimos cuadrados) menos de lo que el aplanado mueve (SettlementFlatten.MAX_CUT,
+## con margen), sin mar.
+static func _flat_enough(c: Vector3, right: Vector3, fwd: Vector3, reach: float, ground: Callable,
+		cfg: Dictionary) -> bool:
+	var radius := float(cfg.radius)
+	var pts: Array[Vector3] = []
+	var q := [Vector2.ZERO]
+	for k in 8:
+		q.append(Vector2.from_angle(TAU * k / 8.0) * reach * 0.5)
+	for k in 12:
+		q.append(Vector2.from_angle(TAU * (k + 0.5) / 12.0) * reach)
+	for p: Vector2 in q:
+		var g: float = ground.call(_at(c, right, fwd, p.x, p.y, radius))
+		if is_nan(g) or g < float(cfg.sea_radius) + 1.0:
+			return false
+		pts.append(Vector3(p.x, p.y, g))
+	var s := PackedFloat64Array()
+	s.resize(9)
+	for p in pts:
+		var h := p.z - pts[0].z
+		s[0] += 1.0
+		s[1] += p.x
+		s[2] += p.y
+		s[3] += p.x * p.x
+		s[4] += p.y * p.y
+		s[5] += p.x * p.y
+		s[6] += h
+		s[7] += p.x * h
+		s[8] += p.y * h
+	var plane := SettlementFlatten._solve([[s[0], s[1], s[2]], [s[1], s[3], s[5]], [s[2], s[5], s[4]]],
+		[s[6], s[7], s[8]])
+	if plane.is_empty() or Vector2(plane[1], plane[2]).length() > SettlementFlatten.MAX_TILT:
+		return false
+	for p in pts:
+		var off: float = absf(p.z - pts[0].z - (plane[0] + plane[1] * p.x + plane[2] * p.y))
+		if off > SettlementFlatten.MAX_CUT * 0.85:
+			return false
+	return true
+
+
+## Si el segmento de [a] a [b] toca el polígono convexo [poly] (lo corta o cae dentro).
+static func _segment_in(a: Vector2, b: Vector2, poly: PackedVector2Array) -> bool:
+	if Geometry2D.is_point_in_polygon(a, poly) or Geometry2D.is_point_in_polygon(b, poly):
+		return true
+	for k in poly.size():
+		if Geometry2D.segment_intersects_segment(a, b, poly[k], poly[(k + 1) % poly.size()]) != null:
+			return true
+	return false
+
+
+## Las calles [ways] (líneas en el plano, de la plaza hacia fuera) que pasan por los portones de la
+## muralla [wall] (SettlementRampart): cada una, hasta poco antes de la muralla, luego al centro de su
+## portón y 8 m más allá. Las que no salen por un portón quedan como estaban.
+static func _through_gates(ways: Array, wall: Dictionary) -> Array:
+	var plane: PackedVector2Array = wall.plane
+	var d: Dictionary = wall.design
+	var inside := int(d.thickness) * 0.5 + 3.0
+	var out: Array = []
+	for way: PackedVector2Array in ways:
+		var hit := SettlementRampart._exit(plane, way)
+		var gate := {}
+		if not hit.is_empty():
+			for g: Dictionary in wall.gate_plane:
+				if int(g.side) == int(hit.side):
+					gate = g
+		if gate.is_empty():
+			out.append(way)
+			continue
+		var at: Vector2 = gate.at
+		var n: Vector2 = gate.out
+		var before := at - n * inside
+		var line := PackedVector2Array()
+		for q in way:
+			# Hasta la franja de dentro de la muralla.
+			if (q - at).dot(n) > -inside:
+				break
+			line.append(q)
+		if line.is_empty():
+			line.append(way[0])
+		line.append_array([before, at, at + n * 8.0])
+		out.append(line)
+	return out
+
+
+## Las casas de [template] (template.wall_lots como mucho) arrimadas por dentro a los lienzos de la muralla
+## [wall]: de espaldas a ella, a WALL_LOT_GAP m de su cara de dentro, con la puerta hacia dentro, una tras
+## otra a lo largo de cada lado, lejos de las torres, de los portones y de los postigos, y sin pisar calles
+## ([corridors]) ni otras construcciones ([rects], al que se suman). Las construcciones (como _place).
+static func _wall_lots(template: SettlementTemplate, wall: Dictionary, c: Vector3, right: Vector3, fwd: Vector3,
+		ground_r: float, measures: Dictionary, rects: Array, ground: Callable, trail_distance: Callable,
+		cfg: Dictionary, rng: RandomNumberGenerator, corridors: Array) -> Array:
+	var out: Array = []
+	if template.wall_lots <= 0 or template.buildings.is_empty():
+		return out
+	var d: Dictionary = wall.design
+	var plane: PackedVector2Array = wall.plane
+	var n := plane.size()
+	var reach := WallDesign.tower_reach(d) + 1.5
+	var face := int(d.thickness) * 0.5 + WALL_LOT_GAP
+	var order: Array = range(n)
+	order.shuffle()
+	for s: int in order:
+		var a := plane[s]
+		var b := plane[(s + 1) % n]
+		var length := a.distance_to(b)
+		var along := (b - a) / maxf(length, 0.01)
+		var inward := Vector2(-along.y, along.x)
+		# Lo que no se puede tapar a lo largo del lado: los portones y los postigos.
+		var keep_free: Array[Vector2] = []
+		for g: Dictionary in wall.gate_plane:
+			if int(g.side) == s:
+				var mid := ((g.at as Vector2) - a).dot(along)
+				keep_free.append(Vector2(mid - float(g.half) - 2.0, mid + float(g.half) + 2.0))
+		for mid: float in (wall.posterns as Dictionary).get(s, []):
+			keep_free.append(Vector2(mid - 2.5, mid + 2.5))
+		var t := reach
+		var tries := 0
+		while t < length - reach and out.size() < template.wall_lots and tries < 40:
+			tries += 1
+			var prefab: SettlementPrefab = template.buildings[rng.randi() % template.buildings.size()]
+			var m: Dictionary = measures.get(prefab.id, {})
+			if m.is_empty():
+				continue
+			var shape := _street_shape(prefab, m)
+			var width := float(shape.x1) - float(shape.x0)
+			if t + width > length - reach:
+				break
+			var blocked := false
+			for span: Vector2 in keep_free:
+				blocked = blocked or (t < span.y and t + width > span.x)
+			if blocked:
+				t += 2.0
+				continue
+			var back := (float(shape.z0) + float(shape.z1)) * 0.5 - float(shape.z0)
+			var pc := a + along * (t + width * 0.5) + inward * (face + back)
+			var spot := _place(prefab, m, shape, c, right, fwd, ground_r, pc, inward, rects, ground, trail_distance,
+				cfg, corridors)
+			if spot.is_empty():
+				t += 2.0
+				continue
+			spot.building.wall_lot = true
+			rects.append(spot.rect)
+			out.append(spot)
+			t += width + rng.randf_range(WALL_LOT_SPACING.x, WALL_LOT_SPACING.y)
+	return out
+
+
+static func _why(reason: String) -> void:
+	if verbose:
+		print("[SettlementLayout] ", reason)
 
 
 ## Las calles de la villa que siguen a las sendas que entran en ella, como mucho [count]. Cada una, donde
@@ -658,6 +1017,7 @@ static func _place(prefab: SettlementPrefab, m: Dictionary, shape: Dictionary, c
 		rect.append(pc + wx * (q.x - cx) + w * (q.y - cz))
 	for i in rects.size():
 		if _overlap(rect, rects[i], SPACING):
+			_why("  %s: pisa otra construcción" % prefab.id)
 			return {}
 	var body: Array[Vector2] = []
 	for q: Vector2 in [Vector2(shape.x0, shape.z0), Vector2(shape.x1, shape.z0), Vector2(shape.x1, shape.body),
@@ -671,10 +1031,12 @@ static func _place(prefab: SettlementPrefab, m: Dictionary, shape: Dictionary, c
 	var gap := TRAIL_GAP if corridors.is_empty() else STREET_TRAIL_GAP
 	for q in probes:
 		if trail_distance.call(_at(c, right, fwd, q.x, q.y, radius)) < gap:
+			_why("  %s: pisa una senda" % prefab.id)
 			return {}
 	for street: Array in corridors:
 		for q in probes:
 			if Geometry2D.get_closest_point_to_segment(q, street[0], street[1]).distance_to(q) < float(street[2]) + 0.3:
+				_why("  %s: pisa una calle" % prefab.id)
 				return {}
 
 	# El marco de la construcción, con su arriba en su propio centro.

@@ -42,6 +42,9 @@ const FALL := 75.0
 ## mezclan las SDF, no las alturas, y la del terreno crece menos de un metro por metro (bajo tierra, un
 ## tercio): el suelo se acerca al plano algo más que esto, de 0,75 a 0,9 según el sitio.
 const STRENGTH := 0.75
+## El de una villa amurallada (muralla de piedra, SettlementRampart): casi un llano dentro de los muros, que
+## la muralla necesita (sus torres y sus portones van a un nivel) y que tapa su borde.
+const STRENGTH_WALLED := 0.97
 const MAX_CUT := 12.0
 const RIVER_NEAR := 15.0
 const RIVER_FAR := 45.0
@@ -107,6 +110,8 @@ static func fit(plan: Dictionary, ground: Callable, rivers: Dictionary, radius: 
 		slope = capped
 
 	# Los téxeles: la cota hasta donde el bilineal la lee junto a un téxel con peso; el peso, hasta FALL.
+	var strength := STRENGTH_WALLED if StringName((plan.get("wall", {}) as Dictionary).get("kind", &"")) == &"stone" \
+		else STRENGTH
 	var zone := extent + PLATEAU + FALL
 	var texel := maxf(TAU * radius / size.x, PI * radius / size.y)
 	var reach := zone + 2.0 * texel
@@ -142,7 +147,7 @@ static func fit(plan: Dictionary, ground: Callable, rivers: Dictionary, radius: 
 			var u := radius * p.dot(right) / facing
 			var v := radius * p.dot(fwd) / facing
 			var target := base + a + slope.x * u + slope.y * v
-			var weight := STRENGTH * (1.0 - smoothstep(extent + PLATEAU, zone, d))
+			var weight := strength * (1.0 - smoothstep(extent + PLATEAU, zone, d))
 			if weight > 0.0:
 				var g: float = ground.call(p)
 				if is_nan(g) or g < sea_radius + 1.0:

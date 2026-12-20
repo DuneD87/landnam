@@ -13,7 +13,7 @@ class_name SettlementField extends RefCounted
 
 const FILE_MAGIC := "GVST"
 ## Va en la clave de la caché: hay que subirla también al cambiar cómo se traza (SettlementLayout).
-const FILE_VERSION := 19
+const FILE_VERSION := 22
 const TEMPLATE_DIR := "res://data/settlements/templates/"
 
 ## La imagen del claro (en la convención del nodo SdfSphereHeightmap, como TrailField). Guarda d, la
@@ -82,9 +82,9 @@ static func load_templates() -> Array[SettlementTemplate]:
 static func signature(templates: Array[SettlementTemplate]) -> String:
 	var parts := PackedStringArray()
 	for t in templates:
-		parts.append("%s:%.3f:%d:%d:%.2f:%.2f:%s:%s:%d:%d:%d:%.1f:%.1f" % [t.id, t.weight, t.count_min, t.count_max,
+		parts.append("%s:%.3f:%d:%d:%.2f:%.2f:%s:%s:%d:%d:%d:%.1f:%.1f:%d:%d" % [t.id, t.weight, t.count_min, t.count_max,
 			t.plaza_radius, t.ring_depth, t.wall, t.layout, t.plaza_count_min, t.plaza_count_max, t.streets,
-			t.street_length, t.street_width])
+			t.street_length, t.street_width, t.wall_lots, t.castle.size()])
 		var prefabs: Array = t.all_prefabs()
 		for p: SettlementPrefab in prefabs:
 			if p != null:
@@ -93,8 +93,8 @@ static func signature(templates: Array[SettlementTemplate]) -> String:
 					work.append([w.kind, w.pose, w.indoor, w.size, w.stands, w.looks])
 				for prop in p.props:
 					work.append([prop.kind, prop.pose, prop.grounded, prop.item, prop.scale, prop.size, prop.animals])
-				parts.append("%s:%s:%s:%s:%s:%s" % [p.id, p.door, p.door_cell, p.foundation_material,
-					FileAccess.get_md5(p.blueprint_path), var_to_str(work)])
+				parts.append("%s:%s:%s:%s:%s:%s:%s" % [p.id, p.door, p.door_cell, p.foundation_material,
+					FileAccess.get_md5(p.blueprint_path), var_to_str(work), var_to_str(p.design)])
 	return "|".join(parts).sha256_text()
 
 
@@ -112,8 +112,10 @@ static func build(generator: VoxelGenerator, trails: Dictionary, radius: float, 
 	var dead_ends := sites.size()
 	sites.append_array(SettlementSites.roadside(trails.strokes, radius, float(cfg.roadside_spacing),
 		float(cfg.roadside_setback)))
+	# rampart_loose: la muralla de piedra, sobre el terreno sin aplanar, no mira lo que la entierra (ver
+	# SettlementRampart.build); lo mira replan, ya aplanado.
 	var lcfg := {"radius": radius, "sea_radius": sea_radius, "max_slope": float(cfg.max_slope),
-		"max_step": float(cfg.max_step), "max_grade": float(cfg.max_grade)}
+		"max_step": float(cfg.max_step), "max_grade": float(cfg.max_grade), "rampart_loose": true}
 	var measures := {}
 	var total_weight := 0.0
 	for t in templates:

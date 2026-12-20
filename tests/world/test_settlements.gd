@@ -39,7 +39,7 @@ func _run() -> void:
 	east = Vector3(-sin(lon), 0.0, -cos(lon))
 	north = origin.cross(east).normalized()
 
-	# -- --only=prefabs,sites,layout,clearance,flatten,manager,retirement,villagers,crowd corre solo esas secciones.
+	# -- --only=prefabs,sites,layout,rampart,walled,clearance,flatten,manager,retirement,villagers,crowd corre solo esas secciones.
 	var only := PackedStringArray()
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -51,6 +51,10 @@ func _run() -> void:
 		_check_sites()
 	if run.call("layout"):
 		_check_layout()
+	if run.call("rampart"):
+		_check_rampart()
+	if run.call("walled"):
+		await _check_walled()
 	if run.call("clearance"):
 		_check_clearance()
 	if run.call("flatten"):
@@ -115,9 +119,12 @@ func _check_prefabs() -> void:
 					var beyond := Vector3i(c.x + roundi(face.x), floor_y, c.z + roundi(face.z))
 					if blocks.has(beyond):
 						outward = false
-			# Los puestos y la herrería son abiertos por delante: ni ventanas ni hoja de puerta.
+			# Los puestos y la herrería son abiertos por delante: ni ventanas ni hoja de puerta. Las casas de
+			# HouseDesign tienen ventanucos sin cristal.
 			var open_front := p.kind in [&"stall", &"smithy"]
-			check((windows >= 2 or open_front) and outward, "%s: %d paneles de ventana, todos por fuera" % [p.id, windows])
+			if not p.design.is_empty():
+				windows = HouseDesign.windows(p.design).size()
+			check((windows >= 2 or open_front) and outward, "%s: %d ventanas, todas por fuera" % [p.id, windows])
 			# La hoja de la puerta (wooden_door) cierra el hueco de la puerta, de pie y hasta el suelo.
 			var closes := false
 			for prop: Dictionary in (p.load_data().grids as Array)[0].get("props", []):
@@ -256,6 +263,255 @@ func _check_layout() -> void:
 	check(SettlementLayout.find_center(site, _ground, wet).is_empty(), "bajo el mar no hay plaza")
 
 
+## La muralla de piedra (SettlementRampart) de una villa con wall = &"stone", en llano y en ladera, con
+## dos sendas: un recinto cerrado de lados que no pasan de WallDesign.MAX_SIDE, con portones en las
+## calles (cada calle pasa por uno), ninguna construcción encima del muro, el zócalo en su sitio y los
+## blueprints de los lienzos iguales al rehacerlos de lo guardado.
+func _check_rampart() -> void:
+	var cfg := {"radius": RADIUS, "sea_radius": RADIUS + 50.0, "max_slope": 0.25, "max_step": 3.0,
+		"max_grade": 0.25}
+	var measures := _measures()
+	var road := func(dir: Vector3) -> float:
+		var p := _local(dir)
+		return minf(absf(p.x) if p.y < 0.0 else p.length(), absf(p.y - 30.0))
+	var villa: SettlementTemplate = SettlementField.template(&"villa").duplicate()
+	villa.wall = &"stone"
+	for s in [0.0, 0.1]:
+		slope = s
+		var center := SettlementLayout.find_center({"dir": _dir(Vector2.ZERO), "into": north}, _ground, cfg)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 5
+		var plan := SettlementLayout.plan(villa, center, north, measures, _ground, road, cfg, rng)
+		check(not plan.is_empty() and StringName(plan.wall.kind) == &"stone",
+			"villa amurallada con pendiente %.2f: sale, con muralla de piedra" % s)
+		if plan.is_empty():
+			continue
+		var wall: Dictionary = plan.wall
+		var plane: PackedVector2Array = wall.plane
+		var longest := 0.0
+		for i in plane.size():
+			longest = maxf(longest, plane[i].distance_to(plane[(i + 1) % plane.size()]))
+		check(plane.size() >= 3 and longest <= WallDesign.MAX_SIDE + 0.5,
+			"pendiente %.2f: %d esquinas, el lado más largo %.0f m" % [s, plane.size(), longest])
+		# Cada calle que sale de la plaza cruza la muralla por un portón.
+		var to_plane := func(p: Vector3) -> Vector2: return _plane_of(plan, p)
+		var gates: Array[Vector2] = []
+		for gp: Vector3 in wall.gate_points:
+			gates.append(to_plane.call(gp))
+		var crossings := 0
+		var through := 0
+		for street: Dictionary in plan.streets:
+			var pts: PackedVector3Array = street.points
+			var line := PackedVector2Array()
+			for p in pts:
+				line.append(to_plane.call(p))
+			# Solo las radiales, las que salen de la plaza (las cuerdas de la ronda no llegan a la muralla).
+			if line[0].length() > villa.plaza_radius + 1.0:
+				continue
+			var hit := SettlementRampart._exit(plane, line)
+			if hit.is_empty():
+				continue
+			var a := plane[int(hit.side)]
+			var b := plane[(int(hit.side) + 1) % plane.size()]
+			var at := a + (b - a).normalized() * float(hit.at)
+			crossings += 1
+			for g in gates:
+				if g.distance_to(at) < float(WallDesign.normalize(wall.design).gate_width) * 0.5 + 0.5:
+					through += 1
+					break
+		check(crossings >= 2 and through == crossings,
+			"pendiente %.2f: %d de %d calles salen por un portón" % [s, through, crossings])
+		# Nada del poblado a menos de medio grueso del eje del muro.
+		var half_t := int(WallDesign.normalize(wall.design).thickness) * 0.5
+		var clear := true
+		for b: Dictionary in plan.buildings:
+			if b.has("part"):
+				continue
+			var prefab := SettlementField.prefab(StringName(b.prefab))
+			var m: Dictionary = measures[prefab.id]
+			var frame := Transform3D(b.basis, b.origin)
+			for corner: Vector3 in [Vector3(m.body_min.x, 0, m.body_min.z), Vector3(m.body_max.x, 0, m.body_min.z),
+					Vector3(m.body_max.x, 0, m.body_max.z), Vector3(m.body_min.x, 0, m.body_max.z)]:
+				var q: Vector2 = to_plane.call(frame * corner)
+				for i in plane.size():
+					var e := Geometry2D.get_closest_point_to_segment(q, plane[i], plane[(i + 1) % plane.size()])
+					if e.distance_to(q) < half_t:
+						clear = false
+		check(clear, "pendiente %.2f: ninguna construcción pisa el muro" % s)
+		var kinds := {}
+		var empty := false
+		for b: Dictionary in plan.buildings:
+			if not b.has("part"):
+				continue
+			var part: Dictionary = b.part
+			kinds[part.kind] = int(kinds.get(part.kind, 0)) + 1
+			var data := SettlementRampart.prefab(b).load_data()
+			empty = empty or int(data.get("block_count", 0)) == 0
+		check(not empty and int(kinds.get(&"tower", 0)) == plane.size() + 0
+			and int(kinds.get(&"gate", 0)) == (wall.gates as Dictionary).size() and int(kinds.get(&"run", 0)) > 0,
+			"pendiente %.2f: obras %s, todas con bloques" % [s, kinds])
+		check(float(wall.stats.buried) <= SettlementRampart.MAX_BURY,
+			"pendiente %.2f: el terreno no tapa el paso más de %.1f m (%.2f)" % [s, SettlementRampart.MAX_BURY,
+			float(wall.stats.buried)])
+	slope = 0.0
+	# Lo guardado de un lienzo rehace el mismo blueprint.
+	var d := WallDesign.normalize(SettlementRampart.DESIGN)
+	var cols := {}
+	for x in 6:
+		var rows := PackedByteArray([1, 1, 1 if x > 0 else 0])
+		cols[x] = {"b": x / 2, "rows": rows, "merlon": x % 2 == 0, "door": x == 3}
+	var original := WallDesign.run_blueprint(d, [cols[0], cols[1], cols[2], cols[3], cols[4], cols[5]])
+	var again := WallDesign.run_blueprint_from(d, WallDesign.pack_columns(cols))
+	check(JSON.stringify(original) == JSON.stringify(again), "un lienzo guardado en poco sitio rehace su blueprint")
+
+
+## Una villa amurallada levantada por el gestor: las obras de la muralla salen como las casas (grids del
+## poblado, sin guardar), cada casa de HouseDesign y cada torre lleva su nodo House de poblado (sin
+## guardar; la iglesia, con su campana), la malla de lejos lleva la muralla, y al irse se quita todo.
+func _check_walled() -> void:
+	slope = 0.0
+	var cfg := {"radius": RADIUS, "sea_radius": RADIUS - 50.0, "max_slope": 0.25, "max_step": 3.0,
+		"max_grade": 0.25}
+	var road := func(dir: Vector3) -> float:
+		var p := _local(dir)
+		return absf(p.x) if p.y < 0.0 else p.length()
+	var center := SettlementLayout.find_center({"dir": _dir(Vector2.ZERO), "into": north}, _ground, cfg)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	var plan := SettlementLayout.plan(SettlementField.template(&"villa"), center, north, _measures(), _ground,
+		road, cfg, rng)
+	check(not plan.is_empty(), "la villa amurallada cabe en el llano")
+	if plan.is_empty():
+		return
+	var buildings: Array = plan.buildings
+	var count := buildings.size()
+	var parts := 0
+	var houses := 0
+	for b: Dictionary in buildings:
+		if b.has("part"):
+			parts += 1
+			if StringName(b.part.kind) == &"tower":
+				houses += 1
+		elif not SettlementField.prefab(StringName(b.prefab)).design.is_empty():
+			houses += 1
+	var planet := Node3D.new()
+	add_child(planet)
+	var terrain := Node3D.new()
+	planet.add_child(terrain)
+	var player := Node3D.new()
+	add_child(player)
+	var manager := SettlementManager.new()
+	manager.entity_id = "test_walled"
+	add_child(manager)
+	manager.setup(planet, terrain, player, {"radius": RADIUS, "villages": [plan]}, {"load_distance": 300.0,
+		"unload_distance": 500.0, "villager_distance": 0.0})
+	var center_world: Vector3 = (plan.center as Vector3) * (RADIUS + GROUND)
+	var before := GridManager.get_all_grids().size()
+	player.global_position = center_world + origin * 2.0
+	manager._update()
+	var start := Time.get_ticks_msec()
+	var worst := 0
+	var last := Time.get_ticks_usec()
+	var frames := 0
+	var spikes: Array = []
+	for i in 6000:
+		var doing := str(manager._pending.get("key", "-"))
+		var kind := ""
+		if doing != "-":
+			var info: Dictionary = buildings[int(doing.get_slice(":", 1))]
+			kind = str(info.part.kind) if info.has("part") else str(info.prefab)
+		await get_tree().process_frame
+		var now := Time.get_ticks_usec()
+		worst = maxi(worst, now - last)
+		spikes.append([now - last, i, kind])
+		last = now
+		frames += 1
+		if manager._queue.is_empty() and manager._pending.is_empty():
+			break
+	spikes.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	for k in mini(3, spikes.size()):
+		print("    %.1f ms en el fotograma %d (%s)" % [spikes[k][0] / 1000.0, spikes[k][1], spikes[k][2]])
+	# Unos segundos más: los nodos House rehacen sus remates en su primera mirada (CHECK).
+	for i in 90:
+		await get_tree().process_frame
+		var now := Time.get_ticks_usec()
+		worst = maxi(worst, now - last)
+		last = now
+	print("  villa amurallada: %d fotogramas, el peor de %.1f ms (sin ventana)" % [frames, worst / 1000.0])
+	var built := manager.get_built()
+	var walls := 0
+	for b in count:
+		if (buildings[b] as Dictionary).has("part") and built.has("0:%d" % b):
+			walls += 1
+	check(built.size() == count and walls == parts and manager.village_ready(0),
+		"se levantan las %d construcciones con las %d obras de la muralla (%d ms)" % [count, parts,
+		Time.get_ticks_msec() - start])
+	var saved: Dictionary = GridManager.get_save_data().grids
+	var leaked := false
+	for key: String in built:
+		for grid: GridBase in built[key]:
+			leaked = leaked or saved.has(grid.grid_id)
+	var nodes: Array = []
+	for node in get_tree().get_nodes_in_group(House.GROUP):
+		if (node as House).village:
+			nodes.append(node)
+	var decor_worst := 0.0
+	var decor_name := ""
+	for house: House in nodes:
+		var grid := GridManager.get_grid(house.grid_id)
+		var t0 := Time.get_ticks_usec()
+		house._rebuild_decor(grid)
+		var ms := (Time.get_ticks_usec() - t0) / 1000.0
+		if ms > decor_worst:
+			decor_worst = ms
+			decor_name = str(house.design.shape)
+	print("  remates de House: el más caro %.1f ms (%s)" % [decor_worst, decor_name])
+	var unsaved := true
+	var bell := false
+	for house: House in nodes:
+		unsaved = unsaved and not house.is_in_group(GameManager.SAVEABLE_GROUP)
+		house._process(House.CHECK + 0.1)
+		bell = bell or house.bell() != null
+	check(not leaked and nodes.size() == houses and unsaved and bell,
+		"%d casas y torres con su House de poblado (de %d), sin guardar ni ellas ni sus grids; la iglesia con su campana"
+		% [nodes.size(), houses])
+	var only_walls := {}
+	for b in count:
+		if not (buildings[b] as Dictionary).has("part"):
+			only_walls[b] = true
+	var arrays := SettlementFar.village_arrays(plan, manager._far._data, only_walls)
+	check(not arrays.is_empty() and (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() > 0,
+		"de lejos sale la muralla (%d triángulos)" % ((arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() / 3
+		if not arrays.is_empty() else 0))
+	player.global_position = center_world + east * 2000.0
+	manager._update()
+	for i in 3000:
+		await get_tree().process_frame
+		if manager._retiring.is_empty() and manager.get_built().is_empty():
+			break
+	await get_tree().process_frame
+	var left := 0
+	for node in get_tree().get_nodes_in_group(House.GROUP):
+		if (node as House).village and not node.is_queued_for_deletion():
+			left += 1
+	check(manager.get_built().is_empty() and GridManager.get_all_grids().size() == before and left == 0,
+		"al irse se quitan las casas, la muralla y sus House")
+	manager.queue_free()
+	player.queue_free()
+	planet.queue_free()
+	await get_tree().process_frame
+
+
+## [p] (marco del terreno) en el plano del poblado [plan], como en SettlementLayout: x hacia la derecha
+## de la llegada (centro × into) e y hacia into, en m desde el centro.
+func _plane_of(plan: Dictionary, p: Vector3) -> Vector2:
+	var c: Vector3 = plan.center
+	var into: Vector3 = plan.into
+	var right := c.cross(into).normalized()
+	var q := p.normalized() / p.normalized().dot(c) * RADIUS
+	return Vector2(q.dot(right), q.dot(into))
+
+
 ## El aplanado (SettlementFlatten.fit e images) en un poblado falso sobre suelo inclinado: el plano sigue
 ## la pendiente (con tope), pesa entero dentro y nada lejos, no toca el mar y deja libre un barranco.
 func _check_flatten() -> void:
@@ -343,16 +599,21 @@ func _check_plan(plan: Dictionary, t: SettlementTemplate, measures: Dictionary, 
 	var footed := true
 	var free_entry := true
 	var c := _local(plan.center)
+	# Las obras de la muralla de piedra se miran aparte (_check_rampart).
+	buildings = buildings.filter(func(b: Dictionary) -> bool: return not b.has("part"))
 	for b: Dictionary in buildings:
 		var m: Dictionary = measures[b.prefab]
 		var basis: Basis = b.basis
 		var o: Vector3 = b.origin
 		var cell: float = m.cell
-		var mid := o + basis * Vector3((m.min.x + m.max.x) * 0.5, 0.0, (m.min.z + m.max.z) * 0.5)
+		# El centro del cuerpo, sin el huerto ni el cercado.
+		var mid := o + basis * Vector3((m.body_min.x + m.body_max.x) * 0.5, 0.0, (m.body_min.z + m.body_max.z) * 0.5)
 		centers.append(_local(mid.normalized()))
-		var door := _local((b.door as Vector3).normalized())
 		var to_center: Vector2 = (c - _local(mid.normalized())).normalized()
-		facing = facing and (door - _local(mid.normalized())).normalized().dot(to_center) > 0.7
+		# Hacia dónde da la cara de la puerta (la de la casa en L no está en el centro del cuerpo).
+		var face := basis * Vector3(SettlementField.prefab(StringName(b.prefab)).door)
+		var face_plane := _local((mid + face).normalized()) - _local(mid.normalized())
+		facing = facing and face_plane.normalized().dot(to_center) > 0.7
 		if (_local(mid.normalized()) - c).normalized().dot(Vector2(0, -1)) > cos(deg_to_rad(30.0)):
 			free_entry = false
 		# La cara de arriba del suelo, sobre el terreno y a menos de un escalón de lo más alto.
@@ -381,6 +642,7 @@ func _check_plan(plan: Dictionary, t: SettlementTemplate, measures: Dictionary, 
 		for j in range(i + 1, centers.size()):
 			if (centers[i] as Vector2).distance_to(centers[j]) < 4.0:
 				apart = false
+				print("  juntas: %s y %s" % [buildings[i].prefab, buildings[j].prefab])
 	if t.layout == &"streets":
 		# En la villa, cada puerta da a una calle (a su eje: medio ancho, el retranqueo y la holgura) o a la
 		# plaza, y no hay corona que deje libre la llegada: la llegada es una calle.
@@ -393,20 +655,29 @@ func _check_plan(plan: Dictionary, t: SettlementTemplate, measures: Dictionary, 
 		var by_street := true
 		for b: Dictionary in buildings:
 			var door := _local((b.door as Vector3).normalized())
+			# Las del castillo dan a su patio, y las arrimadas a la muralla, hacia dentro.
+			if b.get("wall_lot", false) or b.get("castle", false):
+				continue
 			var near := door.distance_to(c) < t.plaza_radius + 5.0
 			for line: PackedVector2Array in lines:
 				for i in line.size() - 1:
 					near = near or Geometry2D.get_closest_point_to_segment(door, line[i], line[i + 1]).distance_to(door) \
 						< t.street_width * 0.5 + SettlementLayout.STREET_SETBACK + 2.5
+			if not near:
+				print("  sin calle: %s" % b.prefab)
 			by_street = by_street and near
-		check(apart and by_street, "%s (%.2f): separadas, con la puerta a una calle o a la plaza" % [t.id, s])
+		check(apart and by_street, "%s (%.2f): separadas (%s), con la puerta a una calle o a la plaza (%s)"
+			% [t.id, s, apart, by_street])
 	else:
-		check(apart and facing and free_entry, "%s (%.2f): separadas, con la puerta a la plaza y la llegada libre" % [t.id, s])
+		check(apart and facing and free_entry, "%s (%.2f): separadas (%s), con la puerta a la plaza (%s) y la llegada libre (%s)"
+			% [t.id, s, apart, facing, free_entry])
 	check(grounded and footed, "%s (%.2f): el suelo a menos de un escalón sobre el terreno y el zócalo dentro de él" % [t.id, s])
 	var reach := t.street_length + 12.0 if t.layout == &"streets" else t.plaza_radius + t.ring_depth + 30.0
+	if t.wall == &"stone":
+		reach += 40.0
 	check(float(plan.extent) > t.plaza_radius and float(plan.extent) < reach,
 		"%s (%.2f): ocupa %.0f m" % [t.id, s, plan.extent])
-	if t.wall != &"":
+	if t.wall != &"" and t.wall != &"stone":
 		# La cerca rodea todas las construcciones y tiene puerta en la llegada de la senda (por el sur).
 		var wall: Dictionary = plan.get("wall", {})
 		var ring := PackedVector2Array()

@@ -1,9 +1,11 @@
 # Poblados
 
-Al final de las sendas del mundo y a sus lados hay poblados: granjas, aldeas y poblados de
-construcciones de bloques con su gente ([Aldeanos](villagers.md)): casas de troncos, de tablas, de tepe y
-de entramado, graneros, la herrería, la tienda, los puestos del mercadillo y la iglesia, con su decorado y
-una cerca alrededor. Se eligen y se trazan al crear el
+Al final de las sendas del mundo y a sus lados hay poblados: granjas, aldeas, villas amuralladas y villas
+con castillo, de construcciones de bloques con su gente ([Aldeanos](villagers.md)). Todo es de piedra seca
+y bálago, las casas de B → Casas ([Casas](houses.md)): casas largas, en L, redondas y torres, graneros, la
+herrería, la tienda, los puestos del mercadillo y la iglesia con su campanario, con su decorado; alrededor,
+una cerca, una empalizada o la muralla de B → Murallas ([Murallas](walls.md)), con un castillo dentro en
+las mayores. Se eligen y se trazan al crear el
 planeta, después de las sendas y sobre el terreno definitivo. Las construcciones se levantan cuando
 el jugador se acerca.
 
@@ -16,10 +18,12 @@ el jugador se acerca.
 | `SettlementPrefab`, `SettlementTemplate` | Los datos: cada construcción (un blueprint) y cada clase de poblado |
 | `SettlementProp` (`scripts/world/settlement_prop.gd`) | El decorado de una construcción: barriles, cajas, sacos, mercancía, letreros, el yunque, la cruz |
 | `SettlementWall` (`scripts/world/settlement_wall.gd`) | La cerca: empalizada o cerca de varas, con sus puertas |
+| `SettlementRampart` (`scripts/world/settlement_rampart.gd`) | La muralla de piedra de la villa y la del castillo (WallDesign sin terreno cargado) |
 | `SettlementStreets` (`scripts/world/settlement_streets.gd`) | Las calles y la plaza de una villa, que pinta el terreno |
 | `SettlementAnimal` (`scripts/world/settlement_animal.gd`) | El ganado de los cercados y los perros sueltos |
 | `SettlementManager` (`scripts/world/settlement_manager.gd`) | En partida: levanta y quita las construcciones, y sabe cuáles ya son de la partida |
-| `tools/build_settlement_prefabs.tscn` | Genera los prefabs provisionales y las plantillas |
+| `tools/build_settlement_prefabs.tscn` | Genera los prefabs (de HouseDesign) y las plantillas |
+| `tools/settlement_plan_preview.tscn` | El plano de un poblado visto desde arriba, en un PNG |
 | `tools/build_settlement_flatten.gd` | Genera `data/graph_functions/settlement_flatten.tres`, la función del aplanado |
 
 `Planet` lo lee de la caché antes de compilar el grafo (`_load_settlements`, que mete el aplanado) o, sin
@@ -91,80 +95,82 @@ puerta y los bloques de más (zócalo y rampa: celda, bloque y giro).
 ## Prefabs y plantillas
 
 Un **prefab** (`SettlementPrefab`, `data/settlements/prefabs/<id>.tres`) es un blueprint en el formato
-de `GridBlueprint.capture` y su ficha:
+de `GridBlueprint` y su ficha:
 
 | Campo | |
 |---|---|
 | `id` | Nombre único; las grids lo llevan como `source_blueprint` |
-| `kind` | Para qué sirve: `house`, `longhouse`, `storage`, `church` |
+| `kind` | Para qué sirve: `house`, `longhouse`, `storage`, `church`, `shop`, `smithy`, `stall`, `keep`, `hall` (y `wall`, las obras de la muralla) |
 | `blueprint_path` | El JSON |
 | `door`, `door_cell` | Lado de la puerta (±X o ±Z) y la celda (x, z) por la que se entra, en la grid principal |
-| `foundation_material` | Material del zócalo y la rampa (piedra) |
+| `foundation_material` | Material del zócalo y la rampa (piedra seca) |
+| `design` | Las medidas de HouseDesign, si es una casa de B → Casas: lleva su nodo House (ver abajo) |
+| `beds`, `workplaces`, `props` | Los lechos, los sitios de trabajo y el decorado |
 
 La huella y el suelo salen del propio blueprint (`SettlementPrefab.measure`). La grid principal es la
 primera, la de más bloques, y su capa más baja es el suelo.
 
-Los provisionales los genera `tools/build_settlement_prefabs.tscn`. Son casas de celdas de 1 m como la
-cabaña de `tests/building/thatch_roof_preview.gd`: suelo, paredes, tejado a dos aguas con la cumbrera a
-lo largo de X (faldones y cumbrera de paja, de tejuelas o de tepe: ver [Materiales de las
-casas](building.md#materiales-de-las-casas-y-carpintería)) y frontones por fuera de las paredes de los
-extremos. La herramienta tiene piezas para montarlas: la casa con el material de cada celda de pared,
-huecos de puerta, ventanas (un panel de cristal en la cara de fuera de la pared, o un cuadrado de cristal
-en el frontón), la chimenea, la torre de la iglesia y el toldo de los puestos, y:
+Los genera `tools/build_settlement_prefabs.tscn` (`CATALOG`): casas de `HouseDesign.blueprint` con medidas
+fijas, de piedra seca y bálago, con la hoja de la puerta, los ventanucos sin cristal y los hogares de sus
+chimeneas. Lo que añade la herramienta:
 
-- **el entramado** (`_half_timber`, `_frame`): listones de fachada de tablas oscuras en las celdas de
-  fuera del muro, pegados a él. Las líneas van por los cantos de las celdas, así que siguen de una a otra
-  sin hueco: postes en las esquinas y cada dos o tres celdas, la solera, un travesaño, y en los frontones
-  riostras bajo el de arriba. Donde se cruzan, la escuadra. No se pone nada delante de un hueco de puerta;
-- **los marcos** (`_frame_openings`) de puertas y ventanas: las dos jambas (la de la derecha, el listón
-  reflejado), el dintel y, en las ventanas, la peana;
-- **el decorado** (`SettlementProp`, ver abajo).
+- **los lechos** (`_beds`): de dos en dos celdas libres de cada piso (con suelo debajo y dos filas de aire
+  encima), arrimados a un muro, con una celda libre entre uno y otro, lejos de la puerta (2,2 m), de los
+  hogares (1,8 m) y de la escalera; los de abajo antes;
+- **el ajuar** (arcón, barril, saco; en el granero sacos, cajas y barriles) y el banco del artesano, en las
+  celdas libres de la planta baja arrimadas a un muro;
+- **lo de fuera**: la leñera o el huerto detrás (más allá del alero de -Z) y, en la casa redonda, la casa
+  larga y el granero, un cercado con su ganado junto al testero de -X;
+- **la tienda**: a un lado de la puerta, un mostrador de tres celdas abierto en la fachada (la fila de
+  arriba del muro, sin ella) con la mercancía encima y el tendero detrás, y el letrero en el testero;
+- **la herrería**: abierta por delante (sin la hoja de la puerta), la fragua en el hogar de la chimenea,
+  el yunque delante y el herrero entre los dos;
+- **los puestos**: suelo de piedra seca, un mostrador de dos losas de piedra con el paso entre ellas,
+  postes de madera curtida en las esquinas y un tejadillo de paja a cuatro aguas (las piezas de
+  `HouseDesign.roof_piece`).
 
-Cada entrada lleva su **puerta de madera** (`wooden_door`, ver [Puertas y
-trampillas](building.md#puertas-y-trampillas)), puesta como con el martillo. La casa se levanta en una
-grid de verdad y la hoja se encaja con `WoodenDoor.fit`, apuntando a la jamba desde fuera, así que queda
-a ras de la cara de fuera del muro con las bisagras en esa jamba. El blueprint sale de
-`GridBlueprint.capture`, como al guardar uno, sin la fecha para que no cambie si no cambia la casa. Por
-eso la herramienta es una escena (hacen falta los autoloads) y no un script de `-s`. `capture` guarda las
-celdas con la caja desde 0: por eso todo empieza en x = 0 (los frontones) y en z = 0 (los aleros), y lo
-que se mide en metros (lechos, puestos, decorado) cuenta desde ahí.
+| Prefab | Para qué | Medidas (HouseDesign) | Lechos | Fuera |
+|---|---|---|---|---|
+| `choza` | casa | redonda de 7 m | 2 | leñera |
+| `casa_redonda` | casa | redonda de 9 m | 3 | huerto, cabras |
+| `casa_corta` | casa | larga de 9 × 5, una chimenea | 2 | leñera |
+| `casa` | casa | larga de 11 × 7, una chimenea | 3 | huerto |
+| `casa_alta` | casa | larga de 11 × 7, dos pisos | 4 | leñera |
+| `casa_ele` | casa | en L de 13 × 7, ala de 5 | 4 | huerto |
+| `casa_torre` | casa | torre de 7 m, tres pisos con tejado | 3 | |
+| `casa_larga` | casa larga | larga de 17 × 7, tres chimeneas | 6 | leñera, caballos |
+| `granero` | almacén | larga de 11 × 7, sin chimenea | | vacas |
+| `tienda` | tienda | larga de 11 × 7 con mostrador | 2 | |
+| `herreria` | herrería | larga de 9 × 7, abierta por delante | | |
+| `iglesia`, `iglesia_grande` | iglesia | campanario de 7 y de 9 m | | |
+| `torre_homenaje` | el castillo | torre de 9 m, cuatro pisos y almenas | 4 | |
+| `salon` | el castillo | larga de 15 × 9, dos pisos, dos chimeneas | 6 | |
+| `puesto_comida`, `puesto_pieles`, `puesto_cacharros` | puesto | 3 × 3 | | |
 
-Las paredes miden 3 m (5 la iglesia, 6 la casa alta). Con 2, el alero del lado largo bajaba hasta el
-dintel y tapaba la puerta.
-
-| Prefab | Para qué | Suelo | Cómo es |
-|---|---|---|---|
-| `choza` | casa, 2 lechos | 6 × 5 | Troncos con esquinas de piedra, tejado de tepe, frontones de tablas; puerta enmarcada en el frontón y una ventana en cada pared; leñera detrás |
-| `casa` | casa, 3 lechos | 9 × 7 | Entramado sobre enlucido, tejado de paja; puerta en el lado largo entre dos ventanas, chimenea, huerto detrás |
-| `casa_tablas` | casa, 3 lechos | 8 × 7 | Tablas oscuras con esquinas de piedra, tejado de tejuelas; bastidor de pieles junto al frontón y leñera |
-| `casa_turba` | casa, 3 lechos | 8 × 7 | A la islandesa: piedra abajo y tepe encima, tejado de tepe, el frontón de delante de tablas con la puerta; secadero de pescado y huerto |
-| `casa_alta` | casa, 3 lechos | 7 × 7 | Dos plantas: piedra abajo, entramado arriba, tejado de tejuelas; escalera de rampas al piso de tablas |
-| `casa_larga` | casa larga, 6 lechos | 17 × 7 | Zócalo de piedra y troncos, tejado de tejuelas, ventanas enmarcadas; banco dentro y leñera detrás |
-| `granero` | almacén | 7 × 5 | Tablas con zócalo de piedra, tejado de paja, portón de 3 × 2 en el frontón; banco, sacos y cajas |
-| `tienda` | tienda, 2 lechos | 9 × 7 | Entramado y tejuelas; en el lado largo, un mostrador de tres celdas abierto a la calle con la mercancía encima, la puerta al lado y el letrero en el frontón; el tendero detrás |
-| `herreria` | herrería | 7 × 5 | Piedra, abierta por delante entre dos pilares, tejado de tejuelas y chimenea; dentro la fragua, el yunque, el barril de templar y el herrero |
-| `puesto_comida`, `puesto_pieles`, `puesto_cacharros` | puesto | 3 × 3 | Suelo de tablas, dos losas de mostrador con el paso entre ellas, postes en las esquinas y toldo de lona a rayas; la mercancía de su género y quien la vende |
-| `iglesia` | iglesia | 13 × 7 + torre de 3 × 3 | Nave de tablas oscuras sobre sillería, tejado de tejuelas, ocho ventanales de dos celdas, el altar al fondo y una vidriera en el frontón; delante, el campanario de tablas con la entrada (puerta de 1 × 3), los vanos de las campanas, un chapitel de tejuelas y la cruz |
-
-Los puestos y la herrería no tienen hoja de puerta ni ventanas: son abiertos por delante, y su «puerta»
-(`door_cell`) es por donde se entra.
+**La casa en el poblado.** Un prefab con `design` lleva, como las de B → Casas, su nodo `House`
+(`House.create_village`, `SettlementManager._place_house`): los remates (el tronco de la cumbrera, las
+lajas, los marcos de las ventanas, los flecos del alero), la campana y los bancos de la iglesia, y en cada
+hogar una lumbre de decorado (`SettlementFire`, no una hoguera de la partida) que arde de 17 a 8 h (hora
+del sitio) y echa humo por su chimenea; la herrería, sin lumbre (tiene la fragua). No se guarda: va con el
+decorado de la casa y se va con ella. Esas casas no se centran en su grid (`_centering`): el nodo lee la
+grid en el marco del blueprint. Si la casa pasa a ser de la partida, su nodo también (`House.adopt`): se
+guarda y sus hogares pasan a ser hogueras de verdad.
 
 **Uno hecho con el martillo** sustituye a cualquiera: se construye (con sus puertas), se guarda como
 blueprint y se copia `user://blueprints/<nombre>.json` encima de `data/settlements/prefabs/<id>.json`.
-Después se ajustan `door` y `door_cell` en la ficha. Los blueprints entran en la firma de la caché, así que en la siguiente
-carga se vuelven a trazar los poblados. Las casas que el jugador no ha tocado salen ya con el prefab
-nuevo.
+Después se ajustan `door` y `door_cell` en la ficha (y se vacía `design`). Los blueprints entran en la firma
+de la caché, así que en la siguiente carga se vuelven a trazar los poblados.
 
 Una **plantilla** (`SettlementTemplate`, `data/settlements/templates/<id>.tres`) es una clase de
 poblado. Las lee todas `SettlementField.load_templates`. Una de otro bioma o de otra gente será una
 plantilla nueva, no código nuevo.
 
-| Plantilla | Peso | Principal | Las demás (al azar, con repetición) | Cuántas | Plaza, corona | Cerca |
+| Plantilla | Peso | Principal | Las demás (al azar, con repetición) | Cuántas | Plaza | Cerca |
 |---|---|---|---|---|---|---|
-| `granja` | 0,38 | casa | granero, choza, casa de tepe, casa de tablas | 1-3 | 8, 10 m | de varas |
-| `aldea` | 0,36 | casa larga | choza, casa, casa de tablas, casa de tepe, granero, herrería, puesto de comida | 5-8 | 11, 20 m | empalizada |
-| `poblado` | 0,18 | iglesia | casa, casa alta, casa de tablas, casa larga, granero, tienda, herrería, los tres puestos, casa de tepe, choza | 10-14 | 15, 28 m | empalizada |
-| `villa` | 0,08 | iglesia | en las calles: casas (de todas), casa larga, granero, herrería; en la plaza: tienda, herrería y puestos (8-12) | 26-40 | 16 m; calles de 68 m | empalizada |
+| `granja` | 0,36 | casa | granero, choza, casa corta, casa redonda | 1-3 | 8 m, corona de 10 | de varas |
+| `aldea` | 0,34 | casa larga | choza, casa corta, casa, casa redonda, casa en L, granero, herrería, puesto de comida | 5-8 | 11 m, corona de 20 | empalizada |
+| `villa` | 0,2 | iglesia | en las calles: casas (sin las de cercado), casa torre, herrería; en la plaza: tienda, herrería y puestos (6-9); 10 más arrimadas a la muralla | 16-28 | 16 m; 4 calles de 68 m | muralla de piedra |
+| `castillo` | 0,1 | iglesia grande | como la villa, con dos tiendas (7-10 en la plaza) y 12 arrimadas; el castillo con la torre del homenaje y el salón | 18-30 | 18 m; 4 calles de 72 m | muralla de piedra |
 
 **El decorado** (`SettlementPrefab.props`, `SettlementProp`) es como los sitios de trabajo: el plano lo
 asienta (`"props"` de cada construcción; los de fuera, `grounded`, en el terreno) y `SettlementManager` lo
@@ -265,6 +271,91 @@ y mirando fuera (`wall.posts`), y una ronda por dentro de la cerca (`wall.patrol
 
 Los troncos siguen el suelo entre vértices interpolado, no leído: van enterrados lo bastante para que no
 floten en un suelo algo abombado. Todo va en `MultiMesh` (una malla por pieza).
+
+## La muralla de piedra
+
+Con `wall = &"stone"` (en una villa, `layout = &"streets"`) la cerca es la muralla de B → Murallas
+([Murallas](walls.md)), trazada sola por `SettlementRampart` (`scripts/world/settlement_rampart.gd`) al
+final del plano, sin terreno cargado: lee el suelo del generador como el resto del trazado
+(`WallDesign.plan` y `Road.sample_with` aceptan una función de suelo en vez del terreno).
+
+- **El recinto** (`SettlementRampart.plan`). Un polígono convexo de 5 a 12 lados circunscrito a las
+  huellas y a la plaza: las tangentes a esa envolvente en unos rumbos repartidos con algo de azar,
+  apartadas el radio de una torre más `OFFSET_CLEAR` (2,5 m), cortadas entre sí. Los lados que salen más
+  cortos de lo que piden sus dos torres se quitan; ninguno pasa de `WallDesign.MAX_SIDE` (120 m). Muro de
+  dos pisos y 3 m de grueso, torre redonda de 9 m almenada en cada esquina (`DESIGN`).
+- **Los portones**, donde sale cada calle, uno por lado. Si dos calles salen por el mismo lado, se parte
+  con una esquina (y su torre) entre ellas. Se prueban `PHASES` giros por número de lados y gana el que
+  deja los portones más cerca de sus calles (tienen que caber con sus torres lejos de las esquinas).
+- **Las calles** pasan por ellos (`SettlementLayout._through_gates`): cada una llega hasta poco antes de la
+  muralla, va al centro de su portón y sigue 8 m más allá.
+- **Los postigos**: uno en medio de cada lado sin portón de `POSTERN_SIDE` (36 m) o más.
+- **Las casas arrimadas** (`_wall_lots`, hasta `wall_lots` de la plantilla): por dentro de los lienzos, de
+  espaldas a la muralla a `WALL_LOT_GAP` (1 m) de su cara de dentro, con la puerta hacia dentro, lejos de
+  las torres, los portones y los postigos, sin pisar calles. Llevan `"wall_lot"`.
+- **El zócalo.** Cada columna se asienta en el perfil suavizado de su lado, como en la muralla del
+  jugador; donde el terreno queda más bajo, piedra hasta 0,5 m bajo él (`"extra"`, como el de las casas).
+  La franja y las explanadas no se abren a pico (el terreno ya viene aplanado), así que se pasan por alto
+  `TOO_DEEP` y `TOO_STEEP`; si el terreno queda más de `MAX_BURY` (1,2 m) por encima del suelo del paso,
+  o cualquier otro problema, no hay muralla y la villa no cabe ahí (el sitio prueba las demás plantillas).
+- **Los guardias** (`_guards`): dos puestos por portón, por dentro a cada lado y mirando fuera
+  (`wall.posts`), y la ronda (`wall.patrol`): un punto cada 14 m por dentro de los lienzos, lejos de las
+  torres y de los portones (como los de la empalizada: [Aldeanos](villagers.md)).
+
+**Las obras** (cada lienzo, torre y portón) van en `plan.buildings`, después de las casas, como unas más
+(`SettlementRampart.as_buildings`): con su pose, su zócalo y lo justo para rehacer su blueprint
+(`"part"`: las columnas del lienzo con `WallDesign.pack_columns`, o las medidas de la torre o del portón).
+Así caben en la caché. Su prefab se hace en memoria la primera vez que hace falta
+(`SettlementRampart.prefab`: `SettlementPrefab.built_data`, con un id del hash de lo que la rehace; las
+torres iguales lo comparten), y con eso el gestor las levanta por tandas como las casas, pasan a la
+partida si se tocan y se quitan al alejarse. Las torres llevan su nodo House (son casas de HouseDesign:
+sus remates). La gente no espera a la muralla (`village_ready` se la salta). De lejos salen con lo demás
+(`SettlementFar.village_arrays` rehace su blueprint en el hilo).
+
+**En la Tierra.** La villa necesita un llano que la muralla pueda asentar: sus torres y portones van a un
+nivel, y el relieve natural a 80 m de la plaza los enterraba de 2 a 6 m. Por eso:
+
+- se descarta pronto (`SettlementLayout._flat_enough`, 21 lecturas del suelo) donde el relieve hasta
+  `street_length` + 10 m se aparta de su plano más de 0,85 · `SettlementFlatten.MAX_CUT` (unos 10 m) o
+  tiene más pendiente que `MAX_TILT`;
+- la primera pasada (`SettlementField.build`, sobre el terreno sin aplanar) no mira lo enterrado
+  (`cfg.rampart_loose`; el castillo deja ahí el doble de desnivel bajo la torre y el salón): solo decide
+  dónde aplanar;
+- el aplanado de una villa amurallada es casi un llano (`SettlementFlatten.STRENGTH_WALLED`, 0,97 en vez
+  de 0,75): la muralla tapa su borde;
+- la segunda pasada (`replan`, sobre el aplanado) sí lo mira; si no cabe, el sitio prueba las demás.
+
+Medido el 2026-12-20 (semilla de la Tierra, `build/settlements/real_probe.tscn`): 212 poblados, 58 granjas,
+144 aldeas, 9 villas y 1 castillo, con 25-34 casas cada una y murallas de 440-516 m enterradas como mucho
+1,13 m en los pasos. El trazado tarda 39 s la primera vez (con las villas antiguas, 4,3 s): cada villa son
+unos 0,2-1 s de trazado por pasada (las casas, la muralla y su zócalo leen el suelo del generador a
+~0,15 ms por punto; el zócalo lo lee en una rejilla de 2 m, `SettlementRampart.FOOT_STEP`).
+
+## El castillo
+
+Una plantilla con `castle` (la torre del homenaje y lo demás, el salón) lleva un castillo
+(`SettlementLayout._castle`), que se pone justo después de las calles que siguen a las sendas: un recinto
+cuadrado de `CASTLE_SIDE` (44 m) de eje a eje del muro con su propia muralla (`CASTLE_WALL`: dos pisos, 2 m
+de grueso, torres cuadradas de 7 m almenadas) y el portón en el lado que da a la plaza, a `CASTLE_GAP`
+(3 m) de ella, en el primero de `CASTLE_BEARINGS` (desde el fondo, frente a la llegada, abriéndose a los
+lados) que no cruza ninguna de esas calles. Dentro, la torre del homenaje al fondo y el salón a un lado,
+con la puerta al patio (llevan `"castle"`). Las demás calles y las cuerdas de la ronda no lo cruzan, y la
+iglesia va a un lado de la plaza; si no cabe en ninguno, en una parcela de calle. El recinto entra en las
+huellas de la villa, así que la muralla de la villa lo rodea. `plan.castle` guarda sus esquinas y sus
+portones.
+
+**El plano desde arriba**, sin ventana, sobre un relieve inventado (con `--cross`, una segunda senda que
+cruza de este a oeste; `--wall`, `--count_min`, `--streets` y `--length` cambian la plantilla):
+
+```sh
+godot --headless --path . res://tools/settlement_plan_preview.tscn -- --template=castillo --seed=4 [--slope=0.08] [--bumps=1.5] [--cross]
+```
+
+Deja `build/settlements/plan_<plantilla>_<semilla>.png` (cada bloque coloreado por material, el más alto
+de cada píxel; los portones en dorado, los guardias en rojo y la ronda en azul) y dice lo que mide: con la
+semilla 4, el castillo sale con 31 casas, la muralla de 510 m con 7 torres, 4 portones y 3 postigos
+(15 000 bloques) y la del castillo (3900); el plano entero, unos 200 ms. Con `SettlementLayout.verbose` (lo
+pone la herramienta) dice por qué no cabe.
 
 ## El claro de los árboles
 
@@ -497,6 +588,11 @@ La prueba cubre:
 
 ## Pendiente
 
+- **Las villas.** La campana de la iglesia aún no llama a los aldeanos (solo a los colonos). Sin campos de
+  cultivo alrededor. Sin guarnición en el castillo ni ronda por el adarve (la ronda va por dentro, al pie
+  de la muralla). La muralla de lejos pesa (~19 000 triángulos: las almenas y los escalones de los
+  lienzos van cara a cara). Al levantar una villa, la primera leñera y los remates de la iglesia (House)
+  dan fotogramas de 15-28 ms sin ventana. El trazado de la Tierra pasó de 4 a 39 s.
 - **El terreno.** Sin hierba bajo las casas (el aplanado y las calles ya están).
 - **De lejos.** Sin los cercados, el ganado ni la cerca de varas. Sin nieve en los tejados. Más allá de
   `far_distance` no se ve nada.
