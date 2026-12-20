@@ -21,6 +21,14 @@ uniform float backlight = 0.3;
 uniform vec3 coat_tint : source_color = vec3(1.0);
 uniform float specular_amount = 0.3;
 
+#include "res://shaders/lib/body_snow.gdshaderinc"
+
+// The coat with the snow it has caught (CharacterSnow, per instance) on what faces the sky.
+vec3 fur_snowed(vec3 color, vec3 view_normal, mat4 inv_view, vec2 grain_uv) {
+	float snow = body_snow_amount(normalize((inv_view * vec4(view_normal, 0.0)).xyz), grain_uv);
+	return mix(color, BODY_SNOW_ALBEDO, snow);
+}
+
 vec3 fur_color(vec4 texel, vec3 tint) {
 	float t = texel.r;
 	float along = t < 0.55 ? mix(root_shade, 1.0, t / 0.55) : mix(1.0, tip_shade, (t - 0.55) / 0.45);

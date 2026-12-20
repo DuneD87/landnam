@@ -358,6 +358,8 @@ func _register_commands() -> void:
 	_add(ConsoleCommand.new("items", "items [filter]", "CON_HELP_ITEMS", _cmd_items))
 	_add(ConsoleCommand.new("weather", "weather <event|reset|list>", "CON_HELP_WEATHER", _cmd_weather, 1,
 		_complete_weather))
+	_add(ConsoleCommand.new("snow", "snow [fresh <0-1> | body <0-1>]", "CON_HELP_SNOW", _cmd_snow, 0,
+		func() -> PackedStringArray: return PackedStringArray(["fresh", "body"])))
 	_add(ConsoleCommand.new("tp", "tp <x> <y> <z>", "CON_HELP_TP", _cmd_tp, 3))
 	_add(ConsoleCommand.new("fasttravel", "fasttravel [on|off]", "CON_HELP_FASTTRAVEL", _cmd_fasttravel, 0,
 		func() -> PackedStringArray: return PackedStringArray(["on", "off"])))
@@ -721,6 +723,25 @@ func _cmd_weather(args: PackedStringArray) -> String:
 		return _paint(COLOR_ERR, tr("CON_UNKNOWN_WEATHER") % args[0])
 	wc.force_weather(sub)
 	return _paint(COLOR_OK, tr("CON_WEATHER_FORCED") % sub)
+
+
+## Nieve: sin argumentos, cómo va (nieve reciente, la del suelo, la que levanta el viento, el viento y
+## la que lleva encima el jugador); fresh fija la nieve reciente (baja la cota) y body la de las personas.
+func _cmd_snow(args: PackedStringArray) -> String:
+	var wc := _get_weather() as WeatherController
+	if wc == null:
+		return _paint(COLOR_ERR, tr("CON_NO_WEATHER"))
+	var people := wc.get_character_snow()
+	if args.size() >= 2 and args[0].to_lower() == "fresh":
+		wc.set_fresh_snow(float(args[1]))
+		return _paint(COLOR_OK, tr("CON_SNOW_SET") % wc.get_fresh_snow())
+	if args.size() >= 2 and args[0].to_lower() == "body" and people != null:
+		people.set_all(float(args[1]))
+		return _paint(COLOR_OK, tr("CON_SNOW_BODY_SET") % clampf(float(args[1]), 0.0, 1.0))
+	var player := _get_player()
+	var on_you := people.amount_of(player) if people != null and player != null else 0.0
+	return _paint(COLOR_INFO, tr("CON_SNOW_STATUS") % [wc.get_fresh_snow(), wc.get_ground_snow(),
+		wc.get_drift(), wc.get_wind_speed(), on_you])
 
 
 ## Espectros (Wraith). Con un número (o nada) suelta un grupo delante, en el suelo a la altura del

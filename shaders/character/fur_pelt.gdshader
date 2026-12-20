@@ -12,7 +12,7 @@ uniform float map_scale = 12.5;
 
 void fragment() {
 	vec2 uv = UV * map_scale;
-	vec3 color = fur_color(texture(pelt_map, uv), COLOR.rgb);
+	vec3 color = fur_snowed(fur_color(texture(pelt_map, uv), COLOR.rgb), NORMAL, INV_VIEW_MATRIX, uv * 4.0);
 	ALBEDO = color;
 	NORMAL_MAP = texture(pelt_normal, uv).rgb;
 	NORMAL_MAP_DEPTH = 0.6;

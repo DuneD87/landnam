@@ -117,6 +117,8 @@ func _apply_wind() -> void:
 	if drift.distance_to(_wind_local) < WIND_STEP:
 		return
 	_wind_local = drift
+	if _draw_mat != null and _preset.flake:
+		_draw_mat.set_shader_parameter("stretch", minf(drift.length() * _preset.wind_stretch, _preset.max_stretch))
 	var down := Vector3(0.0, -1.0, 0.0)
 	var v_min := down * _preset.initial_velocity_min + drift
 	var v_max := down * _preset.initial_velocity_max + drift
@@ -139,7 +141,16 @@ func _build_process_material(preset: WeatherParticlePreset) -> ParticleProcessMa
 	pm.scale_min = preset.scale_min
 	pm.scale_max = preset.scale_max
 	pm.color = preset.color
-	pm.particle_flag_align_y = preset.streak
+	# El copo también: el shader lee la dirección de su caída para estirarlo con el viento.
+	pm.particle_flag_align_y = preset.streak or preset.flake
+	if preset.life_fade != Vector2.ZERO:
+		var grad := Gradient.new()
+		grad.offsets = PackedFloat32Array([0.0, clampf(preset.life_fade.x, 0.001, 0.49),
+			clampf(1.0 - preset.life_fade.y, 0.51, 0.999), 1.0])
+		grad.colors = PackedColorArray([Color(1, 1, 1, 0), Color.WHITE, Color.WHITE, Color(1, 1, 1, 0)])
+		var ramp := GradientTexture1D.new()
+		ramp.gradient = grad
+		pm.color_ramp = ramp
 	if preset.turbulence_strength > 0.0:
 		pm.turbulence_enabled = true
 		pm.turbulence_noise_strength = preset.turbulence_strength
@@ -160,7 +171,13 @@ func _build_draw_material(preset: WeatherParticlePreset) -> ShaderMaterial:
 	mat.set_shader_parameter("albedo_tex",
 		preset.texture if preset.texture != null else _get_dot_texture())
 	mat.set_shader_parameter("occ_enabled", 0.0)
-	mat.set_shader_parameter("streak_mode", 1.0 if preset.streak else 0.0)
+	mat.set_shader_parameter("occ_margin", preset.occ_margin)
+	mat.set_shader_parameter("streak_mode", 1.0 if preset.streak else (2.0 if preset.flake else 0.0))
+	mat.set_shader_parameter("spin_speed", preset.spin_speed)
+	mat.set_shader_parameter("stretch", 0.0)
+	if preset.flake:
+		# De cerca el copo está desenfocado: crece y se emborrona en vez de desvanecerse.
+		mat.set_shader_parameter("near_fade", Vector2(0.15, 0.45))
 	mat.set_shader_parameter("streak_width", preset.streak_width)
 	mat.set_shader_parameter("streak_length", preset.streak_length)
 	mat.set_shader_parameter("min_pixel_width", preset.min_pixel_width)

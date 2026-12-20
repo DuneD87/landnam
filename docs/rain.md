@@ -21,7 +21,7 @@ jugador: R = primer techo desde arriba, G = suelo, B,A = su normal).
   velas, con rachas) a `WeatherFX.set_wind`. La lluvia toma la mitad (`wind_influence`), hasta 12 m/s
   (`wind_max`), como velocidad lateral de salida, y el volumen se corre a barlovento la mitad de lo que
   deriva una gota en su vida. El `ParticleProcessMaterial` solo se rehace si el arrastre cambia más de
-  0,3 m/s. La nieve no lo usa (`wind_influence` 0).
+  0,3 m/s. La nieve toma el 85 % (ver snow.md).
 - **Luz**: el sol y la luna van por `sun_light` como emisión, con brillo de más a contraluz
   (`backlight`). El rayo entra por `lightning_flash` (`WeatherFX.set_flash`) y el fuego que lleva el
   jugador por el global `torch_light` (`torch_gain`, `torch_reach`). Es `unshaded`: con sombreado de
@@ -95,6 +95,8 @@ por ciclo, en un sitio nuevo cada vez, con probabilidad igual a la intensidad. S
 cubre más de 1-5 cm.
 
 ## Pruebas
+
+La nieve tiene su propia página: [snow.md](snow.md).
 
 `tests/weather/test_weather.tscn` cubre el controlador. Lo visual se prueba en el juego (consola:
 `weather storm`).

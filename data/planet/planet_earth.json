@@ -5486,6 +5486,7 @@
 		"snow_altitude": 3500.0,
 		"cold_boost": {
 			"snow": 0.4,
+			"blizzard": 0.06,
 			"fog": 0.2
 		},
 		"season_weights": {
@@ -5500,7 +5501,8 @@
 				"storm": 0.8,
 				"wind": 0.8,
 				"fog": 0.4,
-				"snow": 0.5
+				"snow": 0.5,
+				"blizzard": 0.2
 			},
 			"autumn": {
 				"clear": 0.7,
@@ -5512,13 +5514,18 @@
 				"clear": 0.8,
 				"storm": 1.2,
 				"fog": 1.5,
-				"snow": 1.6
+				"snow": 1.6,
+				"blizzard": 1.8
 			}
 		},
 		"peaks_profile": [
 			{
 				"weather": "snow",
-				"chance": 0.7
+				"chance": 0.55
+			},
+			{
+				"weather": "blizzard",
+				"chance": 0.15
 			},
 			{
 				"weather": "fog",
@@ -5533,7 +5540,11 @@
 			"0": [
 				{
 					"weather": "snow",
-					"chance": 0.5
+					"chance": 0.42
+				},
+				{
+					"weather": "blizzard",
+					"chance": 0.08
 				},
 				{
 					"weather": "storm",
@@ -5601,7 +5612,11 @@
 			"4": [
 				{
 					"weather": "snow",
-					"chance": 0.5
+					"chance": 0.42
+				},
+				{
+					"weather": "blizzard",
+					"chance": 0.08
 				},
 				{
 					"weather": "storm",

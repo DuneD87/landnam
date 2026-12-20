@@ -52,6 +52,14 @@ float hair_hash(float n) {
 
 // hair_color (greyed per strand by `gray`) carrying the texel's brightness
 // relative to the texture's mean.
+#include "res://shaders/lib/body_snow.gdshaderinc"
+
+// The hair with the snow it has caught (CharacterSnow, per instance) on what faces the sky.
+vec3 hair_snowed(vec3 col, vec3 view_normal, mat4 inv_view, vec2 uv) {
+	float snow = body_snow_amount(normalize((inv_view * vec4(view_normal, 0.0)).xyz), uv * 8.0);
+	return mix(col, BODY_SNOW_ALBEDO, snow);
+}
+
 vec3 strand_color(vec4 texel, vec2 uv) {
 	float tone_luma = hair_to_srgb(vec3(dot(texture_tone, HAIR_LUMA))).r;
 	float relative = hair_to_srgb(vec3(dot(texel.rgb, HAIR_LUMA))).r / max(tone_luma, 0.02);

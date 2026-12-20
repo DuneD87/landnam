@@ -846,6 +846,8 @@ func _ensure_chunk_mesh_node(chunk: Vector3i) -> MeshInstance3D:
 	instance.name = "GridMesh_%s_%d_%d_%d" % [grid_id, chunk.x, chunk.y, chunk.z]
 	instance.gi_mode = GeometryInstance3D.GI_MODE_STATIC
 	instance.transform = _get_mesh_local_transform()
+	# La nieve se posa en los tejados y en lo alto de los muros (SnowSurfaces).
+	instance.add_to_group(SnowSurfaces.GROUP)
 
 	var parent := _get_mesh_parent()
 	if parent:

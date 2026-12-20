@@ -12,22 +12,22 @@ signal lightning_struck
 const DEFAULT_EVENTS_FILE := "res://data/weather/weather_events.json"
 
 # Perfiles por defecto por carácter de bioma (probabilidad 0..1, suman 1.0); usados si el JSON no define uno.
-const PROFILE_SNOWY := [["snow", 0.5], ["storm", 0.17], ["fog", 0.17], ["clear", 0.16]]
+const PROFILE_SNOWY := [["snow", 0.42], ["blizzard", 0.08], ["storm", 0.17], ["fog", 0.17], ["clear", 0.16]]
 const PROFILE_TEMPERATE := [["clear", 0.33], ["storm", 0.33], ["wind", 0.17], ["fog", 0.17]]
 const PROFILE_TROPICAL := [["clear", 0.5], ["wind", 0.33], ["storm", 0.17]]
 const PROFILE_FALLBACK := [["clear", 0.5], ["storm", 0.2], ["wind", 0.15], ["fog", 0.15]]
 # Perfil de picos (>= snow_altitude): nieve dominante. Fallback si falta 'peaks_profile' en el JSON.
-const DEFAULT_PEAKS_PROFILE := [["snow", 0.7], ["fog", 0.2], ["storm", 0.1]]
+const DEFAULT_PEAKS_PROFILE := [["snow", 0.55], ["blizzard", 0.15], ["fog", 0.2], ["storm", 0.1]]
 # Refuerzo de frío (cold_altitude..snow_altitude): probabilidad extra sumada. Fallback si falta 'cold_boost' en el JSON.
-const DEFAULT_COLD_BOOST := {"snow": 0.4, "fog": 0.2}
+const DEFAULT_COLD_BOOST := {"snow": 0.4, "blizzard": 0.06, "fog": 0.2}
 # Multiplicadores de cada evento por estación, en la del jugador (Seasons). Fallback si falta
 # 'season_weights' en el JSON. La nieve de invierno no sale de aquí sino del frío de la estación,
 # que lleva la taiga y su refuerzo de nieve hacia el ecuador.
 const DEFAULT_SEASON_WEIGHTS := {
 	"spring": {"clear": 1.0, "storm": 1.2, "wind": 1.2, "fog": 0.8},
-	"summer": {"clear": 1.8, "storm": 0.8, "wind": 0.8, "fog": 0.4, "snow": 0.5},
+	"summer": {"clear": 1.8, "storm": 0.8, "wind": 0.8, "fog": 0.4, "snow": 0.5, "blizzard": 0.2},
 	"autumn": {"clear": 0.7, "storm": 1.6, "wind": 1.4, "fog": 1.8},
-	"winter": {"clear": 0.8, "storm": 1.2, "fog": 1.5, "snow": 1.6},
+	"winter": {"clear": 0.8, "storm": 1.2, "fog": 1.5, "snow": 1.6, "blizzard": 1.8},
 }
 # Transición mínima entre eventos con el calendario acelerado (s): por debajo, el cielo salta.
 const MIN_TRANSITION_TIME := 2.0
@@ -36,6 +36,8 @@ const SHADE_SMOOTH_RATE := 0.7
 # Giro mínimo de la dirección del viento (rad) para empujarla al planeta: cada cambio recorre todos
 # los materiales de la vegetación, así que no se hace en cada frame.
 const WIND_VEER_STEP := deg_to_rad(1.0)
+# Grados de frío de más con que se mira si puede haber nieve alrededor del jugador (tejados cercanos).
+const SNOW_NEAR_MARGIN := 4.0
 # Presencia por debajo de la cual la celda del evento ya no se ve: el siguiente evento que la pida
 # abre la suya sobre el jugador en vez de heredar esta.
 const CELL_RELEASE := 0.01
@@ -61,6 +63,19 @@ const CELL_RELEASE := 0.01
 
 ## Si la niebla se descarta dentro de cuevas muestreando la rejilla de oclusión del WeatherFX.
 @export var fog_cave_occlusion_enabled: bool = true
+
+@export_group("Nieve reciente")
+## Segundos de nevada fuerte (en el tiempo de los eventos) que tarda la nieve reciente en llegar a
+## 1: la cota de nieve baja poco a poco mientras nieva, en vez de saltar con el temporal.
+@export var snow_settle_time: float = 240.0
+## Segundos que tarda en derretirse entera a pleno sol, en tierra templada. De noche, nublado o con
+## mucho frío va más despacio; con lluvia, más deprisa.
+@export var snow_melt_time: float = 1500.0
+## Viento (m/s, el físico de WindField con sus rachas) al que empieza a levantarse la nieve del suelo y
+## al que se levanta entera.
+@export var drift_wind_start: float = 7.0
+@export var drift_wind_full: float = 18.0
+@export_group("")
 
 var _planet: Planet
 var _ocean: OceanSystem
@@ -138,6 +153,22 @@ var _wind_base_direction := Vector3.ZERO
 var _wind_pushed_veer := INF
 
 var _active_fog_density: float = 0.0
+
+## Nieve reciente acumulada (0..1): sube con la nevada que cae sobre el jugador y se derrite despacio
+## al escampar. Baja la cota de nieve del suelo, los árboles, las rocas, los tejados y la ropa
+## (climate_fresh_snow). -1 = aún sin arrancar (al cargar en plena nevada arranca ya nevado).
+var _fresh_snow: float = -1.0
+var _pushed_fresh_snow: float = -1.0
+## Viento físico sobre el jugador (m/s), el que inclina la lluvia y levanta la nieve.
+var _wind_speed: float = 0.0
+## Nieve del suelo bajo el jugador (0..1, con la reciente) y cuándo se volvió a medir: el ruido del
+## clima no se evalúa en cada fotograma.
+var _ground_snow: float = 0.0
+var _ground_snow_timer: float = 0.0
+## Nieve que levanta el viento ahora (0..1).
+var _drift: float = 0.0
+## Si puede haber nieve en los alrededores del jugador (enciende la nieve de los tejados).
+var _snow_near := false
 
 ## Centro de la celda del evento (dirección unitaria desde el centro del planeta). ZERO = sin anclar:
 ## se ancla sobre el jugador en cuanto un evento la pide (ver _update_cell). No sigue al jugador,
@@ -305,6 +336,7 @@ func _setup_fx() -> void:
 	_fx.name = "WeatherFX"
 	add_child(_fx)
 	_fx.setup(_player, _planet_center, _sun)
+	_fx.set_weather(self, _planet)
 	_fx.set_water_planet(_planet)
 
 
@@ -347,6 +379,7 @@ func _process(delta: float) -> void:
 	_update_sky_light(delta, st)
 	_update_lightning(delta, st)
 	_update_fog_occlusion()
+	_update_snow(delta, delta * speed, st)
 
 	if _forced:
 		return
@@ -420,6 +453,37 @@ func get_local_precipitation() -> Vector2:
 	return _precipitation_rates(st)
 
 
+## Nieve reciente acumulada (0..1), la que baja la cota de nieve.
+func get_fresh_snow() -> float:
+	return maxf(_fresh_snow, 0.0)
+
+
+## Fija la nieve reciente (consola: snow fresh).
+func set_fresh_snow(value: float) -> void:
+	_fresh_snow = clampf(value, 0.0, 1.0)
+	_push_fresh_snow()
+
+
+## Nieve y vaho de las personas (null antes de montarse).
+func get_character_snow() -> CharacterSnow:
+	return _fx.get_character_snow() if _fx != null else null
+
+
+## Nieve en el suelo bajo el jugador (0..1, con la reciente).
+func get_ground_snow() -> float:
+	return _ground_snow
+
+
+## Nieve que levanta el viento sobre el jugador (0..1).
+func get_drift() -> float:
+	return _drift
+
+
+## Viento físico sobre el jugador (m/s), con sus rachas.
+func get_wind_speed() -> float:
+	return _wind_speed
+
+
 ## True con techo encima (cueva, voladizo, interior). Sale del mismo barrido de oclusion que
 ## decide si te caen gotas encima.
 func is_sheltered() -> bool:
@@ -445,6 +509,7 @@ func get_save_data() -> Dictionary:
 		"elapsed": _elapsed,
 		"duration": _duration,
 		"cell": {"x": _cell_direction.x, "y": _cell_direction.y, "z": _cell_direction.z},
+		"fresh_snow": maxf(_fresh_snow, 0.0),
 	}
 
 
@@ -467,6 +532,8 @@ func restore_save_data(data: Dictionary) -> void:
 	_cell_direction = Vector3.ZERO
 	if cell is Dictionary:
 		_cell_direction = Vector3(float(cell.get("x", 0.0)), float(cell.get("y", 0.0)), float(cell.get("z", 0.0))).normalized()
+	# Sin nieve guardada (partidas anteriores) arranca con la nevada que caiga.
+	_fresh_snow = clampf(float(data.get("fresh_snow", -1.0)), -1.0, 1.0)
 	_apply_state(_to)
 
 
@@ -714,9 +781,6 @@ func _apply_state(st: WeatherState) -> void:
 	if _planet:
 		_planet.weather_wind_multiplier = st.wind_multiplier
 		_planet.weather_wind_speed_multiplier = st.wind_speed_multiplier
-		# Nieve reciente: la nevada, y en tierra fría también la precipitación del temporal, que
-		# allí cae como nieve. Baja la cota de nieve del suelo, los árboles y las rocas.
-		_planet.climate.set_fresh_snow(maxf(st.snow_coverage, _cold_precipitation() * clampf(st.rain_rate, 0.0, 1.0)))
 
 	if _water_mat:
 		_water_mat.set_shader_parameter("wave_amplitude", _base_wave_amplitude * st.water_wave_multiplier)
@@ -782,8 +846,78 @@ func _push_rain_wind() -> void:
 	if _fx == null or _player == null or not is_instance_valid(_player):
 		return
 	var up := _player.global_position - _planet_center
-	_fx.set_wind(WindField.velocity(_planet.wind_direction, _planet.wind_speed_mps,
-		_planet.weather_wind_speed_multiplier, up))
+	var wind := WindField.velocity(_planet.wind_direction, _planet.wind_speed_mps,
+		_planet.weather_wind_speed_multiplier, up)
+	_wind_speed = wind.length()
+	_fx.set_wind(wind)
+
+
+## Nieve reciente, nieve del suelo bajo el jugador y nieve levantada por el viento. [world_delta] va en
+## el tiempo de los eventos (calendario y velocidad del mundo): una nevada acelerada blanquea igual.
+func _update_snow(delta: float, world_delta: float, st: WeatherState) -> void:
+	if _planet == null or not _planet.climate.enabled:
+		return
+	var precipitation := _precipitation_rates(st)
+	var fall := clampf(precipitation.y, 0.0, 1.0)
+	if _fresh_snow < 0.0:
+		_fresh_snow = fall
+		_push_fresh_snow()
+	var before := _fresh_snow
+	if fall > 0.01:
+		_fresh_snow = minf(1.0, _fresh_snow + world_delta * fall / maxf(snow_settle_time, 0.01))
+	elif _fresh_snow > 0.0:
+		_fresh_snow = maxf(0.0, _fresh_snow - world_delta * _melt_rate(st, precipitation.x) / maxf(snow_melt_time, 0.01))
+	if _fresh_snow != before:
+		_push_fresh_snow()
+
+	_ground_snow_timer -= delta
+	if _ground_snow_timer <= 0.0 and _player != null and is_instance_valid(_player):
+		_ground_snow_timer = 0.25
+		var climate: ClimateField = _planet.climate
+		var cold := climate.snow_coldness(_player.global_position - _planet_center)
+		_ground_snow = climate.snow_cover(cold)
+		# Con margen: el frío cambia poco en cien metros, pero el ruido del clima mueve la cota.
+		_snow_near = climate.snow_cover(cold + SNOW_NEAR_MARGIN) > 0.001
+	var drift := smoothstep(drift_wind_start, maxf(drift_wind_full, drift_wind_start + 0.1), _wind_speed) * _ground_snow
+	if is_sheltered() or _camera_submerged:
+		drift = 0.0
+	_drift = drift
+	if _fx != null:
+		_fx.set_snow_state(drift, _snow_near)
+
+
+## Rapidez relativa del deshielo (1 = a pleno sol en tierra templada): de noche y nublado un tercio,
+## en el frío de la cota de nieve más despacio, en tierra caliente y con lluvia más deprisa.
+func _melt_rate(st: WeatherState, rain: float) -> float:
+	var sun := _daylight() * (1.0 - 0.75 * smoothstep(0.5, 1.0, _local_cloud_coverage(st)))
+	var rate := 0.3 + 0.7 * sun
+	if _player != null and is_instance_valid(_player):
+		var climate: ClimateField = _planet.climate
+		var margin := climate.snow_start - climate.snow_coldness(_player.global_position - _planet_center)
+		# margin < 0: dentro de la cota de siempre, la nieve reciente aguanta mucho más.
+		rate *= clampf(1.0 + margin / 10.0, 0.25, 3.0)
+	return rate * (1.0 + 3.0 * clampf(rain, 0.0, 1.0))
+
+
+## 0..1: el sol sobre el horizonte del jugador.
+func _daylight() -> float:
+	if _sun == null or not is_instance_valid(_sun):
+		return 1.0
+	var up := _player_direction()
+	if up.is_zero_approx():
+		return 1.0
+	return smoothstep(-0.05, 0.2, up.dot(_sun.global_transform.basis.z.normalized()))
+
+
+## Solo escribe si cambia lo bastante para verse: es un global que leen el terreno y la vegetación.
+func _push_fresh_snow() -> void:
+	if _planet == null or not _planet.climate.enabled:
+		return
+	var value := maxf(_fresh_snow, 0.0)
+	if absf(value - _pushed_fresh_snow) < 0.002 and (value == 0.0) == (_pushed_fresh_snow == 0.0):
+		return
+	_pushed_fresh_snow = value
+	_planet.climate.set_fresh_snow(value)
 
 
 ## Oscurece sol y ambiente SOLO bajo la celda de nubes: el sol es una luz global, así que aplicar
@@ -1053,6 +1187,19 @@ func _builtin_events() -> Dictionary:
 			"water_foam_multiplier": 0.5, "water_steepness": 0.3, "water_wave_length_mult": 1.0,
 			"fog_density": 0.6, "fog_coverage": 0.5, "fog_wind_speed": 0.03,
 			"fog_floor_height": 0.0, "fog_top_height": 120.0,
+		}),
+		"blizzard": _state({
+			"cloud_coverage": 1.0, "cloud_density": 1.1, "cloud_absorption": 0.42,
+			"cloud_group": 0.6, "cloud_local_cell": 1.0, "cloud_albedo": 0.75,
+			"cloud_shadow": 0.85, "cloud_min_height": 250.0, "cloud_max_height": 650.0,
+			"cloud_wind_speed": 0.09, "sun_energy": 0.45, "ambient_energy": 0.75,
+			"atmosphere_scatter": 0.35,
+			"god_ray_strength": 1.2, "god_ray_reach": 0.35,
+			"wind_multiplier": 2.8, "snow_coverage": 1.0, "snow_rate": 1.0,
+			"water_wave_multiplier": 1.4, "water_speed_multiplier": 1.3,
+			"water_foam_multiplier": 1.6, "water_steepness": 0.6, "water_wave_length_mult": 1.2,
+			"fog_density": 0.9, "fog_coverage": 0.8, "fog_group": 1.0, "fog_wind_speed": 0.12,
+			"fog_floor_height": -200.0, "fog_top_height": 260.0,
 		}),
 		"wind": _state({
 			"cloud_coverage": 0.45, "cloud_density": 0.5, "cloud_absorption": 0.14,

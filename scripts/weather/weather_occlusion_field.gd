@@ -98,6 +98,11 @@ var _w_gu: float = 0.0
 var _w_gw: float = 0.0
 var _w_ghalf: float = 0.0
 var _drawing: bool = false
+# Altura normalizada del techo por celda (el canal R) del barrido publicado y del que se está
+# haciendo, para exposure_at en CPU.
+var _ceil := PackedFloat32Array()
+var _ceil_next := PackedFloat32Array()
+var _published := false
 var _w_open_pos: Vector3
 var _w_open_d2: float = INF
 var _debug_lines: PackedVector3Array = PackedVector3Array()
@@ -112,6 +117,8 @@ func setup(player: Node3D, planet_center: Vector3) -> void:
 	_img = Image.create_empty(n, n, false, Image.FORMAT_RGBAF)
 	_img.fill(Color(0, 0, 0.5, 0.5))
 	_tex = ImageTexture.create_from_image(_img)
+	_ceil.resize(n * n)
+	_ceil_next.resize(n * n)
 	_create_debug()
 
 
@@ -137,6 +144,32 @@ func set_planet_center(c: Vector3) -> void:
 	_planet_center = c
 	_row = -1
 	has_open_sky = false
+	# El barrido publicado está en el marco viejo.
+	_published = false
+
+
+## Cuánto le cae del cielo al punto [p] (mundo), como rain_exposure en los shaders: 0 bajo un techo
+## de la rejilla publicada, 1 al aire libre o fuera de ella. [margin]: metros de techo sobre el punto
+## que aún no cuentan.
+func exposure_at(p: Vector3, margin: float = 0.5) -> float:
+	if not _published or _ceil.is_empty():
+		return 1.0
+	var rel := p - center
+	var half := half_size()
+	var qx := rel.dot(x_axis) / half
+	var qz := rel.dot(z_axis) / half
+	var border := maxf(absf(qx), absf(qz))
+	if border >= 1.0:
+		return 1.0
+	var n := _img.get_width()
+	var i := clampi(roundi((qx * 0.5 + 0.5) * (n - 1)), 0, n - 1)
+	var j := clampi(roundi((qz * 0.5 + 0.5) * (n - 1)), 0, n - 1)
+	var c := _ceil[j * n + i]
+	if c <= 0.001:
+		return 1.0
+	var ceiling := c * span() - probe_below
+	var covered := smoothstep(margin, margin + 1.0, ceiling - rel.dot(up))
+	return 1.0 - covered * (1.0 - smoothstep(0.85, 1.0, border))
 
 
 ## Centro (mundo) y semi-extensión (m) del disco de splashes; el rayo de suelo se limita a ahí.
@@ -247,7 +280,9 @@ func _advance_sweep() -> bool:
 	var end_row := mini(_row + maxi(rows_per_update, 1), n)
 	for j in range(_row, end_row):
 		for i in n:
-			_img.set_pixel(i, j, _probe_cell(i, j, n, space))
+			var cell := _probe_cell(i, j, n, space)
+			_img.set_pixel(i, j, cell)
+			_ceil_next[j * n + i] = cell.r
 	_row = end_row
 	if _row < n:
 		return false
@@ -288,6 +323,8 @@ func _commit_sweep() -> void:
 	open_sky_pos = _w_open_pos
 	has_open_sky = _w_open_d2 < INF
 	_tex.update(_img)
+	_ceil = _ceil_next.duplicate()
+	_published = true
 	if _drawing:
 		_publish_debug()
 

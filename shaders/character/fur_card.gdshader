@@ -13,7 +13,7 @@ uniform sampler2D lock_map : filter_linear_mipmap_anisotropic;
 
 void fragment() {
 	vec4 texel = texture(lock_map, UV);
-	vec3 color = fur_color(texel, COLOR.rgb);
+	vec3 color = fur_snowed(fur_color(texel, COLOR.rgb), NORMAL, INV_VIEW_MATRIX, UV * 6.0);
 	ALBEDO = color;
 	ALPHA = texel.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;

@@ -159,8 +159,9 @@ lemmings.
 ## Clima y cielo
 
 - En tierra fría la lluvia del temporal cae como nieve, y la nevada baja la cota de nieve de todo
-  (`climate_fresh_snow`, 9°). La taiga refuerza nieve y niebla; tundra y casquete usan el perfil de
-  cumbres.
+  (`climate_fresh_snow`, 9°), que cuaja con la nevada y se derrite con sol y templanza (ver
+  [snow.md](snow.md): copos, ventisca, nieve en edificios y personas). La taiga refuerza nieve y
+  niebla; tundra y casquete usan el perfil de cumbres.
 - **Aurora** (`space_sky.gdshader`): arcos con cortinas verdes y violáceas, en el óvalo de 55–80° de
   latitud, de noche, con una actividad que sube y baja en ciclos de decenas de minutos y que las
   nubes tapan (`SkyLighting._aurora_intensity`).

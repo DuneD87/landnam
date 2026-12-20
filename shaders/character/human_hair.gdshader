@@ -18,7 +18,7 @@ void vertex() {
 
 void fragment() {
 	vec4 texel = texture(albedo_texture, UV);
-	vec3 col = strand_color(texel, UV);
+	vec3 col = hair_snowed(strand_color(texel, UV), NORMAL, INV_VIEW_MATRIX, UV);
 	ALBEDO = col;
 	ALPHA = texel.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;

@@ -14,7 +14,7 @@ void fragment() {
 	if (texel.a >= 0.5 || texel.a < 0.02) {
 		discard;
 	}
-	vec3 color = fur_color(texel, COLOR.rgb);
+	vec3 color = fur_snowed(fur_color(texel, COLOR.rgb), NORMAL, INV_VIEW_MATRIX, UV * 6.0);
 	ALBEDO = color;
 	ALPHA = texel.a * 1.4;
 	NORMAL = FRONT_FACING ? NORMAL : -NORMAL;

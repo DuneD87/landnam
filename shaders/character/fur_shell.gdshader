@@ -50,7 +50,8 @@ void fragment() {
 	}
 	// Like a texel of the cards' atlas: R along the hair, G per hair, B occlusion (deeper = darker).
 	vec4 texel = vec4(layer, strand, mix(0.8, 1.0, layer), 1.0);
-	vec3 color = fur_color(texel, COLOR.rgb) * mix(base_shade, 1.0, layer);
+	vec3 color = fur_snowed(fur_color(texel, COLOR.rgb) * mix(base_shade, 1.0, layer), NORMAL,
+		INV_VIEW_MATRIX, g * 0.1);
 	ALBEDO = color;
 	ALPHA = alpha;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;

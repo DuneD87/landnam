@@ -5,16 +5,30 @@ extends Node3D
 ## (rain_curtain.gdshader). Las partículas solo llenan unos 20 m alrededor del jugador; esto pone las
 ## cortinas de lluvia de más allá. Sigue a la cámara cada frame orientado a la vertical del planeta; la
 ## intensidad se suaviza para que no salte. WeatherFX lo alimenta como al resto de la lluvia.
+##
+## Con setup(..., true) es la nevada lejana (snow_curtain.gdshader): tres cilindros (18, 34 y 62 m) con
+## motas que bajan a la velocidad de los copos y que el viento arrastra casi en horizontal, más un velo
+## blanco que se espesa con la nevada fuerte.
 
 const SHADER := preload("res://shaders/weather/rain_curtain.gdshader")
+const SNOW_SHADER := preload("res://shaders/weather/snow_curtain.gdshader")
 # Capas: radio (m), tesela (m), opacidad.
 const LAYERS := [
 	{"radius": 28.0, "tile": Vector2(3.0, 7.0), "opacity": 0.13},
 	{"radius": 65.0, "tile": Vector2(6.0, 14.0), "opacity": 0.16},
 ]
+# Nieve: solo un velo (haze) que crece con la distancia y se espesa en rachas; el grano fino lo emborronaba
+# el TAA (ver snow_curtain.gdshader). Los copos que se ven son las partículas.
+const SNOW_LAYERS := [
+	{"radius": 18.0, "tile": Vector2(3.0, 3.0), "haze": 0.07},
+	{"radius": 34.0, "tile": Vector2(5.0, 5.0), "haze": 0.11},
+	{"radius": 62.0, "tile": Vector2(8.0, 8.0), "haze": 0.17},
+]
 const HEIGHT := 90.0
 # Rapidez (1/s) con que la intensidad mostrada sigue a la pedida.
 const FADE_RATE := 1.5
+# Envoltura (m) del arrastre del aire de la nieve: múltiplo de las celdas del ruido (snow_curtain.gdshader).
+const DRIFT_WRAP := 4096.0
 
 static var _streak_texture: ImageTexture
 
@@ -28,12 +42,20 @@ var _mats: Array[ShaderMaterial] = []
 var _target := 0.0
 var _shown := 0.0
 var _sheltered := false
+var _snow := false
+var _wind := Vector3.ZERO
+var _drift := Vector3.ZERO
 
 
-func setup(planet_center: Vector3) -> void:
+func setup(planet_center: Vector3, snow := false) -> void:
 	_planet_center = planet_center
+	_snow = snow
 	top_level = true
-	for layer: Dictionary in LAYERS:
+	if snow:
+		fall_speed = 1.2
+		wind_influence = 0.85
+		wind_max = 16.0
+	for layer: Dictionary in (SNOW_LAYERS if snow else LAYERS):
 		var mesh := CylinderMesh.new()
 		mesh.top_radius = layer.radius
 		mesh.bottom_radius = layer.radius
@@ -43,11 +65,15 @@ func setup(planet_center: Vector3) -> void:
 		mesh.cap_top = false
 		mesh.cap_bottom = false
 		var mat := ShaderMaterial.new()
-		mat.shader = SHADER
-		mat.set_shader_parameter("streak_tex", _get_streak_texture())
+		mat.shader = SNOW_SHADER if snow else SHADER
+		if snow:
+			mat.set_shader_parameter("haze", layer.haze)
+		else:
+			mat.set_shader_parameter("streak_tex", _get_streak_texture())
 		mat.set_shader_parameter("tile", layer.tile)
 		mat.set_shader_parameter("tiles_around", maxf(roundf(TAU * float(layer.radius) / (layer.tile as Vector2).x), 1.0))
-		mat.set_shader_parameter("opacity", layer.opacity)
+		if not snow:
+			mat.set_shader_parameter("opacity", layer.opacity)
 		mat.set_shader_parameter("fall_speed", fall_speed)
 		mat.set_shader_parameter("intensity", 0.0)
 		mesh.material = mat
@@ -74,6 +100,7 @@ func set_sheltered(value: bool) -> void:
 
 func set_wind(world_velocity: Vector3) -> void:
 	var w := (world_velocity * wind_influence).limit_length(wind_max)
+	_wind = w
 	for mat in _mats:
 		mat.set_shader_parameter("wind", w)
 
@@ -110,6 +137,13 @@ func _process(delta: float) -> void:
 	var pos := cam.global_position
 	var up := pos - _planet_center
 	up = up.normalized() if up.length_squared() > 0.0001 else Vector3.UP
+	if _snow:
+		# El aire de la nevada: viento y caída. Envuelto para no perder precisión (el ruido se repite igual).
+		_drift += (_wind - up * fall_speed) * delta
+		_drift = Vector3(fposmod(_drift.x, DRIFT_WRAP), fposmod(_drift.y, DRIFT_WRAP), fposmod(_drift.z, DRIFT_WRAP))
+		for mat in _mats:
+			mat.set_shader_parameter("drift_offset", _drift)
+			mat.set_shader_parameter("planet_center", _planet_center)
 	var ref := Vector3.FORWARD
 	if absf(up.dot(ref)) > 0.99:
 		ref = Vector3.RIGHT

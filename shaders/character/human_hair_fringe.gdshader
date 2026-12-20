@@ -19,7 +19,7 @@ void fragment() {
 	if (texel.a >= 0.5 || texel.a < 0.02) {
 		discard;
 	}
-	vec3 col = strand_color(texel, UV);
+	vec3 col = hair_snowed(strand_color(texel, UV), NORMAL, INV_VIEW_MATRIX, UV);
 	ALBEDO = col;
 	ALPHA = texel.a * 1.4;
 	if (use_normal) {
