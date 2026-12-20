@@ -49,7 +49,8 @@ void fragment() {
 	float slant = dot(wind, normalize(v_tangent)) / fall_speed;
 	float h = v_h;
 	vec2 uv1 = vec2(UV.x * tiles_around + slant * h / tile.x, (h + TIME * fall_speed) / tile.y);
-	vec2 uv2 = vec2(UV.x * tiles_around * 1.37 + slant * h / (tile.x * 0.73) + 0.31,
+	// Número entero de teselas por vuelta: sin costura donde UV.x salta de 1 a 0.
+	vec2 uv2 = vec2(UV.x * round(tiles_around * 1.37) + slant * h / (tile.x * 0.73) + 0.31,
 		(h + TIME * fall_speed * 1.12) / (tile.y * 0.81) + 0.47);
 	float s = max(texture(streak_tex, uv1).a, texture(streak_tex, uv2).a * 0.75);
 	float band = smoothstep(visible_band.x - band_fade, visible_band.x, h)
