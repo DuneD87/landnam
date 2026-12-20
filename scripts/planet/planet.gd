@@ -1689,6 +1689,7 @@ func _setup_rivers(graph_generator: VoxelGeneratorGraph) -> bool:
 		field.sea_radius = sea_level_radius
 	elif definition.river_settings.get("coastal_profile", false):
 		field.sea_height = sea_level_radius - radius
+	RiverField.index_channels(field)
 	_river_field = field
 	return RiverGenerator.apply(graph_generator, field)
 

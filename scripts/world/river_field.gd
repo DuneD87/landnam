@@ -417,6 +417,34 @@ static func surface_at(rivers: Dictionary, local: Vector3) -> float:
 	return surface
 
 
+## La red es fija. Para buscar agua o colocar peces basta mirar la celda del observador.
+## En cada celda entran todos los tramos cuya caja, ampliada por la semianchura máxima
+## del tramo y el alcance de la consulta, la toca. En coordenadas del planeta no hay
+## que tratar aparte los polos ni la costura del mapa.
+const CHANNEL_CELL := 512.0
+const CHANNEL_REACH := 64.0
+
+
+static func index_channels(rivers: Dictionary) -> void:
+	var seg: PackedFloat32Array = rivers.seg
+	var size: Vector2i = rivers.hydro_size
+	var radius: float = rivers.radius
+	var cells := {}
+	for k in seg.size() / 8:
+		var o := k * 8
+		var a := hydro_dir(seg[o], seg[o + 1], size.x, size.y) * radius
+		var b := hydro_dir(seg[o + 2], seg[o + 3], size.x, size.y) * radius
+		var pad := Vector3.ONE * (CHANNEL_REACH + maxf(seg[o + 6], seg[o + 7]))
+		var lo := Vector3i(((a.min(b) - pad) / CHANNEL_CELL).floor())
+		var hi := Vector3i(((a.max(b) + pad) / CHANNEL_CELL).floor())
+		for z in range(lo.z, hi.z + 1):
+			for y in range(lo.y, hi.y + 1):
+				for x in range(lo.x, hi.x + 1):
+					# Conserva el orden original para desempatar en cruces y confluencias.
+					cells.get_or_add(Vector3i(x, y, z), []).append(k)
+	rivers.channel_cells = cells
+
+
 ## Cauce al alcance, medido contra los segmentos originales. Para interacciones de pocos metros
 ## no basta la imagen: su interpolación puede alejar una ribera real más allá del alcance.
 ## Devuelve la distancia al borde y una dirección dentro del cauce, o {} si ninguno está cerca.
@@ -426,7 +454,7 @@ static func nearby_channel_at(rivers: Dictionary, up: Vector3, reach: float) -> 
 	var radius := float(rivers.get("radius", 0.0))
 	if seg.is_empty() or size.x <= 0 or size.y <= 0 or radius <= 0.0:
 		return {}
-	# Recorrer todos los tramos cuesta ~2 ms. La imagen sobrestima la distancia como mucho un téxel
+	# La imagen sobrestima la distancia como mucho un téxel
 	# (11 m medidos contra los tramos): con tres de margen, si dice que no hay cauce, no lo hay.
 	if rivers.has("dist"):
 		var margin := 3.0 * TAU * radius / float((rivers.dist as Image).get_width())
@@ -435,7 +463,11 @@ static func nearby_channel_at(rivers: Dictionary, up: Vector3, reach: float) -> 
 	var point := up.normalized() * radius
 	var best := reach
 	var channel := {}
-	for k in seg.size() / 8:
+	# Sin índice o para búsquedas más amplias, se recorre la red completa.
+	var candidates: Variant = seg.size() / 8
+	if reach <= CHANNEL_REACH and rivers.has("channel_cells"):
+		candidates = rivers.channel_cells.get(Vector3i((point / CHANNEL_CELL).floor()), [])
+	for k: int in candidates:
 		var o := k * 8
 		var a := hydro_dir(seg[o], seg[o + 1], size.x, size.y) * radius
 		var b := hydro_dir(seg[o + 2], seg[o + 3], size.x, size.y) * radius

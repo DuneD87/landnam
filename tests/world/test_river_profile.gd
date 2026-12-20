@@ -20,6 +20,7 @@ func _check(ok: bool, message: String) -> void:
 
 
 func _run() -> void:
+	_test_channel_index()
 	var centers := RiverGenerator._cell_centers(PackedFloat32Array([0, 4, 8, 12, 16, 20]), Vector2i(3, 2))
 	_check(centers == PackedFloat32Array([2, 6, 4, 8, 12, 10]), "Centros y costura de la rejilla")
 	_profile(_field(), SEA)
@@ -36,6 +37,23 @@ func _run() -> void:
 		"Fuera de la ribera no se nada")
 	print("RIVER PROFILE: %d failures" % failures)
 	quit(1 if failures else 0)
+
+
+func _test_channel_index() -> void:
+	# Tramos contiguos que cruzan la costura, con distintas anchuras y un empate en el extremo.
+	var field := {"radius": R, "hydro_size": Vector2i(1024, 512), "seg": PackedFloat32Array([
+		1023, 256, 0, 256, 0, 0, 5, 15,
+		0, 256, 1, 256, 0, 0, 15, 25,
+	])}
+	var indexed := field.duplicate()
+	RiverField.index_channels(indexed)
+	for x: float in [1023.5, 0.0, 0.5]:
+		for offset: float in [-75.0, 0.0, 18.0, 120.0, 900.0]:
+			var up := (RiverField.hydro_dir(x, 256, 1024, 512) * R + Vector3.UP * offset).normalized()
+			for reach: float in [3.0, 32.0, 64.0, 1000.0]:
+				var expected := RiverField.nearby_channel_at(field, up, reach)
+				_check(RiverField.nearby_channel_at(indexed, up, reach) == expected,
+					"El índice conserva el cauce y la orilla en x=%s, desplazamiento %s, alcance %s" % [x, offset, reach])
 
 
 func _profile(field: Dictionary, level: float) -> void:

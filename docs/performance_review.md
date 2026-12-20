@@ -261,3 +261,38 @@ de 1,94 a 1,24 ms. En 120 fotogramas con el reloj y los indicadores estables
 no se redibujaron el aro de vida ni la capa de rótulos del minimapa. Al cambiar
 el color y la lectura se redibujaron. Los registros locales de estas cargas
 están en `build/girona/reference.log` y `build/girona/after.log`.
+
+## Tirones al correr y volar, 20 de diciembre de 2026
+
+Ryzen 5 5600, RX 9070 con RADV, Godot 4.6 con Voxel Tools parcheado. Copia de
+la partida con temporal, sol y evento meteorológico fijos, viewport de 3840×2160
+al 65 %, FSR 1 y MSAA 2×, sin VSync ni límite de FPS. Se mide el tiempo real
+entre señales `frame_post_draw`. Cada comparación alterna cuatro pasadas a
+20 m/s por el mismo tramo, dos en cada sentido.
+
+| Cambio aislado | Tramo por pasada | p99 antes | p99 después |
+|---|---:|---:|---:|
+| Mantener la textura global de lluvia | 120 m | 37,1 y 36,7 ms | 13,2 y 11,1 ms |
+| Buscar cauces por celda, con la textura ya corregida | 240 m | 20,3 y 20,5 ms | 11,1 y 11,0 ms |
+
+Con el temporal, a esa velocidad se completaba un barrido de techos cada
+16 pasos de física (0,27 s). `WeatherOcclusionField` actualiza la imagen en
+el sitio. Reasignar el mismo sampler global en cada barrido ponía en cola
+todos los materiales que lo leen. `RainGlobals` ahora lo asigna solo al cambiar
+de textura. El centro y los ejes siguen actualizándose en cada barrido. En
+las dos pasadas de control hubo 46 fotogramas de más de 25 ms en total y
+en las dos corregidas, ninguno.
+
+Cerca de ríos, `fauna:muestreo/CoastalFish` aún consumía unos 14 ms cada
+10,7 m de vuelo. `RiverField.index_channels` agrupa los 18.116 tramos al
+cargar el planeta (unos 29 ms). Para alcances de hasta 64 m se comprueban
+solo los candidatos de la celda, en el orden de la red. Con 300 consultas
+de 3, 32 y 64 m junto a tramos de la partida, el resultado fue idéntico
+y la mediana pasó de 14,86 a 0,036 ms. El índice se reconstruye en memoria
+tanto al generar el planeta como al cargar la caché.
+
+Con ambos cambios, en 400 m de ida y vuelta (40 s de vuelo en total), el
+p99 fue de 10,5 ms. De 6.179 fotogramas, uno superó los 25 ms (44,8 ms al
+iniciar la vuelta, justo después de guardar el registro de la ida). En los
+primeros 5 s corriendo, antes de que el terreno frenara al jugador, el p99
+fue de 12,7 ms y el máximo de 16,4 ms. Son mediciones locales de estos tramos.

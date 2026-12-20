@@ -15,6 +15,7 @@ const OCC_UP := &"rain_occ_up"
 
 static var _intensity := -1.0
 static var _wetness := -1.0
+static var _occlusion_texture: Texture2D
 
 
 ## Las variables globales, por si project.godot no las trae (el editor puede haberlo reescrito): sin
@@ -44,7 +45,11 @@ static func set_rain(intensity: float, wetness: float) -> void:
 ## Publica la rejilla de techos recién barrida (ver WeatherOcclusionField).
 static func set_occlusion(tex: Texture2D, center: Vector3, half_size: float, x_axis: Vector3,
 		z_axis: Vector3, up: Vector3, span: float, below: float) -> void:
-	RenderingServer.global_shader_parameter_set(OCCLUSION, tex)
+	# El barrido actualiza los píxeles de la misma ImageTexture. Volver a asignarla
+	# obliga a Godot a actualizar todos los materiales que leen rain_occlusion.
+	if tex != _occlusion_texture:
+		RenderingServer.global_shader_parameter_set(OCCLUSION, tex)
+		_occlusion_texture = tex
 	RenderingServer.global_shader_parameter_set(OCC_CENTER, Vector4(center.x, center.y, center.z, half_size))
 	RenderingServer.global_shader_parameter_set(OCC_X, Vector4(x_axis.x, x_axis.y, x_axis.z, span))
 	RenderingServer.global_shader_parameter_set(OCC_Z, Vector4(z_axis.x, z_axis.y, z_axis.z, below))
