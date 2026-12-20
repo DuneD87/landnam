@@ -974,14 +974,16 @@ float fog_occlusion_mult(vec3 p, FogOcclusion occ) {
 	vec2 ouv = vec2(ou, ow) * 0.5 + 0.5;
 	float point_h = dot(orel, occ.up);
 	float occ_accum = 0.0;
+	// Procesar una fila de la rejilla a la vez. Sin techo la altura cae por debajo
+	// del punto y la contribución de esa celda sigue siendo cero.
+	vec2 dx = vec2(occ.step_uv, 0.0);
 	for (int oy = -1; oy <= 1; oy++) {
-		for (int ox = -1; ox <= 1; ox++) {
-			vec2 suv = ouv + vec2(float(ox), float(oy)) * occ.step_uv;
-			float ceil_h = texture(occ_height_tex, suv).r * occ.span - occ.below;
-			// Aporte [0,1]: 1 bien bajo su techo (dentro), 0 al ras o por encima (fuera). Las
-			// celdas "sin techo" decodifican muy abajo → su aporte es 0 (no ocluyen).
-			occ_accum += clamp(((ceil_h + occ.margin) - point_h) * occ.inv_soft, 0.0, 1.0);
-		}
+		vec2 uv = ouv + vec2(0.0, float(oy) * occ.step_uv);
+		vec3 heights = vec3(textureLod(occ_height_tex, uv - dx, 0.0).r,
+			textureLod(occ_height_tex, uv, 0.0).r, textureLod(occ_height_tex, uv + dx, 0.0).r);
+		vec3 ceil_h = heights * occ.span - occ.below;
+		vec3 cover = clamp(((ceil_h + occ.margin) - point_h) * occ.inv_soft, 0.0, 1.0);
+		occ_accum += cover.x + cover.y + cover.z;
 	}
 	return 1.0 - occ_accum / 9.0;
 }
@@ -1135,37 +1137,44 @@ void march_fog(
 	float reference_r = max(fog_min_r, 1.0);
 	float fine_feature = reference_r / max(noise_scale * 9.3, 0.001);
 	bool per_ray = (t1 - t0) < min(fine_feature * 0.02, 100.0);
-	float ray_mass = 1.0;
-	vec3 ray_lit = vec3(0.0);
 	if (per_ray) {
 		vec3 mid = ro + rd * (0.5 * (t0 + t1));
-		ray_mass = fog_mass(mid - planet_center, fog_min_r, coverage, noise_scale, wind_dir, wind_offset);
-		if (ray_mass <= 0.0) return;
-		ray_lit = fog_lighting(mid, planet_center, planet_radius, up_obs, inv_flat,
+		float mass = fog_mass(mid - planet_center, fog_min_r, coverage, noise_scale, wind_dir, wind_offset);
+		if (mass <= 0.0) return;
+
+		// Con luz constante las transmitancias se multiplican. Sumamos el espesor
+		// óptico y evaluamos una sola exponencial, con el mismo corte al 1 %.
+		float optical_depth = 0.0;
+		float extinction = step_size * density * 0.02;
+		for (int i = 0; i < fog_steps && t < t1; i++, t += step_size) {
+			vec3 p = ro + rd * t;
+			float dist = length(p - planet_center);
+			float d = fog_height_grad(dist, fog_min_r, fog_max_r) * mass;
+			d *= fog_occlusion_mult(p, occ);
+			if (view_distance > 0.0) d *= 1.0 - smoothstep(view_distance * 0.6, view_distance, t);
+			// El gradiente ya vale cero por encima del techo.
+			if (dist >= fog_min_r && d > 0.0001) optical_depth += d * extinction;
+			if (optical_depth > -log(0.01)) break;
+		}
+		if (optical_depth <= 0.0) return;
+		out_trans = exp(-optical_depth);
+		out_color = (1.0 - out_trans) * fog_lighting(mid, planet_center, planet_radius, up_obs, inv_flat,
 			sun_dir, sun_intensity, fog_color, sky);
+		if (out_trans < 0.01) out_trans = 0.0;
+		return;
 	}
 
 	for (int i = 0; i < fog_steps && t < t1; i++) {
 		vec3 p = ro + rd * t;
-		float d;
-		if (per_ray) {
-			float dist = length(p - planet_center);
-			d = 0.0;
-			if (dist >= fog_min_r && dist <= fog_max_r) {
-				d = fog_height_grad(dist, fog_min_r, fog_max_r) * ray_mass;
-				if (d > 0.0001) d *= fog_occlusion_mult(p, occ);
-			}
-		} else {
-			d = sample_fog_density(p, planet_center, fog_min_r, fog_max_r,
-			                       coverage, noise_scale, wind_dir, wind_offset, occ);
-		}
+		float d = sample_fog_density(p, planet_center, fog_min_r, fog_max_r,
+			coverage, noise_scale, wind_dir, wind_offset, occ);
 		// Desvanecido suave hacia la distancia de visibilidad para que no haya un corte duro al
 		// llegar a view_distance (el banco se difumina en vez de terminar en una pared).
 		if (view_distance > 0.0) {
 			d *= 1.0 - smoothstep(view_distance * 0.6, view_distance, t);
 		}
 		if (d > 0.0001) {
-			vec3 lit = per_ray ? ray_lit : fog_lighting(p, planet_center, planet_radius, up_obs, inv_flat,
+			vec3 lit = fog_lighting(p, planet_center, planet_radius, up_obs, inv_flat,
 				sun_dir, sun_intensity, fog_color, sky);
 
 			float s_trans = exp(-d * step_size * density * 0.02);
@@ -1246,9 +1255,10 @@ vec3 calculate_light(
 	float view_scale,
 	float scatter_scale,
 	float mie_g,
+	int point_count,
 	out vec3 background_transmittance
 ) {
-	float step_size = ray_length / float(NUM_IN_SCATTER_POINTS - 1);
+	float step_size = ray_length / float(point_count - 1);
 	float thick = max(atmo_radius - planet_radius, 1.0);
 
 	// Las fases no cambian a lo largo del rayo.
@@ -1270,7 +1280,7 @@ vec3 calculate_light(
 	float prev_m = 0.0;
 
 	vec3 p = ro;
-	for (int i = 0; i < NUM_IN_SCATTER_POINTS; i++) {
+	for (int i = 0; i < point_count; i++) {
 		vec3 rel = p - planet_center;
 		float r = length(rel);
 		vec3 up = rel / max(r, EPSILON);
@@ -1292,7 +1302,7 @@ vec3 calculate_light(
 		prev_r = d_r;
 		prev_m = d_m;
 		vec3 view_t = exp(-view_od * view_scale);
-		float w = ((i == 0 || i == NUM_IN_SCATTER_POINTS - 1) ? 0.5 : 1.0) * step_size * overcast;
+		float w = ((i == 0 || i == point_count - 1) ? 0.5 : 1.0) * step_size * overcast;
 
 		float mu = flat_cos(up, up_obs, inv_flat, sun_dir);
 		vec3 sun_t = sky_sun_transmittance(sky, h, mu);
@@ -2016,7 +2026,8 @@ void main() {
 			camera_position + rd_v * (hit_v.x + EPSILON), rd_v, max(hit_v.y - EPSILON * 2.0, 0.0),
 			scene_color.rgb, sun_direction, center_v, r_v, r_v + thick, density_falloff, sky,
 			sun_intensity, 0.0, in_scatter_mult, cloud_min_h, cloud_max_h,
-			up_obs, 1.0, mix(1.0, max(P(37).x, 1.0), frame_w), scatter_scale, sky.g, air_transmittance
+			up_obs, 1.0, mix(1.0, max(P(37).x, 1.0), frame_w), scatter_scale, sky.g,
+			NUM_IN_SCATTER_POINTS, air_transmittance
 		);
 	} else {
 		float mie_g = (has_scene_depth && !sky_ray) ? TERRAIN_MIE_G : sky.g;
@@ -2025,11 +2036,20 @@ void main() {
 		// salía con la bruma clara de la perspectiva aérea, como un valle a pleno sol. El cielo que se
 		// ve por la boca (sky_ray) sigue igual.
 		float cave_scale = (has_scene_depth && !sky_ray) ? clamp(P(45).x, 0.0, 1.0) : 1.0;
+		// En trayectos cortos hasta una superficie basta un intervalo por cada
+		// décima de la altura de escala Mie. El cielo y la órbita conservan el máximo.
+		float ray_length = max(dst_through_atmo - EPSILON * 2.0, 0.0);
+		int point_count = NUM_IN_SCATTER_POINTS;
+		if (has_scene_depth && !sky_ray && view_from_space < 0.5) {
+			float intervals = ceil(10.0 * ray_length / max(sky.h_m, 1.0));
+			point_count = int(clamp(intervals + 1.0, 4.0, float(NUM_IN_SCATTER_POINTS)));
+		}
 		light = calculate_light(
-			entry_point, ray_dir, max(dst_through_atmo - EPSILON * 2.0, 0.0),
+			entry_point, ray_dir, ray_length,
 			scene_color.rgb, sun_direction, planet_center, planet_radius, atmo_radius,
 			density_falloff, sky, sun_intensity, view_from_space, in_scatter_mult,
-			cloud_min_h, cloud_max_h, up_obs, 1.0 / flat_w, 1.0, scatter_scale * cave_scale, mie_g, air_transmittance
+			cloud_min_h, cloud_max_h, up_obs, 1.0 / flat_w, 1.0, scatter_scale * cave_scale, mie_g,
+			point_count, air_transmittance
 		);
 	}
 #endif
