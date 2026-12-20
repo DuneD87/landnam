@@ -539,24 +539,16 @@ void fragment() {
         use_parallax = effective_height > 0.00001;
     }
 
-    // 2b) Lo que comparten todos los materiales: el reparto del anti-tiling (una vez por plano,
-    // y aquí, fuera de ramas, porque lleva derivadas), las UV del detalle y de la capa lejana, y
-    // cuánto pesa cada capa a esta distancia. El suelo (biomas, sendas, nieve) va en su proyección
-    // cenital; la roca de pendiente, las menas y el hielo, que viven en paredes,
-    // siguen en triplanar con los ejes del mundo.
+    // 2b) Las derivadas se calculan fuera de ramas. Suelo, sendas y nieve
+    // comparten la proyección cenital. Cada uno arma el marco al muestrear
+    // para no guardar las rotaciones y los desplazamientos mientras calcula los pesos.
     vec3 ground_origin = u_world_offset - center;
-    GroundFrame gf = ground_frame(u_ground_frame_t, u_ground_frame_b, world_pos, ground_origin,
-        texture_scale, detail_scale_multiplier, far_scale_ratio);
-    // La senda y la nieve rehacen el marco en su rama con este 'detile' (lo único con derivadas) en vez
-    // de mantener vivo gf hasta el final: eso subía el pico de registros (ground_frame_with).
-    float gf_detile = gf.np.detile;
+    float gf_detile = ground_frame_detile(u_ground_frame_t, u_ground_frame_b, world_pos, ground_origin, texture_scale);
     float ground_parallax = use_parallax ? effective_height : 0.0;
     TriplanarUVs base_uvs = compute_triplanar_uvs(planet_pos, texture_scale);
-    // Anti-tiling de lo triplanar: aquí solo lo que lleva derivadas. El reparto en regiones se hace
-    // al primer uso (roca de pendiente o mena, con nt_ready): el suelo sin roca no lo paga.
+    // Roca y mena construyen sus marcos por separado para no mantener los tres
+    // planos en registros durante las sendas y la tierra arada.
     vec3 nt_detile = notile_detile3(planet_pos, texture_scale);
-    NotileFrame nt;
-    bool nt_ready = false;
     TriplanarUVs detail_uvs = compute_triplanar_uvs(planet_pos, texture_scale * detail_scale_multiplier);
     // El acabado pintado utiliza el albedo y la capa lejana. Evita la segunda
     // copia de la textura a escala fina, también en las paredes triplanares.
@@ -642,24 +634,21 @@ void fragment() {
     // varias bandas, biomas vecinos o como override: se suman sus pesos y se lee UNA vez.
     // El corte de 0.01 sigue aplicándose a cada banda, antes de sumar, como hasta ahora.
     uint active_textures = uint(0);
-    float texture_factors[MAX_TEXTURES];
-    float texture_height_factors[MAX_TEXTURES];
+    // La componente x pesa el color y la y recoge la parte que también aporta relieve.
+    vec2 factors[MAX_TEXTURES];
     for (int i = 0; i < MAX_TEXTURES; i++) {
-        texture_factors[i] = 0.0;
-        texture_height_factors[i] = 0.0;
+        factors[i] = vec2(0.0);
     }
     // Las regiones sustituyen la parte llana. En los núcleos solo se
     // muestrea un material de suelo, como en la banda ecuatorial de arena.
     vec2 regions = v_regions * (1.0 - smoothstep(1.0, 3.0, v_underground_depth));
     float ordinary = max(0.0, 1.0 - regions.x - regions.y);
     if (regions.x > 0.001) {
-        texture_factors[5] = regions.x * (1.0 - slope_factor);
-        texture_height_factors[5] = texture_factors[5];
+        factors[5] = vec2(regions.x * (1.0 - slope_factor));
         active_textures |= uint(1) << uint(5);
     }
     if (regions.y > 0.001) {
-        texture_factors[4] = regions.y * (1.0 - slope_factor);
-        texture_height_factors[4] = texture_factors[4];
+        factors[4] = vec2(regions.y * (1.0 - slope_factor));
         active_textures |= uint(1) << uint(4);
     }
     float latitude = degrees(asin(planet_up.y));
@@ -670,7 +659,9 @@ void fragment() {
         float range = upper - lower;
         float w = 1.0 - abs(latitude - center_lat) / (range * biome_transition_smoothness);
         float biome_weight = ordinary * smoothstep(0.0, 1.0, clamp(w, 0.0, 1.0));
-        if (biome_weight < 0.01) continue;
+        // Ninguna banda puede aportar más que todo el bioma.
+        float flat_weight = (1.0 - slope_factor) * biome_weight;
+        if (flat_weight < 0.01) continue;
 
         int offset = b * textures_per_biome;
         int override_tex_index = biome_noise_target_texture_indices[b];
@@ -679,23 +670,16 @@ void fragment() {
         float lat_gate = has_override ? biome_noise_lat_gate(b, latitude) : 0.0;
         // El mismo ruido puede usarse en varias bandas del bioma. Se evalúa al primer uso.
         float override_mask = -1.0;
+        float prev_edge = 0.0;
 
         for (int j = 0; j < textures_per_biome; j++) {
             int tex_index = biome_texture_indices[offset + j];
 
-            // Calcular factor primero — si es despreciable, saltar la banda.
-            float factor;
-            if (j == 0) {
-                factor = smoothstep(-transition_smoothness, transition_smoothness,
-                                     max_heights[offset + j] - transition_height);
-            } else {
-                float lower = max_heights[offset + j - 1];
-                float upper = max_heights[offset + j];
-                float s1 = smoothstep(-transition_smoothness, transition_smoothness, upper - transition_height);
-                float s2 = smoothstep(-transition_smoothness, transition_smoothness, lower - transition_height);
-                factor = s1 * (1.0 - s2);
-            }
-            factor *= (1.0 - slope_factor) * biome_weight;
+            // El límite superior de cada banda es el inferior de la siguiente.
+            float edge = smoothstep(-transition_smoothness, transition_smoothness,
+                max_heights[offset + j] - transition_height);
+            float factor = edge * (1.0 - prev_edge) * flat_weight;
+            prev_edge = edge;
             if (factor < 0.01) continue;  // si la textura no aporta, ni parallax ni muestras
 
             // El override divide el peso ANTES del height bias: cada material recibe
@@ -716,16 +700,12 @@ void fragment() {
             }
 
             active_textures |= uint(1) << uint(tex_index);
-            texture_factors[tex_index] += base_factor;
             // Conserva el umbral original del height bias de la fuente: los restos
             // <= 0.0001 aportan color sin sesgo ni altura, aunque se sumen a otra banda.
-            if (base_factor > 0.0001) {
-                texture_height_factors[tex_index] += base_factor;
-            }
+            factors[tex_index] += vec2(base_factor, base_factor > 0.0001 ? base_factor : 0.0);
             if (override_factor > 0.001) {
                 active_textures |= uint(1) << uint(override_tex_index);
-                texture_factors[override_tex_index] += override_factor;
-                texture_height_factors[override_tex_index] += override_factor;
+                factors[override_tex_index] += vec2(override_factor);
             }
         }
     }
@@ -743,16 +723,15 @@ void fragment() {
     if (material_cut_end > 0.0001 && cut_near > 0.0) {
         float sum_f = 0.0;
         for (int i = 0; i < MAX_TEXTURES; i++) {
-            sum_f += texture_factors[i];
+            sum_f += factors[i].x;
         }
         if (sum_f > 0.0001) {
             for (int i = 0; i < MAX_TEXTURES; i++) {
                 uint bit = uint(1) << uint(i);
                 if ((active_textures & bit) == uint(0)) continue;
                 float keep = mix(1.0,
-                    smoothstep(material_cut_start, material_cut_end, texture_factors[i] / sum_f), cut_near);
-                texture_factors[i] *= keep;
-                texture_height_factors[i] *= keep;
+                    smoothstep(material_cut_start, material_cut_end, factors[i].x / sum_f), cut_near);
+                factors[i] *= keep;
                 if (keep <= 0.0) {
                     active_textures &= ~bit;
                 }
@@ -770,18 +749,23 @@ void fragment() {
     float final_material_height = 0.0;
     float final_detail_factor = 0.0; // debug
 
+    GroundFrame gf = ground_frame_with(u_ground_frame_t, u_ground_frame_b, world_pos, ground_origin,
+        texture_scale, detail_scale_multiplier, far_scale_ratio, gf_detile);
     vec2 meadow_state = season_meadow_state(planet_pos);
     bool meadow_season = meadow_state.x > 0.0 || meadow_state.y > 0.0;
     for (int tex_index = 0; tex_index < MAX_TEXTURES; tex_index++) {
-        float base_factor = texture_factors[tex_index];
         // Una fuente reemplazada al 100 % conserva sus muestras de peso cero. Cortar
         // aquí por base_factor cambia las derivadas implícitas de sus vecinos en los
         // quads del borde del override, y dibuja puntos con el mip equivocado a distancia.
         // (De cerca sí se quita, con el resto de materiales sin peso: es el recorte de 4b.)
-        if ((active_textures & (uint(1) << uint(tex_index))) == uint(0)) continue;
+        if (active_textures == uint(0)) break;
+        bool present = (active_textures & uint(1)) != uint(0);
+        active_textures = active_textures >> uint(1);
+        if (!present) continue;
+        float base_factor = factors[tex_index].x;
 
         // Una sola evaluación (con su parallax) para todas las apariciones del material.
-        float height_factor = texture_height_factors[tex_index];
+        float height_factor = factors[tex_index].y;
         bool need_height = (height_blend_strength > 0.0001 || slope_height_blend_strength > 0.0001) && height_factor > 0.0;
         GroundSample gs = ground_material_sample(textures[tex_index], normal_textures[tex_index],
             height_textures[tex_index], roughness_textures[tex_index], ao_textures[tex_index],
@@ -865,7 +849,7 @@ void fragment() {
     // Incluso con slope_factor = 0, el height blend puede introducir roca. El corte se
     // hace sobre slope_mix, después del blend, para conservar esos contactos.
     if (slope_mix > 0.0) {
-        if (!nt_ready) { nt = notile_frame_regions(planet_pos, texture_scale, nt_detile); nt_ready = true; }
+        NotileFrame nt = notile_frame_regions(planet_pos, texture_scale, nt_detile);
         float slope_detail_factor;
         vec3 slope_color = material_albedo(slope_texture, slope_mean_luma, slope_albedo_adjust, slope_uvs,
             geometry_normal_world, nt, detail_uvs, detail_w, far_uvs, far_w, slope_detail_factor);
@@ -1047,7 +1031,7 @@ void fragment() {
                 // Eje de mezcla = normal geometrica, igual que la roca: las vetas viven en
                 // paredes y techos de cueva, donde la proyeccion cenital estira sin limite.
                 TriplanarUVs ore_uvs = base_uvs;
-                if (!nt_ready) { nt = notile_frame_regions(planet_pos, texture_scale, nt_detile); nt_ready = true; }
+                NotileFrame nt = notile_frame_regions(planet_pos, texture_scale, nt_detile);
                 vec3 ore_color = triplanar_sample_nt(ore_albedo_textures[oi], ore_uvs, geometry_normal_world, nt);
                 vec4 ore_n_v = triplanar_normal_sample_nt_v(ore_normal_textures[oi], ore_uvs, normal_world, nt);
                 float ore_rough = triplanar_scalar_sample_uvs(ore_roughness_textures[oi], ore_uvs, geometry_normal_world);
