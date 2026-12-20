@@ -112,7 +112,11 @@ func transition_to(state_name: StringName) -> void:
 	_current_state.enter()
 
 
-## Devuelve el nombre del estado activo.
+## Combate activo, si lo hay, para las reacciones y el HUD.
+func combat_state() -> CreatureCombatState:
+	return _current_state as CreatureCombatState
+
+
 func get_current_state() -> StringName:
 	return _current_state_name
 

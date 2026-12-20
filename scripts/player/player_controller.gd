@@ -690,7 +690,8 @@ func _ready():
 	visible = false
 	collision_model.disabled = true
 	# Los muebles de las casas (los bancos de la iglesia) solo chocan con el jugador.
-	collision_mask |= PhysicsLayers.FURNITURE
+	collision_layer |= PhysicsLayers.PLAYER_BODY
+	collision_mask |= PhysicsLayers.FURNITURE | PhysicsLayers.CREATURE_BODY
 	build_menu.setup(building_system, inventory)
 	build_menu.closed.connect(capture_mouse.bind(true))
 	build_menu.well_requested.connect(_on_well_requested)
@@ -2771,6 +2772,7 @@ func update_normal_movement(delta: float) -> void:
 	movement.walking = chosen_walk
 	movement.brisk_blocked = chosen_brisk
 	velocity = combat.apply_motion(movement.velocity)
+	velocity = combat.hit_react.apply_recoil(velocity, delta)
 
 	if fishing.is_active():
 		rotate_toward_direction(fishing.facing_direction(), delta, 8.0)

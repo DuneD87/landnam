@@ -18,7 +18,7 @@ y sirven de banco de pruebas.
 | Picar con la lanza sin apuntar | Clic izquierdo |
 | Esquivar rodando (quieto: paso atrás) | Alt o botón lateral del ratón |
 | Fijar / soltar objetivo | Q o clic de rueda |
-| Cambiar de objetivo fijado | Mover el ratón de lado |
+| Cambiar de objetivo | Soltar, mirar al nuevo rival y volver a marcar |
 | Recoger una lanza clavada | E |
 | Sacar / guardar el arma principal | R (reasignable en Opciones) |
 
@@ -155,11 +155,17 @@ mano, una herramienta o nada en la derecha) o con un arma a dos manos. Con el ar
 el escudo se transporta en la espalda y el clic derecho apunta; con la lanza y escudo, el
 clic derecho bloquea y la lanza solo pica.
 
+Al hacer una parada, el arma a dos manos o el escudo se iluminan en dorado y
+se abre un arco de luz en el choque durante 0,36 s. El gesto de desvío se
+puede interrumpir enseguida con el contraataque. El bloqueo normal da un
+brillo de acero más tenue. En primera persona se reduce el brillo del equipo
+para conservar la vista del adversario.
+
 - **`Guard`** (`scripts/combat/guard.gd`): cuelga del `HealthComponent` de quien se defiende y
   decide antes de descontar cada golpe. Sirve igual para un humano enemigo.
   - **Parada**: un golpe cuerpo a cuerpo que llega de frente en los primeros `parry_window`
     segundos de alzarla no hace nada; el atacante recibe `on_parried` (una criatura corta el
-    ataque y se queda vendida `parried_time` de su perfil) y el siguiente golpe del jugador en
+    ataque y se queda vendida `parried_time` de su perfil) y el siguiente golpe del jugador contra esa criatura en
     1,2 s es un contraataque (×1,6 de daño, ×2 de desgaste de guardia). Alzarla y bajarla sin
     parar nada cierra las paradas 0,6 s: machacar el botón no sirve.
   - **Bloqueo**: de frente y dentro de `guard_arc`, pasa `1 - guard_reduction` del daño, no
@@ -200,6 +206,55 @@ sostenerla (`greatsword_block_idle`) y encajar un golpe (`styles/greatsword_bloc
 acompañado de `HitReact`. Las grabaciones están de lado (la cadera girada 50-70°) y en el jugador la
 cadera va con las piernas: `CombatPose._apply_guard` gira el tronco sobre ella hasta dejar el
 escudo, o las manos en el arma, delante del cuerpo.
+
+## Contacto e impactos
+
+Las cápsulas del jugador y de las criaturas con `CreatureCombatState` se frenan en
+ambos sentidos mediante las capas 19 y 20. Esto también vale para los monstruos
+que se reparten en corro y pasan entre ellos. La esquiva cambia la detección de
+daño y conserva la colisión física.
+
+Al acertar se ilumina el cuerpo golpeado durante 0,24 s. El dorado marca al rival,
+el rojo al jugador y el acero un ataque que resiste el golpe. La chispa nace en
+el contacto y sigue el tajo. Estas señales funcionan con la sangre desactivada.
+`HitReact` tuerce el tronco y aplica el retroceso antes de `move_and_slide` durante
+0,19 s. El terreno y los demás cuerpos pueden frenar el empuje.
+
+La marca orienta los golpes, la guardia y los disparos. La cámara sigue en manos
+del jugador con el ratón o el stick derecho y conserva el zoom elegido. Al mover
+la vista se mantiene la marca hasta soltarla, perder de vista al rival detrás de
+un obstáculo durante dos segundos o salir del alcance.
+
+## Postura y contraataques
+
+La línea ámbar bajo la vida muestra la postura que le queda a una criatura en combate.
+El primer golpe que provoca la pelea ya la desgasta. Al dejarle respirar, la criatura la
+recupera según su perfil. Si se vacía, suena la rotura y se tambalea. El goblin cede
+con 35 puntos de desgaste y el ogro con 260 antes de aplicar los ajustes de variante.
+Algunos ataques tienen además un tramo de armadura que absorbe desgaste.
+
+El rombo y el anillo que se vacía sobre la barra indican cuándo se puede responder con
+el ataque habitual, incluso sin fijar objetivo. La bonificación se consume al acertar
+cuerpo a cuerpo a esa criatura. Si coinciden dos oportunidades se usa el daño mayor.
+
+| Oportunidad | Señal | Hasta cuándo | Daño | Desgaste |
+| --- | --- | --- | --- | --- |
+| Romper la postura | Dorada | Fin del tambaleo | ×1,5 | La postura se repone al levantarse |
+| Parada | Dorada | 1,2 s desde el contacto | ×1,6 | ×2 |
+| Esquiva perfecta | Azul | 0,95 s después de terminar la esquiva | ×1,25 | ×1,5 |
+
+Tras una parada se puede atacar directamente con la guardia alzada. Una esquiva precisa
+permite dejar el ataque pedido desde el momento del contacto. Solo cuenta una vez por
+esquiva, si el barrido de una criatura toca la cápsula en los primeros 0,12 s de
+invulnerabilidad. Durante ese tramo la cápsula pasa a la capa 10 (`perfect_dodge`),
+que solo consultan esos barridos. El ataque esquivado va al 24 % durante 0,24 s.
+El resto del mundo conserva su ritmo.
+
+La dirección de la hoja guía el respingo del tronco. La cabeza concentra parte del giro
+en el cuello y las estocadas empujan de frente. El peso del golpe, la carga y los críticos
+modulan la pausa de contacto (40–150 ms), el impulso de cámara y el encuadre. Cuando
+la armadura de un ataque absorbe el desgaste, el enemigo sigue atacando a su ritmo.
+En primera persona se atenúa el cambio de campo de visión.
 
 ## Estilos de los packs de combate
 
@@ -272,8 +327,8 @@ incluido el espadón con el agarre a dos manos resuelto.
   huye: conejos y zorros a 5 m/s, el jugador esprintando a 6. Con hacha o pico, en marcha, también
   tala o pica lo que tenga delante. Saliendo de una voltereta sigue el golpe a la carrera de
   cuerpo entero.
-- **Esquiva**: 18 de aguante. La voltereta dura 0,68 s y recorre 4,4 m; su hurtbox
-  se apaga entre 0,04 s y 0,46 s. Quieto hace un paso atrás más corto. Se puede
+- **Esquiva**: 18 de aguante. La voltereta de Mixamo dura 0,86 s y recorre 4,4 m.
+  El jugador es invulnerable entre 0,06 s y 0,56 s (0,04–0,46 s en la versión procedural). Quieto hace un paso atrás más corto. Se puede
   cancelar la recuperación de un golpe rodando, y encadenar otra voltereta desde el 82 % de la
   anterior (empieza entera, con su invulnerabilidad). En primera persona la cámara no rueda con la
   cabeza (ver [first_person.md](first_person.md#rodar)).
@@ -457,17 +512,17 @@ sangra.
 - **Lo que cae** (`SeveredLimb`): una copia del esqueleto en la pose del corte con las mallas
   cortadas, movida por un `Ragdoll` solo de sus segmentos (el codo y la rodilla doblan). Gotea por el
   corte unos segundos y, quieto, deja un charco que se extiende. Dura dos minutos.
-- **Sangre de los golpes** (`CombatFx.hit_blood`, que pasa a `CombatFx.blood` el daño que ha
-  entrado y lo que paró la armadura o la piel). Un golpe apenas salpica en el momento: lo que se ve
-  es la herida, que se abre y sangra. Salpica solo lo que entra de lleno, y la salpicadura crece
-  más deprisa que el daño (daño/25 elevado a 1,6): un roce no saca gotas, solo mancha; lo parado
-  por la protección salpica menos y deja la herida más pequeña. Cada tipo a su manera: un tajo, un
-  abanico corto; una estocada, un chorrito; un golpe contundente, casi nada y algo de neblina. Las
-  gotas (`blood_droplet.gdshader`) van alineadas con su velocidad y cada una estira su cola a su
-  manera (de casi redonda a un hilo); son rojas y vivas donde son finas, granates donde son
-  gruesas, brillan como líquido y dejan pasar la luz roja a contraluz. No se encogen en el aire:
-  caen hasta el suelo. La neblina (`blood_mist.gdshader`) son unas pocas manchas finas que se van
-  enseguida.
+- **Sangre de los golpes** (`CombatFx.hit_blood`). Los tajos proyectan un abanico
+  de gotas en la dirección del filo y salpican de vuelta. Las estocadas producen un
+  chorro más estrecho y los golpes contundentes una nube más abierta y corta. El
+  daño efectivo y la protección regulan la cantidad. Los críticos y las roturas de
+  postura la aumentan. Los bloqueos y las paradas no salpican.
+- **Fragmentos de carne** (`scripts/combat/impact_fragments.gd`). Con el gore completo,
+  un tajo que causa al menos 10 de daño, o un golpe de otro tipo que causa al menos
+  36, puede desprender entre uno y seis trozos. Si la protección absorbe más del
+  45 % o el rival resiste por la armadura de su ataque, se omiten. Giran, caen con
+  la gravedad local, manchan el suelo al aterrizar y desaparecen en unos cuatro
+  segundos. Hay un máximo de 32 a la vez. Solo chocan con el escenario.
 - **Sangre en el suelo** (`BloodPool`): decals bajo el punto, siguiendo la gravedad del planeta. Las
   gotas de un golpe fuerte manchan el suelo por delante, cuando llegarían (más lejos, más tarde),
   con salpicaduras alargadas hacia donde iban (`facing`). Un muñón mancha al gotear (un reguero si
@@ -913,6 +968,7 @@ como esté.
 
 ```
 godot --headless --path . res://tests/combat/test_combat_core.tscn
+godot --headless --path . res://tests/combat/test_reactive_combat.tscn
 godot --headless --path . res://tests/combat/test_creature_combat.tscn
 godot --headless --path . res://tests/combat/test_devouring.tscn
 godot --path . res://tests/combat/combat_capture.tscn -- --tag=x [--runs=melee,bow,death,bowterrain]

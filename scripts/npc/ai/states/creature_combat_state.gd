@@ -38,6 +38,8 @@ var _last_attack: StringName = &""
 var _chain_decided: bool = false
 var _poise: float = 0.0
 var _poise_idle: float = 0.0
+## Solo la rotura por desgaste abre un crítico. La parada la premia PlayerCombat.
+var exposed := false
 var _sprint_left: float = 0.0
 var _circle_sign: float = 1.0
 var _original_speed: float = 0.0
@@ -69,8 +71,6 @@ func enter() -> void:
 	_cooldowns.clear()
 	_last_attack = &""
 	combo = 0
-	if not npc.health_component.hit_received.is_connected(_on_hit):
-		npc.health_component.hit_received.connect(_on_hit)
 	_join(controller.target)
 	if profile.threaten_time > 0.0 and _target_is_player():
 		_set_phase(Phase.THREATEN)
@@ -156,6 +156,7 @@ func _target_is_player() -> bool:
 
 func _set_phase(next: Phase, length: float = 0.0) -> void:
 	phase = next
+	exposed = false
 	_phase_time = 0.0
 	_phase_length = length
 
@@ -206,6 +207,9 @@ func update(delta: float) -> StringName:
 		Phase.ATTACK:
 			var current := runner.attack
 			var running := current != null and runner.update(delta)
+			# La parada entra de forma síncrona desde el barrido. Conservar su tambaleo.
+			if phase == Phase.STAGGER:
+				return &""
 			if current != null and not _chain_decided and (not running or runner.can_chain()):
 				_chain_decided = true
 				var next := _pick_follow_up(current)
@@ -408,6 +412,18 @@ func _npc() -> NPCController:
 	return controller.npc as NPCController
 
 
+func posture_ratio() -> float:
+	if phase == Phase.STAGGER:
+		return 0.0
+	return clampf(_poise / maxf(_max_poise(), 0.001), 0.0, 1.0)
+
+
+func opening_fraction() -> float:
+	if not exposed:
+		return 0.0
+	return 1.0 - clampf(_phase_time / maxf(_phase_length, 0.001), 0.0, 1.0)
+
+
 ## Guardia entera: la del perfil, a la medida de su variante.
 func _max_poise() -> float:
 	return profile.max_poise * _npc().poise_scale
@@ -519,7 +535,11 @@ func _angle_to_target() -> float:
 
 
 ## Le han parado el golpe en seco: corta el ataque y se queda vendido parried_time.
-func on_parried(_info: DamageInfo) -> void:
+func on_parried(info: DamageInfo) -> void:
+	var npc := _npc()
+	if npc.hit_react != null:
+		npc.hit_react.flinch(-info.direction, npc.up_direction, 1.5)
+		npc.hit_react.hold_impact(0.1)
 	runner.cancel()
 	combo = 0
 	_poise_idle = 0.0
@@ -529,20 +549,31 @@ func on_parried(_info: DamageInfo) -> void:
 func _stagger(seconds: float) -> void:
 	_release_turn()
 	_set_phase(Phase.STAGGER, seconds)
+	controller.desired_direction = Vector3.ZERO
+	controller.desired_facing = Vector3.ZERO
+	controller.movement.speed = AIController.TURN_ONLY_SPEED
 	var npc := controller.npc as NPCController
+	if npc.hit_react != null and profile.stagger_anims.is_empty():
+		npc.hit_react.buckle(npc.global_basis.z, npc.up_direction, seconds)
 	if not profile.stagger_anims.is_empty() and npc.get_action_channel() != null:
 		npc.get_action_channel().play(profile.stagger_anims.pick_random(), 1.0, 0.1, profile.action_fade_out)
 	if profile.stagger_sound != &"":
 		CombatFx.play(profile.stagger_sound, npc.global_position, {"pitch": _voice()})
 
 
-func _on_hit(info: DamageInfo, _applied: float) -> void:
-	if controller.get_current_state() != StringName(name):
-		return
+func receive_impact(info: DamageInfo) -> void:
 	_poise_idle = 0.0
 	var poise := runner.absorb_poise(info.poise) if phase == Phase.ATTACK else info.poise
+	info.resisted = poise < info.poise
+	if phase == Phase.STAGGER:
+		if info.critical:
+			exposed = false
+		return
 	_poise -= poise
-	if _poise <= 0.0 and phase != Phase.STAGGER:
+	if _poise <= 0.0:
 		runner.cancel()
 		combo = 0
 		_stagger(profile.stagger_time)
+		info.broke_posture = true
+		exposed = true
+		CombatFx.play(&"guard_break", _npc().global_position, {"pitch": 0.86})

@@ -244,6 +244,11 @@ static func _strip_board_root(anim: Animation) -> void:
 			anim.track_set_key_value(track, key, Vector3.ZERO)
 
 
+## El corro reparte a los de la manada. NPCController añade el cuerpo del jugador.
+func _body_mask() -> int:
+	return PhysicsLayers.WORLD
+
+
 func _ready() -> void:
 	var player := _anim_player()
 	if player != null:
@@ -254,9 +259,6 @@ func _ready() -> void:
 			_climb_len = climb.length
 	super._ready()
 	add_to_group(MINION_GROUP)
-	# Solo choca con el mundo (terreno, construcciones, barcos), como los compañeros: 80 cuerpos
-	# empujándose en el corro eran la mitad del coste de moverlos. El corro ya los reparte.
-	collision_mask = PhysicsLayers.WORLD
 	# A bordo lo lleva el barco (_carry_deck), como al jugador: el enganche de plataforma de Godot solo
 	# pasaría la velocidad, y además dos veces.
 	platform_floor_layers = 0

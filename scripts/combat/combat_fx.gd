@@ -27,6 +27,13 @@ static var _shrink: CurveTexture
 static var _mist_grow: CurveTexture
 static var _mist_fade: GradientTexture1D
 
+const ImpactFragments := preload("res://scripts/combat/impact_fragments.gd")
+const CONTACT_SHADER := preload("res://shaders/combat/contact_burst.gdshader")
+const GUARD_SPARK_SHADER := preload("res://shaders/combat/guard_spark.gdshader")
+const PARRY_SHADER := preload("res://shaders/combat/parry_burst.gdshader")
+const HIT_GOLD := Color(1.0, 0.56, 0.17)
+const HIT_RED := Color(1.0, 0.16, 0.06)
+const HIT_STEEL := Color(0.57, 0.79, 1.0)
 const DROPLET_SHADER := preload("res://shaders/combat/blood_droplet.gdshader")
 const MIST_SHADER := preload("res://shaders/combat/blood_mist.gdshader")
 
@@ -45,6 +52,70 @@ static func play(id: StringName, pos: Vector3, opts: Dictionary = {}) -> void:
 	AudioManager.play_event_3d(ev, pos, opts)
 
 
+## Marca el contacto aunque se juegue sin sangre. Se dibuja en el mundo, con
+## profundidad, y sigue el origen flotante. En primera persona no tapa la vista.
+static func contact(body: Node3D, info: DamageInfo, tint: Color, power := 1.0) -> void:
+	var camera := body.get_viewport().get_camera_3d()
+	var host := _host(body)
+	if camera == null or host == null or camera.is_position_behind(info.point):
+		return
+	var distance := camera.global_position.distance_to(info.point)
+	if distance < 0.7 or distance > 40.0:
+		return
+	var basis := camera.global_basis.orthonormalized()
+	var motion := basis.inverse() * info.blade_motion
+	var angle := atan2(motion.y, motion.x) if motion.length_squared() > 0.0001 else -0.75
+	var pos := info.point + (camera.global_position - info.point).normalized() * 0.16
+	var size := minf(1.28 * power, distance * 0.42)
+	_contact_burst(host, Transform3D(basis * Basis(Vector3.BACK, angle), pos), size, tint,
+		info.kind == ItemData.DamageKind.SLASH)
+
+
+## El arco se abre desde la defensa. En primera persona, un arma junto al ojo
+## puede quedar fuera de campo: conserva la señal en el borde interior de la vista.
+static func parry(player: PlayerController, point: Vector3, direction: Vector3) -> void:
+	play(&"parry", point, {"volume_offset_db": 3.0})
+	sparks(player, point, direction)
+	var camera := player.camera
+	var host := _host(player)
+	if camera == null or host == null:
+		return
+	var at := point
+	if player.camera_controller.first_person:
+		var local := camera.to_local(point)
+		local.z = minf(local.z, -0.55)
+		local.x = clampf(local.x, local.z * 0.55, -local.z * 0.55)
+		local.y = clampf(local.y, local.z * 0.34, -local.z * 0.34)
+		at = camera.to_global(local)
+	var size := minf(3.8, camera.global_position.distance_to(at) * 0.55)
+	_contact_burst(host, Transform3D(camera.global_basis, at), size, HIT_GOLD, false, true)
+
+
+static func _contact_burst(host: Node, frame: Transform3D, size: float, tint: Color, slash: bool, parried := false) -> void:
+	var mat := ShaderMaterial.new()
+	if parried:
+		mat.shader = PARRY_SHADER
+		mat.render_priority = 2
+	else:
+		mat.shader = CONTACT_SHADER
+		mat.set_shader_parameter(&"tint", tint)
+		mat.set_shader_parameter(&"slash", 1.0 if slash else 0.28)
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE * size
+	quad.material = mat
+	var burst := MeshInstance3D.new()
+	burst.name = "ParryBurst" if parried else "ContactBurst"
+	burst.mesh = quad
+	burst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	host.add_child(burst)
+	burst.global_transform = frame
+	burst.add_to_group(&"floating_origin")
+	burst.reset_physics_interpolation()
+	var tween := burst.create_tween()
+	tween.tween_method(func(t: float): mat.set_shader_parameter(&"age", t), 0.0, 1.0, 0.36 if parried else 0.22)
+	tween.tween_callback(burst.queue_free)
+
+
 ## Salpicadura de un golpe (ver blood()): por debajo de SPRAY_MIN no saca gotas al aire, solo la
 ## herida; desde SPRAY_GROUND llegan al suelo.
 const SPRAY_MIN := 0.12
@@ -54,29 +125,24 @@ const SPRAY_GROUND := 0.45
 ## Sangre de un golpe de combate ([info] ya recibido: trae lo que la armadura o la piel dejaron
 ## pasar). Lo que para la protección ni salpica ni mancha igual: ver blood().
 static func hit_blood(target: Node, point: Vector3, direction: Vector3, info: DamageInfo) -> void:
+	if info.guarded in [Guard.Result.BLOCKED, Guard.Result.PARRIED] or info.mitigated <= 0.0:
+		return
 	var raw := info.amount * info.part_multiplier
-	var dealt := info.mitigated if info.mitigated > 0.0 else raw
-	var absorbed := 1.0 - clampf(dealt / raw, 0.0, 1.0) if raw > 0.0 else 0.0
-	blood(target, point, direction, info.kind, dealt, absorbed)
+	var absorbed := 1.0 - clampf(info.mitigated / raw, 0.0, 1.0) if raw > 0.0 else 0.0
+	blood(target, point, direction, info.kind, info.mitigated, absorbed, info)
 
 
-## Sangre de un golpe que entra por [point] en el sentido [direction]. Un golpe apenas salpica en el
-## momento: lo que se ve es la herida, que se abre (la mancha del cuerpo crece y chorrea hacia
-## abajo, BloodStains) y gotea un rato. Salpica de verdad solo lo que entra de lleno, y más cuanto
-## más fuerte ([amount], el daño que entra; crece más deprisa que el daño: un roce no saca gotas).
-## Cada tipo a su manera: un tajo, un abanico corto; una estocada, un chorrito; un golpe
-## contundente, casi nada, y unas gotas de neblina. [absorbed] (0–1) es lo que paró la armadura o
-## la piel gruesa: menos salpicadura y una herida más pequeña. (La nube del hábitat queda para la
-## muerte de la fauna pequeña.)
+## El daño real decide el tamaño de la herida. El combate añade un abanico
+## según la trayectoria y el filo sin cambiar el goteo del despiece o la fauna.
 static func blood(target: Node, point: Vector3, direction: Vector3,
-		kind := ItemData.DamageKind.SLASH, amount := 25.0, absorbed := 0.0) -> void:
+		kind := ItemData.DamageKind.SLASH, amount := 25.0, absorbed := 0.0, hit: DamageInfo = null) -> void:
 	var start := Time.get_ticks_usec()
-	_blood(target, point, direction, kind, amount, absorbed)
+	_blood(target, point, direction, kind, amount, absorbed, hit)
 	DebugStats.report_cost(&"combate:sangre", Time.get_ticks_usec() - start)
 
 
 static func _blood(target: Node, point: Vector3, direction: Vector3,
-		kind: ItemData.DamageKind, amount: float, absorbed: float) -> void:
+		kind: ItemData.DamageKind, amount: float, absorbed: float, hit: DamageInfo) -> void:
 	if SettingsManager.gore_level() == SettingsManager.GORE_OFF:
 		return
 	var host := _host(target)
@@ -86,8 +152,21 @@ static func _blood(target: Node, point: Vector3, direction: Vector3,
 	var severity := clampf(amount / 25.0, 0.0, 2.5)
 	var open := 1.0 - clampf(absorbed, 0.0, 0.9)
 	var spray := minf(pow(severity, 1.6) * open, 2.2)
+	if hit != null:
+		var up := -_down()
+		var cut := hit.blade_motion.slide(up).normalized() if not up.is_zero_approx() else Vector3.ZERO
+		if kind == ItemData.DamageKind.SLASH and not cut.is_zero_approx():
+			dir = (dir * 0.45 + cut * 0.8).normalized()
+		dir = (dir + up * (0.12 if kind == ItemData.DamageKind.PIERCE else 0.36)).normalized()
+		var bonus := 1.35 if hit.critical or hit.broke_posture else 1.0
+		spray = clampf(severity * open * bonus * 1.65, 0.0, 2.8)
+		if hit.resisted:
+			spray *= 0.35
+		var threshold := 10.0 if kind == ItemData.DamageKind.SLASH else 36.0
+		if amount >= threshold and open >= 0.55 and not hit.resisted:
+			ImpactFragments.burst(host, point, dir, up, spray * (1.0 if kind == ItemData.DamageKind.SLASH else 0.5))
 	if spray >= SPRAY_MIN:
-		spray = _blood_burst(host, point, dir, kind, spray)
+		spray = _blood_burst(host, point, dir, kind, spray, hit != null)
 	if spray >= SPRAY_GROUND:
 		_ground_splats(target, point, dir, spray)
 		# Salpica las matas de alrededor, a la altura del golpe.
@@ -99,7 +178,20 @@ static func _blood(target: Node, point: Vector3, direction: Vector3,
 ## Gotas, goterones (pocos, gordos y lentos: la sangre se ve espesa) y neblina de un golpe de tipo
 ## [kind]. Devuelve [power] tal como lo usan las manchas: un golpe contundente salpica menos.
 static func _blood_burst(host: Node, point: Vector3, dir: Vector3, kind: ItemData.DamageKind,
-		power: float) -> float:
+		power: float, combat := false) -> float:
+	if combat:
+		var spread := 48.0
+		if kind == ItemData.DamageKind.PIERCE:
+			spread = 14.0
+		elif kind == ItemData.DamageKind.BLUNT:
+			spread = 68.0
+			power *= 0.7
+		_droplets(host, point, dir, ceili(32 * power), spread, Vector2(2.2, 6.4), Vector2(1.0, 2.35), 0.92)
+		_droplets(host, point, dir, ceili(12 * power), spread * 0.9, Vector2(0.8, 3.8), Vector2(2.6, 4.8))
+		if kind == ItemData.DamageKind.SLASH:
+			_droplets(host, point, -dir, ceili(11 * power), 62.0, Vector2(0.6, 2.8), Vector2(1.2, 2.9), 0.65)
+		_mist(host, point, dir, ceili(7 * power), 2.55)
+		return power
 	match kind:
 		ItemData.DamageKind.PIERCE:
 			_droplets(host, point, dir, int(16 * power), 10.0, Vector2(2.0, 5.5), Vector2(0.35, 1.2))
@@ -136,11 +228,15 @@ static func prewarm(camera: Camera3D) -> void:
 	var point := camera.global_position - camera.global_basis.z * PREWARM_DISTANCE
 	var up := camera.global_basis.y
 	sparks(camera, point, up)
+	_contact_burst(host, Transform3D(camera.global_basis, point), 0.1, HIT_GOLD, true)
+	_contact_burst(host, Transform3D(camera.global_basis, point), 0.1, HIT_GOLD, false, true)
 	_spray(host, point, up, Color(0.45, 0.40, 0.34), 10, 0.06)
 	FeatherPuff.spawn(camera, point, up, Color.WHITE, 4, 0.1)
 	if SettingsManager.gore_level() == SettingsManager.GORE_OFF:
 		return
-	_blood_burst(host, point, up, ItemData.DamageKind.SLASH, 0.6)
+	_blood_burst(host, point, up, ItemData.DamageKind.SLASH, 0.6, true)
+	if SettingsManager.gore_level() == SettingsManager.GORE_FULL:
+		ImpactFragments.prepare()
 	var holder := Node3D.new()
 	holder.name = "BloodDecalTextures"
 	host.add_child(holder)
@@ -302,15 +398,11 @@ static func sparks(node: Node, point: Vector3, direction: Vector3, power: float 
 	process.scale_max = 1.0
 	particles.process_material = process
 	BurstParticles.keep(&"sparks", process)
+	particles.transform_align = GPUParticles3D.TRANSFORM_ALIGN_Z_BILLBOARD_Y_TO_VELOCITY
 	var mesh := QuadMesh.new()
-	mesh.size = Vector2(0.012, 0.05)
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	mat.albedo_color = Color(1.0, 0.72, 0.3)
-	mat.emission_enabled = true
-	mat.emission = Color(1.0, 0.6, 0.2)
-	mat.emission_energy_multiplier = 4.0
+	mesh.size = Vector2(0.026, 0.14)
+	var mat := ShaderMaterial.new()
+	mat.shader = GUARD_SPARK_SHADER
 	mesh.material = mat
 	BurstParticles.keep(&"sparks_mesh", mat)
 	particles.draw_pass_1 = mesh
@@ -359,7 +451,7 @@ static func _droplets(host: Node, point: Vector3, dir: Vector3, amount: int, spr
 
 ## Neblina: unas pocas manchas finas que salen despacio, crecen un poco y se van enseguida
 ## (blood_mist.gdshader).
-static func _mist(host: Node, point: Vector3, dir: Vector3, amount: int) -> void:
+static func _mist(host: Node, point: Vector3, dir: Vector3, amount: int, size := 1.0) -> void:
 	if amount <= 0:
 		return
 	var particles := BurstParticles.create(amount, 0.7, 0.85)
@@ -372,8 +464,8 @@ static func _mist(host: Node, point: Vector3, dir: Vector3, amount: int) -> void
 	process.damping_min = 2.5
 	process.damping_max = 4.5
 	process.gravity = _down() * 0.8
-	process.scale_min = 0.1
-	process.scale_max = 0.24
+	process.scale_min = 0.1 * size
+	process.scale_max = 0.24 * size
 	process.scale_curve = _mist_grow_curve()
 	process.color_ramp = _mist_fade_ramp()
 	process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
@@ -417,7 +509,7 @@ static func _ground_splats(target: Node, point: Vector3, dir: Vector3, power: fl
 static func _ground_mask() -> int:
 	var p := GameManager.player
 	if p != null and is_instance_valid(p) and "collision_mask" in p:
-		return p.collision_mask
+		return p.collision_mask & ~PhysicsLayers.CREATURE_BODY
 	return 1
 
 

@@ -302,11 +302,14 @@ locale/translations=PackedStringArray("res://localization/translations.en.transl
 3d_physics/layer_1="world"
 3d_physics/layer_2="bodies"
 3d_physics/layer_9="hurtbox"
+3d_physics/layer_10="perfect_dodge"
 3d_physics/layer_12="ragdoll"
 3d_physics/layer_13="pickup"
 3d_physics/layer_14="climbable"
 3d_physics/layer_17="sea_ice_floor"
 3d_physics/layer_18="furniture"
+3d_physics/layer_19="player_body"
+3d_physics/layer_20="creature_body"
 
 [physics]
 

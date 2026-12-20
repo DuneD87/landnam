@@ -35,6 +35,8 @@ var _channel: CreatureActionChannel
 var _skeleton: Skeleton3D
 var _bone_cache: Dictionary = {}
 var _tell: float = 0.0
+var _slow_left := 0.0
+var _slow_rate := 1.0
 var _armor_left: float = 0.0
 ## Un barrido por hueso de cada ventana: [ventana][hueso].
 var _sweeps: Array = []
@@ -53,6 +55,7 @@ func start(next: CreatureAttack, chained: bool = false) -> void:
 	attack = next
 	time = 0.0
 	landed = 0
+	_slow_left = 0.0
 	_tell = 0.0 if chained else next.tell
 	_armor_left = next.armor.z
 	_channel = _npc.get_action_channel()
@@ -61,6 +64,7 @@ func start(next: CreatureAttack, chained: bool = false) -> void:
 		var per_bone: Array[MeleeSweep] = []
 		for bone in hit.bones:
 			var sweep := MeleeSweep.new(hit.radius * _npc.body_size)
+			sweep.mask |= PhysicsLayers.PERFECT_DODGE
 			for box in _npc.hurtboxes:
 				sweep.exclude.append(box.get_rid())
 			per_bone.append(sweep)
@@ -120,28 +124,39 @@ func cancel() -> void:
 		_channel.stop()
 
 
+## Ralentiza solo esta acción. Clip, avance y ventanas de daño comparten el mismo reloj.
+func slow_action(duration: float, rate: float) -> void:
+	if attack != null and duration > _slow_left:
+		_slow_left = duration
+		_slow_rate = rate
+
+
 ## Avanza el ataque. Devuelve false cuando ha acabado.
 func update(delta: float) -> bool:
 	if attack == null:
 		return false
 	var movement := _controller.movement
-	var carry := _carry()
+	var rate := 1.0
+	if _slow_left > 0.0:
+		rate = _slow_rate
+		_slow_left -= delta
+	var carry := _carry() * rate
 	movement.speed = maxf(carry, AIController.TURN_ONLY_SPEED)
 	if carry > 0.0:
 		_controller.desired_direction = _forward()
 	if _tell > 0.0:
-		_tell -= delta
-		_face(attack.track_windup)
+		_tell -= delta * rate
+		_face(attack.track_windup * rate)
 		if _tell <= 0.0:
 			_play_anim()
 		return true
 	var first_hit := attack.first_hit()
 	var speed := attack.windup_speed if time < first_hit - WINDUP_LEAD else attack.speed
 	if _channel != null:
-		_channel.set_speed(speed)
+		_channel.set_speed(speed * rate)
 	var prev := time
-	time += delta * speed
-	_face(attack.track_active if time >= attack.commit_time() else attack.track_windup)
+	time += delta * speed * rate
+	_face((attack.track_active if time >= attack.commit_time() else attack.track_windup) * rate)
 	# El avance y donde se frena van con el tamaño del cuerpo, como el alcance de la animación.
 	var lunge := attack.lunge
 	if lunge.z > 0.0 and lunge.y > lunge.x and time >= lunge.x and prev <= lunge.y:
@@ -152,7 +167,7 @@ func update(delta: float) -> bool:
 		var left := maxf((lunge.y - time) / maxf(attack.speed, 0.01), delta)
 		# Herida no avanza menos: lo que frena (Movement.speed_scale, NPCController.wound_slowdown)
 		# es para andar y correr, y el alcance del golpe lo mide la animación.
-		movement.speed = maxf(minf(full, room / left), AIController.TURN_ONLY_SPEED) / maxf(movement.speed_scale, 0.1) + carry
+		movement.speed = maxf(minf(full, room / left) * rate, AIController.TURN_ONLY_SPEED) / maxf(movement.speed_scale, 0.1) + carry
 		_controller.desired_direction = _forward()
 	for i in attack.hits.size():
 		var hit := attack.hits[i]
@@ -223,6 +238,9 @@ func _sweep_hit(hit: CreatureHit, sweeps: Array) -> void:
 			info.penetration = hit.penetration
 			info.knockback = hit.knockback
 			info.parryable = hit.parryable
+			if box.collision_layer == PhysicsLayers.PERFECT_DODGE:
+				box.evaded.emit(info)
+				continue
 			# Lo parado con la guardia ni sangra ni suena a carne: suena la guardia (Guard).
 			if box.receive(info) > 0.0 and info.guarded != Guard.Result.BLOCKED:
 				landed += 1

@@ -67,7 +67,7 @@ func sweep(space: PhysicsDirectSpaceState3D, base: Vector3, tip: Vector3) -> Arr
 		var b := _prev_tip.lerp(tip, t)
 		for result in _overlaps(space, a, b):
 			var box := result as Hurtbox
-			if box == null or not box.is_enabled() or box.owner_body == null:
+			if box == null or (box.collision_layer & mask) == 0 or box.owner_body == null:
 				continue
 			var key := box.owner_body.get_instance_id()
 			if _hit_owners.has(key):

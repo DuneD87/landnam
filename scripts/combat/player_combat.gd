@@ -94,6 +94,10 @@ const GUARD_RAISE_SPEED := 1.4
 const GUARD_HIT_SPEED := 1.3
 ## Tras una parada, segundos en los que el siguiente golpe es un contraataque, y cuánto más hace.
 const RIPOSTE_WINDOW := 1.2
+const PERFECT_DODGE_TIME := 0.12
+const DODGE_COUNTER_WINDOW := 0.95
+const DODGE_COUNTER_DAMAGE := 1.25
+const BREAK_DAMAGE := 1.5
 const RIPOSTE_DAMAGE := 1.6
 const RIPOSTE_POISE := 2.0
 const HITSTOP_TIME := 0.075
@@ -208,6 +212,7 @@ var _whooshed: bool = false
 var _attack_dir: Vector3 = Vector3.FORWARD
 var _hitstop: float = 0.0
 var _sweep: MeleeSweep
+var _last_tip := Vector3.ZERO
 ## La animación del último golpe sigue hasta su final aunque ya se pueda actuar; moverse o
 ## hacer otra cosa la corta.
 var _recovering: bool = false
@@ -223,6 +228,9 @@ var _guard_held: bool = false
 var _press_pending: bool = false
 var _press_t: float = 0.0
 var _riposte_left: float = 0.0
+var _riposte_target: Node3D
+var _perfect_dodge := false
+var _dodge_counter := false
 ## Empujón que deja un golpe encajado en guardia (m/s, se va apagando).
 var _guard_push: Vector3 = Vector3.ZERO
 var _shield_node: Node3D = null
@@ -333,6 +341,7 @@ func setup(owner_player: PlayerController) -> void:
 	capsule.height = 1.72
 	hurtbox = Hurtbox.attach(player, player, capsule, Transform3D(Basis.IDENTITY, Vector3(0, 0.9, 0)))
 	hurtbox.health = player.health_component
+	hurtbox.evaded.connect(_on_perfect_dodge)
 	player.health_component.max_health = 100.0
 	player.health_component.hit_received.connect(_on_hit_received)
 	guard = Guard.new()
@@ -372,6 +381,7 @@ func setup(owner_player: PlayerController) -> void:
 	hit_react.name = "HitReact"
 	hit_react.chain = [HumanRig.SPINE1, HumanRig.SPINE2, HumanRig.NECK, HumanRig.HEAD]
 	hit_react.weights = [0.3, 0.3, 0.2, 0.2]
+	hit_react.max_angle = 30.0
 	_skeleton.add_child(hit_react)
 	# El último modificador: mientras cae, manda sobre todo lo anterior.
 	ragdoll = Ragdoll.new()
@@ -849,6 +859,8 @@ func _can_attack_now() -> bool:
 	match state:
 		State.IDLE:
 			return true
+		State.GUARD:
+			return _riposte_left > 0.0 and not _dodge_counter
 		State.DODGE:
 			return _t >= _dodge_time() * 0.9
 	return false
@@ -863,14 +875,18 @@ func _can_attack_now() -> bool:
 func physics_update(delta: float, input_dir: Vector3) -> void:
 	_record_spawn()
 	# Lo pulsado durante un golpe no caduca: sale en cuanto el golpe acaba.
-	if state != State.ATTACK:
+	# Un contraataque pedido al oír la esquiva espera hasta que los pies vuelven al suelo.
+	if state != State.ATTACK and not (state == State.DODGE and _perfect_dodge and _buffered in [&"light", &"heavy"]):
 		_buffer_age += delta
 	if _buffer_age > INPUT_BUFFER:
 		_buffered = &""
 	_since_dodge += delta
 	_combo_window = maxf(0.0, _combo_window - delta)
 	_fire_cooldown = maxf(0.0, _fire_cooldown - delta)
-	_riposte_left = maxf(0.0, _riposte_left - delta)
+	if _riposte_left > 0.0:
+		_riposte_left -= delta
+		if _riposte_left <= 0.0 or not is_instance_valid(_riposte_target):
+			_clear_counter()
 	_motion_h = Vector3.ZERO
 	_update_press(delta)
 	guard.update(delta)
@@ -1168,29 +1184,89 @@ func _is_guard_anim(anim_name: StringName) -> bool:
 	return false
 
 
-## Un golpe parado con la guardia: suena lo que para, salta alguna chispa si es metal y empuja un
-## poco hacia atrás.
+## El barrido detecta el cuerpo. Para el choque se usa la cara exterior del escudo
+## o el punto del filo más próximo, sin alterar dónde acertó el ataque.
+func _guard_contact(info: DamageInfo, perfect: bool) -> Vector3:
+	var gear := _weapon_node if guard.item.two_handed else _shield_node
+	if not is_instance_valid(gear) or not gear.is_visible_in_tree():
+		return info.point
+	var point := info.point
+	if guard.item.two_handed:
+		var frame := _right_grip.global_transform
+		var start := frame * (Vector3.UP * guard.item.blade_start)
+		var end := frame * (Vector3.UP * guard.item.reach)
+		point = Geometry3D.get_closest_point_to_segment(info.point, start, end)
+	else:
+		point = gear.global_position + gear.global_basis.z * 0.07
+	# Durante la subida el arma aún puede estar a la espalda.
+	point = info.point + (point - info.point).limit_length(0.52)
+	var power := 1.0 if perfect else 0.42
+	if player.camera_controller.first_person:
+		power *= 0.3
+	hit_react.flash(point, CombatFx.HIT_GOLD if perfect else CombatFx.HIT_STEEL, gear, power)
+	return point
+
+
 func _on_guard_blocked(info: DamageInfo, _cost: float) -> void:
-	CombatFx.play(guard.item.guard_sound, info.point, {"pitch": randf_range(0.94, 1.06)})
-	# Encajarlo con la animación si la guardia ya está arriba (alzándola, saltaría de pose).
+	var point := _guard_contact(info, false)
+	CombatFx.play(guard.item.guard_sound, point, {"pitch": randf_range(0.94, 1.06)})
 	var anims: Dictionary = GUARD_ANIMS[pose.guard_style]
 	if anims.has("hit") and _act["upper"].active and _act["upper"].anim == anims.hold:
 		_act_switch("upper", anims.hit, GUARD_HIT_SPEED)
 	if guard.item.guard_sound != &"block_wood":
-		CombatFx.sparks(player, info.point, -info.direction, 0.6)
+		CombatFx.sparks(player, point, -info.direction, 0.6)
 	_guard_push = _flat(info.direction) * info.knockback * 4.0
 	player.camera_controller.add_shake(clampf(0.06 + info.knockback * 0.08, 0.06, 0.25))
 	hit_react.flinch(info.direction, -player.gravity_direction.normalized(), 0.35)
 	hud.flash_stamina()
 
 
-## Parada en seco: el atacante queda vendido (on_parried) y el siguiente golpe es un contraataque.
+## La parada desvía el arma de inmediato. El golpe de respuesta puede cortar el gesto.
 func _on_guard_parried(info: DamageInfo) -> void:
-	CombatFx.play(&"parry", info.point)
-	CombatFx.sparks(player, info.point, -info.direction, 1.0)
-	player.camera_controller.add_shake(0.14)
+	var point := _guard_contact(info, true)
+	CombatFx.parry(player, point, -info.direction)
+	player.camera_controller.impact(-info.direction, 1.9)
+	if state == State.GUARD:
+		_act_switch("upper", GUARD_ANIMS[pose.guard_style].hit, GUARD_HIT_SPEED * 1.25)
+		hit_react.flinch(info.direction, -player.gravity_direction.normalized(),
+			0.2 if player.camera_controller.first_person else 0.48)
+		hit_react.hold_impact(0.06)
+	_riposte_target = info.source
+	_dodge_counter = false
 	_riposte_left = RIPOSTE_WINDOW
+	hud.note_enemy_hit(info.source, 0.0)
 	Progression.reward(player, &"parry")
+
+
+func _on_perfect_dodge(info: DamageInfo) -> void:
+	if state != State.DODGE or _perfect_dodge or info.ranged or info.amount <= 0.0:
+		return
+	var npc := info.source as NPCController
+	if npc == null:
+		return
+	_perfect_dodge = true
+	_dodge_counter = true
+	_riposte_target = npc
+	_riposte_left = DODGE_COUNTER_WINDOW + maxf(0.0, _dodge_time() - _t)
+	var enemy := npc.ai_controller.combat_state()
+	if enemy != null:
+		enemy.runner.slow_action(0.24, 0.24)
+	CombatFx.play(&"swing_heavy", info.point, {"pitch": 0.68})
+	player.camera_controller.impact(_dodge_dir, 1.15)
+	hud.note_enemy_hit(npc, 0.0)
+
+
+func _clear_counter() -> void:
+	_riposte_left = 0.0
+	_riposte_target = null
+	_dodge_counter = false
+
+
+## La señal y el daño consultan el mismo objetivo. Un barrido no bonifica a toda la manada.
+func counter_fraction(target: Node3D) -> float:
+	if _riposte_left <= 0.0 or not is_instance_valid(_riposte_target) or target != _riposte_target:
+		return 0.0
+	return minf(1.0, _riposte_left / (DODGE_COUNTER_WINDOW if _dodge_counter else RIPOSTE_WINDOW))
 
 
 ## Sin aguante para pararlo: la guardia cede y tambalea (lo que pasa del golpe llega después).
@@ -1357,6 +1433,7 @@ func _start_attack(heavy: bool, work := Callable()) -> void:
 	_attack_dir = _choose_attack_dir()
 	_sweep.radius = maxf(data.blade_radius, 0.04)
 	_sweep.reset()
+	_last_tip = _right_grip.global_transform * Vector3(0, data.reach, 0)
 	_hitstop = 0.0
 	_whooshed = false
 	_recovering = false
@@ -1405,7 +1482,9 @@ func _update_attack(delta: float) -> void:
 		var dist := covered / (lunge.y - lunge.x) * lunge.z * (1.0 + 0.3 * _charge)
 		_motion_h = _body_forward() * dist / maxf(delta, 1e-4)
 	var hit: Vector2 = _move.hit
-	if t >= hit.x and prev <= hit.y:
+	if t < hit.x:
+		_last_tip = _right_grip.global_transform * Vector3(0, data.reach, 0)
+	elif prev <= hit.y:
 		if not _whooshed:
 			_whooshed = true
 			CombatFx.play(_swing_sound(data), player.global_position, {"pitch": _swing_pitch(data) * randf_range(0.96, 1.04)})
@@ -1498,11 +1577,6 @@ func _sweep_blade(data: ItemData) -> void:
 		var mult := lerpf(1.25, data.heavy_multiplier, _charge)
 		damage *= mult
 		poise_damage *= mult
-	# Contraataque tras una parada: el golpe entra con todo.
-	var riposte := _riposte_left > 0.0
-	if riposte:
-		damage *= RIPOSTE_DAMAGE
-		poise_damage *= RIPOSTE_POISE
 	for hit in _sweep.sweep(space, base, tip):
 		var box: Hurtbox = hit.hurtbox
 		# Ni a sí mismo ni a quien le acompaña (Companion).
@@ -1510,15 +1584,17 @@ func _sweep_blade(data: ItemData) -> void:
 			continue
 		var dir := _flat(box.owner_body.global_position - player.global_position)
 		var info := DamageInfo.create(damage, player, hit.point, dir if dir != Vector3.ZERO else hit.direction, poise_damage)
+		# La primera muestra del barrido aún no tiene trayectoria propia.
+		info.blade_motion = tip - _last_tip
 		info.kind = data.damage_kind
 		info.penetration = data.armor_penetration
+		_apply_counter(info, box.owner_body)
 		info.knockback = (0.6 if data.damage_kind == ItemData.DamageKind.BLUNT else 0.3) \
 			* (1.5 if data.two_handed else 1.0) * (1.3 if _heavy else 1.0)
 		var applied := box.receive(info)
 		if applied > 0.0:
 			_on_blade_hit(box, hit.point, info)
-			if riposte:
-				_riposte_left = 0.0
+	_last_tip = tip
 	for creature in MeleeSweep.loose_creatures_on_segment(get_tree(), base, tip, _sweep.radius):
 		if not _sweep.has_hit(creature):
 			_sweep.mark_hit(creature)
@@ -1607,13 +1683,50 @@ static func _flat_distance(from: Vector3, to: Vector3, up: Vector3) -> float:
 	return (offset - up * offset.dot(up)).length()
 
 
+func _apply_counter(info: DamageInfo, target: Node3D) -> void:
+	var npc := target as NPCController
+	var enemy := npc.ai_controller.combat_state() if npc != null else null
+	var multiplier := BREAK_DAMAGE if enemy != null and enemy.exposed else 1.0
+	if counter_fraction(target) > 0.0:
+		multiplier = maxf(multiplier, DODGE_COUNTER_DAMAGE if _dodge_counter else RIPOSTE_DAMAGE)
+		info.poise *= 1.5 if _dodge_counter else RIPOSTE_POISE
+	info.critical = multiplier > 1.0
+	info.amount *= multiplier
+
+
 func _on_blade_hit(box: Hurtbox, point: Vector3, info: DamageInfo) -> void:
 	var data := weapon()
-	var weight := (1.6 if _heavy else 1.0) * (1.3 if data != null and data.two_handed else 1.0)
-	_hitstop = HITSTOP_TIME * weight
-	player.camera_controller.add_shake(0.05 * weight)
+	if info.critical and box.owner_body == _riposte_target:
+		_clear_counter()
+	var weight := 1.35 + _charge * 0.4 if _heavy else 0.85
+	if data != null and data.two_handed:
+		weight *= 1.25
+	var hard := info.resisted or info.mitigated < info.amount * info.part_multiplier * 0.55
+	if info.critical or info.broke_posture:
+		weight += 0.65
+	elif hard:
+		weight *= 0.75
+	var stop := clampf(HITSTOP_TIME * weight, 0.04, 0.15)
+	_hitstop = maxf(_hitstop, stop)
+	var npc := box.owner_body as NPCController
+	if npc != null and not npc.health_component.is_dead:
+		var enemy := npc.ai_controller.combat_state()
+		if not info.resisted:
+			if enemy != null:
+				enemy.runner.slow_action(stop, 0.05)
+			if npc.hit_react != null:
+				npc.hit_react.hold_impact(maxf(0.085, stop))
+	var tint := CombatFx.HIT_STEEL if hard else CombatFx.HIT_GOLD
+	CombatFx.contact(player, info, tint, clampf(weight, 0.85, 1.4))
+	var motion := info.blade_motion.normalized() if not info.blade_motion.is_zero_approx() else info.direction
+	player.camera_controller.impact(-motion if hard else motion, weight)
 	CombatFx.hit_blood(box.owner_body, point, info.direction, info)
-	CombatFx.impact(player, point, info.kind, true)
+	if hard:
+		CombatFx.play(&"hit_blunt", point, {"pitch": 0.75})
+	else:
+		CombatFx.impact(player, point, info.kind, true)
+	if info.critical and not hard:
+		CombatFx.play(&"hit_blunt", point, {"pitch": 0.8})
 	hud.note_enemy_hit(box.owner_body)
 
 
@@ -1701,6 +1814,7 @@ func _start_dodge() -> void:
 	_abort_attack()
 	if state == State.AIM:
 		_end_aim(true)
+	_perfect_dodge = false
 	_dodge_dir = _flat(move) if _dodge_roll else -_body_forward()
 	if _dodge_dir == Vector3.ZERO:
 		_dodge_dir = -_body_forward()
@@ -1748,7 +1862,8 @@ func _update_dodge(delta: float, _input_dir: Vector3) -> void:
 	var v := distance / duration * 1.3333 * (1.0 - x * x * x)
 	_motion_h = _dodge_dir * v
 	var frames := _dodge_iframes()
-	hurtbox.set_enabled(not (_t >= frames.x and _t <= frames.y))
+	var invulnerable := _t >= frames.x and _t <= frames.y
+	hurtbox.set_enabled(not invulnerable, invulnerable and not _perfect_dodge and _t < frames.x + PERFECT_DODGE_TIME)
 	if pose.motion_x >= 0.0:
 		pose.motion_x = x
 	if _t >= duration:
@@ -2366,9 +2481,14 @@ func _on_hit_received(info: DamageInfo, applied: float) -> void:
 		return
 	var push_dir := _flat(info.direction)
 	_last_hit_push = push_dir * clampf(35.0 + applied * 1.2 + info.poise * 0.8, 35.0, 110.0) + up * 8.0
-	hit_react.flinch(info.direction, up, clampf(applied / 22.0, 0.3, 1.2))
-	player.camera_controller.add_shake(clampf(applied / 60.0, 0.06, 0.35))
-	hud.flash_damage(clampf(applied / 40.0, 0.25, 1.0))
+	var strength := clampf(0.65 + applied / 36.0, 0.75, 1.2)
+	hit_react.flinch(info.direction, up, strength * (0.55 if player.camera_controller.first_person else 1.0))
+	hit_react.hold_impact(0.10)
+	hit_react.flash(info.point, CombatFx.HIT_RED)
+	CombatFx.contact(player, info, CombatFx.HIT_RED, strength)
+	player.camera_controller.impact(push_dir, strength * 1.4)
+	player.camera_controller.add_shake(clampf(applied / 90.0, 0.06, 0.28))
+	hud.flash_damage(clampf(applied / 30.0, 0.52, 1.0))
 	CombatFx.play(voice(&"player_hurt"), player.global_position)
 	if player.health_component.health - applied <= 0.0:
 		return
@@ -2378,6 +2498,8 @@ func _on_hit_received(info: DamageInfo, applied: float) -> void:
 	if info.poise >= poise + _attack_armor() and state != State.DODGE \
 			and info.guarded != Guard.Result.BROKEN:
 		_start_stagger(info)
+	elif state != State.STAGGER and state != State.DODGE and _attack_armor() <= 0.0:
+		hit_react.recoil(info, clampf(0.14 + info.knockback * 0.32, 0.18, 0.46))
 
 
 ## Sin la mano que lo sostiene, el arma vuelve al inventario: el arco y el tirachinas se tensan con
@@ -2456,6 +2578,8 @@ func _on_died() -> void:
 		return
 	_abort_attack()
 	_end_aim()
+	_clear_counter()
+	hit_react.reset()
 	# El escudo va con la pose, y el muñeco de trapo no la sigue: fuera hasta reaparecer.
 	_guard_held = false
 	if _shield_node != null and is_instance_valid(_shield_node):
@@ -2600,6 +2724,8 @@ func _respawn() -> void:
 
 ## Al cargar una partida: fuera de cualquier golpe, esquiva o muerte, y con todo lleno.
 func on_restored() -> void:
+	hit_react.reset()
+	_clear_counter()
 	_respawn_version += 1
 	hud.cancel_fade()
 	devouring.cancel()

@@ -8,6 +8,9 @@ extends Area3D
 ## No detecta nada por sí misma (monitoring apagado): son los golpes los que la consultan.
 
 
+## Contacto real durante la parte precisa de una esquiva.
+signal evaded(info: DamageInfo)
+
 ## A quién pertenece: el cuerpo que se lleva el golpe (jugador o criatura).
 var owner_body: Node3D
 ## Salud que descuenta. Si es null se busca en owner_body.
@@ -45,11 +48,11 @@ static func attach(parent: Node3D, owner: Node3D, shape: Shape3D, local_xform: T
 
 ## Encendido/apagado (esquivas, muerte, criaturas dormidas del pool). Cambia la capa en vez de
 ## monitorable: una consulta de forma ve áreas no monitorizables igual.
-func set_enabled(value: bool) -> void:
-	if value == _enabled:
-		return
+func set_enabled(value: bool, sense_dodge := false) -> void:
+	var layer := PhysicsLayers.HURTBOX if value else (PhysicsLayers.PERFECT_DODGE if sense_dodge else 0)
+	if collision_layer != layer:
+		collision_layer = layer
 	_enabled = value
-	collision_layer = PhysicsLayers.HURTBOX if value else 0
 
 
 func is_enabled() -> bool:
@@ -71,5 +74,6 @@ func receive(info: DamageInfo) -> float:
 	var target_health := get_health()
 	if target_health == null:
 		return 0.0
+	info.part = part
 	info.part_multiplier = damage_multiplier
 	return target_health.receive_hit(info)

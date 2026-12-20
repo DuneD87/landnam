@@ -33,6 +33,6 @@ track_windup = 240.0
 track_active = 40.0
 lead = 0.3
 lunge = Vector3(0.4, 0.8, 0.8)
-lunge_min_distance = 1.0
+lunge_min_distance = 1.3
 armor = Vector3(0.1, 0.7, 60.0)
 hits = Array[ExtResource("1_hit")]([SubResource("Resource_hit0")])

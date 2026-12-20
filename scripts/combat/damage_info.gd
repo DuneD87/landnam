@@ -13,6 +13,13 @@ var source: Node3D = null
 var point: Vector3 = Vector3.ZERO
 ## Dirección del golpe en mundo (hacia donde empuja), normalizada.
 var direction: Vector3 = Vector3.ZERO
+## Trayectoria de la hoja para la reacción visual. El empuje físico sigue siendo radial.
+var blade_motion := Vector3.ZERO
+var part: StringName = &"body"
+## Resultado del desgaste tras absorber la armadura temporal del ataque.
+var resisted := false
+var broke_posture := false
+var critical := false
 ## Metros que desplaza al que lo recibe si le hace tambalearse.
 var knockback: float = 0.0
 var kind: ItemData.DamageKind = ItemData.DamageKind.SLASH

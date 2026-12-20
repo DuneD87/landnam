@@ -180,13 +180,12 @@ static func prepare_clips(player: AnimationPlayer) -> void:
 	var library := player.get_animation_library(&"")
 	if library == null:
 		return
-	var gaze := player.get_animation(&"palm_gaze")
-	if gaze != null and not player.has_animation(GAZE_CLIP):
-		library.add_animation(GAZE_CLIP, _make_gaze(gaze))
+	# El trasgo y el ogro comparten esta preparación, pero solo traen sus propios clips.
+	if player.has_animation(&"palm_gaze") and not player.has_animation(GAZE_CLIP):
+		library.add_animation(GAZE_CLIP, _make_gaze(player.get_animation(&"palm_gaze")))
 	for clip in LOOPS:
-		var animation := player.get_animation(clip)
-		if animation != null:
-			animation.loop_mode = Animation.LOOP_LINEAR
+		if player.has_animation(clip):
+			player.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
 
 
 ## Alarga el gesto sostenido y sus ajustes de postura durante GAZE_HOLD s.
@@ -222,6 +221,11 @@ static func _sample(anim: Animation, track: int, time: float) -> Variant:
 	return null
 
 
+## El corro reparte a los de la manada. NPCController añade el cuerpo del jugador.
+func _body_mask() -> int:
+	return PhysicsLayers.WORLD
+
+
 func _ready() -> void:
 	var player := _anim_player()
 	_skel = get_skeleton()
@@ -229,9 +233,6 @@ func _ready() -> void:
 		prepare_clips(player)
 	super._ready()
 	add_to_group(creature_group)
-	# Solo choca con el mundo, como los esbirros y los compañeros: en grupo, en una cueva estrecha, se
-	# empujarían sin parar. El corro ya los reparte.
-	collision_mask = PhysicsLayers.WORLD
 	_combat = ai_controller.get_node_or_null(NodePath(detect_state)) as CreatureCombatState
 	if animation_controller != null and animation_controller.animation_tree != null:
 		animation_controller.animation_tree.active = true

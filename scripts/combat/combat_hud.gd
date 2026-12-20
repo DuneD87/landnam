@@ -16,6 +16,9 @@ const HP_COLOR := Color(0.71, 0.1, 0.08)
 const HP_TRAIL := Color(0.86, 0.66, 0.30)
 ## Segundos que se ve la barra de una criatura después de golpearla.
 const ENEMY_BAR_TIME := 6.0
+const POSTURE := Color(0.90, 0.67, 0.32)
+const OPENING := Color(1.0, 0.84, 0.43)
+const EVADE := Color(0.50, 0.93, 1.0)
 const BLOOD_LOSS_SHADER := preload("res://shaders/combat/blood_loss.gdshader")
 ## Separación entre la consola de la barra rápida y la silueta, y entre la silueta y los estados.
 const BODY_GAP := 26.0
@@ -224,8 +227,7 @@ func _process(delta: float) -> void:
 			_enemy_trail.erase(npc)
 	# Un objetivo liberado compara igual a null: hay que mirar is_instance_valid antes que nada.
 	if not is_instance_valid(combat.lock_target):
-		if combat.lock_target != null or combat.player.camera_controller.lock_point != null:
-			combat.release_lock()
+		combat.release_lock()
 	elif combat.lock_target is NPCController and not _enemy_trail.has(combat.lock_target):
 		_enemy_trail[combat.lock_target] = (combat.lock_target as NPCController).health_component.get_health_ratio()
 		_enemy_seen[combat.lock_target] = 0.0
@@ -335,12 +337,12 @@ func _update_ammo() -> void:
 	_ammo_label.modulate = GameTheme.BLOOD.lightened(0.35) if count == 0 else Color.WHITE
 
 
-func note_enemy_hit(body: Node) -> void:
+func note_enemy_hit(body: Node, damage := 0.2) -> void:
 	var npc := body as NPCController
 	if npc == null or npc.health_component == null:
 		return
 	if not _enemy_trail.has(npc):
-		_enemy_trail[npc] = minf(1.0, npc.health_component.get_health_ratio() + 0.2)
+		_enemy_trail[npc] = minf(1.0, npc.health_component.get_health_ratio() + damage)
 	_enemy_seen[npc] = 0.0
 
 
@@ -508,17 +510,58 @@ func _draw_enemy_bars() -> void:
 		var body := npc as NPCController
 		if body.is_dead and npc != combat.lock_target:
 			continue
-		var head := combat._lock_point(body) + up * 1.25
+		# La cápsula del ogro es vertical y la del lobo horizontal. Su centro ya está
+		# situado a media altura, incluso al cambiar de variante.
+		var center := combat._lock_point(body)
+		var height := maxf((center - body.global_position).dot(up), 0.6)
+		var head := center + up * (height + 0.27)
 		if cam.is_position_behind(head):
 			continue
 		var dist := cam.global_position.distance_to(head)
 		if dist > 45.0:
 			continue
 		var screen := cam.unproject_position(head)
+		# De cerca, la cabeza puede salir por arriba aunque se vea el pecho.
+		if screen.y < 48.0 * _scale and not cam.is_position_behind(center) and cam.unproject_position(center).y > 0.0:
+			screen.y = 48.0 * _scale
 		var width := lerpf(170.0, 90.0, clampf(dist / 40.0, 0.0, 1.0)) * _scale
 		var size := Vector2(width, 8.0 * _scale)
 		_bar(screen - Vector2(width * 0.5, 0), size, body.health_component.get_health_ratio(),
 			_enemy_trail[npc], HP_COLOR, HP_TRAIL)
+		if body.health_component.is_dead:
+			continue
+		var enemy := body.ai_controller.combat_state()
+		var opening := combat.counter_fraction(body)
+		var color := EVADE if opening > 0.0 and combat._dodge_counter else OPENING
+		if enemy != null:
+			_draw_posture(screen + Vector2.DOWN * 15.0 * _scale, width, enemy.posture_ratio())
+			opening = maxf(opening, enemy.opening_fraction())
+		if opening > 0.0:
+			_draw_opening(screen - Vector2.DOWN * 26.0 * _scale, opening, color)
+
+
+## Una línea bajo la vida, dividida en cuartos. Cerca de romperse se enciende.
+func _draw_posture(center: Vector2, width: float, ratio: float) -> void:
+	var size := Vector2(width * 0.85, maxf(2.0, 4.0 * _scale))
+	var start := center - size * 0.5
+	var ink := Color(GameTheme.INK, 0.92)
+	_canvas.draw_rect(Rect2(start, size).grow(maxf(1.0, _scale)), ink)
+	var color := OPENING if ratio <= 0.25 else POSTURE
+	_fill_bar(start, size, ratio, size.y * 0.42, color)
+	for i in range(1, 4):
+		var p := start + Vector2.RIGHT * size.x * i / 4.0
+		_canvas.draw_line(p, p + Vector2.DOWN * size.y, ink, maxf(1.0, _scale * 2.0))
+
+
+## La cuenta atrás rodea un rombo, visible también sin fijar objetivo.
+func _draw_opening(center: Vector2, fraction: float, color: Color) -> void:
+	var radius := 14.0 * _scale
+	var ink := Color(GameTheme.INK, 0.9)
+	var start := -PI * 0.5
+	_canvas.draw_circle(center, radius + 3.0 * _scale, ink, true, -1.0, true)
+	_canvas.draw_arc(center, radius, start, start + TAU * fraction, 40, color, 3.0 * _scale, true)
+	_canvas.draw_colored_polygon(SagaFrame.diamond(center, 9.0 * _scale), color)
+	_canvas.draw_colored_polygon(SagaFrame.diamond(center, 4.0 * _scale), ink)
 
 
 func _draw_lock() -> void:

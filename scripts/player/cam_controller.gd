@@ -44,9 +44,6 @@ var crouch_drop: float = 0.0
 ## Se apaga mientras otro modo usa la rueda (colocar un blueprint); el giro de ratón sigue vivo.
 var zoom_enabled := true
 
-## Objetivo fijado (punto en mundo) o null. Mientras hay uno, la cámara lo encuadra sola y el
-## ratón en horizontal sirve para cambiar de objetivo (consume_lock_swipe).
-var lock_point: Variant = null
 ## 0..1: cámara de apuntar (sobre el hombro derecho y más cerca). La fija el combate.
 var aim_target: float = 0.0
 ## 0..1: cierre extra del encuadre mientras se tensa.
@@ -79,8 +76,9 @@ var stare_fov_drop: float = 0.0
 ## Tirón de la mirada: tasa (1/s) con la mirada entera y tope de giro (rad/s).
 const STARE_PULL_RATE := 2.2
 const STARE_PULL_MAX := deg_to_rad(70.0)
-var _lock_swipe: float = 0.0
 var _shake: float = 0.0
+var _kick := Vector3.ZERO
+var _impact_fov := 0.0
 var _base_fov: float = -1.0
 
 var pitch := 0.0
@@ -128,10 +126,7 @@ func _look_sensitivity() -> float:
 func _input(event: InputEvent):
 	if GameManager.current_state != GameManager.State.PLAYING:
 		return
-	if event is InputEventMouseMotion and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED \
-			and lock_point != null:
-		_lock_swipe += -event.screen_relative.x * _look_sensitivity()
-	elif event is InputEventMouseMotion and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
+	if event is InputEventMouseMotion and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
 		delta_yaw += -event.screen_relative.x * _look_sensitivity()
 		delta_pitch += -event.screen_relative.y * _look_sensitivity() * (-1 if invert_y != SettingsManager.invert_y else 1)
 	elif event is InputEventMouseButton and event.pressed:
@@ -190,20 +185,14 @@ func restore_view(data: Dictionary, up: Vector3) -> void:
 	_tracking_platform = null
 	delta_yaw = 0.0
 	delta_pitch = 0.0
-	_lock_swipe = 0.0
 	aim_target = 0.0
 	aim_zoom = 0.0
 	_aim = 0.0
 	_shake = 0.0
+	_kick = Vector3.ZERO
+	_impact_fov = 0.0
 	_place_camera(get_parent().global_position)
 	camera_pivot.reset_physics_interpolation()
-
-
-## Ratón horizontal acumulado con un objetivo fijado (radianes); se vacía al leerlo.
-func consume_lock_swipe() -> float:
-	var value := _lock_swipe
-	_lock_swipe = 0.0
-	return value
 
 
 ## Deja el encuadre de cine de golpe, sin fundido (a oscuras, al reaparecer lejos).
@@ -212,39 +201,20 @@ func end_cinematic() -> void:
 	_cine = 0.0
 
 
+## Impulso corto sin alterar el punto de mira ni el giro que controla el jugador.
+func impact(direction: Vector3, power: float) -> void:
+	var strength := clampf(power, 0.0, 2.0)
+	_kick = (_kick + direction.normalized() * strength * 0.07).limit_length(0.14)
+	_impact_fov = maxf(_impact_fov, strength * 1.35)
+	add_shake(strength * 0.055)
+
+
 ## Sacudida de cámara (golpes). Se suma y se apaga sola.
 func add_shake(amount: float) -> void:
 	_shake = minf(_shake + amount, 0.6)
 
 
-## Con objetivo fijado, gira yaw y pitch hacia él (control proporcional: en una esfera el yaw no
-## es un ángulo absoluto, así que se corrige por la diferencia que se ve cada frame).
-func _track_lock_point() -> void:
-	var player = get_parent()
-	var up: Vector3 = _current_up_axis
-	var eye: Vector3 = player.global_position + up * (target_height_offset - crouch_drop)
-	var to: Vector3 = (lock_point as Vector3) - eye
-	var to_h := to - up * to.dot(up)
-	# El PitchPivot de la escena va girado 180°: la cámara mira hacia -Z del pivote de yaw.
-	var cur := -camera_pivot.global_basis.z
-	cur = cur - up * cur.dot(up)
-	if to_h.length_squared() > 0.01 and cur.length_squared() > 1e-6:
-		to_h = to_h.normalized()
-		cur = cur.normalized()
-		var angle := atan2(up.dot(cur.cross(to_h)), cur.dot(to_h))
-		yaw += angle * 0.18
-		camera_pivot.rotation.y = yaw
-	var dist := to.length()
-	# Algo por encima del objetivo, más cuanto más cerca (encuadra la cabeza del oso sin
-	# tapar al personaje).
-	# Hasta el límite normal de la cámara: un ave fijada puede ir muy por encima.
-	var desired := clampf(asin(clampf(to.normalized().dot(up), -1.0, 1.0)) - lerpf(0.32, 0.14, clampf(dist / 20.0, 0.0, 1.0)), min_pitch, max_pitch)
-	pitch = lerpf(pitch, desired, 0.12)
-
-
-## Lleva yaw y pitch hacia stare_point, más deprisa cuanto más fuerte es la mirada. Como
-## _track_lock_point, pero la vista va derecha a los ojos (sin dejar sitio al personaje) y sin tope
-## de cámara a la altura: un gigante se mira hacia arriba.
+## La mirada del espectro tira hacia sus ojos. El ratón puede vencerla.
 func _track_stare_point(dt: float) -> void:
 	var player = get_parent()
 	var up: Vector3 = _current_up_axis
@@ -277,10 +247,6 @@ func update_camera_rotation():
 		yaw += CINEMATIC_SPIN * dt
 		camera_pivot.rotation.y = yaw
 		pitch = lerpf(pitch, CINEMATIC_PITCH, 1.0 - exp(-dt / 0.8))
-		delta_pitch = 0.0
-	if lock_point != null:
-		_track_lock_point()
-		delta_yaw = 0.0
 		delta_pitch = 0.0
 	if stare_point != null:
 		_track_stare_point(dt)
@@ -318,11 +284,8 @@ func _update_gamepad_look(delta: float) -> void:
 		return
 	var look := Input.get_vector("look_left", "look_right", "look_up", "look_down")
 	var speed := 2.5 * clampf(float(SettingsManager.value("controls/gamepad_sensitivity")), 0.2, 3.0)
-	if lock_point != null:
-		_lock_swipe -= look.x * speed * delta
-	else:
-		delta_yaw -= look.x * speed * delta
-		delta_pitch -= look.y * speed * delta * (-1.0 if bool(SettingsManager.value("controls/gamepad_invert_y")) else 1.0)
+	delta_yaw -= look.x * speed * delta
+	delta_pitch -= look.y * speed * delta * (-1.0 if bool(SettingsManager.value("controls/gamepad_invert_y")) else 1.0)
 
 func update_camera_transform():
 	var player = get_parent()
@@ -368,6 +331,10 @@ func _place_camera(player_pos: Vector3) -> void:
 	if _base_fov < 0.0:
 		_base_fov = camera.fov
 	camera.fov = _base_fov - aim_fov_drop * aim_ease * (0.55 + 0.45 * aim_zoom) - stare_fov_drop
+	camera.fov -= _impact_fov * (0.35 if first_person else 1.0)
+	var decay := exp(-18.0 * get_physics_process_delta_time())
+	_impact_fov *= decay
+	_kick *= decay
 	_shake = maxf(0.0, _shake - 0.02)
 
 	var cine := smoothstep(0.0, 1.0, _cine)
@@ -388,7 +355,7 @@ func _place_camera(player_pos: Vector3) -> void:
 			target_pos = target_pos.lerp(_cine_point + up_axis * CINEMATIC_LIFT, cine)
 			distance = lerpf(distance, CINEMATIC_DISTANCE, cine)
 		var ideal_pos = target_pos + orbit_dir * distance
-		var final_pos = adjust_for_collisions(target_pos, ideal_pos)
+		var final_pos = adjust_for_collisions(target_pos, ideal_pos + _kick)
 		if _shake > 0.0:
 			var t := Time.get_ticks_msec() * 0.001
 			final_pos += (camera_pivot.global_transform.basis.x * sin(t * 71.0) + up_axis * sin(t * 83.0 + 1.3)) * _shake * 0.12

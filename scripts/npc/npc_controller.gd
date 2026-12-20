@@ -102,6 +102,8 @@ var poise_scale: float = 1.0
 ## Zonas que reciben golpes: el cuerpo (copia de la cápsula de colisión) y la cabeza.
 var hurtboxes: Array[Hurtbox] = []
 var hit_react: HitReact
+## Entre hit_received y damaged: el primer golpe también desgasta la postura si provoca combate.
+var _incoming_hit: DamageInfo
 var is_hit: bool = false
 var _hit_timer: float = 0.0
 ## Lo que se está comiendo (feed_on: unos restos), hasta que acaba (FeedState) o se le acaba MEAL_TIME:
@@ -169,12 +171,25 @@ var _fall_top := -INF
 var _fall_up := Vector3.UP
 var _fall_grace_until := 0
 
+func _body_mask() -> int:
+	return PhysicsLayers.WORLD | PhysicsLayers.BODIES
+
+
+func _enable_body() -> void:
+	collision_layer = PhysicsLayers.BODIES
+	collision_mask = _body_mask()
+	for state in ai_controller.get_children():
+		if state is CreatureCombatState:
+			collision_layer |= PhysicsLayers.CREATURE_BODY
+			collision_mask |= PhysicsLayers.PLAYER_BODY
+			break
+
+
 func _ready() -> void:
 	safe_margin = 0.008
 	floor_max_angle = deg_to_rad(70.0)
 	floor_snap_length = 0.1
-	collision_layer = PhysicsLayers.BODIES
-	collision_mask  = PhysicsLayers.WORLD | PhysicsLayers.BODIES
+	_enable_body()
 
 	if entity_id.is_empty():
 		entity_id = "npc_%d" % get_instance_id()
@@ -338,6 +353,8 @@ func _physics_step(delta: float) -> void:
 
 	align_to_gravity(gravity_direction, delta)
 	_before_move(delta)
+	if hit_react != null:
+		velocity = hit_react.apply_recoil(velocity, delta)
 
 	if _slide_off != Vector3.ZERO:
 		velocity += _slide_off
@@ -551,6 +568,8 @@ func _back_to_meal() -> void:
 
 
 func _on_damaged(amount: float, source: Node) -> void:
+	var hit := _incoming_hit
+	_incoming_hit = null
 	if is_dead:
 		return
 	is_hit = true
@@ -576,6 +595,11 @@ func _on_damaged(amount: float, source: Node) -> void:
 		ai_controller.transition_to(provoked)
 		if not known:
 			_alert_pack(source)
+	if hit != null:
+		var combat := ai_controller.combat_state()
+		if combat != null and health_component.health > 0.0:
+			combat.receive_impact(hit)
+		_react_to_hit(hit, amount, combat)
 
 
 ## Hurtboxes del cuerpo y de la cabeza, y el respingo. Se crean aquí para que cualquier criatura
@@ -610,7 +634,7 @@ func _build_hurtboxes() -> void:
 		hit_react = HitReact.new()
 		hit_react.name = "HitReact"
 		hit_react.chain = flinch_bones
-		hit_react.max_angle = 14.0
+		hit_react.max_angle = 29.0
 		skeleton.add_child(hit_react)
 
 
@@ -852,9 +876,36 @@ func _set_hurtboxes_enabled(value: bool) -> void:
 			box.set_enabled(value)
 
 
-func _on_hit_received(info: DamageInfo, applied: float) -> void:
-	if hit_react != null and applied > 0.0:
-		hit_react.flinch(info.direction, up_direction, clampf(applied / 30.0, 0.35, 1.2))
+func _on_hit_received(info: DamageInfo, _applied: float) -> void:
+	_incoming_hit = info
+
+
+func _react_to_hit(info: DamageInfo, applied: float, combat: CreatureCombatState) -> void:
+	if hit_react == null:
+		return
+	var direction := info.direction
+	var motion := info.blade_motion.slide(up_direction)
+	if motion.length_squared() > 0.0001 and info.kind != ItemData.DamageKind.PIERCE:
+		direction = direction * 0.35 + motion.normalized() * 0.65
+	var force := clampf((applied + info.poise * 0.25) / 30.0, 0.72, 1.25)
+	var response := 1.0
+	if combat != null:
+		response = clampf(sqrt(60.0 / maxf(combat.profile.max_poise * poise_scale, 1.0)), 0.45, 1.15)
+		force *= response
+	if info.resisted and not info.broke_posture:
+		force *= 0.4
+		is_hit = false
+	elif info.broke_posture:
+		force = 1.5
+	hit_react.flinch(direction, up_direction, force, info.part == &"head")
+	if info.source is PlayerController:
+		hit_react.flash(info.point, CombatFx.HIT_STEEL if info.resisted else CombatFx.HIT_GOLD)
+	if not info.resisted or info.broke_posture:
+		var distance := clampf(0.12 + info.knockback * 0.48, 0.14, 0.6) * response
+		if info.broke_posture:
+			distance = 0.52 * response
+		hit_react.recoil(info, distance)
+		hit_react.hold_impact(0.085)
 
 
 ## Lo que está haciendo en combate, para quien pelea con él (CombatRead): lo cuenta su estado de
@@ -918,8 +969,9 @@ func activate(point: Vector3, environment: AmbientFaunaHabitat,
 	_is_dying = false
 	is_hit = false
 	_hit_timer = 0.0
-	collision_layer = PhysicsLayers.BODIES
-	collision_mask = PhysicsLayers.WORLD | PhysicsLayers.BODIES
+	if hit_react != null:
+		hit_react.reset()
+	_enable_body()
 	_set_hurtboxes_enabled(true)
 	_pack_leader = null
 	_pack.clear()
