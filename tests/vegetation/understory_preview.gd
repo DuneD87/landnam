@@ -87,6 +87,7 @@ func _build_group() -> void:
 	var source: Node = load("res://scenes/planet/planet_items/vegetation/grass/low_poly_grass.tscn").instantiate()
 	var grass: Mesh = GrassLods.build(source.get_child(0).mesh)[0]
 	var mat: ShaderMaterial = grass.surface_get_material(0).duplicate()
+	GrassLods.setup_meadow(mat)
 	grass.surface_set_material(0, mat)
 	_prepare_material(mat)
 	source.free()

@@ -12,6 +12,38 @@ const WIDTH_GROWTH := 1.55
 const WIDTH_SCALE := 0.54
 ## Hojas añadidas a LOD0: más bajas, rellenan la mata de cerca y no llegan a LOD1.
 const EXTRA_BLADES := 32
+## Tallos del primer plano. La inflorescencia concentra las secciones en el último cuarto.
+const SEED_STALKS := 4
+const STALK_T := [0.0, 0.30, 0.56, 0.74, 0.79, 0.83, 0.855, 0.90, 0.94, 1.0]
+const STALK_WIDTH := [0.28, 0.27, 0.26, 0.23, 0.72, 0.44, 0.62, 0.34, 0.39, 0.0]
+
+## Ruido de valor compartido por los colores y las ráfagas. Una celda por texel,
+## ocho esquinas interpoladas por el hardware en vez de calcular sus hashes por vértice.
+const FIELD_SIZE := 32
+static var _field: ImageTexture3D
+
+
+static func setup_meadow(material: ShaderMaterial) -> void:
+	material.set_shader_parameter("meadow_field", _meadow_field())
+	material.set_shader_parameter("use_meadow_field", true)
+
+
+static func _meadow_field() -> ImageTexture3D:
+	if _field != null:
+		return _field
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 73471
+	var slices: Array[Image] = []
+	var pixels := PackedByteArray()
+	pixels.resize(FIELD_SIZE * FIELD_SIZE)
+	for z in FIELD_SIZE:
+		for i in pixels.size():
+			pixels[i] = rng.randi() & 255
+		slices.append(Image.create_from_data(FIELD_SIZE, FIELD_SIZE, false, Image.FORMAT_R8, pixels))
+	_field = ImageTexture3D.new()
+	_field.create(Image.FORMAT_R8, FIELD_SIZE, FIELD_SIZE, FIELD_SIZE, false, slices)
+	return _field
+
 
 static func build(source: Mesh) -> Array:
 	if source == null or source.get_surface_count() != 1:
@@ -46,15 +78,15 @@ static func build(source: Mesh) -> Array:
 		# altura y el contorno de la mata. Las demás pueden doblarse y caer.
 		var seed: float = _blade_seed(index)
 		shape.bend = 0.0 if survival_level(index, shapes.size()) == 3 \
-			else lerpf(0.12, 0.89, smoothstep(0.08, 0.97, fposmod(seed * 7.13, 1.0)))
+			else lerpf(0.12, 0.76, smoothstep(0.08, 0.97, fposmod(seed * 7.13, 1.0)))
 	var material: Material = source.surface_get_material(0)
 	# La curva se calcula una vez por hoja y se muestrea igual en todos los LODs.
-	# UV: transversal / semilla. UV2: raíz->punta / marca de geometría refinada.
+	# UV: transversal / semilla. UV2: raíz->punta / 1 + altura de la hoja antes de arquearla.
 	var result: Array = []
 	for lod in 4:
 		var count: int = maxi(shapes.size() >> lod, 1)
 		var width: float = pow(WIDTH_GROWTH, lod)
-		var segments: int = [4, 3, 2, 1][lod]
+		var segments: int = [3, 3, 2, 1][lod]
 		var output_vertices := PackedVector3Array()
 		var output_normals := PackedVector3Array()
 		var output_uvs := PackedVector2Array()
@@ -64,9 +96,24 @@ static func build(source: Mesh) -> Array:
 		for blade_index in count:
 			# CUSTOM0.w: LOD de esta malla y último LOD en el que sigue la hoja.
 			var packed: float = float(lod * 4 + survival_level(blade_index, shapes.size()))
-			_append_curved_blade(shapes[blade_index], segments, width,
+			# Las hojas exclusivas del primer plano son bajas y admiten dos tramos.
+			var sections := 2 if packed == 0.0 else segments
+			if lod == 0 and packed == 3.0:
+				sections = 4
+			_append_curved_blade(shapes[blade_index], sections, width,
 				_blade_seed(blade_index), packed, output_vertices, output_normals,
 				output_uvs, output_uv2s, output_custom, output_indices)
+		if lod == 0:
+			var height := source.get_aabb().end.y - center.y
+			for i in SEED_STALKS:
+				var seed := _blade_seed(shapes.size() + i)
+				var axis := Vector3.RIGHT.rotated(Vector3.UP, TAU * (float(i) + seed * 0.6) / SEED_STALKS)
+				var root := center + axis * height * (0.15 + seed * 0.32)
+				var stalk := {"root": root, "tip": root + height * (Vector3.UP * (1.13 + 0.25 * seed)
+					+ axis * (0.08 + 0.20 * seed)), "side": Vector3.UP.cross(axis) * height * 0.087,
+					"normal": axis, "stalk": true}
+				_append_curved_blade(stalk, STALK_T.size() - 1, width, seed, 0.0,
+					output_vertices, output_normals, output_uvs, output_uv2s, output_custom, output_indices)
 		var output: Array = []
 		output.resize(Mesh.ARRAY_MAX)
 		output[Mesh.ARRAY_VERTEX] = output_vertices
@@ -89,8 +136,7 @@ static func _blade_shape(blade: Array, vertices: PackedVector3Array,
 	var side: Vector3 = vertices[blade[1]] - vertices[blade[0]]
 	side.y = 0.0
 	return {"root": (vertices[blade[0]] + vertices[blade[1]]) * 0.5,
-		"tip": vertices[blade.back()], "side": side, "normal": normals[blade[0]],
-		"original": true}
+		"tip": vertices[blade.back()], "side": side, "normal": normals[blade[0]]}
 
 
 ## Copias giradas y más bajas de hojas del asset, repartidas alrededor del centro
@@ -107,10 +153,10 @@ static func _extra_blades(shapes: Array) -> Array:
 	for k in EXTRA_BLADES:
 		var source: Dictionary = shapes[rng.randi() % shapes.size()]
 		var angle: float = rng.randf_range(-PI, PI)
-		var root: Vector3 = center + (source.root - center).rotated(Vector3.UP, angle) * rng.randf_range(0.68, 1.12)
-		var tip: Vector3 = root + (source.tip - source.root).rotated(Vector3.UP, angle) * rng.randf_range(0.38, 0.72)
+		var root: Vector3 = center + (source.root - center).rotated(Vector3.UP, angle) * rng.randf_range(1.05, 1.60)
+		var tip: Vector3 = root + (source.tip - source.root).rotated(Vector3.UP, angle) * rng.randf_range(0.40, 0.76)
 		extra.append({"root": root, "tip": tip, "side": source.side.rotated(Vector3.UP, angle),
-			"normal": source.normal.rotated(Vector3.UP, angle), "original": false})
+			"normal": source.normal.rotated(Vector3.UP, angle)})
 	return extra
 
 
@@ -189,6 +235,13 @@ static func _append_curved_blade(blade: Dictionary, segments: int, width: float,
 		out_custom: PackedFloat32Array, out_indices: PackedInt32Array) -> void:
 	var base: int = out_vertices.size()
 	var root: Vector3 = blade.root
+	# El borde siempre es horizontal. En CUSTOM0.y caben las dos coordenadas
+	# de la raíz en milímetros (12 bits cada una). El signo distingue la espiga.
+	var stalk: bool = blade.get("stalk", false)
+	var root_code := float((clampi(roundi(root.x * 1000.0) + 2048, 0, 4095) << 12)
+		| clampi(roundi(root.z * 1000.0) + 2048, 0, 4095))
+	if stalk:
+		root_code = -root_code
 	var tip: Vector3 = blade.tip
 	var height: float = tip.y - root.y
 	var side: Vector3 = blade.side
@@ -218,11 +271,14 @@ static func _append_curved_blade(blade: Dictionary, segments: int, width: float,
 	# normal cuando la punta se curva más de 90 grados respecto a esa referencia.
 	var facing: float = -1.0 if (control_a - root).cross(side).dot(reference_normal) < 0.0 else 1.0
 	for segment in segments + 1:
-		var t: float = float(segment) / float(segments)
+		var t: float = STALK_T[segment] if stalk else float(segment) / float(segments)
+		# La parte alta concentra la curvatura. Se muestrea más a menudo.
+		if not stalk:
+			t += t * (1.0 - t) * 0.24
 		var center: Vector3 = root.bezier_interpolate(control_a, control_b, tip, t)
 		# La punta usa la tangente de su último tramo: en una hoja muy doblada con pocos
 		# tramos, la tangente exacta en t = 1 queda a más de 90° de la fila anterior.
-		var tangent_t: float = t if segment < segments else (float(segments) - 0.5) / float(segments)
+		var tangent_t: float = t if segment < segments else 1.0 - 0.5 / float(segments)
 		var tangent: Vector3 = root.bezier_derivative(control_a, control_b, tip, tangent_t).normalized()
 		# Una torsión pequeña evita que todas las caras de una hoja brillen a la vez.
 		var section_side: Vector3 = side.rotated(Vector3.UP, (seed - 0.5) * 0.42 * t)
@@ -231,22 +287,24 @@ static func _append_curved_blade(blade: Dictionary, segments: int, width: float,
 			out_vertices.append(tip)
 			out_normals.append(normal)
 			out_uvs.append(Vector2(0.5, seed))
-			out_uv2s.append(Vector2(1.0, 1.0))
+			out_uv2s.append(Vector2(1.0, 1.0 + height))
 			# La punta está en el eje: el morph no la mueve.
-			out_custom.append_array(PackedFloat32Array([0.0, 0.0, 0.0, packed]))
+			out_custom.append_array(PackedFloat32Array([0.0, root_code, 0.0, packed]))
 			continue
 		# Base ancha y punta larga para que haya cobertura sin un borde de palas.
 		var profile: float = (1.0 - pow(t, 1.38)) * (0.78 + 0.49 * sin(PI * t))
 		# Un único triángulo conserva área aproximada de la cinta completa.
-		if segments == 1:
+		if stalk:
+			profile = STALK_WIDTH[segment]
+		elif segments == 1:
 			profile = 1.02
 		for edge in 2:
 			var offset: Vector3 = section_side * (float(edge) - 0.5) * blade_width * width * profile
 			out_vertices.append(center + offset)
 			out_normals.append(normal)
 			out_uvs.append(Vector2(float(edge), seed))
-			out_uv2s.append(Vector2(t, 1.0))
-			out_custom.append_array(PackedFloat32Array([offset.x, offset.y, offset.z, packed]))
+			out_uv2s.append(Vector2(t, 1.0 + height))
+			out_custom.append_array(PackedFloat32Array([offset.x, root_code, offset.z, packed]))
 	for segment in segments:
 		var a: int = base + segment * 2
 		_append_triangle(a, a + 1, a + 2, out_vertices, out_normals, out_indices)

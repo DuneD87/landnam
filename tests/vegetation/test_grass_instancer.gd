@@ -16,6 +16,8 @@ func _run() -> void:
 	planet.radius = 30000.0
 	# Con el clima real: la hierba de la jungla solo se registra si hay regiones.
 	planet.climate = ClimateField.new(config.data.climate_settings, planet.radius)
+	_check_meadow(planet, vegetation)
+	_check_wind(planet)
 	var items: int = 0
 	var cfg: Dictionary = {}
 	var bands_by_scene := {}
@@ -35,12 +37,14 @@ func _run() -> void:
 			var band = planet.voxel_instancer.library.get_item(id)
 			bands_by_scene[item.scene][band.lod_index] = id
 		items += 1
+	_check_contact(planet)
 	await _check_generator_cache(vegetation)
 	Settings.set_value("graphics/grass_distance", distance_setting)
 	_check(bands_by_scene.size() == 5, "Cinco variantes de hierba (con la alta de la jungla)")
 	_check(planet._next_library_id == 15, "Registradas las 15 bandas")
 	_check(planet.item_transparent_materials.size() == 15, "Cada banda recibe luz y viento")
 	var morph_end: Array = cfg.lod_morph_end_m
+	var field: ImageTexture3D
 	for id in planet._next_library_id:
 		var item = planet.voxel_instancer.library.get_item(id)
 		var material: ShaderMaterial = null
@@ -51,6 +55,10 @@ func _run() -> void:
 					material = item.get_mesh(lod).surface_get_material(0)
 				_check(item.get_mesh(lod).surface_get_material(0) == material, "Material compartido dentro de la banda")
 		_check(material.shader.resource_path.ends_with("grass_wind.gdshader"), "Todas las bandas usan el shader del modelo")
+		if field == null:
+			field = material.get_shader_parameter("meadow_field")
+		_check(material.get_shader_parameter("use_meadow_field") and field != null
+			and material.get_shader_parameter("meadow_field") == field, "Mismo campo de viento en todas las bandas")
 		_check(material.get_shader_parameter("lod_morph_enabled") == true, "Morph de LOD activo")
 		_check(item.scene == null, "No se crean nodos ni colisiones por mata")
 		_check(item.cast_shadow == RenderingServer.SHADOW_CASTING_SETTING_OFF, "Sombras desactivadas como en LOD0")
@@ -80,6 +88,79 @@ func _run() -> void:
 	await get_tree().process_frame
 	print("GRASS INSTANCER TESTS: %d failures" % _failures)
 	get_tree().quit(1 if _failures else 0)
+
+
+## Pradera costera a 38,7°: la máscara de bosque termina antes de que empiece la taiga.
+## Sin el relieve horneado la superficie de prueba es la esfera de radio 30000.
+func _check_meadow(planet: Planet, vegetation: Dictionary) -> void:
+	var surface := planet.radius + 3.0
+	var meadow := Vector3(-3482, 18738, -23146).normalized() * surface
+	var graphs: Array = vegetation.hemisphere_graph_function
+	for name in ["grass_generator_green", "grass_far_generator_green", "tree_generator_green"]:
+		var cfg: Dictionary = vegetation.generators.filter(func(g): return g.name == name)[0]
+		var generator := planet._build_generator(cfg, graphs)
+		var mask := PlanetRelief._wrap(generator.noise_graph)
+		_check(mask.compile().get("success", false), "Compila la máscara de " + name)
+		if name == "tree_generator_green":
+			_check(not _has_patch(mask, meadow), "La pradera no amplía el bosque")
+			continue
+		_check(generator.min_height > planet.radius - 30.0 and generator.min_height_falloff > 0.0
+			and generator.min_height + generator.min_height_falloff <= planet.radius - 17.0,
+			name + " pasa gradualmente de la playa a la pradera baja")
+		_check(_has_patch(mask, meadow) and _has_patch(mask, meadow.bounce(Vector3.UP)),
+			name + " llega a las praderas templadas de ambos hemisferios")
+		_check(not _has_patch(mask, Vector3.RIGHT * surface) and not _has_patch(mask, Vector3.UP * surface),
+			name + " respeta el desierto y el casquete polar")
+
+
+func _has_patch(mask: VoxelGeneratorGraph, center: Vector3) -> bool:
+	var buf := VoxelBuffer.new()
+	buf.set_channel_depth(VoxelBuffer.CHANNEL_SDF, VoxelBuffer.DEPTH_32_BIT)
+	buf.create(32, 1, 1)
+	mask.generate_block(buf, Vector3i(center.round()) - Vector3i(16, 0, 0), 0)
+	for x in 32:
+		if buf.get_voxel_f(x, 0, 0, VoxelBuffer.CHANNEL_SDF) > 0.0:
+			return true
+	return false
+
+
+func _check_wind(planet: Planet) -> void:
+	planet.wind_direction = Vector3.RIGHT
+	planet.wind_speed_mps = 8.0
+	planet._move_grass_wind(0.25, Vector3.UP)
+	var first := planet._grass_wind_offset
+	_check(first.x > 0.0 and first.y == 0.0 and first.z == 0.0, "La ráfaga viaja a favor del viento")
+	planet.wind_direction = Vector3.BACK
+	planet.weather_wind_speed_multiplier = 2.0
+	planet._move_grass_wind(0.25, Vector3.UP)
+	var turned := planet._grass_wind_offset
+	_check(turned.x == first.x and turned.z > first.x and turned.z < 7.0 * 0.25,
+		"El giro conserva el recorrido y la ráfaga acelera con un límite")
+	planet._move_grass_wind(0.25, Vector3.BACK)
+	_check(planet._grass_wind_offset == turned, "El viento radial no arrastra la hierba")
+	planet.weather_wind_speed_multiplier = 1.0
+	planet.wind_direction = Vector3.LEFT
+	planet._move_grass_wind(0.5, Vector3.UP)
+	_check(is_equal_approx(planet._grass_wind_offset.x, Planet.GRASS_WIND_PERIOD - first.x),
+		"El campo se envuelve por periodos completos incluso a contraviento")
+
+
+func _check_contact(planet: Planet) -> void:
+	var start := Vector3(30000, 0, 0)
+	planet.update_grass_contact(0.1, start)
+	_check(planet._grass_trail_end == start, "Al aparecer no hay estela")
+	var foot := start + Vector3.FORWARD * 4.0
+	planet.update_grass_contact(0.1, foot)
+	var behind := planet._grass_trail_end
+	_check(behind.z > foot.z and behind.distance_to(foot) <= 2.201, "La estela queda detrás y tiene límite")
+	planet.update_grass_contact(0.5, foot)
+	_check(planet._grass_trail_end.distance_to(foot) < behind.distance_to(foot) * 0.25,
+		"La hierba se levanta al parar")
+	var jump := start + 40.0 * Vector3.RIGHT
+	planet.update_grass_contact(0.1, jump)
+	_check(planet._grass_trail_end == jump, "Un teletransporte no barre la pradera")
+	planet.update_grass_contact(0.1, Vector3.INF)
+	_check(not planet._grass_trail_end.is_finite(), "El vuelo libre borra la estela")
 
 
 func _check_generator_cache(vegetation: Dictionary) -> void:
@@ -125,6 +206,13 @@ func _test_ratio_assignment() -> void:
 func _check_band_slots(planet: Planet, item, material: ShaderMaterial, morph_end: Array) -> void:
 	var view: float = planet._get_lod_view_distance(item.lod_index)
 	var reach: float = float(planet._instancer_block_size(item.lod_index)) * 0.866
+	if "mesh_lod_range_from_bounds" in item:
+		view = item.mesh_lod_range_from_bounds
+		reach = 0.0
+		_check(view >= float(material.get_shader_parameter("fade_end")), "La caja cubre el fundido de salida")
+		if item.lod_index < 2:
+			_check(_mesh_lod(item.get_mesh(3)) > _mesh_lod(item.get_mesh(0)),
+				"Se retiran las hojas ocultas de la banda %d" % item.lod_index)
 	var previous_ratio: float = 0.0
 	for slot in 4:
 		var ratio: float = item.get("mesh_lod%d_distance_ratio" % slot)

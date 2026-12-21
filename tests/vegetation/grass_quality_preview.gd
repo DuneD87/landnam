@@ -49,6 +49,8 @@ func _ready() -> void:
 		var material: ShaderMaterial = mesh.surface_get_material(0).duplicate()
 		if _baseline:
 			material.shader = load("res://build/grass_quality/opus/grass.gdshader")
+		else:
+			GrassLods.setup_meadow(material)
 		material.set_shader_parameter("planet_position", Vector3(0, -30000, 0))
 		material.set_shader_parameter("wind_speed", 0.0)
 		material.set_shader_parameter("fade_start", 0.0)

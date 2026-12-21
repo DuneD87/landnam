@@ -31,6 +31,11 @@ uniform float blade_variation : hint_range(0.0, 0.5) = 0.09;
 // escalas (meadow_scale y ~0,3 de ella). Deciden el tono fresco o cálido de cada
 // mata, su valor y zonas más secas, de forma continua y sin repetirse por bloque.
 uniform float meadow_scale = 26.0;
+uniform bool use_meadow_field = false;
+uniform sampler3D meadow_field : repeat_enable, filter_linear;
+global uniform vec3 grass_wind_offset;
+global uniform vec3 grass_foot;
+global uniform vec4 grass_trail;
 uniform float meadow_value : hint_range(0.0, 0.6) = 0.3;
 uniform float dry_patch_amount : hint_range(0.0, 1.0) = 0.5;
 uniform float dry_patch_threshold : hint_range(0.0, 1.0) = 0.56;
@@ -78,7 +83,7 @@ uniform bool fade_width_only = false;
 // Morph de LOD por mata. Las hojas que no existen en el siguiente LOD se estrechan
 // hasta desaparecer y las supervivientes se ensanchan, así que el instancer puede
 // cambiar la malla de un bloque (por su centro) sin salto visible. Requiere mallas
-// con CUSTOM0: xyz = borde respecto al eje de la hoja, w = 4 * LOD de la malla +
+// con CUSTOM0: xz = borde, y = raíz codificada (sotobosque usa xyz para el borde), w = 4 * LOD +
 // último LOD en el que sigue la hoja. Sin esos datos no desplaza nada.
 uniform bool lod_morph_enabled = false;
 uniform vec3 lod_morph_start = vec3(10.0, 24.0, 46.0);
@@ -149,11 +154,16 @@ float grass_cell(ivec3 c) {
     return grass_rand(grass_hash(uint(c.x) * 73856093u ^ uint(c.y) * 19349663u ^ uint(c.z) * 83492791u));
 }
 
-// Ruido de valor 3D suavizado: ocho esquinas con hash entero.
+// Filtrado trilineal del volumen compartido. Las plantas sin volumen
+// (sotobosque y cultivos) siguen calculando las ocho esquinas por hash.
 float grass_value_noise(vec3 p) {
     vec3 cell = floor(p);
     vec3 f = p - cell;
     vec3 u = f * f * (3.0 - 2.0 * f);
+    if (use_meadow_field) {
+        // El centro de cada texel coincide con un punto de la rejilla.
+        return textureLod(meadow_field, (cell + u + 0.5) / 32.0, 0.0).r;
+    }
     ivec3 c = ivec3(cell);
     float x00 = mix(grass_cell(c), grass_cell(c + ivec3(1, 0, 0)), u.x);
     float x10 = mix(grass_cell(c + ivec3(0, 1, 0)), grass_cell(c + ivec3(1, 1, 0)), u.x);
@@ -243,7 +253,8 @@ void vertex() {
             float dry = clamp(meadow.x * (1.15 - 0.3 * fract(blade_seed * 5.13)), 0.0, 1.0);
             v_season = vec2(dry, meadow.y);
             instance_dryness *= 1.0 - meadow.y;
-            VERTEX.y *= growth * (1.0 - winter_flatten * smoothstep(0.6, 1.0, meadow.x));
+            growth *= 1.0 - winter_flatten * smoothstep(0.6, 1.0, meadow.x);
+            VERTEX.y *= growth;
         } else if (season_kind > 0) {
             if (COLOR.a < 0.625) {
                 // Flor: se abre y se cierra en su ventana, cada mata a su ritmo.
@@ -265,9 +276,21 @@ void vertex() {
         normal_softening = mix(near_normal_strength, max(near_normal_strength, distant_normal_strength), distant);
         // Acerca las puntas al tono del suelo antes de que desaparezca la última banda.
         distant_ground_mix = meadow_blade ? distant * distant * ground_tint_amount : 0.0;
+        vec3 edge_offset = CUSTOM0.xyz;
+        if (use_meadow_field) {
+            edge_offset.y = 0.0;
+            bool stalk = CUSTOM0.y < 0.0;
+            // Rodales de espigas entre las hojas cálidas. Se cierran en invierno.
+            if (stalk) {
+                float ripe = patch * 0.42 + detail * 0.18 + instance_seed * 0.40;
+                season_width *= smoothstep(0.42, 0.59, ripe + (UV.y - 0.5) * 0.26)
+                    * (1.0 - smoothstep(0.65, 1.0, v_season.x));
+            }
+            COLOR.r = stalk ? smoothstep(0.73, 0.80, height_factor) : 0.0;
+        }
         if (lod_morph_enabled) {
             float widen = pow(lod_width_growth, level - mesh_lod);
-            float half_width = length(CUSTOM0.xyz) * length(MODEL_MATRIX[0].xyz) * widen;
+            float half_width = length(edge_offset) * length(MODEL_MATRIX[0].xyz) * widen;
             // La anchura mínima depende de la proyección del jugador, que el pase de
             // sombras no tiene: allí la hoja conserva su anchura de morph.
             float pixel_gain = 1.0;
@@ -276,9 +299,9 @@ void vertex() {
                 pixel_gain = clamp(min_half_width_pixels * metres_per_pixel / max(half_width, 0.00001),
                     1.0, max_pixel_widening);
             }
-            VERTEX += CUSTOM0.xyz * (presence * widen * pixel_gain * season_width - 1.0);
+            VERTEX += edge_offset * (presence * widen * pixel_gain * season_width - 1.0);
         } else {
-            VERTEX += CUSTOM0.xyz * (width_fade * season_width - 1.0);
+            VERTEX += edge_offset * (width_fade * season_width - 1.0);
         }
         VERTEX *= visibility;
         // Medio enterrada en la nieve. También en el pase de sombras: si no, la sombra sería la de la
@@ -291,34 +314,96 @@ void vertex() {
         v_blood = IN_SHADOW_PASS ? vec2(0.0) : blood_amount(world_vertex);
 
         vec3 wt = wind_direction - up * dot(wind_direction, up);
-        wt /= max(length(wt), 0.0001);
-        float phase = dot(relative_base, wt) * gust_scale - wind_time() * wind_speed * gust_speed;
-        // Las ráfagas atraviesan la pradera con un frente irregular. Las hojas
-        // pequeñas acompañan menos el viento y conservan la raíz en su sitio.
-        if (meadow_blade) {
-            phase += (detail - 0.5) * 1.15 + (instance_seed - 0.5) * 0.4;
-        }
-        float gust = sin(phase) * 0.75 + sin(phase * 0.43 + 1.7) * 0.25;
-        float flutter = sin(TIME * flutter_speed + instance_seed * TAU + UV.y * 3.0) * flutter_amount;
-        float mask = pow(height_factor, bend_curve) * visibility;
-        float instance_height = length(MODEL_MATRIX[1].xyz) * grass_height * growth;
-        float strength = wind_speed * wind_gain;
-        float sway = (gust + flutter * height_factor) * wind_amplitude * strength * mask * instance_height;
-        wind_shade = gust * mask * clamp(strength * wind_amplitude * 3.0, 0.0, 1.0);
-        vec3 world_offset = wt * sway - up * (sway * sway * 0.5 / max(instance_height, 0.001));
-        // Solo transformar el vector: reconstruir posiciones de 45 km pierde precisión.
-        // La base de la instancia es ortogonal con escala, así que su inversa es la
-        // traspuesta dividida por la escala² de cada eje (inverse() era mucho más caro).
-        vec3 local_offset = vec3(
-            dot(MODEL_MATRIX[0].xyz, world_offset) / dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz),
-            dot(MODEL_MATRIX[1].xyz, world_offset) / dot(MODEL_MATRIX[1].xyz, MODEL_MATRIX[1].xyz),
-            dot(MODEL_MATRIX[2].xyz, world_offset) / dot(MODEL_MATRIX[2].xyz, MODEL_MATRIX[2].xyz));
-        VERTEX += local_offset;
-        // Aproximación de la normal deformada; sigue la flexión de la cinta.
-        vec3 derivative = local_offset * bend_curve / max(height_factor * grass_height, 0.08);
-        NORMAL = normalize(NORMAL - vec3(0.0, 1.0, 0.0) * dot(derivative, NORMAL) / max(1.0 + derivative.y, 0.25));
+        if (use_meadow_field) {
+            // El mismo pie en todos los tramos y LOD. La raíz también fija
+            // el punto de giro de las hojas que ya nacen inclinadas.
+            int code = int(abs(CUSTOM0.y));
+            vec2 root = (vec2(float(code >> 12), float(code & 4095)) - 2048.0) * 0.001;
+            float t = height_factor;
+            vec3 root_world = MODEL_MATRIX[0].xyz * root.x + MODEL_MATRIX[2].xyz * root.y;
+            float speed = length(wt);
+            vec3 tangent = wt / max(speed, 0.0001);
+            float strength = wind_speed * wind_gain * wind_amplitude * speed / max(length(wind_direction), 0.0001);
 
-        vertex_position_global = world_vertex + world_offset;
+            // El extremo flexible responde al aire que pasó hace un instante.
+            // Las hojas altas y las espigas arrastran un poco más la punta.
+            float lag = (0.38 + 0.54 * t) * (0.32 + 0.80 * (UV2.y - 1.0));
+            vec3 air = relative_base - grass_wind_offset + root_world + tangent * lag;
+            float wave = grass_value_noise(air * 0.125);
+            float ripple = grass_value_noise(air * 0.5) - 0.5;
+            float gust = smoothstep(0.31, 0.74, wave + 0.22 * ripple);
+            float flutter = sin(TIME * flutter_speed * (2.1 + 0.5 * UV.y) + instance_seed * TAU - t * 1.8)
+                * flutter_amount * t * (1.0 - smoothstep(8.0, 28.0, camera_distance));
+            vec2 dir = vec2(dot(wt, MODEL_MATRIX[0].xyz), dot(wt, MODEL_MATRIX[2].xyz));
+            dir += vec2(-dir.y, dir.x) * (ripple * 0.48 + flutter);
+            dir *= inversesqrt(max(dot(dir, dir), 0.000001));
+            float drive = strength * (0.23 + gust * 1.60 + flutter + 0.18 * ripple)
+                * (0.77 + 0.36 * UV.y);
+            // Solo las matas junto al personaje proyectan cada raíz sobre la
+            // estela. La presión cede hacia atrás y se suma al viento en calma.
+            vec3 delta = relative_base - grass_foot;
+            if (grass_trail.w > 0.0 && dot(delta, delta) < 25.0) {
+                delta += root_world;
+                float back = clamp(dot(delta, grass_trail.xyz) * grass_trail.w, 0.0, 1.0);
+                vec3 away = delta - grass_trail.xyz * back;
+                float pressure = (1.0 - smoothstep(0.025, 0.74, dot(away, away)))
+                    * (1.0 - 0.86 * back * back);
+                vec2 push = vec2(dot(away, MODEL_MATRIX[0].xyz), dot(away, MODEL_MATRIX[2].xyz));
+                push *= inversesqrt(max(dot(push, push), 0.0001));
+                vec2 force = mix(dir * drive, push * 2.8, pressure);
+                drive = length(force);
+                dir = force / max(drive, 0.0001);
+            }
+            // Rotación progresiva en torno a la raíz. Al incluir la inclinación
+            // original, una hoja ya tumbada no se estira al llegar la ráfaga.
+            float q = t * (1.32 - 0.32 * t) * drive * inversesqrt(1.0 + 1.24 * drive * drive);
+            float q2 = q * q;
+            float sn = q * (1.0 - q2 / 6.0);
+            float drop = q2 * (0.5 - q2 / 24.0);
+            float lean = dot(VERTEX.xz - root * visibility, dir);
+            float rise = max(VERTEX.y, 0.0);
+            VERTEX.xz += dir * (rise * sn - lean * drop);
+            VERTEX.y -= min(rise * 0.85, rise * drop + lean * sn);
+            // En el último tercio la curvatura cede. La normal lo acompaña.
+            float tip_relief = 0.31 * t * q;
+            float c = 1.0 - 2.0 * sn * sn;
+            float s = 2.0 * sn * (1.0 - drop);
+            c += s * tip_relief;
+            s -= c * tip_relief;
+            float facing = dot(dir, NORMAL.xz);
+            NORMAL.xz += dir * (facing * (c - 1.0) + NORMAL.y * s);
+            NORMAL.y = NORMAL.y * c - facing * s;
+            wind_shade = gust * t * min(3.0 * strength, 1.0);
+            vertex_position_global = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+        } else {
+            wt /= max(length(wt), 0.0001);
+            float phase = dot(relative_base, wt) * gust_scale - wind_time() * wind_speed * gust_speed;
+            // Materiales sin las cintas de GrassGeometryLods.
+            if (meadow_blade) {
+                phase += (detail - 0.5) * 1.15 + (instance_seed - 0.5) * 0.4;
+            }
+            float gust = sin(phase) * 0.75 + sin(phase * 0.43 + 1.7) * 0.25;
+            float flutter = sin(TIME * flutter_speed + instance_seed * TAU + UV.y * 3.0) * flutter_amount;
+            float mask = pow(height_factor, bend_curve) * visibility;
+            float instance_height = length(MODEL_MATRIX[1].xyz) * grass_height * growth;
+            float strength = wind_speed * wind_gain;
+            float sway = (gust + flutter * height_factor) * wind_amplitude * strength * mask * instance_height;
+            wind_shade = gust * mask * clamp(strength * wind_amplitude * 3.0, 0.0, 1.0);
+            vec3 world_offset = wt * sway - up * (sway * sway * 0.5 / max(instance_height, 0.001));
+            // Solo transformar el vector: reconstruir posiciones de 45 km pierde precisión.
+            // La base de la instancia es ortogonal con escala, así que su inversa es la
+            // traspuesta dividida por la escala² de cada eje (inverse() era mucho más caro).
+            vec3 local_offset = vec3(
+                dot(MODEL_MATRIX[0].xyz, world_offset) / dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz),
+                dot(MODEL_MATRIX[1].xyz, world_offset) / dot(MODEL_MATRIX[1].xyz, MODEL_MATRIX[1].xyz),
+                dot(MODEL_MATRIX[2].xyz, world_offset) / dot(MODEL_MATRIX[2].xyz, MODEL_MATRIX[2].xyz));
+            VERTEX += local_offset;
+            // Aproximación de la normal deformada; sigue la flexión de la cinta.
+            vec3 derivative = local_offset * bend_curve / max(height_factor * grass_height, 0.08);
+            NORMAL = normalize(NORMAL - vec3(0.0, 1.0, 0.0) * dot(derivative, NORMAL) / max(1.0 + derivative.y, 0.25));
+
+            vertex_position_global = world_vertex + world_offset;
+        }
         planet_normal = normalize(vertex_position_global - planet_position);
         // En las calles de las villas y las calzadas hechas al menos a medias no brota (como en las
         // sendas): la mata se encoge a su pie. En el borde, que el terreno pinta con ruido, se deja algo.
@@ -345,8 +430,24 @@ void fragment() {
     if (!use_vertex_color) {
         albedo = season_meadow_color(mix(albedo, ground_tint.rgb, distant_ground_mix), v_season);
     }
-    albedo = mix(albedo, albedo * vec3(1.22, 1.2, 1.05) + vec3(0.012, 0.014, 0.004),
-        clamp(wind_shade, 0.0, 1.0) * wind_sheen);
+    if (use_meadow_field) {
+        // Nervio central y pliegue a dos tonos. La transición se apaga
+        // antes de que el nervio mida menos que un píxel.
+        float fold = UV.x - 0.5;
+        float close_up = 1.0 - smoothstep(0.055, 0.22, fwidth(fold));
+        float vein = 1.0 - smoothstep(0.0, 0.12, abs(fold));
+        albedo *= mix(vec3(0.72, 0.90, 0.91), vec3(0.88, 0.96, 0.96), gradient);
+        albedo *= 1.0 + close_up * (0.16 * vein + 0.22 * fold);
+        // Las glumas alternan a ambos lados de la espiga.
+        float grain = fract(height_factor * 21.0 + abs(fold) * 0.68 + step(0.0, fold) * 0.5);
+        vec3 straw = mix(vec3(0.31, 0.19, 0.055), vec3(0.86, 0.72, 0.36),
+            blade * 0.44 + 0.56 * smoothstep(0.76, 1.0, height_factor));
+        albedo = mix(albedo, straw * (1.0 + close_up * (grain - 0.5) * 0.50), COLOR.r);
+        albedo += (albedo * vec3(1.35, 1.08, 0.90) + vec3(0.22, 0.24, 0.17)) * (wind_shade * wind_sheen);
+    } else {
+        albedo = mix(albedo, albedo * vec3(1.22, 1.2, 1.05) + vec3(0.012, 0.014, 0.004),
+            clamp(wind_shade, 0.0, 1.0) * wind_sheen);
+    }
     float root = 1.0 - smoothstep(0.0, base_occlusion_height, height_factor);
     albedo = mix(albedo, ground_tint.rgb, root * ground_tint_amount);
     float luma = dot(albedo, vec3(0.2126, 0.7152, 0.0722));

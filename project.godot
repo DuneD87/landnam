@@ -497,6 +497,18 @@ wind_clock={
 "type": "float",
 "value": 0.0
 }
+grass_foot={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+grass_trail={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+grass_wind_offset={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
 rain_intensity={
 "type": "float",
 "value": 0.0

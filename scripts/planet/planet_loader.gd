@@ -905,11 +905,14 @@ func post_restore() -> void:
 		cthulhu_director.restore_save_data(_pending_abyss_data)
 	_pending_abyss_data = {}
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if planet != null:
 		planet.sun_dir = sun_dir
 		var _t0 := Time.get_ticks_usec()
 		planet._update_planet()
+		var player := players[0] as PlayerController if not players.is_empty() else null
+		var walking := is_instance_valid(player) and player.is_visible_in_tree() and not player.free_flight_enabled
+		planet.update_grass_contact(delta, player.global_position - planet.planet_position if walking else Vector3.INF)
 		DebugStats.report_cost(&"planeta:materiales", Time.get_ticks_usec() - _t0)
 		if planet.has_water:
 			water_sphere.sun_dir = sun_dir

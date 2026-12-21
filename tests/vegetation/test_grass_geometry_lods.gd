@@ -27,6 +27,8 @@ func _run() -> void:
 		print("BUILD ", scene_name, " ", (Time.get_ticks_usec() - started) / 1000.0, " ms")
 		_check(lods[0].surface_get_arrays(0)[Mesh.ARRAY_VERTEX] != original[Mesh.ARRAY_VERTEX], "LOD0 reconstruye las cintas curvas")
 		var previous_count: int = 1000000
+		var blade_heights := {}
+		var roots := {}
 		for level in 4:
 			var arrays: Array = lods[level].surface_get_arrays(0)
 			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
@@ -34,9 +36,33 @@ func _run() -> void:
 			var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 			var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
 			var uv2s: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
+			var custom: PackedFloat32Array = arrays[Mesh.ARRAY_CUSTOM0]
+			var max_leaf := -INF
+			var stalks := {}
 			_check(uv2s.size() == vertices.size(), "Cada vértice tiene altura de hoja")
-			for uv in uv2s:
-				_check_once(uv.x >= 0.0 and uv.x <= 1.0 and uv.y == 1.0, "Altura y marca de geometría válidas")
+			for i in uv2s.size():
+				var uv := uv2s[i]
+				_check_once(uv.x >= 0.0 and uv.x <= 1.0 and uv.y > 1.0, "Recorrido y altura de hoja válidos")
+				var seed := uvs[i].y
+				var code := int(custom[4 * i + 1])
+				if code < 0:
+					stalks[seed] = true
+				else:
+					max_leaf = maxf(max_leaf, vertices[i].y)
+				if not roots.has(seed):
+					roots[seed] = code
+				_check_once(roots[seed] == code, "Toda la hoja conserva la raíz en cada LOD")
+				if uv.x == 0.0:
+					var root := Vector2((absi(code) >> 12) - 2048, (absi(code) & 4095) - 2048) * 0.001
+					var center := Vector2(vertices[i].x - custom[4 * i], vertices[i].z - custom[4 * i + 2])
+					_check_once(root.distance_to(center) < 0.0008, "Anclaje de la raíz con precisión milimétrica")
+				if not blade_heights.has(seed):
+					blade_heights[seed] = uv.y
+				_check_once(uv.y == blade_heights[seed], "La flexión usa la misma altura en toda la hoja y sus LODs")
+			_check(stalks.size() == (GrassLods.SEED_STALKS if level == 0 else 0), "Espigas solo en primer plano")
+			if level == 0:
+				_check(lods[0].get_aabb().end.y > max_leaf, "Las espigas sobresalen de las hojas")
+				_check(vertices.size() <= 736 and indices.size() <= 544 * 3, "Presupuesto de la mata cercana")
 			_check(indices.size() > 0 and indices.size() < previous_count, "LOD%d reduce triángulos" % level)
 			_check(normals.size() == vertices.size(), "Todas las hojas conservan normales")
 			_check(uvs.size() == vertices.size(), "Todas las hojas llevan UV horneada en LOD%d" % level)
@@ -53,7 +79,7 @@ func _run() -> void:
 				seeds[snappedf(uv.y, 0.0001)] = true
 			_check(min_u < 0.02 and max_u > 0.98, "La U cubre el ancho de la hoja en LOD%d" % level)
 			# Una semilla distinta por hoja: es lo que descorrelaciona su color.
-			_check(seeds.size() == maxi(TOTAL_BLADES >> level, 1),
+			_check(seeds.size() == maxi(TOTAL_BLADES >> level, 1) + stalks.size(),
 				"Una semilla por hoja en LOD%d (%d)" % [level, seeds.size()])
 			# Las hojas de silueta (las de LOD3) conservan la punta del asset: el refinado
 			# no cambia la altura ni el contorno exterior. Las demás pueden arquearse.
@@ -64,7 +90,7 @@ func _run() -> void:
 							"Las puntas de silueta conservan las posiciones del modelo")
 			_check_morph_data(lods[level], level, vertices, uv2s)
 			_check(lods[level].surface_get_material(0) == material, "Se mantiene el material y el viento del modelo")
-			_check(absf(lods[level].get_aabb().end.y - source.get_aabb().end.y) < 0.002, "Se conserva la altura de la mata")
+			_check(absf(max_leaf - source.get_aabb().end.y) < 0.002, "Se conserva la altura de la mata")
 			var valid: bool = true
 			for index in indices:
 				valid = valid and index >= 0 and index < vertices.size()
@@ -161,9 +187,12 @@ func _check_morph_data(mesh: ArrayMesh, level: int, vertices: PackedVector3Array
 		var packed: int = int(custom[index * 4 + 3])
 		_check_once(packed >> 2 == level, "El morph conoce el LOD de su malla")
 		_check_once((packed & 3) >= level, "Cada hoja sigue al menos en su propio LOD")
-		var offset := Vector3(custom[index * 4], custom[index * 4 + 1], custom[index * 4 + 2])
+		var offset := Vector2(custom[index * 4], custom[index * 4 + 2])
 		if uv2s[index].x == 1.0:
 			_check_once(offset.is_zero_approx(), "La punta no se mueve en el morph")
+		if custom[index * 4 + 1] < 0.0:
+			_check_once(packed == 0, "Las espigas se retiran en el primer morph")
+			continue
 		var seed: float = snappedf(uvs[index].y, 0.0001)
 		if not seeds.has(seed):
 			seeds[seed] = true

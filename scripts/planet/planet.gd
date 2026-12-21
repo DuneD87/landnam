@@ -36,6 +36,10 @@ var _last_wind_gain := -1.0
 ## Reloj del viento de la hierba (ver _advance_wind_clock) y el instante de su último avance.
 var _wind_clock := 0.0
 var _wind_clock_usec := 0
+var _grass_wind_offset := Vector3.ZERO
+var _grass_trail_end := Vector3.INF
+## Periodo del campo mayor (8 m por celda). El campo fino se repite cuatro veces.
+const GRASS_WIND_PERIOD := 8.0 * GrassGeometryLods.FIELD_SIZE
 ## Vuelta del reloj, como el rollover de TIME: el salto de fase es el mismo una vez por hora.
 const WIND_CLOCK_WRAP := 3600.0
 ## Materiales de la vegetación cuyo shader declara light_direction (ver _update_planet).
@@ -144,6 +148,8 @@ func _build_generator(generator_config: Dictionary, graph_functions: Array, lod_
 		generator.max_height = radius + generator_config.max_height
 	if generator_config.has("min_height"):
 		generator.min_height = radius + generator_config.min_height
+	if generator_config.has("min_height_falloff"):
+		generator.min_height_falloff = float(generator_config.min_height_falloff)
 	if generator_config.has("max_slope_degrees"):
 		generator.max_slope_degrees = generator_config.max_slope_degrees
 	if generator_config.has("vertical_alignment"):
@@ -238,6 +244,14 @@ func _build_density_graph(generator_config: Dictionary, graph_functions: Array, 
 		for graph_func in graph_functions:
 			if graph_func.name == generator_config.noise_graph:
 				noise_graph = _load_vegetation_graph(graph_func.path)
+	# Donde termina el bosque queda pradera hasta el límite de frío. Solo la hierba
+	# abre esa parte de la máscara, antes de filtrar cuevas, ríos, manchas y clima.
+	# El grafo verde mide la latitud con abs(sin(y / radio)).
+	if noise_graph != null and generator_config.has("meadow_from_latitude"):
+		if noise_graph.resource_path != "":
+			noise_graph = noise_graph.duplicate_deep(Resource.DEEP_DUPLICATE_ALL)
+		var latitude := deg_to_rad(float(generator_config.meadow_from_latitude))
+		_set_graph_value([noise_graph], "open_meadow", "threshold", sin(sin(latitude)))
 	# Banda de roca encima de un grafo de cueva (cave_gem_field: nodos cave_depth_lo/hi), en metros:
 	# "cave_depth": {"min": 35, "max": 200, "soft": 3}. Es el mismo relieve sin tallar que mide
 	# UndergroundDepth, así que casa con la oscuridad de las cuevas y con los espectros (WraithDirector).
@@ -1018,12 +1032,10 @@ func _tree_band_meshes(meshes: Array, fade: Dictionary, wind_speed: float) -> Ar
 ## banda 2 genera matas a 5 m aunque solo se vean a partir de 64 m. Cada banda recibe
 ## su propio material para entrar cuando sale la anterior, sin duplicar densidad, y
 ## los bloques más allá de su último relevo no se dibujan.
-## Por defecto cada banda repite en los cuatro slots la malla del nivel que se ve
-## cuando la banda ya ha entrado del todo. El morph del shader simplifica más allá (una
-## malla más detallada imita las siguientes). Cambiar la malla de un bloque es muy caro
-## en este motor: al volar a 20 m/s los cambios de LOD de hierba y sotobosque costaban
-## ~9 ms por fotograma en el VoxelInstancer (de 110 a 50 fps); con una malla por banda
-## no hay cambios y la GPU paga menos de 1 ms más quieta.
+## Las bandas empiezan en la malla que corresponde al final de su entrada.
+## Con distancia a la caja, las de hierba y la de arbustos de alcance largo
+## retiran la geometría sobrante después del morph. En los demás casos se
+## conserva una sola malla por banda para evitar cambios de bloque costosos.
 func _build_grass_band(lods: Array, cfg: Dictionary, lod_index: int, wind_speed: float,
 		width_growth: float) -> Dictionary:
 	var material: ShaderMaterial = lods[0].surface_get_material(0).duplicate()
@@ -1043,6 +1055,7 @@ func _build_grass_band(lods: Array, cfg: Dictionary, lod_index: int, wind_speed:
 		material.set_shader_parameter("lod_morph_end", Vector3(morph_end[0], morph_end[1], morph_end[2]))
 	if width_growth > 0.0:
 		material.set_shader_parameter("lod_width_growth", width_growth)
+		GrassGeometryLods.setup_meadow(material)
 	# Cada material decide su suavizado de normales; no imponer el de la hierba
 	# a las hojas y ramas del sotobosque. El shader conserva 0.25 por defecto.
 	item_transparent_materials.append({"shader": material, "wind_speed": wind_speed})
@@ -1058,20 +1071,26 @@ func _build_grass_band(lods: Array, cfg: Dictionary, lod_index: int, wind_speed:
 	while band_lod < 3 and float(lod_ends[band_lod]) <= limits.in_end:
 		band_lod += 1
 	var mesh: ArrayMesh = _band_mesh(lods[band_lod], material)
-	# Los arbustos de siembra única llegan hasta 176 m con distancia larga.
-	# Al medir desde la cara más cercana de la caja podemos quitar geometría
-	# cuando TODAS sus plantas han terminado el morph, incluso en las esquinas.
-	# Reservar margen para el ajuste al SDF y el barrido del instancer.
-	if lod_index >= 2 and cfg.get("single_band", false) and morph and ClassDB.class_has_method(
+	# Con la distancia a la caja, el cambio de malla espera a que incluso
+	# la mata más cercana termine el morph. Margen para el ajuste al SDF
+	# y el tiempo que tarda el instancer en volver a revisar el bloque.
+	var single_band := lod_index >= 2 and bool(cfg.get("single_band", false))
+	if (width_growth > 0.0 or single_band) and morph and ClassDB.class_has_method(
 			"VoxelInstanceLibraryMultiMeshItem", "set_mesh_lod_range_from_bounds"):
-		var margin := 8.0
+		var margin := 8.0 if single_band else 4.0 + lod_index
 		var extent: float = limits.out_end + margin
 		var meshes := [mesh]
 		var steps := []
-		for k in 3:
-			steps.append(minf((float(morph_end[k]) + margin) / extent, 1.0))
+		for k in range(band_lod, 3):
+			if float(morph_end[k]) >= limits.out_end:
+				break
+			steps.append((float(morph_end[k]) + margin) / extent)
 			meshes.append(_band_mesh(lods[k + 1], material))
-		steps.append(1.0)
+		# Cuatro ranuras obligatorias. Repetir la última malla hasta el corte.
+		while steps.size() < 4:
+			steps.append(1.0 - 0.001 * (3 - steps.size()))
+			if meshes.size() < 4:
+				meshes.append(meshes.back())
 		return {"meshes": meshes, "ratios": steps, "range_from_bounds": extent}
 	var view: float = _get_lod_view_distance(lod_index)
 	var ratios: Array = []
@@ -2282,15 +2301,47 @@ func _offer_ground_frame() -> void:
 		GroundFrame.offer(rel / dist, dist - radius)
 
 
-## Las rachas cambian el viento cada frame: van como globales y no por material, que obligaría a
-## recorrer toda la vegetación. La hierba avanza sus olas con wind_clock, la integral de wind_gain,
-## porque con TIME * wind_speed cualquier cambio de intensidad salta de fase (TIME vale miles).
+## El campo viaja algo más despacio que el aire. Acumular distancias permite
+## cambiar de rumbo sin girar de golpe las ráfagas que ya cruzan la pradera.
+func _move_grass_wind(dt: float, up: Vector3) -> void:
+	var velocity := WindField.velocity(wind_direction, wind_speed_mps, weather_wind_speed_multiplier, up)
+	# El frente de flexión se aproxima a 7 m/s incluso en un temporal.
+	var speed_factor := 0.55 / sqrt(1.0 + velocity.length_squared() / 162.0)
+	_grass_wind_offset = (_grass_wind_offset + velocity * (speed_factor * dt)).posmod(GRASS_WIND_PERIOD)
+
+
+## Segmento desde los pies hasta su posición filtrada, relativo al planeta.
+## Al detenerse el jugador la estela se recoge sola. No se guardan pisadas.
+func update_grass_contact(dt: float, foot: Vector3) -> void:
+	if _grass_lod_cache.is_empty():
+		return
+	if not foot.is_finite():
+		_grass_trail_end = Vector3.INF
+		RenderingServer.global_shader_parameter_set(&"grass_trail", Vector4.ZERO)
+		return
+	if _grass_trail_end.distance_squared_to(foot) > 25.0:
+		_grass_trail_end = foot
+	var trail := ((_grass_trail_end - foot) * exp(-3.2 * dt)).limit_length(2.2)
+	_grass_trail_end = foot + trail
+	RenderingServer.global_shader_parameter_set(&"grass_foot", foot)
+	RenderingServer.global_shader_parameter_set(&"grass_trail",
+		Vector4(trail.x, trail.y, trail.z, 1.0 / maxf(trail.length_squared(), 0.01)))
+
+
+## Un envío global por fotograma. El sotobosque y los cultivos conservan wind_clock.
 func _advance_wind_clock() -> void:
+	# La Luna también se actualiza cada fotograma. No debe pisar el viento de la Tierra.
+	if _grass_lod_cache.is_empty():
+		return
 	var now := Time.get_ticks_usec()
 	if _wind_clock_usec > 0:
 		var dt := minf(float(now - _wind_clock_usec) / 1000000.0, 0.25)
 		_wind_clock = fmod(_wind_clock + dt * weather_wind_multiplier, WIND_CLOCK_WRAP)
+		var camera := voxel_terrain.get_viewport().get_camera_3d() if voxel_terrain.is_inside_tree() else null
+		if camera != null:
+			_move_grass_wind(dt, camera.global_position - planet_position)
 	_wind_clock_usec = now
+	RenderingServer.global_shader_parameter_set(&"grass_wind_offset", _grass_wind_offset)
 	RenderingServer.global_shader_parameter_set(&"wind_clock", _wind_clock)
 	if weather_wind_multiplier != _last_wind_gain:
 		RenderingServer.global_shader_parameter_set(&"wind_gain", weather_wind_multiplier)

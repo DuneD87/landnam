@@ -1,18 +1,20 @@
 # Hierba con LODs geométricos
 
 La hierba terrestre del planeta usa hojas geométricas a todas las distancias
-en las que se dibuja. Las cuatro variantes (verde, verde pajizo, amarilla y tundra)
+en las que se dibuja. Las cinco variantes (verde, verde pajizo, amarilla, tundra y jungla)
 ya no activan `grass_patch`: no se hornea una imagen de la mata para LOD2/LOD3.
 
 `scripts/planet/grass_geometry_lods.gd` separa las 64 hojas del asset por conectividad
 y construye una selección anidada de hojas, repartida por las puntas de la mata.
 Reconstruye cada hoja como una cinta Bézier y añade 32 hojas más bajas (copias
-giradas de las del asset, al 38–72 % de su altura) que rellenan la parte baja de
-la mata de cerca y solo existen en LOD0. Los niveles son:
+giradas del asset, al 40–76 % de su altura) que se extienden más allá de la mata.
+Las zonas cálidas también admiten hasta cuatro espigas por mata. Sus tallos
+reservan seis de sus nueve tramos para la espiga. Se estrechan con el frío y
+desaparecen en el mismo relevo que las hojas bajas, entre 10 y 16 m.
 
 | Mesh LOD | Hojas | Vértices | Triángulos | Forma |
 |---|---:|---:|---:|---|
-| 0 | 96 | 864 | 672 | Cuatro segmentos curvos por hoja |
+| 0 | 96 + 4 tallos | 676 | 476 | Cuatro tramos en las 12 hojas de silueta, tres en las 36 siguientes y dos en las 48 bajas |
 | 1 | 48 | 336 | 240 | Tres segmentos de la misma curva, anchura ×1,55 |
 | 2 | 24 | 120 | 72 | Dos segmentos siguiendo la hoja, anchura ×2,4 |
 | 3 | 12 | 36 | 12 | Un triángulo por hoja, anchura ×3,7 |
@@ -44,12 +46,12 @@ anterior, y solo registra las mallas que una mata visible puede necesitar:
 | Banda | Visible | Relevo de salida | Mallas |
 |---|---|---|---|
 | 0 | 0–40 m | 28–40 m (`split_m`, `split_fade_m`) | LOD0–LOD2 |
-| 1 | 28–88 m | 64–88 m (alcance de la banda − 8 m) | LOD1–LOD3 |
+| 1 | 28–88 m | 64–88 m (alcance de la banda − 8 m) | LOD2–LOD3 |
 | 2 | 64–130 m | 106–130 m (`max_distance_m`) | LOD3 |
 
-- Los bloques cuyas matas quedan todas dentro del relevo de entrada usan una malla
-  vacía, y los que quedan enteros más allá del relevo de salida no se dibujan
-  (`hide_beyond_max_lod`).
+- El shader oculta las matas que aún no han entrado en su banda. El instancer
+  deja de dibujar el bloque completo pasado el fundido de salida y un margen
+  de seguridad (`hide_beyond_max_lod`).
 - La caja de cada banda cubre en todas direcciones al menos su alcance: medido con la
   cámara en varios puntos de su bloque, banda 1 ≥ 132 m, 2 ≥ 196 m, 3 ≥ 388 m. Por eso
   las bandas terminan 8 m antes de `48 · 2^banda`.
@@ -69,28 +71,31 @@ Los árboles, que no configuran distancias, conservan las que venían usando de 
 
 ## Morph de LOD por mata
 
-El instancer elige la malla por la distancia al **centro del bloque**, así que un
-bloque de 16 m cambia de malla cuando algunas de sus matas están 14 m más cerca o más
-lejos de ese límite. Para que el cambio no se vea, `grass_wind.gdshader` hace un
-morph continuo por mata:
+Cada bloque del instancer comparte una malla. El shader interpola por mata
+antes de que cambie la geometría del bloque entero.
 
 - La geometría hornea en `CUSTOM0` el desplazamiento de cada borde respecto al eje de
-  su hoja (xyz) y `4 · LOD de la malla + último LOD en el que sigue la hoja` (w).
+  su hoja (xz) y `4 · LOD de la malla + último LOD en el que sigue la hoja` (w).
+  Como la cinta tiene el borde horizontal, el canal y queda disponible para
+  la raíz local (x y z en milímetros, 12 bits por eje). El signo negativo
+  identifica las espigas. El sotobosque sigue usando los tres ejes para el borde.
 - El shader calcula un nivel continuo a partir de la distancia de la mata y las
   ventanas `lod_morph_start/end` (hierba: 10→16, 24→34 y 46→62 m). Las hojas que no
   existen en el siguiente nivel se estrechan hasta cero y las supervivientes se
   ensanchan ×1,55 por nivel. Una malla más detallada de lo necesario imita la
   siguiente; una más simple se deja como está.
-- Cada bloque cambia de malla cuando la esquina más cercana del bloque ya ha
-  terminado la transición: `fin del morph + 0,866 · lado del bloque + 2 m`. Las mallas
-  más finas se usan algo más lejos de lo imprescindible, pero sus hojas sobrantes son
-  triángulos degenerados que no se rasterizan.
+- Con `mesh_lod_range_from_bounds` la distancia se mide al punto más cercano
+  de la caja del bloque. Después del morph, el instancer espera otros 4 m
+  en la primera banda, 5 m en la segunda y 6 m en la tercera para absorber
+  el ajuste al relieve y el intervalo entre revisiones. Puede retirar
+  triángulos ya invisibles sin cortar la parte visible de la mata. En motores
+  sin esa propiedad se mantiene una malla por banda y se mide desde el centro
+  con margen para la semidiagonal del bloque.
 - Una semianchura mínima de 0,6 px (tope ×2,5) evita que las hojas lejanas parpadeen
   y dejen de cubrir el suelo.
 
 `test_grass_instancer.gd` comprueba en cada banda que ningún bloque cambia a una malla
-más simple antes de que sus matas terminen el morph, y que la malla vacía solo cubre
-bloques ocultos.
+más simple antes de que sus matas terminen el morph y que el rango cubra el fundido.
 
 ## Densidad y manchas
 
@@ -114,6 +119,17 @@ con 0 sobrevive el 53 %, con −0,2 el 28 %, con 0,15 / `falloff` 0,2 el 55 % y 
 pradera calva. Las variantes amarilla y verde-amarilla mantienen sus densidades: son
 la hierba principal de sus biomas. En el planeta real las máscaras de bioma
 (`noise_graph`) se aplican además del ruido.
+
+### Pradera entre el bosque y la taiga
+
+Las tres bandas de hierba verde empiezan a la cota −25 m respecto al radio del
+planeta (25 m sobre el mar). La densidad crece durante los primeros 8 m de
+desnivel para suavizar la transición desde la arena. A partir de 34,5° de latitud norte o sur
+(`meadow_from_latitude`), el nodo `open_meadow` deja pasar la hierba aunque ya
+haya terminado la franja de bosque. El clima sigue marcando el relevo con la
+hierba de tundra. Se conservan las manchas, la pendiente máxima y los filtros
+de superficie, ríos y caminos. Los demás generadores usan el umbral por defecto
+del grafo y mantienen la máscara de bosque.
 
 ### Hierba alta de la jungla
 
@@ -142,8 +158,8 @@ Atributos generados en los cuatro niveles:
 - **UV.y**: semilla por hoja, compartida entre LODs.
 - **UV2.x**: recorrido raíz–punta, independiente de la altura y escala de la mata.
   Controla el gradiente, la oclusión, la transmisión y la flexión.
-- **UV2.y = 1**: identifica la malla refinada. Los assets sueltos mantienen un
-  fallback de altura para que el shader también pueda dibujarlos.
+- **UV2.y** guarda 1 más la altura de la hoja antes de arquearla. Las dos orillas
+  y todos sus LODs comparten la misma altura. El 1 distingue la cinta de la malla original.
 - **CUSTOM0**: datos del morph (ver arriba). Sin ellos el morph no desplaza nada.
 
 La variación por mata usa un hash entero de celdas de 25 cm relativas al centro
@@ -153,15 +169,54 @@ prado: deciden el tono de cada mata entre verde profundo y verde amarillento, su
 luminosidad (hasta ±12 % por zona) y, en su extremo cálido, zonas secas que tiran hacia paja. Un
 8 % de las hojas de cada mata sale seca (`dead_blade_ratio`). Las hojas que dobla
 una ráfaga se aclaran (`wind_sheen`), y una onda de brillo recorre el prado con el
-viento. El ruido cuesta ~0,10 ms en la vista a ras de suelo; una tercera evaluación
-para las zonas secas costaba otros ~0,04 ms y se sustituyó por el extremo cálido.
-Los mismos campos de ruido reducen la altura de la mata hasta un 24 % por
-zona y un 12 % adicional en zonas secas. La fase del viento varía con la mancha
-y la semilla de la mata. La amplitud se ajusta a la altura de cada mata. Las raíces son rígidas y la normal acompaña la flexión.
-Se transforma solo el vector de desplazamiento para evitar pérdida de precisión
-al reconstruir posiciones mundiales grandes. La base de la instancia es ortogonal
-con escala, así que ese vector se pasa a espacio local con la traspuesta dividida
-por la escala² de cada eje, en lugar de `inverse(MODEL_MATRIX)` por vértice.
+viento. Los mismos campos de ruido reducen la altura de la mata hasta un 24 % por
+zona y un 12 % adicional en zonas secas.
+
+## Movimiento y coste del viento
+
+`Planet._move_grass_wind` acumula el desplazamiento del aire de `WindField`.
+El frente viaja al 55 % de la velocidad con brisa suave y se aproxima a 7 m/s
+en un temporal. Al virar, las ráfagas siguen desde su posición actual. La Luna
+carece de hierba y deja intactas las variables globales que publica la Tierra.
+
+`GrassGeometryLods` genera una textura 3D de ruido de 32³ texeles R8 (32 KiB)
+compartida por todas las bandas. El color la consulta en coordenadas del planeta
+y el viento la desplaza a dos escalas, con celdas de 8 y 2 m. Al envolver el
+desplazamiento cada 256 m encajan los dos periodos. La GPU interpola las ocho
+esquinas de cada celda. La semilla de la hoja modula su flexibilidad y el temblor
+de la punta se apaga entre 8 y 28 m.
+
+Cada raíz muestrea el frente en su posición. La punta responde con retraso
+según la altura de la hoja y la cresta de la ráfaga aclara el haz. La rotación
+progresiva incluye la inclinación inicial para evitar que las hojas se estiren.
+El sotobosque y los cultivos conservan su deformación propia.
+
+`Planet.update_grass_contact` publica la posición de los pies respecto al
+planeta y un segmento de hasta 2,2 m que se acorta al detenerse. Solo las matas
+a menos de 5 m calculan la distancia de sus raíces a ese segmento y combinan
+la presión lateral con el viento. El vuelo libre y los teletransportes reinician
+la estela. El contacto es visual y no se guarda en la partida.
+
+### Medición en pradera plana con viento
+
+Godot 4.6 Forward+, RX 9070, 1920 × 1080 a escala 1, distancia y densidad medias,
+viento ×1,8. Misma distribución del instancer en `grass_lod_preview.tscn`,
+alternando mallas, distancias de cambio y shader de ambas versiones. Tiempo de GPU del viewport
+completo, media de dos medianas de 180 fotogramas por versión tras 65 de calentamiento.
+
+| Altura de cámara | Ráfagas viajeras | Con espigas, contacto y cambio por caja | Reducción |
+|---|---:|---:|---:|
+| 1,5 m | 1,45 ms | 1,19 ms | 18 % |
+| 9 m | 1,78 ms | 1,52 ms | 15 % |
+
+Con la cámara a 3 m se recorrieron 200 m en 600 fotogramas, dos veces por
+versión. La media de las medianas de GPU pasó de 1,48 a 1,25 ms. El intervalo
+entre fotogramas en el percentil 95 pasó de 1,72 a 1,47 ms. La mediana de CPU
+del render se mantuvo cerca de 0,24 ms. Los tiempos corresponden a la escena
+de prueba. En el juego también cuentan el relieve, la atmósfera y el resto
+de la simulación.
+
+## Luz de las hojas
 
 El shader de hierba compone una sola luz difusa envolvente, transmisión cálida
 hacia las puntas y un reflejo ancho tenue. No añade el SSS ni el rim genéricos del
@@ -203,9 +258,9 @@ godot --path . res://tests/vegetation/grass_lod_preview.tscn -- --capture
 godot --path . res://tests/vegetation/grass_quality_preview.tscn -- --capture
 ```
 
-Las pruebas comprueban los cuatro assets, puntas y altura conservadas, normales,
+Las pruebas comprueban los cinco assets, puntas y altura conservadas, normales,
 triángulos no degenerados y orientación de caras, UVs, datos de morph y anidamiento
-de hojas por LOD, presupuesto geométrico, registro de las 12 bandas, asignación de
+de hojas por LOD, presupuesto geométrico, registro de las 15 bandas, asignación de
 ratios, relevos encadenados, mallas por banda sin saltos, materiales y viento.
 La prueba del instancer activa el alcance largo en memoria y restaura el valor previo.
 
