@@ -24,3 +24,4 @@ count_max = 8
 plaza_radius = 11.0
 ring_depth = 20.0
 wall = &"palisade"
+fields = Vector2i(3, 5)

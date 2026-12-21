@@ -21,6 +21,9 @@ const COLORS := {
 	"plaster": Color("d4ccb9"), "planks": Color("594433"), "shingles": Color("73604c"), "turf": Color("4c5926"),
 	"ashlar": Color("989286"), "cloth": Color("af8b70"),
 }
+## Los campos, por cultivo (&"" arada sin sembrar, &"fallow" en barbecho).
+const CROP_COLORS := {&"barley": Color("c8b25a"), &"bean": Color("4f7a32"), &"turnip": Color("7f9a3e"),
+	&"flax": Color("7a8fb8"), &"": Color("6b5236"), &"fallow": Color("74804a")}
 
 var origin: Vector3
 var east: Vector3
@@ -115,6 +118,11 @@ func _run() -> void:
 			(wall.posterns as Dictionary).size(), parts, int(wall.stats.blocks),
 			int(wall.stats.footing), float(wall.stats.buried), float(wall.stats.lifted),
 			(wall.get("posts", []) as Array).size() * 2, (wall.get("patrol", PackedVector3Array()) as PackedVector3Array).size()])
+	var cells := 0
+	for block: Dictionary in plan.get("fields", []):
+		cells += SettlementCropland.cell_count(block)
+	print("campos: %d, %d celdas aradas, hasta %.0f m del centro (las casas hasta %.0f)" % [
+		(plan.get("fields", []) as Array).size(), cells, float(plan.get("reach", 0.0)), float(plan.extent)])
 	if plan.has("castle"):
 		print("castillo: %d bloques de muralla, enterrada %.2f m" % [int(plan.castle.stats.blocks),
 			float(plan.castle.stats.buried)])
@@ -124,7 +132,7 @@ func _run() -> void:
 
 func _render(plan: Dictionary, scale: float, out_path: String) -> void:
 	var c: Vector3 = plan.center
-	var half := float(plan.extent) + 24.0
+	var half := maxf(float(plan.extent), float(plan.get("reach", 0.0))) + 24.0
 	var size := mini(ceili(half * 2.0 / scale), 4096)
 	scale = half * 2.0 / size
 	var img := Image.create(size, size, false, Image.FORMAT_RGB8)
@@ -142,6 +150,16 @@ func _render(plan: Dictionary, scale: float, out_path: String) -> void:
 			var shade := clampf(0.75 + (hy - hx) * 1.5, 0.4, 1.1)
 			var col := Color("5b6b3a").lerp(Color("8a8f55"), clampf(h / 20.0 + 0.5, 0.0, 1.0)) * shade
 			img.set_pixel(px, py, col)
+	# Los campos de labor (SettlementCropland), franja a franja, del color de su cultivo.
+	for block: Dictionary in plan.get("fields", []):
+		var basis: Basis = block.basis
+		var o: Vector3 = block.origin
+		var lx := float((block.size as Vector2i).x)
+		for strip: Array in block.strips:
+			var quad: Array = []
+			for k: Vector2 in [Vector2(0, strip[0]), Vector2(lx, strip[0]), Vector2(lx, strip[1]), Vector2(0, strip[1])]:
+				quad.append(_local((o + basis.x * k.x + basis.z * k.y).normalized()))
+			_quad(img, top, quad, -1000.0, CROP_COLORS.get(StringName(strip[2]), Color("c050c0")), size, scale, half)
 	# Las calles.
 	for street: Dictionary in plan.get("streets", []):
 		var pts: PackedVector3Array = street.points

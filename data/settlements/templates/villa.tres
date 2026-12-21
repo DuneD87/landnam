@@ -32,3 +32,4 @@ plaza_count_min = 6
 plaza_count_max = 9
 street_length = 68.0
 wall_lots = 10
+fields = Vector2i(5, 7)

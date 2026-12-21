@@ -20,6 +20,7 @@ el jugador se acerca.
 | `SettlementWall` (`scripts/world/settlement_wall.gd`) | La cerca: empalizada o cerca de varas, con sus puertas |
 | `SettlementRampart` (`scripts/world/settlement_rampart.gd`) | La muralla de piedra de la villa y la del castillo (WallDesign sin terreno cargado) |
 | `SettlementStreets` (`scripts/world/settlement_streets.gd`) | Las calles y la plaza de una villa, que pinta el terreno |
+| `SettlementCropland` (`scripts/world/settlement_cropland.gd`) | Los campos de labor de alrededor, de adorno (`CropField` en modo `decor`) |
 | `SettlementAnimal` (`scripts/world/settlement_animal.gd`) | El ganado de los cercados y los perros sueltos |
 | `SettlementManager` (`scripts/world/settlement_manager.gd`) | En partida: levanta y quita las construcciones, y sabe cuáles ya son de la partida |
 | `tools/build_settlement_prefabs.tscn` | Genera los prefabs (de HouseDesign) y las plantillas |
@@ -357,13 +358,66 @@ semilla 4, el castillo sale con 31 casas, la muralla de 510 m con 7 torres, 4 po
 (15 000 bloques) y la del castillo (3900); el plano entero, unos 200 ms. Con `SettlementLayout.verbose` (lo
 pone la herramienta) dice por qué no cabe.
 
+## Los campos de labor
+
+Alrededor de cada poblado hay campos de labor de adorno: no se aran, no se siembran ni se cosechan, no
+se guardan y crecen con la estación. `template.fields` dice cuántos (mínimo y máximo): 2-3 la granja, 3-5
+la aldea, 5-7 la villa y 6-8 la villa con castillo. Los traza `SettlementCropland.plan` al final de
+`SettlementLayout.plan`, con su propio sorteo (no cambia el de las casas), y van en `plan.fields`; hasta
+dónde llegan, en `plan.reach`.
+
+**Dónde.** Cada campo es un bloque de hasta 32 × 32 celdas de 1 m (lo que da de sí un `CropField`):
+
+- en la corona que empieza a `GAP` (6 m) de lo más lejano del poblado (las casas, la cerca o la muralla,
+  los corrales) y tiene `BELT` (40 m) de ancho, repartidos alrededor con el ángulo de oro;
+- a `TRAIL_GAP` (6 m) del eje de las sendas, a `STREET_GAP` (3 m) del borde de las calles y a `BETWEEN`
+  (2 m) de los otros campos (se comprueba cada 4 m);
+- el lado largo, el de los surcos, por la curva de nivel (con cinco lecturas del suelo); en llano,
+  alrededor del poblado;
+- del mayor de `SIZES` (32 × 32, 32 × 24, 28 × 20, 24 × 16, 20 × 12) que cabe en la corona y no sube más
+  de `MAX_RISE` (4,5 m) de punta a punta: el terreno pinta los surcos a menos de 3 m del plano del campo
+  (`FARMLAND_HEIGHT`).
+
+Del suelo se guarda una rejilla cada 10 m (`STEP`: 4 × 4 lecturas en uno de 32 m), y cada celda saca de
+ella la altura de sus cuatro puntos, como si se hubiera medido; con la cámara a menos de 60 m, el campo los
+vuelve a medir en el terreno de verdad, como los del jugador. Va partido en franjas a lo largo de los surcos,
+de 5 a 10 filas, con una linde de una fila sin arar entre dos. Cada franja lleva su cultivo (`CROPS`): cebada (un tercio), habas,
+nabos, lino, arada sin sembrar o en barbecho (sin arar: hierba).
+
+**La estación** (`SettlementCropland.stage`, cada 20 s). En la fase del año local, con un adelanto de
+±0,04 por campo (`LAG`):
+
+| Cultivo | Se siembra | Está granado | Se siega |
+|---|---|---|---|
+| Cebada | 0 (el equinoccio de primavera) | 0,30 | 0,42 |
+| Habas | 0,02 | 0,27 | 0,40 |
+| Lino | 0,04 | 0,30 | 0,42 |
+| Nabos | 0,12 | 0,40 | 0,62 |
+
+Fuera de esas fechas queda la tierra arada. Sin estaciones (en el ecuador, `Seasons.strength` < 0,35, o
+sin calendario) cada franja se queda como salió en el sorteo, de 0,3 a 1.
+
+**En partida.** `SettlementManager` los pone con la cerca y los quita con ella (`_build_grounds`): un
+`CropField` con `decor` por campo, fuera de `CropField.GROUP` (ni el jugador ni el labrador lo tocan) y de
+la partida. `Farmland` pinta su tierra con la de los campos del jugador (los 16 más cercanos a menos de
+400 m), y las matas son las de siempre. Para no dar tirones al llegar:
+
+- cada campo rellena sus celdas de 384 en 384 (1,3 ms la tanda), y solo un campo por fotograma;
+- el búfer de sus matas se calcula en un hilo (3 ms por campo); en el de juego quedan 1,4 ms de copiar
+  las celdas;
+- `CropField.warm_looks` hace las mallas de todos los cultivos al cargar (44 ms entre todas; la primera
+  costaba 17).
+
+Los árboles no salen en los campos: el claro llega hasta `plan.reach`. La vista previa del plano los
+pinta en franjas del color de su cultivo.
+
 ## El claro de los árboles
 
 Los árboles no brotan dentro de los poblados. En su grafo de densidad (los generadores con
 `"trail_clearance"`, junto al claro de las sendas) se multiplica la función de
 `SettlementField.clearance_graph`. Esa función lee una imagen de 4096 × 2048 R8 con la distancia con
-signo al borde del claro de cada poblado: el centro de la plaza y el radio de lo más lejano, más
-`clear_margin`. Es la convención del nodo `SdfSphereHeightmap`, con el factor de las sendas.
+signo al borde del claro de cada poblado: el centro de la plaza y el radio de lo más lejano (las casas o
+los campos, `plan.reach`), más `clear_margin`. Es la convención del nodo `SdfSphereHeightmap`, con el factor de las sendas.
 
 Una distancia a un círculo se interpola bien salvo cerca del centro, donde no importa. Junto al borde,
 con téxeles de 46 × 58 m, el error es de una docena de metros y el claro sale algo irregular;
@@ -371,7 +425,8 @@ con téxeles de 46 × 58 m, el error es de una docena de metros y el claro sale 
 compilarlo en cada generador. `"settlement_clearance": false` en un generador lo deja fuera.
 
 La hierba, las matas y las piedras pequeñas siguen saliendo: entre las casas quedan bien y bajo el suelo
-no se ven. En la esquina más alta de una huella el suelo queda solo 0,3 m sobre el terreno, y ahí
+no se ven. En los campos la hierba no brota sobre lo arado (como en los del jugador), pero las matas y las
+piedras sí. En la esquina más alta de una huella el suelo queda solo 0,3 m sobre el terreno, y ahí
 puede asomar alguna brizna por dentro.
 
 ## En partida
@@ -563,7 +618,7 @@ de sus blueprints) y `SettlementField.FILE_VERSION`, que hay que subir al cambia
 ## Comprobaciones
 
 ```sh
-godot --headless --path . res://tests/world/test_settlements.tscn [-- --only=prefabs,sites,layout,clearance,flatten,manager,villagers]
+godot --headless --path . res://tests/world/test_settlements.tscn [-- --only=prefabs,sites,layout,fields,rampart,walled,clearance,flatten,manager,villagers]
 ```
 
 La prueba cubre:
@@ -576,7 +631,12 @@ La prueba cubre:
   plaza, la llegada libre, el suelo a menos de un escalón y el zócalo dentro del terreno;
 - que no hay plaza en un risco ni bajo el mar;
 - que la cerca rodea todas las construcciones y tiene puerta donde llega la senda;
-- la imagen del claro y los árboles apartados, y la caché;
+- los campos de labor de cada plantilla, en llano y en ladera del 10 %: los que pide, fuera del poblado
+  y de la senda, sin pisarse, con las celdas en el suelo y sin subir más de MAX_RISE; y la estación (la
+  cebada crece en primavera, está granada en verano y segada en invierno);
+- en la villa amurallada levantada por el gestor, sus campos con todas las celdas sembradas, fuera de los
+  del jugador y de la partida, y que se quitan al irse;
+- la imagen del claro (también hasta los campos) y los árboles apartados, y la caché;
 - el aplanado sobre una ladera: el plano sigue la pendiente con tope, pesa entero dentro y nada lejos, y
   no rellena un barranco de 30 m junto al poblado;
 - el gestor con grids de verdad: levanta, no guarda, quita al alejarse, abrir una puerta no cuenta,
@@ -588,11 +648,14 @@ La prueba cubre:
 
 ## Pendiente
 
-- **Las villas.** La campana de la iglesia aún no llama a los aldeanos (solo a los colonos). Sin campos de
-  cultivo alrededor. Sin guarnición en el castillo ni ronda por el adarve (la ronda va por dentro, al pie
+- **Las villas.** La campana de la iglesia aún no llama a los aldeanos (solo a los colonos). Sin guarnición en el castillo ni ronda por el adarve (la ronda va por dentro, al pie
   de la muralla). La muralla de lejos pesa (~19 000 triángulos: las almenas y los escalones de los
   lienzos van cara a cara). Al levantar una villa, la primera leñera y los remates de la iglesia (House)
-  dan fotogramas de 15-28 ms sin ventana. El trazado de la Tierra pasó de 4 a 39 s.
+  dan fotogramas de 15-28 ms sin ventana. El trazado de la Tierra pasó de 4 a 39 s (43 con los campos).
+- **Los campos.** De adorno: nadie los trabaja, no se cosechan ni se ven de lejos (las matas, hasta 180 m;
+  la tierra arada, hasta 400 m y solo los 16 campos más cercanos, contando los del jugador). Las matas y las
+  piedras del sotobosque brotan dentro. Sin medir con ventana lo que cuestan en la GPU (el terreno mira los
+  campos cercanos en cada píxel).
 - **El terreno.** Sin hierba bajo las casas (el aplanado y las calles ya están).
 - **De lejos.** Sin los cercados, el ganado ni la cerca de varas. Sin nieve en los tejados. Más allá de
   `far_distance` no se ve nada.

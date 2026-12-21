@@ -41,6 +41,9 @@ class_name SettlementTemplate extends Resource
 ## El castillo (SettlementLayout._castle): si lleva estas, un recinto pequeño amurallado al fondo de la
 ## villa con la primera (la torre del homenaje) y las demás (el salón) dentro.
 @export var castle: Array[SettlementPrefab] = []
+## Cuántos campos de labor lleva alrededor (mínimo, máximo; SettlementCropland): bloques de hasta 32 × 32 m
+## en franjas de cultivos, de adorno.
+@export var fields: Vector2i = Vector2i.ZERO
 
 
 ## Todas las construcciones que puede llevar: la principal, las de la plaza y las demás, sin repetir.

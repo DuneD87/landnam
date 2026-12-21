@@ -69,6 +69,7 @@ var _scenes := {}
 var _timer := 0.0
 ## "<poblado>:<casa>" -> su decorado: los lechos, los sitios de trabajo y los adornos.
 var _decor := {}
+var _crop_scene: PackedScene = preload(CropField.SCENE)
 ## Poblado -> su cerca (SettlementWall), mientras está cerca; sus calles las pinta el terreno (SettlementStreets).
 var _walls := {}
 var _people: SettlementVillagers
@@ -157,6 +158,9 @@ func setup(planet: Node3D, terrain: Node3D, player: Node3D, field: Dictionary, c
 		for cells: Vector2i in [Vector2i(1, 2), Vector2i(2, 2), Vector2i(2, 4)]:
 			for side: int in [1, -1]:
 				DoorMesh.make(cells, side, DoorMesh.WEATHERED)
+		# Las mallas de los cultivos de los campos de labor (SettlementCropland): la primera de cada una
+		# costaba de 1 a 17 ms (44 entre todas) al ver el primer campo.
+		CropField.warm_looks()
 	for t in SettlementField.load_templates():
 		var prefabs: Array = t.all_prefabs()
 		for p: SettlementPrefab in prefabs:
@@ -518,8 +522,8 @@ func _place_work(key: String) -> void:
 		decor.append(node)
 
 
-## Lo que el poblado [v] (su plano [plan]) tiene fuera de las casas: la cerca y, en una villa, las calles
-## y la plaza (que pinta el terreno: SettlementStreets).
+## Lo que el poblado [v] (su plano [plan]) tiene fuera de las casas: la cerca, los campos de labor y, en
+## una villa, las calles y la plaza (que pinta el terreno: SettlementStreets).
 func _build_grounds(v: int, plan: Dictionary) -> Array[Node3D]:
 	var frame := _planet.global_transform.affine_inverse() * _terrain.global_transform
 	var nodes: Array[Node3D] = []
@@ -531,6 +535,16 @@ func _build_grounds(v: int, plan: Dictionary) -> Array[Node3D]:
 		nodes.append(wall)
 	if plan.has("streets"):
 		SettlementStreets.show(v, plan, _terrain.global_transform)
+	# Los campos de labor, de adorno (SettlementCropland): rellenan sus celdas y sus matas por tandas.
+	var fields: Array = plan.get("fields", [])
+	for k in fields.size():
+		var block: Dictionary = fields[k]
+		var field := _crop_scene.instantiate() as CropField
+		field.decor = true
+		field.decor_block = block
+		field.name = "SettlementCrops_%d_%d" % [v, k]
+		field.transform = frame * Transform3D(block.basis, block.origin)
+		nodes.append(field)
 	for node in nodes:
 		_planet.add_child(node)
 	return nodes

@@ -57,10 +57,10 @@ const STALLS := ["puesto_comida", "puesto_pieles", "puesto_cacharros"]
 const TEMPLATES := [
 	{"id": "granja", "name": "SETTLEMENT_FARM", "weight": 0.32, "center": "casa",
 		"buildings": ["granero", "choza", "casa_corta", "casa_redonda"], "count": [1, 3], "plaza": 8.0,
-		"ring": 10.0, "wall": &"fence"},
+		"ring": 10.0, "wall": &"fence", "fields": [2, 3]},
 	{"id": "aldea", "name": "SETTLEMENT_HAMLET", "weight": 0.3, "center": "casa_larga",
 		"buildings": ["choza", "casa_corta", "casa", "casa_redonda", "casa_ele", "granero", "herreria",
-			"puesto_comida"], "count": [5, 8], "plaza": 11.0, "ring": 20.0, "wall": &"palisade"},
+			"puesto_comida"], "count": [5, 8], "plaza": 11.0, "ring": 20.0, "wall": &"palisade", "fields": [3, 5]},
 	# La villa: calles con casas a los dos lados, el mercado en la plaza, la iglesia al fondo y la muralla de
 	# piedra con un portón en cada calle. Solo cabe en sitios llanos.
 	{"id": "villa", "name": "SETTLEMENT_TOWN", "weight": 0.24, "center": "iglesia", "layout": &"streets",
@@ -68,7 +68,7 @@ const TEMPLATES := [
 			"casa_torre", "casa_torre", "choza", "herreria"], "count": [16, 28],
 		"plaza_buildings": ["tienda", "puesto_comida", "puesto_pieles", "puesto_cacharros", "puesto_comida",
 			"puesto_pieles", "herreria"], "plaza_count": [6, 9], "plaza": 16.0, "streets": 4,
-		"street_length": 68.0, "street_width": 5.0, "wall": &"stone", "wall_lots": 10},
+		"street_length": 68.0, "street_width": 5.0, "wall": &"stone", "wall_lots": 10, "fields": [5, 7]},
 	# La villa con castillo: como la villa, más grande, con un recinto amurallado al fondo con la torre del
 	# homenaje y el salón; la iglesia, a un lado de la plaza.
 	{"id": "castillo", "name": "SETTLEMENT_CASTLE", "weight": 0.14, "center": "iglesia_grande",
@@ -78,7 +78,7 @@ const TEMPLATES := [
 		"plaza_buildings": ["tienda", "tienda", "puesto_comida", "puesto_pieles", "puesto_cacharros",
 			"puesto_comida", "puesto_pieles", "puesto_cacharros", "herreria"], "plaza_count": [7, 10],
 		"plaza": 18.0, "streets": 4, "street_length": 72.0, "street_width": 5.0, "wall": &"stone",
-		"wall_lots": 12, "castle": ["torre_homenaje", "salon"]},
+		"wall_lots": 12, "castle": ["torre_homenaje", "salon"], "fields": [6, 8]},
 ]
 
 const CUBE := DB.BLOCK_CUBE_ID
@@ -158,6 +158,8 @@ func _run() -> void:
 		template.street_width = t.get("street_width", 5.0)
 		template.wall_lots = t.get("wall_lots", 0)
 		template.castle = _list(prefabs, t.get("castle", []))
+		var fields: Array = t.get("fields", [0, 0])
+		template.fields = Vector2i(fields[0], fields[1])
 		_save(template, path)
 	# Las plantillas de antes que ya no salen.
 	if redo:

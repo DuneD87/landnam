@@ -39,7 +39,7 @@ func _run() -> void:
 	east = Vector3(-sin(lon), 0.0, -cos(lon))
 	north = origin.cross(east).normalized()
 
-	# -- --only=prefabs,sites,layout,rampart,walled,clearance,flatten,manager,retirement,villagers,crowd corre solo esas secciones.
+	# -- --only=prefabs,sites,layout,fields,rampart,walled,clearance,flatten,manager,retirement,villagers,crowd corre solo esas secciones.
 	var only := PackedStringArray()
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -51,6 +51,8 @@ func _run() -> void:
 		_check_sites()
 	if run.call("layout"):
 		_check_layout()
+	if run.call("fields"):
+		_check_fields()
 	if run.call("rampart"):
 		_check_rampart()
 	if run.call("walled"):
@@ -261,6 +263,87 @@ func _check_layout() -> void:
 	var wet := cfg.duplicate()
 	wet.sea_radius = RADIUS + GROUND + 10.0
 	check(SettlementLayout.find_center(site, _ground, wet).is_empty(), "bajo el mar no hay plaza")
+
+
+## Los campos de labor (SettlementCropland) de cada plantilla, en llano y en ladera: los que pide, fuera
+## del poblado y de la senda, sin pisarse, con el suelo de su rejilla y sin subir de más; sus celdas y su
+## estación.
+func _check_fields() -> void:
+	var cfg := {"radius": RADIUS, "sea_radius": RADIUS - 50.0, "max_slope": 0.25, "max_step": 3.0,
+		"max_grade": 0.25}
+	var road := func(dir: Vector3) -> float:
+		var p := _local(dir)
+		return absf(p.x) if p.y < 0.0 else p.length()
+	var measures := _measures()
+	for s in [0.0, 0.1]:
+		slope = s
+		var center := SettlementLayout.find_center({"dir": _dir(Vector2.ZERO), "into": north}, _ground, cfg)
+		for t in SettlementField.load_templates():
+			var rng := RandomNumberGenerator.new()
+			rng.seed = 7
+			var plan := SettlementLayout.plan(t, center, north, measures, _ground, road, cfg, rng)
+			if plan.is_empty():
+				continue
+			var fields: Array = plan.get("fields", [])
+			var inner := SettlementCropland._inner(plan, plan.center, (plan.center as Vector3).cross(plan.into).normalized(),
+				plan.into, RADIUS)
+			var outside := true
+			var off_road := true
+			var apart := true
+			var on_ground := 0.0
+			var rise := 0.0
+			var cells_ok := true
+			var areas: Array = []
+			for block: Dictionary in fields:
+				var xf := Transform3D(block.basis, block.origin)
+				var size: Vector2i = block.size
+				var heights: PackedFloat32Array = block.heights
+				rise = maxf(rise, Array(heights).max() - Array(heights).min())
+				var cells := SettlementCropland.cells_of(block)
+				cells_ok = cells_ok and cells.size() == SettlementCropland.cell_count(block) and size.x <= CropField.SPAN \
+					and size.y <= CropField.SPAN
+				var poly := PackedVector2Array()
+				for k: Vector2 in [Vector2.ZERO, Vector2(size.x, 0), Vector2(size), Vector2(0, size.y)]:
+					poly.append(_plane_of(plan, xf * Vector3(k.x, 0.0, k.y)))
+				for key: Vector2i in cells:
+					if (key.x + key.y) % 3 != 0:
+						continue
+					var cell: Dictionary = cells[key]
+					var at := xf * Vector3(key.x + 0.5, float(cell.y), key.y + 0.5)
+					var q := _plane_of(plan, at)
+					outside = outside and q.length() > inner + SettlementCropland.GAP - 1.0
+					off_road = off_road and road.call(at.normalized()) >= SettlementCropland.TRAIL_GAP - 0.5
+					on_ground = maxf(on_ground, absf(at.length() - _ground(at.normalized())))
+					for other: PackedVector2Array in areas:
+						apart = apart and not Geometry2D.is_point_in_polygon(q, other)
+				areas.append(poly)
+			var tag := "%s con pendiente %.2f" % [t.id, s]
+			check(fields.size() >= t.fields.x and fields.size() <= t.fields.y,
+				"%s: %d campos (pide %d-%d)" % [tag, fields.size(), t.fields.x, t.fields.y])
+			check(outside and off_road and apart and cells_ok,
+				"%s: los campos fuera del poblado (más allá de %.0f m) y de la senda, sin pisarse" % [tag, inner])
+			check(on_ground < 0.25 and rise <= SettlementCropland.MAX_RISE,
+				"%s: las celdas en el suelo (a %.2f m como mucho), %.1f m de desnivel" % [tag, on_ground, rise])
+			if not fields.is_empty():
+				check(float(plan.reach) > inner, "%s: el claro llega a los campos (%.0f m)" % [tag, float(plan.reach)])
+	slope = 0.0
+	# La estación: sin calendario, lo del sorteo; con él, se siembra en primavera, grana en verano y se siega.
+	var local := origin * RADIUS
+	var was := [Seasons.enabled, Seasons.year_phase]
+	check(is_equal_approx(SettlementCropland.stage(Crops.BARLEY, 0.0, local, 0.6), 0.6), "sin estaciones, lo del sorteo")
+	Seasons.enabled = true
+	Seasons.year_phase = 0.15
+	var spring := SettlementCropland.stage(Crops.BARLEY, 0.0, local, 0.6)
+	Seasons.year_phase = 0.35
+	var summer := SettlementCropland.stage(Crops.BARLEY, 0.0, local, 0.6)
+	var turnip := SettlementCropland.stage(Crops.TURNIP, 0.0, local, 0.6)
+	Seasons.year_phase = 0.8
+	var winter := SettlementCropland.stage(Crops.BARLEY, 0.0, local, 0.6)
+	Seasons.enabled = was[0]
+	Seasons.year_phase = was[1]
+	check(spring > 0.2 and spring < 0.8 and summer == 1.0 and turnip > 0.5 and turnip < 1.0 and winter < 0.0,
+		"la cebada crece en primavera (%.2f), está granada en verano (%.2f) y segada en invierno; los nabos, aún creciendo (%.2f)"
+		% [spring, summer, turnip])
 
 
 ## La muralla de piedra (SettlementRampart) de una villa con wall = &"stone", en llano y en ladera, con
@@ -475,6 +558,38 @@ func _check_walled() -> void:
 	check(not leaked and nodes.size() == houses and unsaved and bell,
 		"%d casas y torres con su House de poblado (de %d), sin guardar ni ellas ni sus grids; la iglesia con su campana"
 		% [nodes.size(), houses])
+	var crops: Array = get_tree().get_nodes_in_group(CropField.DECOR_GROUP)
+	var filled := true
+	var sown := 0
+	var wanted := 0
+	for node: CropField in crops:
+		filled = filled and node.cells.size() == SettlementCropland.cell_count(node.decor_block)
+		for key: Vector2i in node.cells:
+			wanted += 1 if Crops.has(node.cells[key].plan) else 0
+			sown += 1 if node.cells[key].crop != &"" else 0
+	var lone := true
+	for node in get_tree().get_nodes_in_group(CropField.GROUP):
+		lone = lone and not (node as CropField).decor
+	var unsaved_fields := true
+	for node: CropField in crops:
+		unsaved_fields = unsaved_fields and not node.is_in_group(GameManager.SAVEABLE_GROUP)
+	check(crops.size() == (plan.get("fields", []) as Array).size() and crops.size() > 0 and filled and lone
+		and unsaved_fields and sown == wanted and sown > 0,
+		"los %d campos de labor con todas sus celdas (%d sembradas), fuera de los del jugador y sin guardar"
+		% [crops.size(), sown])
+	var t_fill := Time.get_ticks_usec()
+	SettlementCropland.cells_of((crops[0] as CropField).decor_block, 0, CropField.DECOR_FILL)
+	print("  celdas de un campo: %.1f ms cada tanda de %d" % [(Time.get_ticks_usec() - t_fill) / 1000.0, CropField.DECOR_FILL])
+	var first := crops[0] as CropField
+	var t_draw := Time.get_ticks_usec()
+	var items := first._snapshot()
+	var t_copy := Time.get_ticks_usec()
+	var buffers := CropField._plant_buffers(items)
+	var t_buffers := Time.get_ticks_usec()
+	first._apply(buffers)
+	print("  matas de un campo (%d celdas): %.1f ms de copiar las celdas y %.1f de ponerlas; %.1f ms en un hilo"
+		% [first.cells.size(), (t_copy - t_draw) / 1000.0, (Time.get_ticks_usec() - t_buffers) / 1000.0,
+		(t_buffers - t_copy) / 1000.0])
 	var only_walls := {}
 	for b in count:
 		if not (buildings[b] as Dictionary).has("part"):
@@ -494,8 +609,11 @@ func _check_walled() -> void:
 	for node in get_tree().get_nodes_in_group(House.GROUP):
 		if (node as House).village and not node.is_queued_for_deletion():
 			left += 1
-	check(manager.get_built().is_empty() and GridManager.get_all_grids().size() == before and left == 0,
-		"al irse se quitan las casas, la muralla y sus House")
+	var crops_left := 0
+	for node in get_tree().get_nodes_in_group(CropField.DECOR_GROUP):
+		crops_left += 0 if node.is_queued_for_deletion() else 1
+	check(manager.get_built().is_empty() and GridManager.get_all_grids().size() == before and left == 0
+		and crops_left == 0, "al irse se quitan las casas, la muralla, sus House y los campos")
 	manager.queue_free()
 	player.queue_free()
 	planet.queue_free()
@@ -697,6 +815,10 @@ func _check_plan(plan: Dictionary, t: SettlementTemplate, measures: Dictionary, 
 
 func _check_clearance() -> void:
 	var field := {"radius": RADIUS, "villages": [{"center": _dir(Vector2.ZERO), "extent": 30.0}]}
+	var with_fields := {"radius": RADIUS, "villages": [{"center": _dir(Vector2.ZERO), "extent": 30.0, "reach": 70.0}]}
+	var fields_edge := SettlementField.clearance_distance(SettlementField.clearance_image(with_fields, 10.0),
+		_dir(Vector2(80, 0)))
+	check(absf(fields_edge) < 14.0, "el claro llega hasta los campos (borde a %.1f m)" % fields_edge)
 	var img := SettlementField.clearance_image(field, 10.0)
 	var inside := SettlementField.clearance_distance(img, _dir(Vector2(0, 0)))
 	var edge := SettlementField.clearance_distance(img, _dir(Vector2(40, 0)))

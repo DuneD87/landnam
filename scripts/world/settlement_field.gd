@@ -13,7 +13,7 @@ class_name SettlementField extends RefCounted
 
 const FILE_MAGIC := "GVST"
 ## Va en la clave de la caché: hay que subirla también al cambiar cómo se traza (SettlementLayout).
-const FILE_VERSION := 22
+const FILE_VERSION := 23
 const TEMPLATE_DIR := "res://data/settlements/templates/"
 
 ## La imagen del claro (en la convención del nodo SdfSphereHeightmap, como TrailField). Guarda d, la
@@ -82,9 +82,9 @@ static func load_templates() -> Array[SettlementTemplate]:
 static func signature(templates: Array[SettlementTemplate]) -> String:
 	var parts := PackedStringArray()
 	for t in templates:
-		parts.append("%s:%.3f:%d:%d:%.2f:%.2f:%s:%s:%d:%d:%d:%.1f:%.1f:%d:%d" % [t.id, t.weight, t.count_min, t.count_max,
+		parts.append("%s:%.3f:%d:%d:%.2f:%.2f:%s:%s:%d:%d:%d:%.1f:%.1f:%d:%d:%s" % [t.id, t.weight, t.count_min, t.count_max,
 			t.plaza_radius, t.ring_depth, t.wall, t.layout, t.plaza_count_min, t.plaza_count_max, t.streets,
-			t.street_length, t.street_width, t.wall_lots, t.castle.size()])
+			t.street_length, t.street_width, t.wall_lots, t.castle.size(), t.fields])
 		var prefabs: Array = t.all_prefabs()
 		for p: SettlementPrefab in prefabs:
 			if p != null:
@@ -103,10 +103,11 @@ static func signature(templates: Array[SettlementTemplate]) -> String:
 ## por debajo no se pisa). {"radius", "villages": [planos de SettlementLayout.plan, con "site" (su
 ## índice entre los sitios: primero las puntas, luego los de al lado de la senda)], "flats": el aplanado
 ## de cada uno (SettlementFlatten.fit, con [rivers]), "stats"}. Lo caro (leer el suelo, ~0,15 ms por
-## punto) va repartido en hilos. Con el aplanado en el grafo hay que trazarlos otra vez (replan).
+## punto) va repartido en hilos. Con el aplanado en el grafo hay que trazarlos otra vez (replan); entonces
+## [fields] false deja los campos de labor (SettlementCropland) para esa segunda vez.
 static func build(generator: VoxelGenerator, trails: Dictionary, radius: float, sea_radius: float,
 		templates: Array[SettlementTemplate], cfg: Dictionary, rivers := {},
-		volcanic := PackedVector4Array()) -> Dictionary:
+		volcanic := PackedVector4Array(), fields := true) -> Dictionary:
 	cfg = settings(cfg)
 	var sites := SettlementSites.dead_ends(trails.strokes, radius)
 	var dead_ends := sites.size()
@@ -115,7 +116,8 @@ static func build(generator: VoxelGenerator, trails: Dictionary, radius: float, 
 	# rampart_loose: la muralla de piedra, sobre el terreno sin aplanar, no mira lo que la entierra (ver
 	# SettlementRampart.build); lo mira replan, ya aplanado.
 	var lcfg := {"radius": radius, "sea_radius": sea_radius, "max_slope": float(cfg.max_slope),
-		"max_step": float(cfg.max_step), "max_grade": float(cfg.max_grade), "rampart_loose": true}
+		"max_step": float(cfg.max_step), "max_grade": float(cfg.max_grade), "rampart_loose": true,
+		"no_fields": not fields}
 	var measures := {}
 	var total_weight := 0.0
 	for t in templates:
@@ -320,7 +322,8 @@ static func clearance_image(field: Dictionary, margin: float, size := CLEAR_SIZE
 	var span := CLEAR_FAR + CLEAR_NEAR
 	for v: Dictionary in field.villages:
 		var c: Vector3 = v.center
-		var clear := float(v.extent) + margin
+		# Hasta los campos, si llega más allá de las casas (SettlementCropland).
+		var clear := maxf(float(v.extent), float(v.get("reach", 0.0))) + margin
 		var reach := clear + CLEAR_FAR
 		var ang := reach / radius
 		var lat := asin(clampf(c.y, -1.0, 1.0))

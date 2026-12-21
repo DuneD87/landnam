@@ -124,7 +124,8 @@ static func find_center(site: Dictionary, ground: Callable, cfg: Dictionary) -> 
 ##  "work": sus sitios de trabajo (_workplace), "props": su decorado ({"kind", "pose", "item", "scale"}),
 ##  en la villa "wall_lot" (arrimada a la muralla) o "castle" (dentro del castillo), y las obras de las
 ##  murallas con "part" (SettlementRampart.as_buildings)}],
-##  "wall": la cerca (_wall; {} sin ella)}
+##  "wall": la cerca (_wall; {} sin ella), y con template.fields "fields" (los campos de labor,
+##  SettlementCropland.plan; no con cfg.no_fields) y "reach" (m del centro a lo más lejano de ellos)}
 ## [trail_axis]: la distancia al eje de las sendas, más fina que [trail_distance] (la del campo del
 ## terreno, la que se pinta), para que las calles de la villa vayan encima; sin ella, [trail_distance].
 static func plan(template: SettlementTemplate, center: Dictionary, into: Vector3, measures: Dictionary,
@@ -133,9 +134,25 @@ static func plan(template: SettlementTemplate, center: Dictionary, into: Vector3
 	var c: Vector3 = center.dir
 	var fwd := into.slide(c).normalized()
 	var right := c.cross(fwd).normalized()
+	var out: Dictionary
 	if template.layout == &"streets":
-		return _plan_streets(template, center, c, right, fwd, measures, ground, trail_distance, cfg, rng,
+		out = _plan_streets(template, center, c, right, fwd, measures, ground, trail_distance, cfg, rng,
 			trail_axis if trail_axis.is_valid() else trail_distance)
+	else:
+		out = _plan_ring(template, center, c, right, fwd, measures, ground, trail_distance, cfg, rng)
+	# Los campos, alrededor de lo demás y con su propio sorteo (no cambia el de las casas).
+	if not out.is_empty() and template.fields.y > 0 and not cfg.get("no_fields", false):
+		var field_rng := RandomNumberGenerator.new()
+		field_rng.seed = hash([rng.seed, "fields"])
+		SettlementCropland.plan(out, template, c, right, fwd, ground, trail_distance, cfg, field_rng)
+	return out
+
+
+## El poblado de [template] en corona (layout &"ring"): la principal al fondo de la plaza, frente a la
+## llegada, y las demás alrededor, fuera de la entrada; con su cerca.
+static func _plan_ring(template: SettlementTemplate, center: Dictionary, c: Vector3, right: Vector3,
+		fwd: Vector3, measures: Dictionary, ground: Callable, trail_distance: Callable, cfg: Dictionary,
+		rng: RandomNumberGenerator) -> Dictionary:
 	var queue: Array[SettlementPrefab] = []
 	if template.center != null:
 		queue.append(template.center)

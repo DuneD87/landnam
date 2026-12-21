@@ -75,7 +75,8 @@ static func _upload(tree: SceneTree) -> void:
 	var camera := tree.root.get_viewport().get_camera_3d() if tree.root != null else null
 	var eye := camera.global_position if camera != null else Vector3.ZERO
 	var fields: Array[CropField] = []
-	for node in tree.get_nodes_in_group(CropField.GROUP):
+	# Los del jugador y los de adorno de los poblados (CropField.decor), juntos por distancia.
+	for node in tree.get_nodes_in_group(CropField.GROUP) + tree.get_nodes_in_group(CropField.DECOR_GROUP):
 		var field := node as CropField
 		if field != null and field.is_inside_tree() and not field.is_queued_for_deletion() \
 				and not field.cells.is_empty() and field.global_position.distance_to(eye) <= REACH:

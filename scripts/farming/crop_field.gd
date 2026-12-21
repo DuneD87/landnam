@@ -14,10 +14,19 @@ extends Node3D
 ##
 ## La tierra la pinta el terreno (Farmland) y las matas son mallas del sotobosque (UnderstoryGeometry,
 ## Crops.look) en una MultiMesh por malla, con la hierba apartada (farmland_crop). Ver docs/farming.md.
+##
+## Con [decor] es un campo de los de alrededor de un poblado (SettlementCropland): no está en GROUP (ni se
+## ara, ni se siembra, ni se cosecha), no se guarda y no crece con el agua sino con la estación
+## (SettlementCropland.stage, cada DECOR_TICK s). Lo pone y lo quita SettlementManager con la cerca.
 
 const Understory = preload("res://scripts/planet/understory_geometry.gd")
 
 const GROUP := &"crop_field"
+## Los campos de adorno de los poblados ([decor]): Farmland los pinta, pero nadie los labra.
+const DECOR_GROUP := &"crop_field_decor"
+## Cada cuánto (s) mira la estación un campo de adorno, y cuántas celdas suyas rellena por fotograma.
+const DECOR_TICK := 20.0
+const DECOR_FILL := 384
 const SCENE := "res://scenes/world/crop_field.tscn"
 const CELL := 1.0
 const SPAN := Farmland.SPAN
@@ -67,12 +76,30 @@ var _grow_ticks := 0
 var _last_days := 0.0
 var _last_chill := 0.0
 var _core: Object
+## El campo de adorno: su plano (de SettlementCropland.plan) y por dónde va rellenando sus celdas.
+var decor := false
+var decor_block := {}
+var _decor_filled := 0
+var _decor_total := 0
+## Las matas del campo de adorno, calculándose en un hilo (_plant_buffers): la tarea (-1 sin ninguna) y lo que da.
+var _decor_task := -1
+var _decor_buffers := {}
+
+## El último fotograma en que un campo de adorno hizo algo caro (rellenar celdas o volver a dibujar las
+## matas): uno por fotograma, para que un poblado que aparece no se lleve un tirón.
+static var _decor_frame := -1
 
 ## Los materiales de las matas, compartidos por todos los campos: malla -> [lod0, lod1, material].
 static var _looks := {}
 
 
 func _ready() -> void:
+	if decor:
+		add_to_group(DECOR_GROUP)
+		_decor_total = SettlementCropland.cell_count(decor_block)
+		_tick_left = 0.0
+		_visual_dirty = false
+		return
 	add_to_group(GROUP)
 	add_to_group(GameManager.SAVEABLE_GROUP)
 	if entity_id == "":
@@ -84,11 +111,17 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if _decor_task != -1:
+		WorkerThreadPool.wait_for_task_completion(_decor_task)
+		_decor_task = -1
 	Farmland.touch()
 	_unregister_materials()
 
 
 func _process(delta: float) -> void:
+	if decor:
+		_decor_process(delta)
+		return
 	_tick_left -= delta
 	if _tick_left <= 0.0:
 		var span := TICK - _tick_left
@@ -102,6 +135,59 @@ func _process(delta: float) -> void:
 		_visual_dirty = false
 		_rebuild()
 	Farmland.update(get_tree(), delta)
+
+
+## El campo de adorno: rellena sus celdas por tandas, las pone como toca por la estación, sigue el suelo
+## de cerca como los demás y vuelve a dibujar las matas (el búfer, en un hilo); lo caro, de un campo en
+## cada fotograma.
+func _decor_process(delta: float) -> void:
+	var frame := Engine.get_process_frames()
+	var free := _decor_frame != frame
+	if _decor_filled < _decor_total:
+		if free:
+			_decor_frame = frame
+			SettlementCropland.cells_of(decor_block, _decor_filled, DECOR_FILL, cells)
+			_decor_filled = mini(_decor_filled + DECOR_FILL, _decor_total)
+			if _decor_filled >= _decor_total:
+				Farmland.touch()
+				_decor_season()
+		return
+	_tick_left -= delta
+	if _tick_left <= 0.0:
+		_tick_left = DECOR_TICK
+		_decor_season()
+		_settle_round(SETTLE_CELLS)
+	if _decor_task != -1 and WorkerThreadPool.is_task_completed(_decor_task):
+		WorkerThreadPool.wait_for_task_completion(_decor_task)
+		_decor_task = -1
+		_apply(_decor_buffers)
+		_decor_buffers = {}
+	if _visual_dirty and free and _decor_task == -1:
+		_decor_frame = frame
+		_visual_dirty = false
+		var items := _snapshot()
+		_decor_task = WorkerThreadPool.add_task(func() -> void: _decor_buffers = _plant_buffers(items))
+	Farmland.update(get_tree(), delta)
+
+
+## Siembra, deja crecer o siega cada franja según la estación (SettlementCropland.stage).
+func _decor_season() -> void:
+	var local := _planet_local()
+	var phase := float(decor_block.get("phase", 0.0))
+	for key: Vector2i in cells:
+		var cell: Dictionary = cells[key]
+		var growth := SettlementCropland.stage(cell.plan, phase, local, float(cell.fixed))
+		var crop: StringName = cell.plan if growth >= 0.0 else &""
+		if crop != cell.crop:
+			cell.crop = crop
+			_visual_dirty = true
+		cell.growth = maxf(growth, 0.0)
+		if crop == &"":
+			continue
+		var look := Crops.look(crop, float(cell.growth))
+		var drawn: Array = _drawn.get(key, ["", 0.0])
+		if drawn[0] != look[0] or absf(float(drawn[1]) - float(look[1])) > REDRAW_SCALE:
+			_visual_dirty = true
 
 
 # --- Dónde ----------------------------------------------------------------------------------------
@@ -450,8 +536,17 @@ func _settle_round(count: int) -> int:
 
 # --- Lo que se ve ---------------------------------------------------------------------------------
 
+## Vuelve a poner las matas: por malla, el búfer de la MultiMesh entero de una vez (12 floats por mata, las
+## filas de su transformada), con el azar de cada celda sembrado por ella (no se mueven al volver a dibujar).
+## Un campo de adorno lo calcula en un hilo (_decor_process).
 func _rebuild() -> void:
-	var by_look := {}
+	_apply(_plant_buffers(_snapshot()))
+
+
+## Lo que hace falta de cada celda sembrada para poner sus matas, sin tocar luego cells (va a un hilo):
+## [[celda, cultivo, malla, escala, alturas de sus SAMPLES ([] sin medir), altura]]. Anota lo dibujado.
+func _snapshot() -> Array:
+	var items: Array = []
 	_drawn.clear()
 	for key: Vector2i in cells:
 		var cell: Dictionary = cells[key]
@@ -461,22 +556,72 @@ func _rebuild() -> void:
 		if String(look[0]) == "":
 			continue
 		_drawn[key] = look
-		var list: Array = by_look.get(look[0], [])
-		var plants: Vector2i = Crops.of(cell.crop).plants
-		var rng := RandomNumberGenerator.new()
-		rng.seed = hash([key, cell.crop])
-		var inner := CELL - PLANT_MARGIN * 2.0
-		for row in plants.y:
-			# Los surcos a 1/4 y 3/4 de la celda (los caballones que pinta el terreno).
-			var z := (key.y + (row + 0.5) / plants.y) * CELL
-			for k in plants.x:
-				var x := key.x * CELL + PLANT_MARGIN + inner * (k + 0.5) / plants.x
-				x += rng.randf_range(-PLANT_JITTER, PLANT_JITTER)
-				var pz := z + rng.randf_range(-PLANT_JITTER, PLANT_JITTER)
-				var at := Vector3(x, _height_at(cell, x / CELL - key.x, pz / CELL - key.y) - PLANT_SINK, pz)
-				var scale := float(look[1]) * rng.randf_range(0.85, 1.1)
-				list.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * scale), at))
-		by_look[look[0]] = list
+		items.append([key, cell.crop, look[0], float(look[1]), cell.get("h", []), float(cell.y)])
+	return items
+
+
+## Los búferes de las matas de [items] (de _snapshot): malla -> PackedFloat32Array. Sin estado: va en un hilo.
+static func _plant_buffers(items: Array) -> Dictionary:
+	# Primero cuántas matas lleva cada malla; luego cada búfer, ya de su tamaño.
+	var counts := {}
+	for item: Array in items:
+		var plants: Vector2i = Crops.of(item[1]).plants
+		counts[item[2]] = int(counts.get(item[2], 0)) + plants.x * plants.y
+	var by_look := {}
+	for mesh_name: String in counts:
+		var buffer := PackedFloat32Array()
+		buffer.resize(int(counts[mesh_name]) * 12)
+		by_look[mesh_name] = buffer
+	var rng := RandomNumberGenerator.new()
+	var inner := CELL - PLANT_MARGIN * 2.0
+	for mesh_name: String in counts:
+		# Un búfer cada vez, solo en esta variable: compartido, cada escritura lo copiaría entero.
+		var buffer: PackedFloat32Array = by_look[mesh_name]
+		by_look.erase(mesh_name)
+		var i := 0
+		for item: Array in items:
+			if item[2] != mesh_name:
+				continue
+			var key: Vector2i = item[0]
+			var plants: Vector2i = Crops.of(item[1]).plants
+			var size: float = item[3]
+			rng.seed = hash([key, item[1]])
+			var h: Array = item[4]
+			var measured := h.size() == 4
+			var flat: float = item[5]
+			for row in plants.y:
+				# Los surcos a 1/4 y 3/4 de la celda (los caballones que pinta el terreno).
+				var z := (key.y + (row + 0.5) / plants.y) * CELL
+				for k in plants.x:
+					var x := key.x * CELL + PLANT_MARGIN + inner * (k + 0.5) / plants.x
+					x += rng.randf_range(-PLANT_JITTER, PLANT_JITTER)
+					var pz := z + rng.randf_range(-PLANT_JITTER, PLANT_JITTER)
+					var y := flat
+					if measured:
+						# _height_at, sin pasar por el diccionario en cada mata.
+						var u := (x / CELL - key.x - 0.25) / 0.5
+						var v := (pz / CELL - key.y - 0.25) / 0.5
+						y = lerpf(lerpf(float(h[0]), float(h[1]), u), lerpf(float(h[2]), float(h[3]), u), v)
+					var scale := size * rng.randf_range(0.85, 1.1)
+					var turn := rng.randf() * TAU
+					var c := cos(turn) * scale
+					var s := sin(turn) * scale
+					# Basis(UP, turn) · scale por filas: (c, 0, s | x), (0, scale, 0 | y), (-s, 0, c | z).
+					buffer[i] = c
+					buffer[i + 2] = s
+					buffer[i + 3] = x
+					buffer[i + 5] = scale
+					buffer[i + 7] = y - PLANT_SINK
+					buffer[i + 8] = -s
+					buffer[i + 10] = c
+					buffer[i + 11] = pz
+					i += 12
+		by_look[mesh_name] = buffer
+	return by_look
+
+
+## Pone en las MultiMesh los búferes de [by_look] (de _plant_buffers) y vacía las de las mallas que ya no hay.
+func _apply(by_look: Dictionary) -> void:
 	for mesh_name: String in _multimeshes.keys():
 		if not by_look.has(mesh_name):
 			for instance: MultiMeshInstance3D in _multimeshes[mesh_name]:
@@ -486,13 +631,12 @@ func _rebuild() -> void:
 		if pair.is_empty():
 			pair = _make_instances(mesh_name)
 			_multimeshes[mesh_name] = pair
-		var list: Array = by_look[mesh_name]
+		var buffer: PackedFloat32Array = by_look[mesh_name]
 		for instance: MultiMeshInstance3D in pair:
 			var mm := instance.multimesh
-			if mm.instance_count != list.size():
-				mm.instance_count = list.size()
-			for i in list.size():
-				mm.set_instance_transform(i, list[i])
+			if mm.instance_count != buffer.size() / 12:
+				mm.instance_count = buffer.size() / 12
+			mm.buffer = buffer
 
 
 func _make_instances(mesh_name: String) -> Array:
@@ -521,6 +665,15 @@ func _make_instances(mesh_name: String) -> Array:
 	return out
 
 
+## Hace de una vez las mallas de todos los cultivos (la primera de cada una cuesta de 1 a 17 ms): al cargar,
+## para que no se lleve el tirón el primer campo que se vea.
+static func warm_looks() -> void:
+	_look(Crops.SPROUT)
+	for crop: StringName in Crops.LIST:
+		_look(Crops.of(crop).young)
+		_look(Crops.of(crop).ripe)
+
+
 ## Las mallas (LOD 0 y 1) y el material de [mesh_name], compartidos.
 static func _look(mesh_name: String) -> Array:
 	if _looks.has(mesh_name):
@@ -544,9 +697,10 @@ func _unregister_materials() -> void:
 	if core == null or not core.has_method("unregister_planet_material"):
 		return
 	# Los materiales se comparten: solo se dan de baja si no queda otro campo que los use.
-	for node in get_tree().get_nodes_in_group(GROUP):
-		if node != self:
-			return
+	for group in [GROUP, DECOR_GROUP]:
+		for node in get_tree().get_nodes_in_group(group):
+			if node != self:
+				return
 	for mesh_name: String in _looks:
 		core.unregister_planet_material(_looks[mesh_name][2])
 

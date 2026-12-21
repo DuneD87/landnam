@@ -20,3 +20,4 @@ count_max = 3
 plaza_radius = 8.0
 ring_depth = 10.0
 wall = &"fence"
+fields = Vector2i(2, 3)

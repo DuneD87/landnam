@@ -124,6 +124,16 @@ da la altura de vóxel en vóxel y las matas quedaban en el aire.
   que se cave o se allane al lado.
 - Al cargar la partida, se miden todas en cuanto el suelo de alrededor está cargado.
 
+## Los campos de los poblados
+
+Alrededor de los poblados hay campos de adorno (`SettlementCropland`, ver docs/settlements.md): un
+`CropField` con `decor`. Van en `CropField.DECOR_GROUP` y no en `GROUP`, así que ni el jugador ni el
+labrador los aran, siembran o cosechan; no se guardan y crecen con la estación, no con el agua. `Farmland`
+pinta su tierra junto con la de los campos del jugador, los 16 más cercanos entre todos.
+
+Las matas de cualquier campo se ponen de una vez por malla (`_plant_buffers`: el búfer de la MultiMesh,
+12 floats por mata) en vez de mata a mata. Las de un campo de adorno se calculan en un hilo.
+
 ## FarmingRules
 
 `data/farming/farming_rules.tres` (`FarmingRules`):

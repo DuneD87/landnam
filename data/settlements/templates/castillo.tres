@@ -35,3 +35,4 @@ plaza_count_max = 10
 street_length = 72.0
 wall_lots = 12
 castle = Array[ExtResource("1_mp60h")]([ExtResource("9_kp743"), ExtResource("10_tawfs")])
+fields = Vector2i(6, 8)

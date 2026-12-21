@@ -1800,11 +1800,15 @@ func _trace_settlements(generator: VoxelGeneratorGraph) -> void:
 	var templates := SettlementField.load_templates()
 	var started := Time.get_ticks_msec()
 	var sea_radius := radius - water_radius if has_water else radius - 4096.0
+	# Con el aplanado en el grafo se traza dos veces (ver SettlementField.replan): los campos de labor, que
+	# leen mucho suelo, solo en la segunda.
+	var two_passes := SettlementFlatten.present(generator)
 	var field := SettlementField.build(generator, _trail_field, radius, sea_radius, templates, cfg, _river_field,
-		climate.volcanic)
+		climate.volcanic, not two_passes)
 	var flat := _apply_flatten(generator, field)
 	if flat:
 		_compile(generator)
+	if flat or two_passes:
 		field = SettlementField.replan(field, generator, _trail_field, sea_radius, templates, cfg)
 	SettlementField.save_to(field, _settlements_path(), _settlements_key())
 	var stats: Dictionary = field.stats
