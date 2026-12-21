@@ -655,8 +655,14 @@ static func _wall_lots(template: SettlementTemplate, wall: Dictionary, c: Vector
 	var n := plane.size()
 	var reach := WallDesign.tower_reach(d) + 1.5
 	var face := int(d.thickness) * 0.5 + WALL_LOT_GAP
+	# Los lados en desorden, con el sorteo del poblado (Array.shuffle usa el azar global: cada carga
+	# trazaba otras casas junto a la muralla).
 	var order: Array = range(n)
-	order.shuffle()
+	for i in range(n - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var swap: int = order[i]
+		order[i] = order[j]
+		order[j] = swap
 	for s: int in order:
 		var a := plane[s]
 		var b := plane[(s + 1) % n]
