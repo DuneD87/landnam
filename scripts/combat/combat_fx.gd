@@ -30,6 +30,7 @@ static var _mist_fade: GradientTexture1D
 const ImpactFragments := preload("res://scripts/combat/impact_fragments.gd")
 const CONTACT_SHADER := preload("res://shaders/combat/contact_burst.gdshader")
 const GUARD_SPARK_SHADER := preload("res://shaders/combat/guard_spark.gdshader")
+const CUE_SHADER := preload("res://shaders/combat/attack_cue.gdshader")
 const PARRY_SHADER := preload("res://shaders/combat/parry_burst.gdshader")
 const HIT_GOLD := Color(1.0, 0.56, 0.17)
 const HIT_RED := Color(1.0, 0.16, 0.06)
@@ -163,6 +164,11 @@ static func _blood(target: Node, point: Vector3, direction: Vector3,
 		if hit.resisted:
 			spray *= 0.35
 		var threshold := 10.0 if kind == ItemData.DamageKind.SLASH else 36.0
+		if hit.execution and SettingsManager.gore_level() == SettingsManager.GORE_FULL:
+			# Segundo abanico ascendente al salir la hoja.
+			var exit_dir := (up * 0.85 - dir * 0.5).normalized()
+			_droplets(host, point, exit_dir, 34, 36.0, Vector2(2.5, 5.0), Vector2(1.0, 3.1), 1.2)
+			_mist(host, point, exit_dir, 6, 2.2)
 		if amount >= threshold and open >= 0.55 and not hit.resisted:
 			ImpactFragments.burst(host, point, dir, up, spray * (1.0 if kind == ItemData.DamageKind.SLASH else 0.5))
 	if spray >= SPRAY_MIN:
@@ -209,6 +215,20 @@ static func _blood_burst(host: Node, point: Vector3, dir: Vector3, kind: ItemDat
 	return power
 
 
+static func attack_cue(host: Node, point: Vector3) -> MeshInstance3D:
+	var cue := MeshInstance3D.new()
+	cue.name = "AttackCue"
+	cue.mesh = QuadMesh.new()
+	cue.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mat := ShaderMaterial.new()
+	mat.shader = CUE_SHADER
+	cue.material_override = mat
+	host.add_child(cue)
+	cue.global_position = point
+	cue.reset_physics_interpolation()
+	return cue
+
+
 ## Distancia (m) delante de la cámara a la que prewarm lanza los efectos: sus gotas y chispas no
 ## llegan a un píxel, pero se dibujan.
 const PREWARM_DISTANCE := 600.0
@@ -228,6 +248,8 @@ static func prewarm(camera: Camera3D) -> void:
 	var point := camera.global_position - camera.global_basis.z * PREWARM_DISTANCE
 	var up := camera.global_basis.y
 	sparks(camera, point, up)
+	var cue := attack_cue(host, point)
+	cue.create_tween().tween_callback(cue.queue_free).set_delay(0.25)
 	_contact_burst(host, Transform3D(camera.global_basis, point), 0.1, HIT_GOLD, true)
 	_contact_burst(host, Transform3D(camera.global_basis, point), 0.1, HIT_GOLD, false, true)
 	_spray(host, point, up, Color(0.45, 0.40, 0.34), 10, 0.06)

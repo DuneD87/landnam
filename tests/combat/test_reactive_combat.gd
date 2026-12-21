@@ -107,6 +107,7 @@ func _run() -> void:
 		"el tronco sigue el tajo lateral y el ogro cede menos")
 	var hit := _hit(goblin, 20.0)
 	check(hit.broke_posture and small.exposed and small.posture_ratio() == 0.0, "romper la postura deja una apertura")
+	check(goblin.hit_react._kneel, "al romper la postura el goblin hinca una rodilla")
 	small.update(0.35)
 	check(small.opening_fraction() < 1.0 and small.opening_fraction() > 0.0, "la señal descuenta el tiempo real de tambaleo")
 	hit = _hit(goblin, 1.0)
@@ -217,9 +218,99 @@ func _run() -> void:
 	await get_tree().create_timer(0.35).timeout
 	check(combat.hit_react._lit.is_empty() and goblin.hit_react._lit.is_empty(), "no quedan materiales de impacto")
 	await _test_gore()
+	await _test_finish()
 	GameManager.player = null
 	print("REACTIVE COMBAT: %d failures" % failures)
 	get_tree().quit(1 if failures else 0)
+
+
+func _test_finish() -> void:
+	combat._end_attack()
+	combat._guard_held = false
+	combat._clear_counter()
+	combat._since_dodge = 10.0
+	combat.stamina.refill()
+	goblin.position.x = -6.0
+	var npc := _enemy(Goblin.GOBLIN_SCENE, player.position + Vector3.RIGHT * 1.25)
+	combat.lock_target = npc
+	player.camera.look_at(npc.get_lock_point())
+	await get_tree().physics_frame
+	var enemy := npc.ai_controller.combat_state()
+	var attack := enemy.profile.attacks[0].duplicate(true) as CreatureAttack
+	attack.tell = 0.0
+	attack.hits[0].from = 0.8
+	attack.hits[0].to = 1.0
+	var runner := enemy.runner
+	enemy.force_attack(attack)
+	runner._update_cue()
+	check(runner._cue == null, "el aviso espera al tramo final de preparación")
+	runner.time = 0.78
+	runner._update_cue()
+	var cue := runner._cue
+	check(is_instance_valid(cue) and not cue.material_override.get_shader_parameter("dodge"),
+		"el escudo permite responder al destello dorado")
+	attack.hits[0].parryable = false
+	runner._update_cue()
+	check(is_instance_valid(cue) and cue.material_override.get_shader_parameter("dodge"),
+		"el ataque que no admite parada marca esquiva")
+	runner.cancel()
+	check(runner._cue == null, "interrumpir el ataque retira el aviso")
+	var data := combat.weapon()
+	var hp := npc.health_component
+	check(not combat.can_finish(npc, data), "sin remate a plena vida")
+	hp.health = 0.5 * hp.max_health
+	check(not combat.can_finish(npc, data), "a media vida hace falta una apertura")
+	_hit(npc, 50.0)
+	check(combat.can_finish(npc, data), "la rotura permite rematar a un enemigo herido")
+	var armor := hp.armor_slash
+	hp.armor_slash = 10000.0
+	check(not combat.can_finish(npc, data), "no se promete un remate que la armadura impediría")
+	hp.armor_slash = armor
+	enemy.update(0.75)
+	var yaw := player.camera_controller.yaw
+	combat._start_attack(false)
+	check(combat._finisher == npc and combat._move.anim == &"shield_slash_4",
+		"el ligero con escudo elige el remate de su familia")
+	check(MeleeMoveset.finisher(&"greatsword").anim == &"greatsword_heavy" and
+		MeleeMoveset.finisher(&"sword").anim == &"sword_combo", "espadón y espada tienen remates distintos")
+	enemy.update(0.3)
+	check(enemy.exposed and combat._finisher == npc and player.camera_controller.yaw == yaw,
+		"el tambaleo llega al contacto sin girar la cámara")
+	combat._end_attack()
+	check(combat._finisher == null and hp.health > 0.0, "cancelar antes de tocar al rival no le hace daño")
+	enemy.update(2.0)
+	hp.health = hp.max_health * 0.2
+	check(combat.can_finish(npc, data), "con poca vida se puede rematar sin rotura")
+	combat.release_lock()
+	player.camera.global_position = player.position + Vector3.UP * 1.35
+	player.camera.look_at(npc.get_lock_point())
+	check(combat._finish_target(data) == npc, "se puede rematar sin marcar al enemigo")
+	npc.position.x += 3.0
+	check(not combat.can_finish(npc, data), "fuera del alcance se conserva el ligero")
+	npc.position.x -= 3.0
+	var wall := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	shape.shape.size = Vector3(0.1, 3.0, 3.0)
+	wall.add_child(shape)
+	add_child(wall)
+	wall.position = player.position + Vector3.RIGHT * 0.6
+	await get_tree().physics_frame
+	check(combat._finish_target(data) == null, "una pared corta el remate")
+	wall.queue_free()
+	await get_tree().physics_frame
+	combat.stamina.refill()
+	combat._start_attack(false)
+	var received: Array[DamageInfo] = []
+	hp.hit_received.connect(func(info: DamageInfo, _damage: float): received.append(info))
+	var grip := combat._right_grip.global_transform
+	combat._right_grip.global_transform = Transform3D(Basis.IDENTITY, npc.get_lock_point() - Vector3.UP * 0.4)
+	combat._sweep_blade(data)
+	combat._sweep_blade(data)
+	combat._right_grip.global_transform = grip
+	check(hp.is_dead and received.size() == 1 and received[0].execution and received[0].amount == data.damage * 2.0,
+		"el barrido del remate aplica un único impacto letal")
+	combat._end_attack()
 
 
 func _test_gore() -> void:

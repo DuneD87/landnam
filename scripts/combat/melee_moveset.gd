@@ -165,3 +165,23 @@ static func move(family: StringName, kind: String, index: int) -> Dictionary:
 	var fam: Dictionary = _families.get(family, _families[&"sword"])
 	var list: Array = fam.get(kind, fam["light"])
 	return list[posmod(index, list.size())]
+
+
+## Tramos de remate. Se entra con el arma ya arriba y se conserva la ventana
+## medida del clip. El daño especial solo lo recibe la víctima elegida.
+static func finisher(family: StringName) -> Dictionary:
+	var mv: Dictionary
+	match family:
+		&"greatsword", &"heavy2h":
+			mv = _with(GREATSWORD.heavy[0], {"from": 0.48, "speed": 0.94 if family == &"greatsword" else 0.83})
+		&"shield":
+			mv = _with(SHIELD.heavy[0], {"from": 0.72, "speed": 1.12})
+		&"sword":
+			mv = _with(SWORD.light[1], {"from": 1.42, "speed": 1.08})
+		_:
+			mv = _with(VERTICAL, {"from": 0.18, "speed": 1.05})
+	mv.erase("charge")
+	mv.erase("armor")
+	mv.track = mv.hit.x - 0.07
+	mv.lunge = Vector3(mv.from, mv.hit.x, 0.54)
+	return mv

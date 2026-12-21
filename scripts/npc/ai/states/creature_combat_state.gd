@@ -40,6 +40,7 @@ var _poise: float = 0.0
 var _poise_idle: float = 0.0
 ## Solo la rotura por desgaste abre un crítico. La parada la premia PlayerCombat.
 var exposed := false
+var _braced := false
 var _sprint_left: float = 0.0
 var _circle_sign: float = 1.0
 var _original_speed: float = 0.0
@@ -546,15 +547,29 @@ func on_parried(info: DamageInfo) -> void:
 	_stagger(profile.parried_time)
 
 
-func _stagger(seconds: float) -> void:
+## Completa el tambaleo hasta el contacto. Una criatura que todavía
+## está en pie puede esquivar, interrumpir al jugador o salir del alcance.
+func brace_finisher(seconds: float) -> void:
+	if phase != Phase.STAGGER or _braced:
+		return
+	# Cancelar y volver a atacar no puede mantenerlo arrodillado indefinidamente.
+	_braced = true
+	_phase_length = maxf(_phase_length, _phase_time + seconds)
+	var react := _npc().hit_react
+	if react != null:
+		react.hold_buckle(seconds)
+
+
+func _stagger(seconds: float, broken := false) -> void:
 	_release_turn()
 	_set_phase(Phase.STAGGER, seconds)
+	_braced = false
 	controller.desired_direction = Vector3.ZERO
 	controller.desired_facing = Vector3.ZERO
 	controller.movement.speed = AIController.TURN_ONLY_SPEED
 	var npc := controller.npc as NPCController
-	if npc.hit_react != null and profile.stagger_anims.is_empty():
-		npc.hit_react.buckle(npc.global_basis.z, npc.up_direction, seconds)
+	if npc.hit_react != null and (broken or profile.stagger_anims.is_empty()):
+		npc.hit_react.buckle(npc.global_basis.z, npc.up_direction, seconds, broken)
 	if not profile.stagger_anims.is_empty() and npc.get_action_channel() != null:
 		npc.get_action_channel().play(profile.stagger_anims.pick_random(), 1.0, 0.1, profile.action_fade_out)
 	if profile.stagger_sound != &"":
@@ -573,7 +588,7 @@ func receive_impact(info: DamageInfo) -> void:
 	if _poise <= 0.0:
 		runner.cancel()
 		combo = 0
-		_stagger(profile.stagger_time)
+		_stagger(profile.stagger_time, true)
 		info.broke_posture = true
 		exposed = true
 		CombatFx.play(&"guard_break", _npc().global_position, {"pitch": 0.86})

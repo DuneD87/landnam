@@ -536,8 +536,25 @@ func _draw_enemy_bars() -> void:
 		if enemy != null:
 			_draw_posture(screen + Vector2.DOWN * 15.0 * _scale, width, enemy.posture_ratio())
 			opening = maxf(opening, enemy.opening_fraction())
-		if opening > 0.0:
-			_draw_opening(screen - Vector2.DOWN * 26.0 * _scale, opening, color)
+		var mark := screen - Vector2.DOWN * 26.0 * _scale
+		if combat.can_finish(body, combat.weapon()):
+			_draw_finisher(mark, opening)
+		elif opening > 0.0:
+			_draw_opening(mark, opening, color)
+
+
+## Espadas cruzadas en lugar del rombo de contraataque.
+func _draw_finisher(center: Vector2, opening: float) -> void:
+	var r := 17.0 * _scale
+	_canvas.draw_circle(center, r, Color(GameTheme.INK, 0.96), true, -1.0, true)
+	_canvas.draw_arc(center, r, -PI * 0.5, TAU * (opening if opening > 0.0 else 1.0) - PI * 0.5,
+		40, OPENING, 3.0 * _scale, true)
+	for side in [-1, 1]:
+		var blade := Vector2(side, -1) * _scale
+		var cross := Vector2(1, side) * _scale
+		var grip := center - blade * 5.0
+		_canvas.draw_line(center - blade * 9.0, center + blade * 9.0, OPENING, 4.0 * _scale, true)
+		_canvas.draw_line(grip - cross * 4.0, grip + cross * 4.0, OPENING, 3.0 * _scale, true)
 
 
 ## Una línea bajo la vida, dividida en cuartos. Cerca de romperse se enciende.

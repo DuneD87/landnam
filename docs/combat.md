@@ -225,6 +225,21 @@ del jugador con el ratón o el stick derecho y conserva el zoom elegido. Al move
 la vista se mantiene la marca hasta soltarla, perder de vista al rival detrás de
 un obstáculo durante dos segundos o salir del alcance.
 
+## Avisos de ataque
+
+La mano, la garra o el arma de una criatura que ataca al jugador avisa antes de cada
+ventana de daño. El anillo se cierra al comenzar el barrido. El aviso desaparece al
+tocar al jugador, acabar la ventana o interrumpir el ataque.
+
+- Una estrella dorada aparece unos 0,30 s antes de un golpe que admite parada con el
+  equipo actual. Conviene alzar la guardia justo antes del contacto. Cada arma o escudo
+  conserva su propia ventana de parada.
+- Una cruz roja avisa unos 0,46 s antes si el ataque no admite parada o el equipo no la
+  permite. Conviene esquivar. Algunas embestidas se pueden bloquear.
+
+El aviso sigue el ritmo de la animación, queda oculto tras las paredes y se ve hasta
+20 m. La cámara sigue libre incluso con un objetivo marcado.
+
 ## Postura y contraataques
 
 La línea ámbar bajo la vida muestra la postura que le queda a una criatura en combate.
@@ -255,6 +270,24 @@ en el cuello y las estocadas empujan de frente. El peso del golpe, la carga y lo
 modulan la pausa de contacto (40–150 ms), el impulso de cámara y el encuadre. Cuando
 la armadura de un ataque absorbe el desgaste, el enemigo sigue atacando a su ritmo.
 En primera persona se atenúa el cambio de campo de visión.
+
+## Remates
+
+Al perder la postura, los bípedos con los huesos de pierna compatibles hincan una
+rodilla. El resto conserva su tambaleo. Dos espadas cruzadas sobre la barra indican
+que se puede intentar un remate. Acércate, deja de correr y pulsa el ataque ligero
+en parado. Puedes marcar al enemigo o apuntar hacia él con la cámara.
+
+Se necesita un rival en combate contigo y un arma capaz de matarlo con el doble de
+su daño base tras aplicar fuerza y armadura del torso. Con un 25 % de vida o menos
+basta con tenerlo a tiro. Tras una parada o una rotura de postura, el umbral sube al
+60 % mientras dure la oportunidad. El multiplicador sustituye al del contraataque.
+
+El gesto aprovecha un tramo del ataque de la familia equipada. El enemigo tambaleante
+aguanta la pose hasta el golpe. Si sigue en pie, puede apartarse. Solo el contacto de
+la hoja con la víctima elegida aplica la bonificación. El remate letal prolonga la pausa
+y acentúa la caída. Con gore completo añade un segundo abanico de sangre. Los ataques
+en carrera, al salir de una esquiva, pesados y de trabajo conservan sus movimientos.
 
 ## Estilos de los packs de combate
 

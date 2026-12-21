@@ -20,6 +20,7 @@ var part: StringName = &"body"
 var resisted := false
 var broke_posture := false
 var critical := false
+var execution := false
 ## Metros que desplaza al que lo recibe si le hace tambalearse.
 var knockback: float = 0.0
 var kind: ItemData.DamageKind = ItemData.DamageKind.SLASH

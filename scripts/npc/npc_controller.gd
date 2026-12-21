@@ -895,7 +895,7 @@ func _react_to_hit(info: DamageInfo, applied: float, combat: CreatureCombatState
 	if info.resisted and not info.broke_posture:
 		force *= 0.4
 		is_hit = false
-	elif info.broke_posture:
+	elif info.broke_posture or info.execution:
 		force = 1.5
 	hit_react.flinch(direction, up_direction, force, info.part == &"head")
 	if info.source is PlayerController:
@@ -904,8 +904,12 @@ func _react_to_hit(info: DamageInfo, applied: float, combat: CreatureCombatState
 		var distance := clampf(0.12 + info.knockback * 0.48, 0.14, 0.6) * response
 		if info.broke_posture:
 			distance = 0.52 * response
+		if info.execution:
+			distance = (0.78 if info.kind == ItemData.DamageKind.BLUNT else 0.46) * response
+			# Suelta el apoyo cuando ya ha empezado a caer.
+			hit_react.hold_buckle(0.62)
 		hit_react.recoil(info, distance)
-		hit_react.hold_impact(0.085)
+		hit_react.hold_impact(0.15 if info.execution else 0.085)
 
 
 ## Lo que está haciendo en combate, para quien pelea con él (CombatRead): lo cuenta su estado de
@@ -1013,6 +1017,9 @@ func activate(point: Vector3, environment: AmbientFaunaHabitat,
 ## Un cadáver reciclado por distancia suelta su plaza: sin limpiar la muerte aquí, in_play()
 ## seguiría siendo cierto y el pool no lo volvería a usar nunca.
 func deactivate() -> void:
+	var combat := ai_controller.combat_state()
+	if combat != null and combat.runner != null:
+		combat.runner.cancel()
 	is_dead = false
 	_is_dying = false
 	_set_hurtboxes_enabled(false)
@@ -1123,6 +1130,9 @@ func die(point: Vector3) -> void:
 
 
 func _on_died() -> void:
+	var combat := ai_controller.combat_state()
+	if combat != null and combat.runner != null:
+		combat.runner.cancel()
 	_is_dying = true
 	active = false
 	# Quien lleva la cuenta de las muertes: los encargos de caza (SettlementManager.creature_killed).

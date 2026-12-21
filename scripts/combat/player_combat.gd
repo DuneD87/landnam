@@ -98,6 +98,8 @@ const PERFECT_DODGE_TIME := 0.12
 const DODGE_COUNTER_WINDOW := 0.95
 const DODGE_COUNTER_DAMAGE := 1.25
 const BREAK_DAMAGE := 1.5
+const FINISH_DAMAGE := 2.0
+const FINISH_STEP := 0.85
 const RIPOSTE_DAMAGE := 1.6
 const RIPOSTE_POISE := 2.0
 const HITSTOP_TIME := 0.075
@@ -188,9 +190,10 @@ var state: State = State.IDLE
 var _t: float = 0.0
 
 # Golpe: el de MeleeMoveset en curso (o el último, mientras su animación acaba), de qué tipo
-# es ("light", "heavy", "dash"), su puesto en el combo y en qué canal de ataque suena.
+# es ("light", "heavy", "dash", "finish"), su puesto en el combo y en qué canal de ataque suena.
 var _move: Dictionary = {}
 var _move_kind: String = ""
+var _finisher: NPCController
 var _move_family: StringName = &""
 var _combo: int = 0
 var _attack_slot: String = "attack_a"
@@ -945,7 +948,9 @@ func update_facing(delta: float, input_dir: Vector3) -> bool:
 		State.ATTACK:
 			# Se puede reorientar mientras prepara; desde el tajo, el golpe va a donde iba.
 			if _act_time(_attack_slot) < float(_move.get("track", 0.5)):
-				if lock_target != null:
+				if is_instance_valid(_finisher):
+					_attack_dir = _flat(_finisher.global_position - player.global_position)
+				elif lock_target != null:
 					_attack_dir = _flat(_targeting.point_for(lock_target) - player.global_position)
 				elif _on_the_run and player.movement.direction.length() > 0.3 \
 						and not player.camera_controller.first_person:
@@ -1386,6 +1391,52 @@ func _update_press(delta: float) -> void:
 		_request(&"heavy")
 
 
+## Una apertura permite rematar antes, pero la hoja aún tiene que poder
+## matar de un golpe al torso tras descontar la armadura.
+func can_finish(npc: NPCController, data: ItemData) -> bool:
+	if not is_instance_valid(npc) or not npc.active or npc.is_dead or data == null \
+			or data.category != ItemData.Category.WEAPON or data.is_left_handed():
+		return false
+	var hp := npc.health_component
+	if hp == null or hp.is_dead or hp.invincible or hp.get_health_ratio() > 0.6:
+		return false
+	var to := npc.global_position - player.global_position
+	if to.length() > data.reach + FINISH_STEP or (lock_target != null and lock_target != npc) \
+			or _flat(to).dot(_choose_attack_dir()) < 0.75:
+		return false
+	var enemy := npc.ai_controller.combat_state()
+	if enemy == null or npc.ai_controller.target != player:
+		return false
+	var parried := not _dodge_counter and counter_fraction(npc) > 0.0
+	if hp.get_health_ratio() > 0.25 and not enemy.exposed and not parried:
+		return false
+	var probe := DamageInfo.create(data.damage * _strength() * FINISH_DAMAGE, player, npc.get_lock_point(), to)
+	probe.kind = data.damage_kind
+	var armor := Armor.against(hp.armor_for(probe), probe.kind)
+	return hp.health <= Armor.mitigate(probe.amount, armor, data.armor_penetration)
+
+
+func _clear_strike(npc: NPCController) -> bool:
+	var start := player.global_position + player.up_direction * 1.05
+	return Raycast.cast(player, start, npc.get_lock_point(), PhysicsLayers.WORLD, [player.get_rid()]).is_empty()
+
+
+func _finish_target(data: ItemData) -> NPCController:
+	var best: NPCController
+	var distance := INF
+	if lock_target != null:
+		var marked := lock_target as NPCController
+		return marked if can_finish(marked, data) and _clear_strike(marked) else null
+	for npc in CreatureGrid.near(player.global_position, data.reach + FINISH_STEP):
+		if not can_finish(npc, data):
+			continue
+		var d := player.global_position.distance_squared_to(npc.global_position)
+		if d < distance and _clear_strike(npc):
+			best = npc
+			distance = d
+	return best
+
+
 func _start_attack(heavy: bool, work := Callable()) -> void:
 	var data := weapon()
 	if data == null:
@@ -1405,10 +1456,13 @@ func _start_attack(heavy: bool, work := Callable()) -> void:
 		or RockMining.mines(data) or TerrainLeveling.levels(data)) and not _enemy_near() and not on_the_run
 	if not heavy and not working and (after_dodge or (player.movement.is_sprinting and not on_the_run)):
 		kind = "dash"
+	var victim := _finish_target(data) if kind == "light" and not working and not on_the_run else null
+	if victim != null:
+		kind = "finish"
 	# Encadena el combo si la animación del anterior aún suena o acaba de terminar.
 	var chained := (_recovering or _combo_window > 0.0) and _move_family == family and not _move.is_empty()
 	var index := _combo + 1 if chained and kind == _move_kind else 0
-	var mv := MeleeMoveset.move(family, kind, index)
+	var mv := MeleeMoveset.finisher(family) if victim != null else MeleeMoveset.move(family, kind, index)
 	# Sin paso adelante: trabajando, el golpe se da en el sitio; en marcha, ya avanza la carrera.
 	if working or on_the_run:
 		mv = mv.duplicate()
@@ -1420,6 +1474,7 @@ func _start_attack(heavy: bool, work := Callable()) -> void:
 	if state == State.AIM:
 		_end_aim()
 	_move = mv
+	_finisher = victim
 	_move_kind = kind
 	_move_family = family
 	_combo = index
@@ -1431,6 +1486,10 @@ func _start_attack(heavy: bool, work := Callable()) -> void:
 	_charged = false
 	_move_speed = maxf(data.attack_speed, 0.3) * float(mv.get("speed", 1.0))
 	_attack_dir = _choose_attack_dir()
+	if victim != null:
+		_attack_dir = _flat(victim.global_position - player.global_position)
+		var contact := (float(mv.hit.y) - float(mv.from)) / _move_speed
+		victim.ai_controller.combat_state().brace_finisher(contact)
 	_sweep.radius = maxf(data.blade_radius, 0.04)
 	_sweep.reset()
 	_last_tip = _right_grip.global_transform * Vector3(0, data.reach, 0)
@@ -1477,9 +1536,12 @@ func _update_attack(delta: float) -> void:
 	# Paso adelante: lo que ha recorrido la animación dentro del tramo del paso, a velocidad;
 	# se frena pegado a lo que tiene delante.
 	var lunge: Vector3 = _move.get("lunge", Vector3.ZERO)
-	if lunge.z > 0.0 and lunge.y > lunge.x and not _blocked_ahead():
+	if lunge.z > 0.0 and lunge.y > lunge.x and (is_instance_valid(_finisher) or not _blocked_ahead()):
 		var covered := maxf(0.0, minf(t, lunge.y) - maxf(prev, lunge.x))
 		var dist := covered / (lunge.y - lunge.x) * lunge.z * (1.0 + 0.3 * _charge)
+		if is_instance_valid(_finisher):
+			var room := player.global_position.distance_to(_finisher.global_position) - maxf(0.85, data.reach * 0.85)
+			dist = minf(dist, maxf(0.0, room))
 		_motion_h = _body_forward() * dist / maxf(delta, 1e-4)
 	var hit: Vector2 = _move.hit
 	if t < hit.x:
@@ -1589,6 +1651,12 @@ func _sweep_blade(data: ItemData) -> void:
 		info.kind = data.damage_kind
 		info.penetration = data.armor_penetration
 		_apply_counter(info, box.owner_body)
+		if is_instance_valid(_finisher) and box.owner_body == _finisher:
+			if not _clear_strike(_finisher):
+				continue
+			info.amount = damage * FINISH_DAMAGE
+			info.critical = true
+			info.execution = true
 		info.knockback = (0.6 if data.damage_kind == ItemData.DamageKind.BLUNT else 0.3) \
 			* (1.5 if data.two_handed else 1.0) * (1.3 if _heavy else 1.0)
 		var applied := box.receive(info)
@@ -1702,7 +1770,9 @@ func _on_blade_hit(box: Hurtbox, point: Vector3, info: DamageInfo) -> void:
 	if data != null and data.two_handed:
 		weight *= 1.25
 	var hard := info.resisted or info.mitigated < info.amount * info.part_multiplier * 0.55
-	if info.critical or info.broke_posture:
+	if info.execution:
+		weight += 1.15
+	elif info.critical or info.broke_posture:
 		weight += 0.65
 	elif hard:
 		weight *= 0.75
@@ -1733,6 +1803,7 @@ func _on_blade_hit(box: Hurtbox, point: Vector3, info: DamageInfo) -> void:
 ## El golpe ha llegado al final de su gesto: queda libre para lo siguiente (lo que se pulsó
 ## sale ahora) y su animación sigue hasta acabar mientras no se haga otra cosa.
 func _finish_attack() -> void:
+	_finisher = null
 	_heavy = false
 	_recovering = true
 	_combo_window = COMBO_WINDOW
@@ -1768,6 +1839,7 @@ func _end_attack() -> void:
 
 ## Corta el golpe y su animación (tambaleo, esquiva, muerte, carga de partida).
 func _abort_attack() -> void:
+	_finisher = null
 	_heavy = false
 	_recovering = false
 	_hitstop = 0.0

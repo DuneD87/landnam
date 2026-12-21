@@ -35,6 +35,9 @@ var _hold := 0.0
 var _bend_axis := Vector3.RIGHT
 var _bend_duration := 0.0
 var _bend_time := 0.0
+var _kneel := false
+var _legs := PackedInt32Array()
+var _forward := Vector3.ZERO
 
 
 func _ready() -> void:
@@ -148,10 +151,23 @@ func hold_impact(seconds: float) -> void:
 
 
 ## En esqueletos sin clip de tambaleo, cede el tronco hasta que vuelve a equilibrarse.
-func buckle(forward: Vector3, up: Vector3, seconds: float) -> void:
+func buckle(forward: Vector3, up: Vector3, seconds: float, kneel := false) -> void:
+	_kneel = false
+	if kneel and _skel != null:
+		if _legs.is_empty():
+			for bone in ["Hips", "RightUpLeg", "RightLeg", "RightFoot", "LeftUpLeg", "LeftLeg", "LeftFoot"]:
+				_legs.append(_skel.find_bone(bone))
+		_kneel = not _legs.has(-1)
+		_forward = forward.slide(up).normalized()
+		_up = up
 	_bend_axis = up.cross(forward).normalized()
 	_bend_duration = seconds
 	_bend_time = 0.0
+
+
+func hold_buckle(seconds: float) -> void:
+	if _bend_time < _bend_duration:
+		_bend_duration = maxf(_bend_duration, _bend_time + seconds + 0.28)
 
 
 func _process_modification_with_delta(delta: float) -> void:
@@ -175,9 +191,36 @@ func _apply() -> void:
 		var rotation := _axis_world + _up * _turn
 		_rotate_chain(rotation, deg_to_rad(max_angle) * _strength * _curve(_time) * rotation.length(), _head_hit)
 	if _bend_time < _bend_duration:
-		var t := _bend_time / _bend_duration
-		var amount := smoothstep(0.06, 0.32, t) * (1.0 - smoothstep(0.64, 1.0, t))
-		_rotate_chain(_bend_axis, deg_to_rad(28.0) * amount, false)
+		var ramp := minf(0.28, _bend_duration * 0.35)
+		var amount := smoothstep(0.0, ramp, _bend_time) * smoothstep(0.0, ramp, _bend_duration - _bend_time)
+		if _kneel:
+			_kneel_pose(amount)
+		_rotate_chain(_bend_axis, deg_to_rad(21.0 if _kneel else 28.0) * amount, false)
+
+
+## Una rodilla al suelo. El pie izquierdo conserva su apoyo y el derecho
+## retrocede al bajar la pelvis. Las distancias salen de cada esqueleto.
+func _kneel_pose(weight: float) -> void:
+	var inv := _skel.global_basis.inverse()
+	var up := (inv * _up).normalized()
+	var forward := (inv * _forward).normalized()
+	var hip := _skel.get_bone_global_pose(_legs[1]).origin
+	var knee := _skel.get_bone_global_pose(_legs[2]).origin
+	var right := _skel.get_bone_global_pose(_legs[3])
+	var left := _skel.get_bone_global_pose(_legs[6])
+	var thigh := hip.distance_to(knee)
+	var shin := knee.distance_to(right.origin)
+	var drop := clampf((hip - right.origin).dot(up) - thigh * 0.94, 0.0, thigh)
+	var pelvis := _skel.get_bone_global_pose(_legs[0])
+	pelvis.origin -= up * drop * weight
+	_skel.set_bone_global_pose(_legs[0], pelvis)
+	var back := hip - forward * shin - up * (hip - right.origin).dot(up)
+	CombatPose.solve_chain(_skel, _legs[1], _legs[2], _legs[3], right.origin.lerp(back, weight), forward, weight)
+	CombatPose.solve_chain(_skel, _legs[4], _legs[5], _legs[6], left.origin, forward, weight)
+	for index in [3, 6]:
+		var foot := _skel.get_bone_global_pose(_legs[index])
+		foot.basis = right.basis if index == 3 else left.basis
+		_skel.set_bone_global_pose(_legs[index], foot)
 
 
 func _rotate_chain(world_axis: Vector3, angle: float, head_hit: bool) -> void:
@@ -191,8 +234,4 @@ func _rotate_chain(world_axis: Vector3, angle: float, head_hit: bool) -> void:
 		if head_hit:
 			weight = weight * 0.4 + (0.6 if i == _bones.size() - 1 else 0.0)
 		var rot := Quaternion(axis, angle * weight)
-		var new_basis := Basis(rot) * _skel.get_bone_global_pose(bone).basis
-		var parent := _skel.get_bone_parent(bone)
-		if parent >= 0:
-			new_basis = _skel.get_bone_global_pose(parent).basis.inverse() * new_basis
-		_skel.set_bone_pose_rotation(bone, new_basis.orthonormalized().get_rotation_quaternion())
+		CombatPose.rotate_joint(_skel, bone, rot)

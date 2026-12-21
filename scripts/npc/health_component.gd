@@ -99,6 +99,7 @@ func receive_hit(info: DamageInfo) -> float:
 	var amount := Armor.mitigate(info.amount * info.part_multiplier,
 		Armor.against(armor_for(info), info.kind), info.penetration)
 	info.mitigated = amount
+	info.execution = info.execution and amount >= health and info.guarded == Guard.Result.NONE
 	if amount <= 0.0:
 		return 0.0
 	var applied := minf(amount, health)

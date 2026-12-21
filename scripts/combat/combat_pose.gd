@@ -277,13 +277,17 @@ func bone_world_basis(bone_name: String) -> Basis:
 ## Gira el hueso [rot] (espacio del esqueleto) sobre su pose actual, conservando su origen.
 func rotate_bone(bone_name: String, rot: Quaternion) -> void:
 	var bone: int = bone_idx(bone_name)
+	rotate_joint(_skel, bone, rot)
+
+
+static func rotate_joint(skel: Skeleton3D, bone: int, rot: Quaternion) -> void:
 	if bone < 0:
 		return
-	var new_basis := Basis(rot) * _skel.get_bone_global_pose(bone).basis
-	var parent := _skel.get_bone_parent(bone)
+	var new_basis := Basis(rot) * skel.get_bone_global_pose(bone).basis
+	var parent := skel.get_bone_parent(bone)
 	if parent >= 0:
-		new_basis = _skel.get_bone_global_pose(parent).basis.inverse() * new_basis
-	_skel.set_bone_pose_rotation(bone, new_basis.get_rotation_quaternion())
+		new_basis = skel.get_bone_global_pose(parent).basis.inverse() * new_basis
+	skel.set_bone_pose_rotation(bone, new_basis.orthonormalized().get_rotation_quaternion())
 
 
 func rotate_about(bone_name: String, model_axis: Vector3, degrees: float) -> void:
@@ -309,11 +313,15 @@ func two_bone(chain: Array, target: Vector3, pole: Vector3, weight: float) -> vo
 	var i0: int = bone_idx(chain[0])
 	var i1: int = bone_idx(chain[1])
 	var i2: int = bone_idx(chain[2])
+	solve_chain(_skel, i0, i1, i2, target, pole, weight)
+
+
+static func solve_chain(skel: Skeleton3D, i0: int, i1: int, i2: int, target: Vector3, pole: Vector3, weight: float) -> void:
 	if i0 < 0 or i1 < 0 or i2 < 0 or weight <= 0.0:
 		return
-	var p0 := _skel.get_bone_global_pose(i0).origin
-	var p1 := _skel.get_bone_global_pose(i1).origin
-	var p2 := _skel.get_bone_global_pose(i2).origin
+	var p0 := skel.get_bone_global_pose(i0).origin
+	var p1 := skel.get_bone_global_pose(i1).origin
+	var p2 := skel.get_bone_global_pose(i2).origin
 	var l1 := p0.distance_to(p1)
 	var l2 := p1.distance_to(p2)
 	var to_target := target - p0
@@ -328,13 +336,13 @@ func two_bone(chain: Array, target: Vector3, pole: Vector3, weight: float) -> vo
 	var elbow := p0 + dir * a + bend * h
 	var q1 := arc(p1 - p0, elbow - p0)
 	q1 = Quaternion.IDENTITY.slerp(q1, weight)
-	rotate_bone(chain[0], q1)
+	rotate_joint(skel, i0, q1)
 	# Tras girar el brazo, el antebrazo arranca en el codo nuevo.
-	var p1n := _skel.get_bone_global_pose(i1).origin
-	var p2n := _skel.get_bone_global_pose(i2).origin
+	var p1n := skel.get_bone_global_pose(i1).origin
+	var p2n := skel.get_bone_global_pose(i2).origin
 	var q2 := arc(p2n - p1n, target - p1n)
 	q2 = Quaternion.IDENTITY.slerp(q2, weight)
-	rotate_bone(chain[1], q2)
+	rotate_joint(skel, i1, q2)
 
 
 ## Eje de la bisagra del codo en el marco de reposo del antebrazo: doblar el codo es girar en

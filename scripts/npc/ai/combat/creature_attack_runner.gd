@@ -40,6 +40,8 @@ var _slow_rate := 1.0
 var _armor_left: float = 0.0
 ## Un barrido por hueso de cada ventana: [ventana][hueso].
 var _sweeps: Array = []
+var _cue: MeshInstance3D
+
 
 
 func _init(npc: NPCController, profile: CreatureCombatProfile) -> void:
@@ -52,6 +54,7 @@ func _init(npc: NPCController, profile: CreatureCombatProfile) -> void:
 ## Empieza [next]. [chained]: sigue a otro ataque sin plantarse a avisar; la animación se funde
 ## sobre la del anterior.
 func start(next: CreatureAttack, chained: bool = false) -> void:
+	_clear_cue()
 	attack = next
 	time = 0.0
 	landed = 0
@@ -119,6 +122,7 @@ func absorb_poise(poise: float) -> float:
 func cancel() -> void:
 	if attack == null:
 		return
+	_clear_cue()
 	attack = null
 	if _channel != null:
 		_channel.stop()
@@ -146,6 +150,7 @@ func update(delta: float) -> bool:
 		_controller.desired_direction = _forward()
 	if _tell > 0.0:
 		_tell -= delta * rate
+		_update_cue()
 		_face(attack.track_windup * rate)
 		if _tell <= 0.0:
 			_play_anim()
@@ -180,10 +185,57 @@ func update(delta: float) -> bool:
 			# Una parada corta el ataque en mitad del barrido (on_parried → cancel()).
 			if attack == null:
 				return false
+	_update_cue()
 	if time >= attack.end:
 		cancel()
 		return false
 	return true
+
+
+## Usa el mismo reloj que el barrido, incluido el cambio de ritmo del primer golpe.
+## En un combo cada ventana tiene su propio aviso.
+func _update_cue() -> void:
+	var player := _controller.target as PlayerController
+	if not is_instance_valid(player) or not _npc.active or player.health_component.is_dead \
+			or _npc.global_position.distance_squared_to(player.global_position) > 400.0:
+		_clear_cue()
+		return
+	for i in attack.hits.size():
+		var hit := attack.hits[i]
+		if hit.to < time or _sweeps[i].is_empty() or _sweeps[i][0].has_hit(player):
+			continue
+		var slow := maxf(0.0, attack.first_hit() - WINDUP_LEAD - time)
+		var left := maxf(_tell, 0.0) + slow / maxf(attack.windup_speed, 0.01) \
+			+ (hit.from - time - slow) / maxf(attack.speed, 0.01)
+		var guard := player.combat._guard_item() if player.combat != null else null
+		var dodge := not hit.parryable or guard == null or guard.parry_window <= 0.0
+		var lead := 0.46 if dodge else 0.30
+		if left > lead:
+			break
+		var at := Vector3.INF
+		for bone in hit.bones:
+			at = _bone_world(bone)
+			if at != Vector3.INF:
+				break
+		if at == Vector3.INF or player.camera == null or player.camera.is_position_behind(at):
+			break
+		# La mano puede cruzarse por detrás del cuerpo, pero no se avisa a través de paredes.
+		if not Raycast.cast(player, player.camera.global_position, at, PhysicsLayers.WORLD, [player.get_rid()]).is_empty():
+			break
+		if not is_instance_valid(_cue):
+			_cue = CombatFx.attack_cue(_npc, at)
+		_cue.global_position = at
+		_cue.material_override.set_shader_parameter(&"dodge", dodge)
+		_cue.material_override.set_shader_parameter(&"progress", 1.0 - maxf(left, 0.0) / lead)
+		return
+	_clear_cue()
+
+
+func _clear_cue() -> void:
+	if is_instance_valid(_cue):
+		_cue.hide()
+		_cue.queue_free()
+		_cue = null
 
 
 ## Lo que corre tras un objetivo que huye mientras ataca (m/s, antes de heridas): lo que se aleja
