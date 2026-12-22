@@ -29,6 +29,9 @@ const LIP_RADIUS := 4.5
 ## píxel, tiende una falda hasta la orilla del río de abajo que no es agua de ninguno de los dos.
 const HANG := 1.0
 const RiverDetail := preload("res://scripts/water/river_detail.gd")
+## Las mallas guardadas solo valen para el código que las hizo.
+const CACHE_SOURCES: Array[String] = ["res://scripts/water/river_water.gd", "res://scripts/water/river_detail.gd",
+	"res://scripts/world/river_field.gd"]
 
 var _detail := RiverDetail.new()
 var _bank_fade := Vector2(0.68, 0.80)
@@ -101,8 +104,9 @@ class SpraySample:
 
 
 ## 'sea_radius': radio de la superficie del mar; los tramos que quedan por debajo (desembocaduras) no
-## llevan lámina propia, ya los cubre el océano.
-func build(field: Dictionary, radius: float, sea_radius: float = 0.0) -> void:
+## llevan lámina propia, ya los cubre el océano. Con 'cache_path' las mallas se guardan ahí y se vuelven a
+## leer mientras no cambien los ríos (field.cache_key) ni CACHE_SOURCES: hacerlas cuesta 10-12 s.
+func build(field: Dictionary, radius: float, sea_radius: float = 0.0, cache_path: String = "") -> void:
 	_detail.finish()
 	_detail = RiverDetail.new()
 	_sea_radius = sea_radius
@@ -110,12 +114,41 @@ func build(field: Dictionary, radius: float, sea_radius: float = 0.0) -> void:
 	_spray_data.clear()
 	for c in get_children():
 		c.queue_free()
-	var chunks := {}
 	var t := Time.get_ticks_msec()
+	var key := _cache_key(field, radius) if cache_path != "" else ""
+	var data := _load_cache(cache_path, key)
+	var cached := not data.is_empty()
+	if not cached:
+		data = _build_parts(field, radius)
+		_save_cache(cache_path, key, data)
+	_bank_fade = data.bank_fade
+	_grid_size = data.grid_size
+	_spray_cells.assign(data.spray_cells)
+	_spray_data = data.spray_data
+	for part: Dictionary in data.parts:
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, part.arrays)
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		mi.position = part.origin
+		mi.material_override = OceanSystem.SURFACE_MATERIAL
+		mi.set_instance_shader_parameter(&"river_bank_fade", _bank_fade)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visibility_range_end = VISIBLE_RANGE
+		mi.visibility_range_end_margin = 500.0
+		_detail.register(mi, part.arrays, part.falls, part.fine, part.feet.map(_unpack_foot))
+		add_child(mi)
+	print("[RiverWater] %d celdas de río y %d celdas de lago en %d mallas%s (%.1f s)" % [data.river_quads,
+		data.lake_quads, data.parts.size(), " guardadas" if cached else "", (Time.get_ticks_msec() - t) / 1000.0])
+
+
+## Todo lo que sale de la red de cauces, solo con datos: es lo que se guarda en la caché.
+func _build_parts(field: Dictionary, radius: float) -> Dictionary:
+	var chunks := {}
 	var river_quads := _build_rivers(field, radius, chunks)
 	var lake_quads := _build_lakes(field, radius, chunks)
-	for key in chunks:
-		var st: Dictionary = chunks[key]
+	var parts := []
+	for st: Dictionary in chunks.values():
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
 		arrays[Mesh.ARRAY_VERTEX] = st.v
@@ -124,20 +157,65 @@ func build(field: Dictionary, radius: float, sea_radius: float = 0.0) -> void:
 		arrays[Mesh.ARRAY_TEX_UV] = st.uv
 		arrays[Mesh.ARRAY_TEX_UV2] = st.uv2
 		arrays[Mesh.ARRAY_INDEX] = st.i
-		var mesh := ArrayMesh.new()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-		var mi := MeshInstance3D.new()
-		mi.mesh = mesh
-		mi.position = st.origin
-		mi.material_override = OceanSystem.SURFACE_MATERIAL
-		mi.set_instance_shader_parameter(&"river_bank_fade", _bank_fade)
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.visibility_range_end = VISIBLE_RANGE
-		mi.visibility_range_end_margin = 500.0
-		_detail.register(mi, arrays, st.get("falls", PackedInt32Array()), st.get("fine", {}), st.get("feet", []))
-		add_child(mi)
-	print("[RiverWater] %d celdas de río y %d celdas de lago en %d mallas (%.1f s)" % [river_quads, lake_quads,
-		chunks.size(), (Time.get_ticks_msec() - t) / 1000.0])
+		parts.append({"origin": st.origin, "arrays": arrays, "falls": st.get("falls", PackedInt32Array()),
+			"fine": st.get("fine", {}), "feet": st.get("feet", []).map(_pack_foot)})
+	return {"parts": parts, "river_quads": river_quads, "lake_quads": lake_quads, "bank_fade": _bank_fade,
+		"grid_size": _grid_size, "spray_cells": _spray_cells.duplicate(), "spray_data": _spray_data.duplicate()}
+
+
+static func _pack_foot(foot: RiverDetail.Impact) -> Array:
+	return [foot.start, foot.end, foot.outward, foot.strength, foot.bank, foot.height]
+
+
+static func _unpack_foot(values: Array) -> RiverDetail.Impact:
+	var foot := RiverDetail.Impact.new()
+	foot.start = values[0]
+	foot.end = values[1]
+	foot.outward = values[2]
+	foot.strength = values[3]
+	foot.bank = values[4]
+	foot.height = values[5]
+	return foot
+
+
+func _cache_key(field: Dictionary, radius: float) -> String:
+	if not field.has("cache_key"):
+		return ""
+	var parts := PackedStringArray([field.cache_key, "%.3f" % radius, "%.3f" % _sea_radius])
+	for source in CACHE_SOURCES:
+		parts.append(PlanetRelief.content_hash(source))
+	return "|".join(parts).sha256_text()
+
+
+## {} si no hay caché o es de otros ríos.
+static func _load_cache(path: String, key: String) -> Dictionary:
+	if key == "" or not FileAccess.file_exists(path):
+		return {}
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null or f.get_pascal_string() != key:
+		return {}
+	var size := f.get_64()
+	var bytes := f.get_buffer(f.get_length() - f.get_position()).decompress(size, FileAccess.COMPRESSION_ZSTD)
+	var data: Variant = bytes_to_var(bytes) if bytes.size() == size else null
+	return data if data is Dictionary else {}
+
+
+static func _save_cache(path: String, key: String, data: Dictionary) -> void:
+	if key == "":
+		return
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	# Con otro nombre hasta que está entero: puede haber otro proceso del juego leyéndolo.
+	var pending := "%s.%d.tmp" % [path, OS.get_process_id()]
+	var f := FileAccess.open(pending, FileAccess.WRITE)
+	if f == null:
+		push_warning("[RiverWater] no se pudo escribir la caché en %s" % path)
+		return
+	var bytes := var_to_bytes(data)
+	f.store_pascal_string(key)
+	f.store_64(bytes.size())
+	f.store_buffer(bytes.compress(FileAccess.COMPRESSION_ZSTD))
+	f.close()
+	DirAccess.rename_absolute(pending, path)
 
 
 func _process(_delta: float) -> void:

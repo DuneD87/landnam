@@ -114,6 +114,11 @@ océano cubre el tramo final. El resto del cauce tiene una superficie propia.
   la superficie para dar [relieve a la caída](ocean_water.md#relieve-de-las-cascadas).
   `RiverField.surface_at` permite consultar el agua sin recorrer la red. El mapa
   mundial etiqueta los afluentes elevados sin modificar las alturas del terreno.
+- Las mallas de `RiverWater` (con sus rociones y los pies de los saltos) se guardan en
+  `user://maps/<planeta>_river_water.bin` (zstd, 40 MB). La clave lleva la de los ríos y el
+  contenido de `river_water.gd`, `river_detail.gd` y `river_field.gd`: tocar cualquiera las
+  rehace en la siguiente carga. Hacerlas cuesta 11,8 s y leerlas 0,8 s. Prueba:
+  `tests/planet/test_load_caches.tscn`.
 
 ## Instancias de ribera
 

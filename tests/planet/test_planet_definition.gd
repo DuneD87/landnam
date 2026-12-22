@@ -34,6 +34,7 @@ func _run() -> void:
 		_check_ground(planet, name == "earth")
 		if name == "earth":
 			_check_cave_plants(planet)
+			_check_density_graphs(planet)
 		check(planet.radius == float(json.terrain_settings.radius), "%s: se conserva el radio" % name)
 		var fn := VoxelGraphFunction.new()
 		var sphere := fn.create_node(VoxelGraphFunction.NODE_SDF_SPHERE, Vector2.ZERO)
@@ -95,6 +96,49 @@ func _check_cave_plants(planet: Planet) -> void:
 				and PlanetRelief._wrap(gen.noise_graph).compile().get("success", false),
 				"%s LOD %d distribuye manchas sin reconstruir el valle" % [cfg.name, lod])
 	check(count == 2, "Se prueban setas y musgo")
+
+
+## Compilar los grafos de densidad en hilos y compartirlos entre bandas no puede cambiar qué crece.
+func _check_density_graphs(planet: Planet) -> void:
+	var vegetation := planet.definition.vegetation
+	var cache := {}
+	planet._compile_density_graphs(vegetation.hemisphere_graph_function, cache)
+	check(cache.size() > 20, "Se preparan los grafos que no son un recurso compartido (%d)" % cache.size())
+	for cfg in vegetation.generators:
+		var graph: VoxelGraphFunction = cache.get(Planet._density_graph_key(cfg, 0))
+		if graph == null:
+			continue
+		for lod in 3:
+			var alone := planet._build_generator(cfg, vegetation.hemisphere_graph_function, lod)
+			check(_graph_text(graph) == _graph_text(alone.noise_graph), "%s LOD %d: mismo grafo" % [cfg.name, lod])
+			var gen := planet._build_generator(cfg, vegetation.hemisphere_graph_function, lod, cache)
+			check(gen.noise_graph == graph and gen.density == alone.density and (gen.noise == null) == (alone.noise == null)
+				and gen.noise_threshold == alone.noise_threshold, "%s LOD %d: usa el compilado" % [cfg.name, lod])
+	for graph in planet._density_tasks.keys():
+		planet._wait_density_graph(graph)
+
+
+## Nodos, conexiones y valores de un grafo; de los recursos, sus propiedades.
+func _graph_text(graph: VoxelGraphFunction) -> String:
+	var lines := PackedStringArray([str(graph.get_connections())])
+	for id in graph.get_node_ids():
+		var info := graph.get_node_type_info(graph.get_node_type_id(id))
+		lines.append("%d %s %s" % [id, info.name, graph.get_node_name(id)])
+		for k in info.inputs.size():
+			lines.append(str(graph.get_node_default_input(id, k)))
+		for k in info.params.size():
+			var value = graph.get_node_param(id, k)
+			if value is VoxelGraphFunction:
+				lines.append(_graph_text(value))
+			elif value is Image:
+				lines.append("%s %d" % [value.get_size(), hash(value.get_data())])
+			elif value is Resource:
+				for property in value.get_property_list():
+					if property.usage & PROPERTY_USAGE_STORAGE and property.type != TYPE_OBJECT:
+						lines.append("%s=%s" % [property.name, value.get(property.name)])
+			else:
+				lines.append(str(value))
+	return "\n".join(lines)
 
 
 func _check_ground(planet: Planet, caves: bool) -> void:

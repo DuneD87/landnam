@@ -372,7 +372,7 @@ static func resource_fingerprint(path: String) -> String:
 		if p == "res://data/graph_functions/earth_relief.tres":
 			pending.append(SOURCE)
 			parts.append("relief-v%d" % FILE_VERSION)
-		parts.append("%s@%s" % [p, _content_hash(p)])
+		parts.append("%s@%s" % [p, content_hash(p)])
 		for dep in ResourceLoader.get_dependencies(p):
 			# El formato de cada dependencia varía ("uid::tipo::ruta", "ruta::tipo"...): se busca
 			# el trozo que es una ruta de recurso en vez de asumir una posición.
@@ -385,7 +385,7 @@ static func resource_fingerprint(path: String) -> String:
 
 ## md5 del fichero. Al exportar, el .tres puede quedar convertido a binario detrás de un .remap y
 ## el original no existe en el paquete: entonces se hashea el fichero al que apunta.
-static func _content_hash(path: String) -> String:
+static func content_hash(path: String) -> String:
 	if FileAccess.file_exists(path):
 		return FileAccess.get_md5(path)
 	var remap := ConfigFile.new()

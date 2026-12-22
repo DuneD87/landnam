@@ -489,6 +489,41 @@ sigue usando una sola vista y prescinde de la máscara de pinceladas.
 - `lib/tree_wind`: inclinación del tronco, oscilación por rama principal (ramas y tarjetas
   comparten fase) y aleteo de tarjetas; relevo de bandas; pase de sombras aligerado.
 
+## Caché de los árboles generados
+
+Crear un Branching cuesta unos 1,3 s: la extensión lo genera al instanciar la escena
+(~0,4 s) y otra vez al duplicarla (~0,7 s), y luego va el sombreado por matas (~0,14 s).
+`scripts/planet/tree_cache.gd` guarda el resultado (LODs, materiales, colisión y escena de
+tala) en `user://maps/trees/<escena>-<huella>.res` y las cargas siguientes lo leen en ~2 ms.
+Son 22 ficheros y 7 MB. Los posaderos se calculan en cada carga a partir de la malla.
+
+La huella incluye el contenido de la escena, la librería de Tree3D, `tree_crown_shading.gd`,
+`palm_vertex_data.gd` y la versión del motor. Al cambiar cualquiera se genera otra vez y se
+borra el fichero anterior. Si cambia lo que guarda `Planet._build_tree_packed_scene`, hay que
+subir `TreeCache.VERSION`. Borrar la carpeta es seguro. Prueba:
+`tests/planet/test_load_caches.tscn`.
+
+Medido el 22 de diciembre de 2026 en `NewVillageTest`: preparar las mallas de los 125 items
+de vegetación pasa de 36,6 s (sin caché) a 1,4 s.
+
+## Grafos de densidad en hilos
+
+Compilar un grafo de densidad recorre enteras todas sus imágenes (relieve, ríos, claros de
+sendas y poblados): 0,2-0,7 s cada uno. `Planet._compile_density_graphs` monta los de toda la
+vegetación antes de registrar el primer item y los compila en el `WorkerThreadPool`.
+`_build_generator` espera al suyo y lo asigna con `set_precompiled_noise_graph`. Los items se
+registran en el mismo orden, con los mismos ids y semillas.
+
+El LOD solo cambia el grafo de los generadores con `trail_clearance`; los demás comparten uno
+en todas sus bandas (`_density_graph_key`). Si otra opción pasa a depender del LOD en
+`_build_density_graph`, tiene que entrar en esa clave. Los grafos que siguen siendo el recurso
+del disco (setas y musgo de cueva, sin imágenes) y los motores sin el fork se compilan como antes.
+
+Medido el 22 de diciembre de 2026 en `NewVillageTest`, con las otras cachés ya hechas: de 113
+compilaciones a 84, la vegetación de 26,8 a 8,1 s y el primer frame de 46,4 a 29,7 s. Las dos
+versiones acaban con las mismas 321 610 instancias, iguales en cada uno de los 218 items.
+Prueba: `tests/planet/test_planet_definition.tscn`.
+
 ## Coste medido
 
 ### Optimización de carga e impostores (16 de diciembre de 2026)

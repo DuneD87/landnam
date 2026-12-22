@@ -97,6 +97,7 @@ var _marine_view: MarineFloraView
 var _far_tree_items: Array[Callable] = []
 
 ## Shader de follaje de doble cara (LOD cercano) y su variante de una cara (LOD lejano).
+const TreeCache := preload("res://scripts/planet/tree_cache.gd")
 const _TWIG_SHADER_PATH := "res://shaders/transparent_material_shader.gdshader"
 var _twig_singleside_shader: Shader = null
 
@@ -118,6 +119,8 @@ var _ground_generator: VoxelGeneratorGraph = null
 var _ground_buffer: VoxelBuffer = null
 ## El vóxel suelto de get_generated_sdf.
 var _generated_buffer: VoxelBuffer = null
+## Grafo de densidad -> tarea que lo compila (_compile_density_graphs).
+var _density_tasks: Dictionary = {}
 
 func _build_generator(generator_config: Dictionary, graph_functions: Array, lod_index: int = 0,
 		graph_cache: Dictionary = {}) -> VoxelInstanceGenerator:
@@ -196,10 +199,8 @@ func _build_generator(generator_config: Dictionary, graph_functions: Array, lod_
 	# densidad es común a todas las variantes del mismo generador y banda de siembra.
 	# La caché solo vive durante esta carga del planeta. Asignar noise_graph de nuevo
 	# recompilaría el grafo y volvería a procesar todas las imágenes de los claros.
-	var patch_noise := generator.noise != null and generator.noise_threshold != 0.0
-	# Una misma máscara de ribera sirve para todas las bandas de hierba.
-	var shared_bank := generator_config.has("river_band") and not generator_config.has("trail_clearance")
-	var key := [generator_config.get("name", ""), -1 if shared_bank else lod_index]
+	var patch_noise := _has_patch_noise(generator_config)
+	var key := _density_graph_key(generator_config, lod_index)
 	var graph: VoxelGraphFunction = graph_cache.get(key)
 	if graph == null:
 		graph = _build_density_graph(generator_config, graph_functions, lod_index, patch_noise)
@@ -207,6 +208,7 @@ func _build_generator(generator_config: Dictionary, graph_functions: Array, lod_
 		if graph != null and generator.has_method("set_precompiled_noise_graph"):
 			graph_cache[key] = graph
 	else:
+		_wait_density_graph(graph)
 		generator.call("set_precompiled_noise_graph", graph)
 	if graph != null:
 		if patch_noise:
@@ -233,6 +235,54 @@ func _build_generator(generator_config: Dictionary, graph_functions: Array, lod_
 				return
 
 	return generator
+
+
+## El LOD solo cambia el grafo de densidad en los claros de sendas y poblados ("trail_clearance"):
+## los demás generadores usan el mismo en todas sus bandas.
+static func _density_graph_key(generator_config: Dictionary, lod_index: int) -> Array:
+	return [generator_config.get("name", ""), lod_index if generator_config.has("trail_clearance") else -1]
+
+
+static func _has_patch_noise(generator_config: Dictionary) -> bool:
+	return float(generator_config.get("noise", {}).get("threshold", 0.0)) != 0.0
+
+
+## Compila en hilos los grafos de densidad de toda la vegetación y los deja en [graph_cache]. Cada
+## compilación recorre enteras las imágenes del relieve, los ríos y los claros (0,2-0,7 s): una tras
+## otra eran ~27 s de carga. Montar los grafos cuesta ~0,3 s y se hace aquí antes de lanzar ninguna:
+## los hilos solo leen. _build_generator espera al suyo; lo que falte lo compila él.
+func _compile_density_graphs(graph_functions: Array, graph_cache: Dictionary) -> void:
+	if not ClassDB.class_has_method("VoxelInstanceGenerator", "set_precompiled_noise_graph"):
+		return
+	var graphs: Array[VoxelGraphFunction] = []
+	for item in definition.vegetation.items:
+		var lods: Array = [int(item.tree_lods.get("band", 4))] if item.has("tree_lods") \
+			else _normalize_lod_indices(item.get("lod_index", 0))
+		for config in _item_generator_configs(item, definition.vegetation.generators):
+			for lod in lods:
+				var key := _density_graph_key(config, lod)
+				if graph_cache.has(key):
+					continue
+				var graph := _build_density_graph(config, graph_functions, lod, _has_patch_noise(config))
+				# Un recurso sin copiar puede ser el de varios generadores: no se compila a la vez.
+				if graph == null or graph.resource_path != "" or graph in graphs:
+					continue
+				graph_cache[key] = graph
+				graphs.append(graph)
+	for graph in graphs:
+		_density_tasks[graph] = WorkerThreadPool.add_task(_compile_density_graph.bind(graph), true,
+			"Grafo de densidad")
+
+
+## El módulo no expone compile() en VoxelGraphFunction: lo hace asignar el grafo a un generador.
+static func _compile_density_graph(graph: VoxelGraphFunction) -> void:
+	VoxelInstanceGenerator.new().noise_graph = graph
+
+
+func _wait_density_graph(graph: VoxelGraphFunction) -> void:
+	if _density_tasks.has(graph):
+		WorkerThreadPool.wait_for_task_completion(_density_tasks[graph])
+		_density_tasks.erase(graph)
 
 
 func _build_density_graph(generator_config: Dictionary, graph_functions: Array, lod_index: int,
@@ -326,6 +376,12 @@ static func _pickup_shape(mesh: Mesh) -> Array:
 	return [shape, Transform3D(Basis.IDENTITY, Vector3(0.0, box.get_center().y, 0.0))]
 
 func _build_item_shared_data(i: int, item) -> Dictionary:
+	# Un árbol ya generado no se instancia: solo crear su Tree3D cuesta ~0,4 s.
+	var cached_tree := TreeCache.fetch(str(item.scene))
+	if not cached_tree.is_empty():
+		cached_tree.perch_data = TreePerchBaker.bake(cached_tree.mesh, cached_tree.perch_points)
+		return _tree_shared_data(cached_tree)
+
 	var scene: PackedScene = load(item.scene)
 	var scene_instantiated: Node = scene.instantiate()
 	var source_node = scene_instantiated.get_child(0)
@@ -351,12 +407,9 @@ func _build_item_shared_data(i: int, item) -> Dictionary:
 	elif source_node is Tree3D or source_node is Bush3D:
 		var tree_data := _build_tree_packed_scene(scene_instantiated, source_node)
 		scene_instantiated.queue_free()
-		result.packed_scene = tree_data.scene
-		result.effective_mesh = tree_data.mesh
-		result.lod_meshes = tree_data.get("lod_meshes", [])
-		result.collision_shapes = tree_data.get("collision_shapes", [])
-		result.perch_data = tree_data.get("perch_data", {})
-		result.registered_scene = tree_data.scene.instantiate()
+		if source_node is Tree3D:
+			TreeCache.store(str(item.scene), tree_data)
+		return _tree_shared_data(tree_data)
 
 	elif source_node is ProceduralRock:
 		var rock_data := _build_rock_packed_scene(scene_instantiated, source_node)
@@ -371,6 +424,18 @@ func _build_item_shared_data(i: int, item) -> Dictionary:
 
 	return result
 	
+## [tree]: lo que devuelve _build_tree_packed_scene, recién hecho o de TreeCache.
+func _tree_shared_data(tree: Dictionary) -> Dictionary:
+	return {
+		"packed_scene": tree.scene,
+		"effective_mesh": tree.mesh,
+		"registered_scene": tree.scene.instantiate(),
+		"lod_meshes": tree.lod_meshes,
+		"collision_shapes": tree.collision_shapes,
+		"perch_data": tree.perch_data,
+	}
+
+
 ## Escribe los 4 mesh_lodN_distance_ratio tal cual, sin conversión ni clamp.
 ## Sirve para calibrar empíricamente cómo interpreta el módulo estos ratios.
 func _apply_mesh_lod_ratios_raw(multi_mesh_item, lod_index: int, r: Array) -> void:
@@ -642,10 +707,13 @@ func _load_vegetation() -> void:
 	# carga del planeta. Los items sin impostor (rocas, arbustos, grass) no suspenden.
 	var generator_cache := {}
 	var graph_cache := {}
+	_compile_density_graphs(graph_functions, graph_cache)
 	for i in definition.vegetation.items.size():
 		await _load_vegetation_item(i, definition.vegetation.items[i], generators, graph_functions,
 			generator_cache, graph_cache)
 	_register_far_tree_items()
+	for graph in _density_tasks.keys():
+		_wait_density_graph(graph)
 	rock_mining.prepare()
 	_setup_marine_view()
 
@@ -679,8 +747,8 @@ func _setup_marine_view() -> void:
 		_marine_view.setup(voxel_instancer.get_parent() as Node3D, radius - water_radius, wanted)
 
 
-func _load_vegetation_item(i: int, item, generators, graph_functions, generator_cache: Dictionary = {},
-		graph_cache: Dictionary = {}) -> void:
+## Los generadores de un item que tienen sitio en este planeta.
+func _item_generator_configs(item: Dictionary, generators: Array) -> Array[Dictionary]:
 	var generator_names: Array = []
 	if item.generator is Array:
 		generator_names = item.generator
@@ -706,6 +774,12 @@ func _load_vegetation_item(i: int, item, generators, graph_functions, generator_
 		if generator_config.get("region") == "volcanic" and climate.volcanic.is_empty():
 			continue
 		configs.append(generator_config)
+	return configs
+
+
+func _load_vegetation_item(i: int, item, generators, graph_functions, generator_cache: Dictionary = {},
+		graph_cache: Dictionary = {}) -> void:
+	var configs := _item_generator_configs(item, generators)
 	if configs.is_empty():
 		return
 
@@ -1230,8 +1304,8 @@ func _build_tree_packed_scene(scene_instantiated: Node, tree3d) -> Dictionary:
 
 	var tree_scene := PackedScene.new()
 	var perch_data: Dictionary = {}
+	var manual: Array[Vector3] = []
 	if tree3d is Tree3D:
-		var manual: Array[Vector3] = []
 		for marker in scene_instantiated.find_children("BirdPerch*", "Marker3D", true, false):
 			var xf := (marker as Node3D).transform
 			var parent := marker.get_parent()
@@ -1251,6 +1325,7 @@ func _build_tree_packed_scene(scene_instantiated: Node, tree3d) -> Dictionary:
 		"lod_meshes": lod_meshes,
 		"collision_shapes": collision_shapes,
 		"perch_data": perch_data,
+		"perch_points": manual,
 	}
 
 
@@ -1534,7 +1609,8 @@ func _setup_river_water() -> void:
 		water = RiverWater.new()
 		water.name = "RiverWater"
 		voxel_terrain.add_child(water)
-	water.build(_river_field, radius, radius - water_radius if has_water else 0.0)
+	water.build(_river_field, radius, radius - water_radius if has_water else 0.0,
+		"user://maps/%s_river_water.bin" % (entity_id if entity_id != "" else "planet"))
 
 
 ## Hornea (o recupera del caché) el campo de ríos y lo enchufa al grafo. Devuelve true si el grafo
@@ -1709,6 +1785,7 @@ func _setup_rivers(graph_generator: VoxelGeneratorGraph) -> bool:
 	elif definition.river_settings.get("coastal_profile", false):
 		field.sea_height = sea_level_radius - radius
 	RiverField.index_channels(field)
+	field.cache_key = key
 	_river_field = field
 	return RiverGenerator.apply(graph_generator, field)
 
