@@ -30,12 +30,22 @@ var _medallion_radius := 0.0
 var _scale := 1.0
 var _time := 0.0
 var _drawn_value := 1.0
+## Lo que late en crítico, encima y dibujado una sola vez: el aro del medallón y el rojo del arco.
+## Cada fotograma solo cambia su opacidad; redibujar el medidor entero costaba 1 ms de CPU.
+var _ring := Control.new()
+var _alarm := Control.new()
 
 
 func _init(gauge_mode: Mode, gauge_color: Color) -> void:
 	mode = gauge_mode
 	color = gauge_color
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for layer: Control in [_alarm, _ring]:
+		layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		layer.visible = false
+		add_child(layer)
+	_alarm.draw.connect(_draw_alarm)
+	_ring.draw.connect(_draw_ring)
 
 
 ## [base_deg] y [tip_deg] son grados desde lo alto del engaste en el sentido de las agujas del
@@ -58,9 +68,13 @@ func set_value(new_value: float, is_critical: bool, delta: float) -> void:
 	value = new_value
 	var pulse_changed := is_critical != critical
 	critical = is_critical
+	if critical:
+		var pulse := 0.5 + 0.5 * sin(_time * 6.0)
+		_ring.self_modulate.a = 0.35 + 0.5 * pulse
+		_alarm.self_modulate.a = 0.5 * pulse
 	# Las necesidades decaen muy despacio. Acumula hasta una décima de píxel
-	# desde el último dibujo, salvo al vaciarse, llenarse o latir el medallón.
-	if not critical and not pulse_changed:
+	# desde el último dibujo, salvo al vaciarse, llenarse o cambiar de aviso.
+	if not pulse_changed:
 		if value == _drawn_value:
 			return
 		var travel := absf((value - _drawn_value) * (_tip - _base)) * _radius
@@ -78,29 +92,37 @@ func _draw() -> void:
 	if _radius <= 0.0:
 		return
 	_drawn_value = value
-	var pulse := 0.5 + 0.5 * sin(_time * 6.0) if critical else 0.0
 	if mode == Mode.FILL:
-		_draw_fill(pulse)
+		_draw_fill(self, color)
 	else:
 		_draw_bipolar()
-	if critical:
-		draw_arc(_medallion, _medallion_radius + 2.5 * _scale, 0.0, TAU, 48,
-			Color(GameTheme.BLOOD.lightened(0.2), 0.35 + 0.5 * pulse), 2.0 * _scale, true)
+	_ring.visible = critical
+	_alarm.visible = critical and mode == Mode.FILL
+	_ring.queue_redraw()
+	_alarm.queue_redraw()
+
+
+func _draw_ring() -> void:
+	_ring.draw_arc(_medallion, _medallion_radius + 2.5 * _scale, 0.0, TAU, 48,
+		GameTheme.BLOOD.lightened(0.2), 2.0 * _scale, true)
+
+
+func _draw_alarm() -> void:
+	_draw_fill(_alarm, GameTheme.BLOOD.lightened(0.15))
 
 
 func _angle_at(t: float) -> float:
 	return lerpf(_base, _tip, t)
 
 
-func _draw_fill(pulse: float) -> void:
+func _draw_fill(canvas: Control, tint: Color) -> void:
 	var t := clampf(value, 0.0, 1.0)
 	if t <= EMPTY_FILL:
 		return
-	var tint := color.lerp(GameTheme.BLOOD.lightened(0.15), pulse * 0.5) if critical else color
 	var points := maxi(4, int(48 * t))
-	draw_arc(_centre, _radius, _base, _angle_at(t), points, tint.darkened(0.25), _width, true)
+	canvas.draw_arc(_centre, _radius, _base, _angle_at(t), points, tint.darkened(0.25), _width, true)
 	# Brillo por el lado de fuera, como el del líquido de las orbes.
-	draw_arc(_centre, _radius + _width * 0.22, _base, _angle_at(t), points, Color(tint.lightened(0.25), 0.8),
+	canvas.draw_arc(_centre, _radius + _width * 0.22, _base, _angle_at(t), points, Color(tint.lightened(0.25), 0.8),
 		_width * 0.32, true)
 
 

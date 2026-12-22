@@ -133,6 +133,7 @@ func _draw_material(params: Dictionary) -> ShaderMaterial:
 	var material := ShaderMaterial.new()
 	material.shader = DRAW_SHADER
 	material.render_priority = 4
+	material.set_shader_parameter(&"noise_texture", OceanSpray.noise_texture())
 	for key: String in params:
 		material.set_shader_parameter(key, params[key])
 	return material

@@ -37,6 +37,7 @@ const RIVER_SAMPLES_PER_SECOND := 210.0
 ## Interruptor general (comando de consola 'spray').
 static var enabled: bool = true
 static var rivers_enabled := true
+static var _noise: ImageTexture
 static var stat_river_particles := 0
 ## Ráfagas de cresta y partículas emitidas en el último segundo; las lee el comando 'spray'.
 static var stat_bursts: int = 0
@@ -682,11 +683,25 @@ func _process_material(gravity_scale: float, drag: float) -> ShaderMaterial:
 	return material
 
 
+## El azar por celda del ruido de la bruma (spray_noise). Una para todos los emisores.
+static func noise_texture() -> ImageTexture:
+	if _noise == null:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 1
+		var bytes := PackedByteArray()
+		bytes.resize(64 * 64)
+		for i in bytes.size():
+			bytes[i] = rng.randi() & 255
+		_noise = ImageTexture.create_from_image(Image.create_from_data(64, 64, false, Image.FORMAT_R8, bytes))
+	return _noise
+
+
 func _draw_material(params: Dictionary) -> ShaderMaterial:
 	var material := ShaderMaterial.new()
 	material.shader = DRAW_SHADER
 	# Por encima del agua (prioridad 3): los dos son transparentes y el rocío va delante.
 	material.render_priority = 4
+	material.set_shader_parameter(&"noise_texture", noise_texture())
 	for key: String in params:
 		material.set_shader_parameter(key, params[key])
 	return material

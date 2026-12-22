@@ -13,6 +13,7 @@ global uniform vec3 sky_ambient_radiance;
 uniform sampler2D depth_texture : hint_depth_texture, filter_nearest, repeat_disable;
 uniform bool impact_foam = false;
 uniform sampler2D foam_texture : hint_default_white, filter_linear_mipmap, repeat_disable;
+uniform sampler2D noise_texture : hint_default_white, filter_linear, repeat_enable;
 uniform float brightness = 0.6;
 uniform float opacity : hint_range(0.0, 1.0) = 0.5;
 // Tamaño al morir respecto al de nacer.
@@ -27,6 +28,9 @@ uniform float breakup : hint_range(0.0, 1.0) = 0.8;
 varying float v_age;
 varying float v_seed;
 varying float v_view_z;
+// Opacidad de la partícula entera (la suya por la de su edad) y su luz: iguales en todo el quad.
+varying flat float v_fade;
+varying flat vec3 v_light;
 
 void vertex() {
 	vec3 center = MODEL_MATRIX[3].xyz;
@@ -52,25 +56,27 @@ void vertex() {
 	vec4 view = VIEW_MATRIX * vec4(center + right * VERTEX.x + up * VERTEX.y, 1.0);
 	v_view_z = view.z;
 	POSITION = PROJECTION_MATRIX * view;
+	v_light = sky_ambient_radiance + (sky_sun_radiance + sky_moon_radiance) * 0.8;
+	v_fade = COLOR.a * opacity * smoothstep(0.0, 0.08, v_age) * (1.0 - smoothstep(0.3, 1.0, v_age));
+	// La que no se va a ver (muerta, apagada o pegada a la cámara) no debe llenar píxeles.
+	if (v_fade < 0.002 || (streak <= 0.0 && view.z > -0.25)) {
+		POSITION = vec4(0.0, 0.0, 0.0, 1.0);
+	}
 }
 
-float spray_hash(vec2 p) {
-	vec3 q = fract(vec3(p.xyx) * 0.1031);
-	q += dot(q, q.yzx + 33.33);
-	return fract((q.x + q.y) * q.z);
-}
-
+// Ruido de valor: el azar de cada celda sale de una textura de 64 x 64, una lectura en vez de
+// cuatro hashes por octava.
 float spray_noise(vec2 p) {
 	vec2 i = floor(p);
 	vec2 f = fract(p);
 	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(spray_hash(i), spray_hash(i + vec2(1.0, 0.0)), f.x),
-		mix(spray_hash(i + vec2(0.0, 1.0)), spray_hash(i + vec2(1.0, 1.0)), f.x), f.y);
+	return textureLod(noise_texture, (i + f + 0.5) / 64.0, 0.0).r;
 }
 
 void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
 	float radius = length(p);
+	if (radius >= 1.0) discard;
 	float shape = 1.0 - smoothstep(0.0, 1.0, radius);
 	if (streak > 0.0) {
 		shape *= shape;
@@ -88,7 +94,9 @@ void fragment() {
 		flecks = smoothstep(0.2, 0.82, froth);
 		shape = smoothstep(0.03, 0.48, shape) * (0.20 + 0.80 * flecks);
 	}
-	float life = smoothstep(0.0, 0.08, v_age) * (1.0 - smoothstep(0.3, 1.0, v_age));
+	// Pegada a la cámara una nube llena la pantalla: se apaga antes de llegar.
+	float alpha = v_fade * shape * smoothstep(0.25, 1.4, -v_view_z);
+	if (alpha < 0.001) discard;
 
 	// Profundidad de la escena opaca bajo el píxel, en espacio de vista.
 	float depth = texture(depth_texture, SCREEN_UV).r;
@@ -99,15 +107,12 @@ void fragment() {
 	vec4 scene = INV_PROJECTION_MATRIX * vec4(ndc, 1.0);
 	float scene_z = scene.z / scene.w;
 	float soft = clamp((v_view_z - scene_z) / max(soft_distance, 0.001), 0.0, 1.0);
-	// Pegada a la cámara una nube llena la pantalla: se apaga antes de llegar.
-	float near = smoothstep(0.25, 1.4, -v_view_z);
 
-	vec3 light = sky_ambient_radiance + (sky_sun_radiance + sky_moon_radiance) * 0.8;
 	// COLOR.g = 0 en los ríos: recortar el rocío contra la espuma blanca del salto.
 	float river = 1.0 - COLOR.g;
-	ALBEDO = light * brightness * (1.0 + 0.22 * river);
+	ALBEDO = v_light * brightness * (1.0 + 0.22 * river);
 	if (impact_foam) {
 		ALBEDO *= vec3(0.75, 0.92, 1.15) * (0.64 + 0.45 * flecks + 0.2 * v_seed);
 	}
-	ALPHA = COLOR.a * opacity * shape * life * soft * near * (1.0 + 0.18 * river);
+	ALPHA = alpha * soft * (1.0 + 0.18 * river);
 }

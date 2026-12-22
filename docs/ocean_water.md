@@ -954,7 +954,10 @@ para bruma y gotas. Crea un tercero al llegar al primer impacto de cascada.
 Todos reciben posición, velocidad y `CUSTOM` (azar, edad, tamaño, vida) por
 `emit_particle`. El shader de proceso integra gravedad, viento y frenado.
 `water_spray.gdshader` ilumina las partículas con la luz del cielo y las
-funde contra la profundidad opaca.
+funde contra la profundidad opaca. Las partículas que no se van a ver (muertas,
+apagadas o pegadas a la cámara) se pliegan en `vertex()`, y el ruido de la nube
+sale de una textura (`OceanSpray.noise_texture`): quien use el shader tiene que
+ponérsela.
 
 Fuentes:
 

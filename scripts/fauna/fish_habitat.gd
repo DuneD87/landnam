@@ -89,8 +89,9 @@ func terrain_is_clear(point: Vector3, clearance: float) -> bool:
 	if not tool.is_area_editable(AABB(local - Vector3.ONE * reach, Vector3.ONE * reach * 2.0)):
 		return false
 	# En agua libre basta una copia nativa del SDF. Si todos los vóxeles son aire,
-	# sus interpolaciones también lo son: evita 27 consultas al terreno por pez.
-	# Cerca del fondo o de una pared se conserva el muestreo preciso del cilindro.
+	# sus interpolaciones también lo son. Cerca del fondo o de una pared se sondea el cilindro
+	# en esa misma copia: donde el terreno no está editado, cada consulta al terreno llama al
+	# generador, y las 27 costaban 1,6 ms por pez.
 	var low := Vector3i((local - Vector3.ONE * reach).floor())
 	var high := Vector3i((local + Vector3.ONE * reach).ceil())
 	var size := high - low + Vector3i.ONE
@@ -102,14 +103,33 @@ func terrain_is_clear(point: Vector3, clearance: float) -> bool:
 	# Sondear el cilindro que lo envuelve permite nadar en fondos someros sin aceptar sólidos.
 	for level: float in [-HALF_HEIGHT, 0.0, HALF_HEIGHT]:
 		var at: Vector3 = point + up * level
-		if tool.get_voxel_f_interpolated(terrain.to_local(at)) <= 0.0:
+		if _copied_sdf(terrain.to_local(at) - Vector3(low)) <= 0.0:
 			return false
 		for i in 8:
 			var angle := TAU * float(i) / 8.0
 			var sample: Vector3 = at + (right * cos(angle) + right.cross(up) * sin(angle)) * clearance
-			if tool.get_voxel_f_interpolated(terrain.to_local(sample)) <= 0.0:
+			if _copied_sdf(terrain.to_local(sample) - Vector3(low)) <= 0.0:
 				return false
 	return true
+
+
+## SDF interpolado de _clearance_buffer en [at], en vóxeles desde su esquina.
+func _copied_sdf(at: Vector3) -> float:
+	const CHANNEL := VoxelBuffer.CHANNEL_SDF
+	var i := Vector3i(at.floor())
+	var f := at - Vector3(i)
+	var buffer := _clearance_buffer
+	var x := i.x
+	var y := i.y
+	var z := i.z
+	var near := lerpf(
+		lerpf(buffer.get_voxel_f(x, y, z, CHANNEL), buffer.get_voxel_f(x + 1, y, z, CHANNEL), f.x),
+		lerpf(buffer.get_voxel_f(x, y + 1, z, CHANNEL), buffer.get_voxel_f(x + 1, y + 1, z, CHANNEL), f.x), f.y)
+	z += 1
+	var far := lerpf(
+		lerpf(buffer.get_voxel_f(x, y, z, CHANNEL), buffer.get_voxel_f(x + 1, y, z, CHANNEL), f.x),
+		lerpf(buffer.get_voxel_f(x, y + 1, z, CHANNEL), buffer.get_voxel_f(x + 1, y + 1, z, CHANNEL), f.x), f.y)
+	return lerpf(near, far, f.z)
 
 
 func is_spawn_valid(point: Vector3, clearance: float) -> bool:
