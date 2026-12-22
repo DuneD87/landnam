@@ -295,6 +295,7 @@ void vertex() {
             // Una rampa de 30 grados apenas activa la máscara de cascada.
             float grade=max(CUSTOM0.w,0.62*smoothstep(0.0,0.07,CUSTOM0.w));
             float energy=mask*max(grade,smoothstep(0.16,0.70,max(COLOR.r,COLOR.g)));
+            energy*=1.0-0.85*clamp(length(UV2)-1.0,0.0,1.0);
             river_rest.w=energy;
             float wet=smoothstep(0.819,0.936,COLOR.a);
             energy*=wet;
@@ -397,6 +398,8 @@ void fragment() {
     vec3 current_slope=vec3(0.0);
     float rapids=0.0;
     float falling=0.0;
+    // El labio de una cascada (RiverWater._build_fall): agua lisa que dobla antes de romper.
+    float lip=channel ? clamp(length(UV2)-1.0,0.0,1.0) : 0.0;
     if(channel) {
         // En una caída casi vertical la proyección sobre el suelo colapsa.
         // La cara en reposo fija el plano de textura incluso si la ola la dobla.
@@ -417,7 +420,7 @@ void fragment() {
         float yy=radial.y*radial.y;
         vec3 along=east*UV2.x*(PI*0.25*(1.0-yy)*(1.0+3.0*yy))+cross(east,radial)*UV2.y;
         vec3 downhill=along-flow_normal*dot(along,flow_normal);
-        float speed=max(length(UV2),fall)*stream;
+        float speed=max(min(length(UV2),1.0),fall)*stream;
         vec3 gravity=face*(0.45*dot(face,radial))-radial;
         downhill=mix(downhill,gravity,fall);
         vec3 drift=downhill/max(length(downhill),0.0001)*speed*mix(1.5+7.5*COLOR.r,21.0,fall);
@@ -430,7 +433,7 @@ void fragment() {
             ocean_detail(texture_normal,second_position,macro_normal,normal_scale1,vec3(0.0)),phase_blend)
             *speed*(0.07+0.20*COLOR.r);
         rapids=stream*(max(fall,smoothstep(0.05,0.45,COLOR.r))+COLOR.g);
-        rapids*=clamp(1.0+river_bend.w*2.6,0.22,1.8);
+        rapids*=clamp(1.0+river_bend.w*2.6,0.22,1.8)*(1.0-0.92*lip);
     }
     vec3 scene_view=ocean_view_position(SCREEN_UV,raw_depth,INV_PROJECTION_MATRIX);
     float separation=max(surface_view.z-scene_view.z,0.0);
@@ -446,6 +449,7 @@ void fragment() {
         rim=min(raw_depth>0.0 ? thickness/deep : 1.0,inside/3.0);
         // El fondo del cauce puede clarear, pero no se queda sin agua.
         rim=clamp(max(rim,mix(0.30,0.62,far)*(1.0-smoothstep(0.03,0.26,bank))),0.0,1.0);
+        rim=max(rim,0.8*lip*step(0.15,inside));
         rapids+=falling*(1.0-rim)*0.6;
     }
     // La espuma de contacto, la estela y los rápidos pueden aparecer aunque
@@ -602,6 +606,7 @@ void fragment() {
     // The refracted endpoint lies on another screen ray. Its camera-Z difference
     // can be almost zero despite meters of water: use the actual segment length.
     float optical_depth=sample_depth>0.0 ? length(background_view-surface_view) : 160.0;
+    optical_depth=max(optical_depth,2.4*lip);
     vec3 background_world=(INV_VIEW_MATRIX*vec4(background_view,1.0)).xyz;
     // En un valle elevado el fondo y los objetos reflejados se miden desde el río.
     float local_radius=channel ? length(surface_world-planet_center) : water_radius;

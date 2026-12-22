@@ -23,6 +23,8 @@ const FALL_DROP := 4.0
 const FALL_PARTS := 6
 ## En un salto el agua corre más y baja pegada a la roca: metros que pierde la lámina.
 const FALL_THIN := 2.0
+## Metros a cada lado del labio en los que el agua dobla antes de caer.
+const LIP_RADIUS := 4.5
 ## Un río solo moja lo que está a su altura (m). Junto a un salto el mapa de cotas, de unos 20 m por
 ## píxel, tiende una falda hasta la orilla del río de abajo que no es agua de ninguno de los dos.
 const HANG := 1.0
@@ -69,6 +71,26 @@ class Levels:
 		var next := column + 1 if column + 1 < _size.x else 0
 		return lerpf(lerpf(_data[row + column], _data[row + next], across),
 			lerpf(_data[next_row + column], _data[next_row + next], across), y - line)
+
+
+	## Media de la cota en ±'spread' píxeles: redondea las aristas y deja igual los planos.
+	func soft(pixel: Vector2, spread: Vector2) -> float:
+		var x := pixel.x * _scale.x
+		var y := pixel.y * _scale.y
+		var rx := spread.x * _scale.x
+		var ry := spread.y * _scale.y
+		var total := 0.0
+		for j in range(floori(y - ry), floori(y + ry) + 2):
+			var wy := _ramp(y + ry - j) - _ramp(y - ry - j)
+			var row := clampi(j, 0, _size.y - 1) * _size.x
+			for i in range(floori(x - rx), floori(x + rx) + 2):
+				total += wy * (_ramp(x + rx - i) - _ramp(x - rx - i)) * _data[row + posmod(i, _size.x)]
+		return total / (4.0 * rx * ry)
+
+	## Integral del peso lineal de un píxel hasta 't'.
+	static func _ramp(t: float) -> float:
+		t = clampf(t, -1.0, 1.0)
+		return 0.5 * (t + 1.0) * (t + 1.0) if t < 0.0 else 1.0 - 0.5 * (1.0 - t) * (1.0 - t)
 
 
 class SpraySample:
@@ -202,8 +224,10 @@ func _build_rivers(field: Dictionary, radius: float, chunks: Dictionary) -> int:
 			continue
 		var drop := heights[heights.max_axis_index()] - heights[heights.min_axis_index()]
 		# También en las celdas llanas de aguas arriba, que comparten el labio del salto.
+		var sink := Vector4()
 		for q in 4:
-			heights[q] -= thin.get(Vector2i((x + int(q == 1 or q == 2)) % size.x, y + int(q >= 2)), 0.0)
+			sink[q] = thin.get(Vector2i((x + int(q == 1 or q == 2)) % size.x, y + int(q >= 2)), 0.0)
+		heights -= sink
 		var center := _direction(uv + step * 0.5) * _sea_radius
 		var key := Vector3i((center / CHUNK).floor())
 		if not chunks.has(key):
@@ -213,10 +237,10 @@ func _build_rivers(field: Dictionary, radius: float, chunks: Dictionary) -> int:
 		var st: Dictionary = chunks[key]
 		var direction := flow[cells[j + 1]]
 		var near_fall := falling.has(Vector2i(x, y))
-		if drop > FALL_DROP and near_fall:
+		if near_fall and (drop > FALL_DROP or sink != Vector4.ZERO):
 			if not jobs.has(key):
 				jobs[key] = []
-			jobs[key].append([Vector2i(x, y), heights, direction])
+			jobs[key].append([Vector2i(x, y), heights + sink, sink, direction])
 			count += 1
 			continue
 		var corners := Vector4i()
@@ -269,7 +293,7 @@ func _build_rivers(field: Dictionary, radius: float, chunks: Dictionary) -> int:
 		var spray := {}
 		var own := bed.copy()
 		for job: Array in jobs[sectors[k]]:
-			spray[job[0].y * size.x + job[0].x] = _build_fall(chunks[sectors[k]], job[0], size, job[1], job[2], own,
+			spray[job[0].y * size.x + job[0].x] = _build_fall(chunks[sectors[k]], job[0], size, job[1], job[2], job[3], own,
 				owner_of, seg, hs, sea_h, float(field.bank_width))
 		sprays[k] = spray
 	WorkerThreadPool.wait_for_group_task_completion(
@@ -284,7 +308,7 @@ func _build_rivers(field: Dictionary, radius: float, chunks: Dictionary) -> int:
 ## Celda de un salto, partida en FALL_PARTS² cuadros. La cota sigue siendo la del mapa, que es la que
 ## usa el tallado, pero la orilla se mide contra los cauces de verdad. Devuelve las muestras de
 ## rocío de la celda. Corre en un hilo: solo escribe en 'st'.
-func _build_fall(st: Dictionary, cell: Vector2i, size: Vector2i, heights: Vector4, flow: Vector2, bed: Levels,
+func _build_fall(st: Dictionary, cell: Vector2i, size: Vector2i, heights: Vector4, sink: Vector4, flow: Vector2, bed: Levels,
 		owner_of: Dictionary, seg: PackedFloat32Array, hs: Vector2i, sea_h: float, bank: float) -> PackedVector4Array:
 	var near := {}
 	for dy in range(-3, 4):
@@ -301,12 +325,24 @@ func _build_fall(st: Dictionary, cell: Vector2i, size: Vector2i, heights: Vector
 			seg[o + 4] - seg[o + 5] > maxf(FALL_DROP, 0.25 * a.distance_to(b))])
 	var row := FALL_PARTS + 1
 	var ids := PackedInt32Array()
+	var surface := PackedFloat32Array()
+	var pixel_m := _pixel_metres((cell.y + 0.5) / size.y, size.y)
+	var spread := (Vector2.ONE * LIP_RADIUS / pixel_m).minf(0.6)
 	for v in row:
 		for u in row:
 			var f := Vector2(u, v) / FALL_PARTS
 			var level := lerpf(lerpf(heights.x, heights.y, f.x), lerpf(heights.w, heights.z, f.x), f.y)
 			var pixel := Vector2(cell) + f
 			var up := _direction(pixel / Vector2(size))
+			# El labio: el agua se hunde antes del borde y dobla con curva, con lenguas a lo ancho.
+			# Junto a una celda normal 'low' es cero y los dos lados casan.
+			var low := lerpf(lerpf(sink.x, sink.y, f.x), lerpf(sink.w, sink.z, f.x), f.y)
+			var crest := 0.0
+			if low > 0.0:
+				crest = maxf(0.0, level - bed.soft(pixel, spread)) * minf(low / 0.3, 1.0)
+				var tongues := sin(pixel.x * 5.1 + pixel.y * 2.3) * sin(pixel.x * 2.7 - pixel.y * 4.4)
+				level = maxf(level - sqrt(low * low + crest * crest) * (1.0 + 0.26 * tongues), minf(level, 0.0))
+			surface.append(level)
 			var edge := 4.0
 			for s: Array in streams:
 				var ab: Vector3 = s[1]
@@ -316,7 +352,20 @@ func _build_fall(st: Dictionary, cell: Vector2i, size: Vector2i, heights: Vector
 				if not s[6]:
 					out += maxf(0.0, level - lerpf(s[2], s[3], t) - HANG)
 				edge = minf(edge, out)
-			ids.append(_vertex(st, pixel, size, level, edge, _downhill(pixel, size, flow, bed), bed))
+			var course := _downhill(pixel, size, flow, bed)
+			var id := _vertex(st, pixel, size, level, edge, course, bed)
+			ids.append(id)
+			# Una corriente de longitud mayor que uno marca el labio: el shader lo deja liso, con
+			# cuerpo, y el agua blanquea ya cayendo. Empieza unos metros río arriba de la curva.
+			if low > 0.0:
+				var onward := pixel + course * 0.22
+				st.uv2[id] = course * (1.0 + smoothstep(0.04, 0.6, bed.at(onward) - bed.soft(onward, spread * 1.6)))
+			# La pendiente de aquí mismo, no la de la celda.
+			var ahead := course * 0.35
+			var slope := maxf(0.0, bed.at(pixel - ahead) - bed.at(pixel + ahead)) / maxf(0.1, 2.0 * (ahead * pixel_m).length())
+			var downstream := _direction((pixel + course) / Vector2(size)) - up
+			st.n[id] = (up + downstream.slide(up).normalized() * slope).normalized()
+			st.color[id].r = minf(slope, 1.0)
 	for v in FALL_PARTS:
 		for u in FALL_PARTS:
 			var a := ids[v * row + u]
@@ -334,9 +383,8 @@ func _build_fall(st: Dictionary, cell: Vector2i, size: Vector2i, heights: Vector
 	var spray := PackedVector4Array([Vector4(flow.x, flow.y, ids.size(), 0.0)])
 	for v in row:
 		for u in row:
-			var f := Vector2(u, v) / FALL_PARTS
 			var color := colors[ids[v * row + u]]
-			spray.append(Vector4(lerpf(lerpf(heights.x, heights.y, f.x), lerpf(heights.w, heights.z, f.x), f.y),
+			spray.append(Vector4(surface[v * row + u],
 				color.r, color.g, (1.0 - color.a) * 4.0))
 	return spray
 
@@ -373,10 +421,13 @@ func _thin_falls(cells: PackedInt32Array, size: Vector2i, bed: Levels, falling: 
 			var at := Vector2(p) / Vector2(size)
 			var up := _direction(at)
 			var slope := 0.0
+			var above := 0.0
 			for side: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
-				slope = maxf(slope, (levels[q] - bed.at(Vector2(p) + side))
-					/ (_sea_radius * up.distance_to(_direction(at + side * step))))
-			out[p] = minf(levels[q], FALL_THIN * smoothstep(0.3, 1.0, slope))
+				var rise := (bed.at(Vector2(p) + side) - levels[q]) / (_sea_radius * up.distance_to(_direction(at + side * step)))
+				slope = maxf(slope, -rise)
+				above = maxf(above, rise)
+			# En el labio la curva ya baja la lámina: menos, o el agua roza la roca y se transparenta.
+			out[p] = minf(levels[q], FALL_THIN * smoothstep(0.3, 1.0, slope) * lerpf(0.4, 1.0, smoothstep(0.2, 0.8, above)))
 	return out
 
 
@@ -489,17 +540,23 @@ func spray_at(up: Vector3) -> SpraySample:
 	return sample
 
 
+## Metros de un píxel de la retícula hacia el este y hacia el sur, en la fila 'v' (0 a 1).
+func _pixel_metres(v: float, rows: int) -> Vector2:
+	var y := RiverField.inv_node_v(v)
+	var yy := minf(y * y, 0.999)
+	var tall := _sea_radius * 4.0 / ((1.0 + 3.0 * yy) * sqrt(1.0 - yy) * rows)
+	return Vector2(tall * PI * 0.25 * (1.0 - yy) * (1.0 + 3.0 * yy), tall)
+
+
 ## Corriente en un punto, en la proyección del mapa. Donde el agua se despeña baja por la pendiente:
 ## con la del cauce de cada celda caía torcida, y al pie seguía la del río que la recibe.
 func _downhill(pixel: Vector2, size: Vector2i, flow: Vector2, bed: Levels) -> Vector2:
 	var pixels := Vector2(size)
 	var drop := Vector2(bed.at(pixel - Vector2.RIGHT) - bed.at(pixel + Vector2.RIGHT),
 		bed.at(pixel - Vector2.DOWN) - bed.at(pixel + Vector2.DOWN)) * 0.5
-	var y := RiverField.inv_node_v(pixel.y / pixels.y)
-	var yy := minf(y * y, 0.999)
-	# Metros de un píxel hacia el sur y cuántos de esos mide uno hacia el este.
-	var tall := _sea_radius * 4.0 / ((1.0 + 3.0 * yy) * sqrt(1.0 - yy) * pixels.y)
-	var wide := PI * 0.25 * (1.0 - yy) * (1.0 + 3.0 * yy)
+	var metres := _pixel_metres(pixel.y / pixels.y, size.y)
+	var tall := metres.y
+	var wide := metres.x / tall
 	var steep := smoothstep(0.3, 0.65, Vector2(drop.x / wide, drop.y).length() / tall)
 	if steep <= 0.0:
 		return flow

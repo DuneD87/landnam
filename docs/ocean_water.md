@@ -602,6 +602,12 @@ del salto y orienta la corriente hacia abajo. Calcula esa cara con posiciones
 relativas a la cámara para conservar precisión al acercarse. Así el dibujo
 mantiene la escala en las paredes verticales y al cambiar el nivel de detalle.
 
+En el labio, donde el río empieza a caer, el agua se hunde unos metros antes y
+dobla con curva (`LIP_RADIUS`, `Levels.soft`), con pequeñas lenguas a lo ancho.
+La malla lo marca con una UV2 de longitud mayor que uno. El shader deja ahí el
+agua lisa y con cuerpo, y la espuma empieza cuando ya cae. Las celdas llanas
+que tocan el labio también se parten en cuadros.
+
 En los bordes de la caída (`rim` en el shader) el agua se deshace en hebras
 con el mismo dibujo de espuma que baja con la corriente. Cuenta el agua que
 queda sobre la roca y la distancia al final de la lámina. Donde se retira deja
