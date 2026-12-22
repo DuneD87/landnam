@@ -11,7 +11,8 @@ extends Node3D
 ## item (su semilla lleva el id): en el relevo unos árboles se desvanecían y aparecían
 ## otros, además de cambiar de aspecto.
 ##
-## Cada LOD y el impostor se funden con tramado sobre el mismo árbol (fade_in/fade_out de
+## Entre LODs, las hojas del que sale se transforman en las del siguiente (lod_fade); la madera y el
+## impostor se funden con tramado sobre el mismo árbol (fade_in/fade_out de
 ## tree_wind.gdshaderinc, por distancia a la cámara del jugador). Aquí solo se decide qué
 ## árboles entran en cada MultiMesh, con margen: el shader hace el corte exacto cada frame.
 ## El reparto lo hace TreeInstanceIndex (C++, extensión Tree3D): en GDScript costaba varios
@@ -78,7 +79,7 @@ var _next_upload := 0
 func _init(p_instancer: VoxelInstancer) -> void:
 	name = "TreeDetailRenderer"
 	instancer = p_instancer
-	_shadow_lods = [0, 1, SHADOW_LODS][SettingsManager.vegetation_shadows()]
+	_shadow_lods = shadow_lods()
 	top_level = true
 	# El proyecto tiene la interpolación física activada: un MultiMesh interpolado mezcla cada
 	# instancia con la del mismo índice en el buffer anterior. Al rehacer el reparto de una
@@ -103,10 +104,18 @@ static func lod_range(lod: int) -> Vector2:
 	return Vector2(begin, LOD_FADES[lod].y + LOD_SPREAD[lod] + MARGIN)
 
 
-## Fundido de un LOD de geometría: sale en su tramo y entra en el del LOD anterior.
+## Número de LODs que proyectan sombra con las opciones gráficas.
+static func shadow_lods() -> int:
+	return [0, 1, SHADOW_LODS][SettingsManager.vegetation_shadows()]
+
+
+## Relevo de un LOD de geometría: sale en su tramo y entra en el del LOD anterior. Entre LODs de
+## geometría la hoja se transforma en vez de fundirse (lod_morph_*, tree_foliage_body.gdshaderinc) si
+## la especie trae los datos; la madera, las palmeras y el paso al impostor van con tramado.
 static func lod_fade(lod: int) -> Dictionary:
 	var fade := {"fade_out_start": LOD_FADES[lod].x, "fade_out_end": LOD_FADES[lod].y,
-		"fade_out_spread": LOD_SPREAD[lod]}
+		"fade_out_spread": LOD_SPREAD[lod], "lod_morph_in": lod > 0, "lod_morph_out": lod < LOD_FADES.size() - 1,
+		"shadow_fade_dither": lod == shadow_lods() - 1}
 	if lod > 0:
 		fade["fade_in_start"] = LOD_FADES[lod - 1].x
 		fade["fade_in_end"] = LOD_FADES[lod - 1].y

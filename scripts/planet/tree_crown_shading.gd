@@ -70,7 +70,167 @@ static func bake_lods(tree: Tree3D, scene_name: String) -> Array:
 	var lods: Array = tree.bake_lods()
 	if tree.shape != Tree3D.SHAPE_BRANCHING:
 		return lods
-	return apply(lods, params_for(scene_name))
+	return _bake_morph(apply(lods, params_for(scene_name)))
+
+
+## LODs que llevan los datos del relevo: el LOD2 pasa al impostor y solo hereda la fase del aleteo.
+const MORPH_LODS := 3
+## La base de una tarjeta se hunde en la rama esta fracción de su largo; el ancla no depende del LOD.
+const CARD_SINK := 0.041
+
+## Añade a la hoja de LOD0-LOD2 lo que cada vértice necesita para convertirse en el LOD siguiente
+## (canales en tree_foliage_body.gdshaderinc). El generador deja en cada LOD un subconjunto de las
+## tarjetas del anterior, más grandes, con el mismo ancla y el mismo aleatorio (COLOR.a). Si alguna no
+## encuentra la suya, la especie se queda con el tramado.
+static func _bake_morph(lods: Array) -> Array:
+	var surfaces: Array = []
+	var cards: Array = []
+	for lod in MORPH_LODS:
+		if lod >= lods.size() or not (lods[lod] is ArrayMesh):
+			return lods
+		var index := _surface_index(lods[lod], SURFACE_FOLIAGE)
+		if index < 0:
+			return lods
+		surfaces.append(index)
+		cards.append(_Cards.new(lods[lod].surface_get_arrays(index)))
+	var kept: Array = []
+	for lod in MORPH_LODS - 1:
+		var matches: PackedInt32Array = cards[lod].match_next(cards[lod + 1])
+		if matches.is_empty():
+			push_warning("[árboles] %s: el LOD%d no es un subconjunto del LOD%d" % [lods[0].resource_name, lod + 1, lod])
+			return lods
+		kept.append(matches)
+	var flutter := PackedByteArray()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = KMEANS_SEED
+	for k in cards[0].verts.size():
+		flutter.append(rng.randi_range(0, 127))
+	var result := lods.duplicate()
+	for lod in MORPH_LODS:
+		var last := lod == MORPH_LODS - 1
+		result[lod] = _with_morph(lods[lod], surfaces[lod], cards[lod], null if last else cards[lod + 1],
+			PackedInt32Array() if last else kept[lod], flutter)
+		if last:
+			break
+		# La malla crece hasta el LOD siguiente: el recorte por cámara debe contarlo.
+		result[lod].custom_aabb = lods[lod].get_aabb().merge(lods[lod + 1].get_aabb())
+		var inherited := PackedByteArray()
+		inherited.resize(cards[lod + 1].verts.size())
+		for card in kept[lod].size():
+			if kept[lod][card] >= 0:
+				for i in 4:
+					inherited[kept[lod][card] * 4 + i] = flutter[card * 4 + i]
+		flutter = inherited
+	var material: ShaderMaterial = lods[0].surface_get_material(surfaces[0])
+	material.set_shader_parameter("lod_morph", true)
+	return result
+
+
+static func _with_morph(mesh: ArrayMesh, foliage: int, cards: _Cards, next: _Cards, kept: PackedInt32Array,
+		flutter: PackedByteArray) -> ArrayMesh:
+	var n := cards.verts.size()
+	var offsets := PackedFloat32Array()
+	offsets.resize(n * 4)
+	var normals := PackedByteArray()
+	normals.resize(n * 4)
+	var data := PackedByteArray()
+	data.resize(n * 4)
+	var order := RandomNumberGenerator.new()
+	order.seed = KMEANS_SEED
+	for card in n / 4:
+		var target := kept[card] if next != null else -1
+		var turn := order.randf()
+		for i in 4:
+			var k := card * 4 + i
+			var to := target * 4 + i
+			var stays := target >= 0
+			var offset := Vector3.ZERO
+			if next != null:
+				offset = (next.verts[to] if stays else cards.anchors[card]) - cards.verts[k]
+			offsets[k * 4] = offset.x
+			offsets[k * 4 + 1] = offset.y
+			offsets[k * 4 + 2] = offset.z
+			offsets[k * 4 + 3] = -1.0 if stays or next == null else turn
+			var source: _Cards = next if stays else cards
+			var from := to if stays else k
+			for axis in 3:
+				normals.encode_s8(k * 4 + axis, roundi(source.normals[from][axis] * 127.0))
+			normals[k * 4 + 3] = flutter[k]
+			data[k * 4] = source.colors[from].r8
+			data[k * 4 + 1] = source.colors[from].b8
+			data[k * 4 + 2] = roundi(clampf(source.uv2[from].x, 0.0, 1.0) * 255.0)
+			data[k * 4 + 3] = roundi(clampf(source.uv2[from].y, 0.0, 1.0) * 255.0)
+	var out := ArrayMesh.new()
+	for s in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(s)
+		var flags := mesh.surface_get_format(s) & Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES
+		if s == foliage:
+			arrays[Mesh.ARRAY_CUSTOM0] = offsets
+			arrays[Mesh.ARRAY_CUSTOM1] = normals
+			arrays[Mesh.ARRAY_CUSTOM2] = data
+			flags |= Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+			flags |= Mesh.ARRAY_CUSTOM_RGBA8_SNORM << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT
+			flags |= Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM2_SHIFT
+		out.add_surface_from_arrays(mesh.surface_get_primitive_type(s), arrays, [], {}, flags)
+		out.surface_set_material(s, mesh.surface_get_material(s))
+		out.surface_set_name(s, mesh.surface_get_name(s))
+	out.custom_aabb = mesh.custom_aabb
+	out.resource_name = mesh.resource_name
+	return out
+
+
+## Tarjetas de la hoja de un LOD: cuatro vértices cada una, los dos de la rama con UV2.y = 0.
+class _Cards:
+	var verts: PackedVector3Array
+	var normals: PackedVector3Array
+	var colors: PackedColorArray
+	var uv2: PackedVector2Array
+	var anchors := PackedVector3Array()
+	var lengths := PackedFloat32Array()
+
+	func _init(arrays: Array) -> void:
+		verts = arrays[Mesh.ARRAY_VERTEX]
+		normals = arrays[Mesh.ARRAY_NORMAL]
+		colors = arrays[Mesh.ARRAY_COLOR]
+		uv2 = arrays[Mesh.ARRAY_TEX_UV2]
+		for k in range(0, verts.size(), 4):
+			var base := Vector3.ZERO
+			var tip := Vector3.ZERO
+			for i in 4:
+				if uv2[k + i].y < 0.5:
+					base += verts[k + i] * 0.5
+				else:
+					tip += verts[k + i] * 0.5
+			anchors.append(base + (tip - base) * CARD_SINK)
+			lengths.append(base.distance_to(tip))
+
+	## Por tarjeta, la suya en [next] o -1 si desaparece. Vacío si alguna de [next] no tiene pareja.
+	func match_next(next: _Cards) -> PackedInt32Array:
+		var result := PackedInt32Array()
+		result.resize(anchors.size())
+		result.fill(-1)
+		var by_random := {}
+		for card in anchors.size():
+			by_random.get_or_add(colors[card * 4].a8, []).append(card)
+		for card in next.anchors.size():
+			var best := -1
+			# Cada LOD gira la tarjeta sobre su eje según su propio "fuera" (casi siempre menos de 20°). Las
+			# cruzadas comparten ancla y aleatorio: decide el giro más corto.
+			var best_error := INF
+			for candidate: int in by_random.get(next.colors[card * 4].a8, []):
+				if result[candidate] >= 0 or anchors[candidate].distance_to(next.anchors[card]) > 0.02 * next.lengths[card]:
+					continue
+				var error := 0.0
+				for i in 4:
+					error = maxf(error, ((verts[candidate * 4 + i] - anchors[candidate]) / lengths[candidate]).distance_to(
+						(next.verts[card * 4 + i] - next.anchors[card]) / next.lengths[card]))
+				if error < best_error:
+					best_error = error
+					best = candidate
+			if best < 0:
+				return PackedInt32Array()
+			result[best] = card
+		return result
 
 
 static func apply(lods: Array, params: Dictionary) -> Array:

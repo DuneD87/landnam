@@ -51,11 +51,8 @@ void vertex() {
 }
 
 void fragment() {
-	if (tree_band_discard(v_band, FRAGCOORD.xy)) {
-		discard;
-	}
 	vec4 tex = texture(albedo_texture, UV);
-	if (tex.a < alpha_scissor_threshold) {
+	if (tree_band_discard(v_band, FRAGCOORD.xy) || tex.a < alpha_scissor_threshold) {
 		discard;
 	}
 	ALBEDO = tex.rgb * light_rgb;

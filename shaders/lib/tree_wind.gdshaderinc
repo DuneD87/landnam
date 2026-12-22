@@ -56,8 +56,9 @@ vec3 tree_up(vec3 relative_base) {
 // Desplazamiento en espacio LOCAL del vértice. up: vertical del planeta en la base.
 // trunk_scale escala la inclinación del tronco: 0 en un árbol talado y tumbado, que si no se
 // deslizaba por el suelo con el viento.
-vec3 tree_wind_offset_scaled(vec3 vertex, vec3 normal, vec4 color, vec2 uv2, mat4 model, vec3 up,
-		float seed, float time, float trunk_scale) {
+// flutter: fase del aleteo del vértice, de 0 a 1 (tree_flutter_phase o la horneada).
+vec3 tree_wind_offset_fluttered(vec3 vertex, vec3 normal, vec4 color, vec2 uv2, mat4 model, vec3 up,
+		float seed, float time, float trunk_scale, float flutter) {
 	vec3 wt = wind_direction - up * dot(wind_direction, up);
 	wt /= max(length(wt), 0.0001);
 	float t = time * wind_frequency;
@@ -78,9 +79,8 @@ vec3 tree_wind_offset_scaled(vec3 vertex, vec3 normal, vec4 color, vec2 uv2, mat
 	// Aleteo de la tarjeta a lo largo de su normal, más fuerte en la punta.
 	float leaf = (color.a < 0.95 ? 1.0 : 0.0) * uv2.y;
 	if (leaf > 0.0) {
-		float h = float(tree_hash(floatBitsToUint(vertex.x * 7.1 + vertex.z * 3.3))) * (1.0 / 4294967296.0);
 		vec3 wn = normalize((model * vec4(normal, 0.0)).xyz);
-		offset += wn * (sin(t * 6.5 + h * 6.2832 + phase) * leaf_flutter * strength * leaf * scale);
+		offset += wn * (sin(t * 6.5 + flutter * 6.2832 + phase) * leaf_flutter * strength * leaf * scale);
 	}
 
 	// A local sin inverse(): la base es ortogonal con escala (como en grass_wind).
@@ -88,6 +88,16 @@ vec3 tree_wind_offset_scaled(vec3 vertex, vec3 normal, vec4 color, vec2 uv2, mat
 		dot(model[0].xyz, offset) / dot(model[0].xyz, model[0].xyz),
 		dot(model[1].xyz, offset) / dot(model[1].xyz, model[1].xyz),
 		dot(model[2].xyz, offset) / dot(model[2].xyz, model[2].xyz));
+}
+
+float tree_flutter_phase(vec3 vertex) {
+	return float(tree_hash(floatBitsToUint(vertex.x * 7.1 + vertex.z * 3.3))) * (1.0 / 4294967296.0);
+}
+
+vec3 tree_wind_offset_scaled(vec3 vertex, vec3 normal, vec4 color, vec2 uv2, mat4 model, vec3 up,
+		float seed, float time, float trunk_scale) {
+	return tree_wind_offset_fluttered(vertex, normal, color, uv2, model, up, seed, time, trunk_scale,
+		tree_flutter_phase(vertex));
 }
 
 vec3 tree_wind_offset(vec3 vertex, vec3 normal, vec4 color, vec2 uv2, mat4 model, vec3 up,
@@ -144,6 +154,8 @@ vec2 tree_band_fades(float d, float phase) {
 // Tramado estable en pantalla. La entrada usa el ruido invertido: el LOD que sale y el que
 // entra se reparten los píxeles de la misma copa sin solaparse ni dejar huecos (con el mismo
 // ruido, a mitad del relevo los dos cubrían los mismos píxeles y el resto quedaba vacío).
+// El `discard` va al final de fragment(), después de leer las texturas: si un píxel del bloque de
+// 2 × 2 se descarta antes, las derivadas de sus vecinos quedan sin definir y leen otro mipmap.
 bool tree_band_discard(vec2 fades, vec2 frag) {
 	if (fades.x >= 0.999 && fades.y >= 0.999) {
 		return false;

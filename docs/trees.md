@@ -228,9 +228,26 @@ el origen flotante o reconstruir un MultiMesh. El tronco, las hojas, el impostor
 la sombra usan ese mismo valor. Se multiplica por `TreeDetailRenderer.LOD_SPREAD`
 o por el 10 % del extremo nominal de la banda lejana (`Planet.FAR_TREE_SPREAD`).
 
-Cada relevo es un tramado complementario sobre **el mismo árbol** (`tree_band_fades` /
-`tree_band_discard`): el que sale y el que entra se reparten los píxeles, sin huecos ni
-solapes. Antes había una banda cercana aparte y el instancer genera posiciones distintas
+**LOD0 → LOD1 → LOD2: la hoja se transforma** (`TreeCrownShading._bake_morph`, `lod_morph` en
+`tree_foliage_body`). El generador deja en cada LOD un subconjunto exacto de las tarjetas del
+anterior: mismo ancla, dirección y aleatorio, más grandes y algo giradas sobre su eje. Cada vértice
+de LOD0 y LOD1 guarda dónde acaba en el siguiente (CUSTOM0 desplazamiento y turno, CUSTOM1 normal y
+fase del aleteo, CUSTOM2 oclusión y pesos de viento). En el tramo, las tarjetas que siguen crecen y
+las que sobran se recogen por turnos en su rama. Las mallas se cambian al final, cuando ya son
+iguales: 0,0 % de la copa cambia más de 12 niveles en ese fotograma (≤ 0,5 % con viento 1,5; manzano,
+picea, ceiba y yarumo). Solo se dibuja una de las dos mallas de hojas.
+
+La madera, las palmeras (cada LOD tiene otras frondas), la última sombra de geometría y el paso al
+impostor usan un tramado complementario sobre **el mismo árbol** (`tree_band_fades` /
+`tree_band_discard`): el que sale y el que entra se reparten los píxeles, sin huecos ni solapes.
+
+El `discard` del tramado va **después** de leer las texturas. Antes iba al principio: al
+descartar un píxel del bloque de 2 × 2, las derivadas de los vecinos quedaban sin definir, el
+impostor leía el mipmap más pequeño y su alfa no pasaba el corte. A mitad del relevo de 147 m la
+copa perdía el 57 % de sus píxeles y el árbol parecía desaparecer y volver. Ahora conserva el
+99-100 %. Afectaba a todos los relevos del impostor, también a su sombra y a las bandas lejanas.
+
+Antes había una banda cercana aparte y el instancer genera posiciones distintas
 en cada item (su semilla lleva el id), así que en el relevo unos árboles se desvanecían y
 aparecían otros; además el LOD se elegía por centro de bloque.
 

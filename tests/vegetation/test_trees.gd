@@ -105,6 +105,37 @@ func _check_lods(scene_name: String, lods: Array, palm: bool = false) -> void:
 		_check(lod == 3 or absf(size.y - size0.y) / size0.y < 0.15 and absf(size.x - size0.x) / size0.x < 0.3,
 			"%s: LOD%d conserva el tamaño del LOD0" % [scene_name, lod])
 	_check_vertex_data(scene_name, lods[0], palm)
+	_check_morph(scene_name, lods, palm)
+
+
+## Relevo sin tramado: cada LOD lleva dónde acaba cada vértice en el siguiente, y al final del tramo
+## las dos mallas son la misma (cada tarjeta del LOD que entra tiene la suya).
+func _check_morph(scene_name: String, lods: Array, palm: bool) -> void:
+	var foliage: ShaderMaterial = lods[0].surface_get_material(1)
+	_check((foliage.get_shader_parameter("lod_morph") == true) != palm, scene_name + ": relevo de la hoja por transformación")
+	if palm:
+		return
+	for lod in 2:
+		var arrays: Array = lods[lod].surface_get_arrays(1)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var offsets: PackedFloat32Array = arrays[Mesh.ARRAY_CUSTOM0]
+		var pending := {}
+		for vertex in lods[lod + 1].surface_get_arrays(1)[Mesh.ARRAY_VERTEX]:
+			var key := Vector3i((vertex * 200.0).round())
+			pending[key] = pending.get(key, 0) + 1
+		var kept := 0
+		var lost := 0
+		for k in verts.size():
+			if offsets[k * 4 + 3] >= 0.0:
+				continue
+			kept += 1
+			var target := verts[k] + Vector3(offsets[k * 4], offsets[k * 4 + 1], offsets[k * 4 + 2])
+			if not pending.has(Vector3i((target * 200.0).round())):
+				lost += 1
+		var next_size: int = lods[lod + 1].surface_get_array_len(1)
+		# Alguna coordenada puede caer justo en el redondeo de la rejilla de 5 mm.
+		_check(kept == next_size and lost <= next_size / 50,
+			"%s: el LOD%d acaba siendo el LOD%d (%d de %d vértices, %d fuera)" % [scene_name, lod, lod + 1, kept, next_size, lost])
 
 
 func _check_vertex_data(scene_name: String, mesh: Mesh, palm: bool = false) -> void:
@@ -279,6 +310,8 @@ func _check_registration(tree_items: Array, generators: Array, graphs: Array) ->
 		_check(renderer._lod_ranges[2 * lod] <= maxf(0.0, fade_in.x - previous_spread - TreeDetailRenderer.MARGIN)
 			and renderer._lod_ranges[2 * lod + 1] >= fade_out.y + spread + TreeDetailRenderer.MARGIN,
 			"Las celdas del LOD%d cubren el fundido completo con margen para el vuelo" % lod)
+		_check(material.get_shader_parameter("lod_morph_in") == (lod > 0) and material.get_shader_parameter("lod_morph_out") == (lod < 2),
+			"LOD%d: la hoja se transforma entre LODs y se funde con el impostor" % lod)
 		previous_out = fade_out
 		previous_spread = spread
 	var imp_in := Vector2(impostor_material.get_shader_parameter("fade_in_start"), impostor_material.get_shader_parameter("fade_in_end"))

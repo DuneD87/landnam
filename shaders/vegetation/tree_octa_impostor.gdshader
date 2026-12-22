@@ -262,9 +262,6 @@ void sample_frame(vec2 cell, vec2 uv, vec2 parallax, float weight, int season, v
 }
 
 void fragment() {
-	if (tree_band_discard(v_band, FRAGCOORD.xy)) {
-		discard;
-	}
 	vec4 color = vec4(0.0);
 	vec4 normal_ao = vec4(0.0);
 	vec2 leaf_stage = vec2(0.0);
@@ -358,6 +355,12 @@ void fragment() {
 	AO_LIGHT_AFFECT = 0.0;
 	ROUGHNESS = 0.8;
 	SPECULAR = 0.1;
+	// El descarte del relevo va después de leer las texturas: con un píxel del bloque de 2 × 2 ya
+	// descartado, las derivadas de los demás quedan sin definir, se leía el mipmap más pequeño y su
+	// alfa no pasaba el corte. A mitad del relevo la copa perdía el 57 % de sus píxeles.
+	if (tree_band_discard(v_band, FRAGCOORD.xy)) {
+		discard;
+	}
 }
 
 void light() {

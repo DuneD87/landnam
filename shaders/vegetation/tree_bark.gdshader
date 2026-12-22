@@ -87,9 +87,6 @@ void vertex() {
 }
 
 void fragment() {
-	if (tree_band_discard(v_band, FRAGCOORD.xy)) {
-		discard;
-	}
 	vec3 bark = texture(texture_albedo, UV).rgb * albedo.rgb * v_tint;
 	// El musgo se queda en los surcos claros de la textura, no como una capa lisa.
 	float luma = dot(bark, vec3(0.2126, 0.7152, 0.0722));
@@ -107,6 +104,9 @@ void fragment() {
 	SPECULAR = specular_strength;
 	AO = v_ao;
 	AO_LIGHT_AFFECT = 0.0;
+	if (tree_band_discard(v_band, FRAGCOORD.xy)) {
+		discard;
+	}
 }
 
 void light() {

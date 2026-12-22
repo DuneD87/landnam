@@ -51,6 +51,20 @@ uniform float spring_shift = 0.0;
 // Flor de los frutales al brotar (alfa 0 = sin flor). Cada tarjeta va de este color al blanco.
 uniform vec4 blossom_color : source_color = vec4(1.0, 1.0, 1.0, 0.0);
 
+// Relevo entre LODs de geometría sin tramado (TreeCrownShading._bake_morph): las tarjetas de cada LOD
+// son un subconjunto de las del anterior. En el tramo del relevo, el LOD que sale se transforma en el
+// siguiente (las que siguen crecen, las que sobran se recogen en su rama) y las mallas se cambian
+// cuando ya son iguales. CUSTOM0: xyz desplazamiento, w turno de recogida (-1: la tarjeta sigue).
+// CUSTOM1: xyz normal de destino, w fase del aleteo. CUSTOM2: COLOR.r, COLOR.b y UV2 de destino.
+uniform bool lod_morph = false;
+uniform bool lod_morph_in = false;
+uniform bool lod_morph_out = false;
+// La sombra de este LOD la releva la del impostor (o ninguna): sigue saliendo con tramado.
+uniform bool shadow_fade_dither = false;
+// Parte del relevo que tarda en recogerse cada tarjeta. Van por turnos: todas a la vez
+// aclaraban la copa a mitad del relevo.
+const float MORPH_CARD_SPAN = 0.35;
+
 varying float v_ao;
 varying vec3 v_leaf_tone;
 varying vec2 v_band;
@@ -70,20 +84,45 @@ void vertex() {
 	// para las copas ya fuera de su intervalo.
 	float camera_distance = distance(MODEL_MATRIX[3].xyz, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
 	v_band = tree_band_fades(camera_distance, tree_lod_phase(MODEL_MATRIX));
+	float morph = 0.0;
+	if (lod_morph) {
+		// La misma cuenta en las dos mallas: una aparece en el fotograma en que la otra se va.
+		if (lod_morph_in) {
+			v_band.x = step(1.0, v_band.x);
+		}
+		if (lod_morph_out) {
+			morph = 1.0 - v_band.y;
+			if (!(IN_SHADOW_PASS && shadow_fade_dither)) {
+				v_band.y = v_band.y > 0.0 ? 1.0 : 0.0;
+			}
+		}
+	}
 	if (min(v_band.x, v_band.y) <= 0.0 || (IN_SHADOW_PASS && tree_shadow_skip(COLOR, UV2, camera_distance))) {
 		VERTEX = vec3(0.0);
 	} else {
 		vec3 relative_base = tree_relative_base(MODEL_MATRIX, planet_position, fell_base);
 		vec3 up = tree_up(relative_base);
 		float seed = tree_seed(relative_base, 17u);
-		VERTEX += tree_wind_offset_scaled(VERTEX, NORMAL, COLOR, UV2, MODEL_MATRIX, up, seed, TIME, fell_sway);
+		vec4 card_data = COLOR;
+		vec2 wind_data = UV2;
+		float flutter = lod_morph ? CUSTOM1.w : tree_flutter_phase(VERTEX);
+		if (morph > 0.0) {
+			float stage = CUSTOM0.w < 0.0 ? morph
+				: clamp((morph * (1.0 + MORPH_CARD_SPAN) - CUSTOM0.w) / MORPH_CARD_SPAN, 0.0, 1.0);
+			VERTEX += CUSTOM0.xyz * stage;
+			NORMAL = normalize(mix(NORMAL, CUSTOM1.xyz, stage));
+			card_data.rb = mix(card_data.rb, CUSTOM2.xy, stage);
+			wind_data = mix(wind_data, CUSTOM2.zw, stage);
+		}
+		VERTEX += tree_wind_offset_fluttered(VERTEX, NORMAL, card_data, wind_data, MODEL_MATRIX, up, seed, TIME,
+			fell_sway, flutter);
 
 		vertex_position_global = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 		planet_normal = normalize(vertex_position_global - planet_position);
 
-		v_ao = mix(1.0, COLOR.r, ao_strength);
+		v_ao = mix(1.0, card_data.r, ao_strength);
 		// El aleatorio de cada tarjeta da un solo tono a todo el ramillete.
-		v_leaf_tone = tree_leaf_palette(NORMAL.y, COLOR.r, (COLOR.a - 0.45) * 0.85);
+		v_leaf_tone = tree_leaf_palette(NORMAL.y, card_data.r, (COLOR.a - 0.45) * 0.85);
 		v_snow_cover = 0.0;
 		v_glacier = 0.0;
 		if (!IN_SHADOW_PASS) {
@@ -111,9 +150,6 @@ void vertex() {
 }
 
 void fragment() {
-	if (tree_band_discard(v_band, FRAGCOORD.xy)) {
-		discard;
-	}
 	vec4 tex = texture(texture_albedo, UV);
 	vec3 color = tex.rgb * albedo_tint.rgb;
 	color *= v_tint;
@@ -160,6 +196,9 @@ void fragment() {
 		v_snow = climate_object_snow(v_snow_cover, v_glacier, facing + 0.12, vertex_position_global - planet_position);
 		ALBEDO = mix(ALBEDO, CLIMATE_SNOW_ALBEDO, v_snow);
 		ROUGHNESS = mix(ROUGHNESS, 0.85, v_snow);
+	}
+	if (tree_band_discard(v_band, FRAGCOORD.xy)) {
+		discard;
 	}
 }
 
