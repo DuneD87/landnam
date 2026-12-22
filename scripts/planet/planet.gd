@@ -548,8 +548,8 @@ func _register_multi_mesh_item(i: int, item, shared_data: Dictionary, generator:
 		# calibrar la semántica real del módulo sin la conversión desde metros.
 		var band_ratios: Array = shared_data.get("lod_ratios", [])
 		var raw_ratios: Array = item.get("mesh_lod_ratios", [])
-		if shared_data.has("tree_fade_end"):
-			_set_tree_block_range(multi_mesh_item, lod_index, shared_data.tree_fade_end, generator)
+		if shared_data.has("impostor_fade_end"):
+			_set_impostor_block_range(multi_mesh_item, lod_index, shared_data.impostor_fade_end, generator)
 		elif band_ratios.size() == 4:
 			if shared_data.has("band_range"):
 				multi_mesh_item.set("mesh_lod_range_from_bounds", shared_data.band_range)
@@ -708,10 +708,13 @@ func _load_vegetation() -> void:
 	var generator_cache := {}
 	var graph_cache := {}
 	_compile_density_graphs(graph_functions, graph_cache)
+	var extra_grass: Array[Callable] = []
 	for i in definition.vegetation.items.size():
 		await _load_vegetation_item(i, definition.vegetation.items[i], generators, graph_functions,
-			generator_cache, graph_cache)
+			generator_cache, graph_cache, extra_grass.append)
 	_register_far_tree_items()
+	for register in extra_grass:
+		register.call()
 	for graph in _density_tasks.keys():
 		_wait_density_graph(graph)
 	rock_mining.prepare()
@@ -778,7 +781,7 @@ func _item_generator_configs(item: Dictionary, generators: Array) -> Array[Dicti
 
 
 func _load_vegetation_item(i: int, item, generators, graph_functions, generator_cache: Dictionary = {},
-		graph_cache: Dictionary = {}) -> void:
+		graph_cache: Dictionary = {}, defer_patch: Callable = Callable()) -> void:
 	var configs := _item_generator_configs(item, generators)
 	if configs.is_empty():
 		return
@@ -796,7 +799,8 @@ func _load_vegetation_item(i: int, item, generators, graph_functions, generator_
 	# El sotobosque trae sus propias mallas; comparte con la hierba solo el relevo
 	# de bandas, material, viento e iluminación.
 	var grass_cfg: Dictionary = item.get("grass_lods", item.get("understory_lods", {}))
-	if item.has("grass_lods"):
+	var patches := grass_cfg.has("patch_mesh")
+	if item.has("grass_lods") and not patches:
 		var source_mesh: Mesh = shared_data.effective_mesh
 		if not _grass_lod_cache.has(source_mesh):
 			_grass_lod_cache[source_mesh] = GrassGeometryLods.build(source_mesh)
@@ -838,7 +842,8 @@ func _load_vegetation_item(i: int, item, generators, graph_functions, generator_
 	var cover_density: float = 1.0
 	if ground_cover:
 		cover_density = SettingsManager.grass_density_scale()
-		lod_indices = lod_indices.filter(func(lod: int) -> bool: return lod <= SettingsManager.grass_max_band())
+		var last_band := SettingsManager.grass_max_band(patches)
+		lod_indices = lod_indices.filter(func(lod: int) -> bool: return lod <= last_band)
 		if lod_indices.is_empty():
 			return
 		# Los arbustos y las plantas de ribera conservan una sola raíz desde
@@ -855,19 +860,31 @@ func _load_vegetation_item(i: int, item, generators, graph_functions, generator_
 			# Las variantes de roca y rama comparten el generador ya compilado durante esta
 			# carga. La semilla depende del id del item. Con height_m la escala depende de
 			# la malla, así que cada variante necesita su propio generador.
-			var key := [generator_config.name, lod_index, cover_density]
+			var key := [generator_config.name, lod_index, cover_density, patches]
 			var generator: VoxelInstanceGenerator
 			if not item.has("height_m"):
 				generator = generator_cache.get(key)
 			if generator == null:
 				generator = _build_generator(generator_config, graph_functions, lod_index, graph_cache)
 				generator.density *= cover_density
+				if patches:
+					# Una tarjeta cubre varias matas. La más lejana se ensancha
+					# sin aumentar la altura y necesita menos instancias.
+					generator.density /= 4.0 if lod_index == 2 else 8.0
+					generator.vertical_alignment = 0.25
 				if item.has("height_m"):
 					_apply_item_height(generator, item, shared_data)
 				else:
 					generator_cache[key] = generator
 			var band_data: Dictionary = shared_data
-			if not grass_cfg.is_empty():
+			if patches:
+				band_data = _grass_patch_band(shared_data, grass_cfg, lod_index, float(item.get("wind_speed", 0.2)))
+				# Conservar los ids (y las semillas) del resto del planeta. Solo
+				# la banda 2 de Larga ya tenía un sitio entre los demás items.
+				if defer_patch.is_valid() and (lod_index == 3 or SettingsManager.grass_max_band() < 2):
+					defer_patch.call(_register_multi_mesh_item.bind(i, item, band_data, generator, lod_index))
+					continue
+			elif not grass_cfg.is_empty():
 				band_data = shared_data.duplicate()
 				var band: Dictionary = _build_grass_band(shared_data.lod_meshes, grass_cfg, lod_index,
 					float(item.get("wind_speed", 0.2)),
@@ -920,7 +937,7 @@ func _register_tree_item(i: int, item: Dictionary, shared_data: Dictionary, gene
 	fade["fade_out_spread"] = handoff.y * FAR_TREE_SPREAD
 	var data: Dictionary = shared_data.duplicate()
 	data.lod_meshes = _tree_band_meshes([impostor, impostor, impostor, impostor], fade, wind_speed)
-	data.tree_fade_end = handoff.y + fade.fade_out_spread
+	data.impostor_fade_end = handoff.y + fade.fade_out_spread
 	data.effective_mesh = null
 	var generator := _build_generator(generator_config, graph_functions, band, graph_cache)
 	_apply_item_height(generator, item, shared_data)
@@ -996,10 +1013,10 @@ func _tree_band_reach(band: int) -> Vector2:
 	return Vector2(end - 40.0, end)
 
 
-## Los cuatro slots dibujan el mismo impostor. Mantener el bloque mientras algún árbol
+## Los cuatro slots dibujan el mismo impostor. Mantener el bloque mientras alguna instancia
 ## pueda seguir en el fundido. Reservar el desplazamiento del ajuste al SDF y otros 8 m
 ## para el barrido de bloques del instancer al volar.
-func _set_tree_block_range(item, band: int, fade_end: float, generator: VoxelInstanceGenerator) -> void:
+func _set_impostor_block_range(item, band: int, fade_end: float, generator: VoxelInstanceGenerator) -> void:
 	var reach := fade_end + 8.0
 	if generator.snap_to_generator_sdf_enabled:
 		reach += generator.snap_to_generator_sdf_search_distance + TREE_SDF_STEP * 0.5
@@ -1043,7 +1060,7 @@ func _register_far_tree_item(i: int, item: Dictionary, shared_data: Dictionary,
 		fade["shadow_fade_out_end"] = shadow_start + FAR_SHADOW_FADE.y
 	var data: Dictionary = shared_data.duplicate()
 	data.lod_meshes = _tree_band_meshes([impostor, impostor, impostor, impostor], fade, 0.0)
-	data.tree_fade_end = reach.y + fade.fade_out_spread
+	data.impostor_fade_end = reach.y + fade.fade_out_spread
 	data.effective_mesh = null
 	data.collision_shapes = []
 	data.perch_data = {}
@@ -1099,6 +1116,32 @@ func _tree_band_meshes(meshes: Array, fade: Dictionary, wind_speed: float) -> Ar
 			copy.surface_set_material(s, dup)
 		mesh_copies[mesh] = copy
 		result.append(copy)
+	return result
+
+
+## Atlas común, material propio por banda y bioma. El recurso horneado no se modifica.
+func _grass_patch_band(data: Dictionary, cfg: Dictionary, band: int, wind: float) -> Dictionary:
+	var card: ArrayMesh = load(cfg.patch_mesh)
+	var material: ShaderMaterial = card.surface_get_material(0).duplicate()
+	var source: ShaderMaterial = data.effective_mesh.surface_get_material(0)
+	for key in ["base_color", "tip_color", "ground_tint", "ground_tint_amount", "meadow_value",
+			"base_occlusion", "wind_sheen", "transmission_strength"]:
+		var value = source.get_shader_parameter(key)
+		if value != null:
+			material.set_shader_parameter(key, value)
+	GrassGeometryLods.setup_meadow(material)
+	var limits := _grass_band_limits(cfg, band)
+	material.set_shader_parameter("fade_in_start", limits.in_start)
+	material.set_shader_parameter("fade_in_end", limits.in_end)
+	material.set_shader_parameter("fade_start", limits.out_start)
+	material.set_shader_parameter("fade_end", limits.out_end)
+	material.set_shader_parameter("patch_width", 1.0 if band == 2 else 1.55)
+	item_transparent_materials.append({"shader": material, "wind_speed": wind})
+	var mesh := _band_mesh(card, material)
+	var result := data.duplicate()
+	result.lod_meshes = [mesh, mesh, mesh, mesh]
+	result.effective_mesh = null
+	result.impostor_fade_end = limits.out_end
 	return result
 
 
@@ -1199,6 +1242,8 @@ func _grass_band_limits(cfg: Dictionary, lod_index: int) -> Dictionary:
 			width = float(cfg.get("split_fade_m", 12.0))
 		elif band == 1:
 			end = _get_lod_view_distance(1) - 8.0
+		elif band == 2 and cfg.has("patch_split_m"):
+			end = minf(float(cfg.patch_split_m), _get_lod_view_distance(band) - 8.0)
 		else:
 			end = minf(float(cfg.get("max_distance_m", 320.0)), _get_lod_view_distance(band) - 8.0)
 		ends.append(end)

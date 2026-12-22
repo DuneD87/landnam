@@ -115,7 +115,8 @@ const FAUNA_SCALE := [0.4, 0.7, 1.0]
 ## lod_distance no se toca: la vegetación calcula sus relevos con él.
 const TERRAIN_DETAIL_SCALE := [0.75, 0.875, 1.0, 1.25]
 const GRASS_DENSITY_SCALE := [0.5, 0.75, 1.0]
-## Última banda del instancer con hierba y sotobosque: 0 hasta ~40 m, 1 hasta ~90 m, 2 todas.
+## La distancia media añade tarjetas hasta 160 m sin ampliar el sotobosque.
+const GRASS_PATCH_MAX_BAND := [0, 2, 3]
 const GRASS_MAX_BAND := [0, 1, 99]
 
 const MIN_HOTBAR_SCALE := 0.5
@@ -217,8 +218,9 @@ static func grass_density_scale() -> float:
 	return GRASS_DENSITY_SCALE[level("graphics/grass_density", GRASS_DENSITY_SCALE.size())]
 
 
-static func grass_max_band() -> int:
-	return GRASS_MAX_BAND[level("graphics/grass_distance", GRASS_MAX_BAND.size())]
+static func grass_max_band(patches: bool = false) -> int:
+	var bands := GRASS_PATCH_MAX_BAND if patches else GRASS_MAX_BAND
+	return bands[level("graphics/grass_distance", bands.size())]
 
 
 ## Las traducciones de localization/ que el proyecto no carga ya (las suyas están en Ajustes del

@@ -469,6 +469,7 @@ func _build_grass_patch_card(side_rect: Rect2i, top_rect: Rect2i, tex_size: int,
 	# frame; sin viento (a esta distancia el balanceo es subpíxel).
 	_planet.item_transparent_materials.append({"shader": mat, "wind_speed": 0.0})
 
+	st.index()
 	st.set_material(mat)
 	return st.commit()
 

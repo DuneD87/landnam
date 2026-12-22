@@ -3,6 +3,8 @@ extends Node3D
 ## Pradera de prueba con el VoxelInstancer real y los items del planeta.
 ## WASD: moverse; Q/E: bajar/subir; Shift: acelerar; Escape: salir.
 ## --capture: guardar vistas y recorrido, comparar coste con todos los LOD en full.
+## --grass-distance=0/1/2: elegir Corta/Media/Larga para esta ejecución.
+## --green: aislar el prado verde, sin superponer los otros biomas.
 
 var _planet: Planet
 var _terrain: VoxelLodTerrain
@@ -14,7 +16,11 @@ var _sun := Vector3(0.4, 0.8, 0.3).normalized()
 
 
 func _ready() -> void:
-	_capture_mode = "--capture" in OS.get_cmdline_user_args()
+	var args := OS.get_cmdline_user_args()
+	for arg in args:
+		if arg in ["--grass-distance=0", "--grass-distance=1", "--grass-distance=2"]:
+			Settings.set_value("graphics/grass_distance", int(arg.get_slice("=", 1)))
+	_capture_mode = "--capture" in args
 	_understory_mode = "--understory" in OS.get_cmdline_user_args()
 	var environment := WorldEnvironment.new()
 	environment.environment = _build_environment()
@@ -59,6 +65,8 @@ func _ready() -> void:
 	# capas lejanas para ver el relevo completo.
 	var item_index := 0
 	for item in vegetation.items:
+		if "--green" in args and not item.scene.ends_with("/low_poly_grass.tscn"):
+			continue
 		if item.has("grass_lods") or (_understory_mode and item.has("understory_lods")):
 			await _planet._load_vegetation_item(item_index, item, vegetation.generators, [])
 			item_index += 1
@@ -169,6 +177,19 @@ func _capture() -> void:
 		var item = _planet.voxel_instancer.library.get_item(id)
 		for lod in 4:
 			item.set_mesh(originals[id][lod], lod)
+	# Comparar las dos bandas de tarjetas a escala de juego y con el centro
+	# del encuadre a 100 m, más allá del último triángulo de las hojas.
+	_camera.position.y = 42.0
+	_camera.look_at(Vector3(8, 0, -100))
+	await get_tree().create_timer(1.0).timeout
+	await _save("native_flight")
+	var fov := _camera.fov
+	_camera.fov = 12.0
+	_camera.position.y = 20.0
+	_camera.look_at(Vector3(8, 0, 8 - sqrt(100.0 * 100.0 - 20.0 * 20.0)))
+	await get_tree().create_timer(1.0).timeout
+	await _save("native_100m")
+	_camera.fov = fov
 	_camera.position.y = 1.7
 	_camera.look_at(_camera.position + Vector3(0, -0.01, -1))
 	# Avanzar cruzando bloques: valida el relevo en movimiento y la actualización de viento.

@@ -1,8 +1,12 @@
-# Hierba con LODs geométricos
+# Hierba con hojas geométricas e impostores
 
-La hierba terrestre del planeta usa hojas geométricas a todas las distancias
-en las que se dibuja. Las cinco variantes (verde, verde pajizo, amarilla, tundra y jungla)
-ya no activan `grass_patch`: no se hornea una imagen de la mata para LOD2/LOD3.
+Las cinco variantes terrestres (verde, verde pajizo, amarilla, tundra y jungla)
+usan hojas geométricas hasta 88 m. A partir de 64 m entran las tarjetas de
+grupos de matas. El ajuste **Distancia de la hierba** se aplica al volver a
+cargar el planeta. Corta llega a 40 m, Media a 160 m y Larga a 320 m.
+El ajuste de densidad afecta a todas las bandas.
+
+## Mallas cercanas
 
 `scripts/planet/grass_geometry_lods.gd` separa las 64 hojas del asset por conectividad
 y construye una selección anidada de hojas, repartida por las puntas de la mata.
@@ -34,33 +38,42 @@ Todos los niveles heredan el material de su variante y el mismo shader de viento
 
 ## Bandas del instancer
 
-La opción de distancia de hierba activa la primera banda, las dos primeras o
-las tres. El límite de 130 m corresponde al alcance largo.
+Cada banda de `VoxelInstancer` genera bloques también cerca de la cámara.
+El shader encoge las instancias al entrar y salir según su distancia real.
+Los bloques salen del dibujo cuando incluso la esquina más cercana queda fuera
+del fundido y del margen de seguridad.
 
-`VoxelInstancer` genera cada banda de terreno (0, 1, 2…) en una caja anidada de
-bloques de 16 · 2^banda m, y **todas las cajas llegan hasta la cámara**: la banda 2
-tiene matas a 5 m aunque solo se vean a partir de 64 m. Cada banda recibe su propio
-material (`Planet._build_grass_band`) con un relevo que entra mientras sale el de la
-anterior, y solo registra las mallas que una mata visible puede necesitar:
+| Banda | Visible | Fundido de salida | Representación | Desde el ajuste |
+|---|---|---|---|---|
+| 0 | 0–40 m | 28–40 m | LOD0–LOD2 | Corta |
+| 1 | 28–88 m | 64–88 m | LOD2–LOD3 | Media |
+| 2 | 64–160 m | 136–160 m | Tarjetas | Media |
+| 3 | 136–320 m | 296–320 m | Tarjetas a media densidad | Larga |
 
-| Banda | Visible | Relevo de salida | Mallas |
-|---|---|---|---|
-| 0 | 0–40 m | 28–40 m (`split_m`, `split_fade_m`) | LOD0–LOD2 |
-| 1 | 28–88 m | 64–88 m (alcance de la banda − 8 m) | LOD2–LOD3 |
-| 2 | 64–130 m | 106–130 m (`max_distance_m`) | LOD3 |
+`grass_lods.patch_mesh` en `planet_earth.json` apunta a
+`data/vegetation/grass_patch.res`. Los ajustes `patch_split_m` y `max_distance_m`
+fijan los extremos de las dos bandas de tarjetas. La distancia del sotobosque
+sigue su propia tabla. Las bandas nuevas se registran después de los impostores
+de árboles para conservar los identificadores y las semillas de los demás objetos.
 
-- El shader oculta las matas que aún no han entrado en su banda. El instancer
-  deja de dibujar el bloque completo pasado el fundido de salida y un margen
-  de seguridad (`hide_beyond_max_lod`).
-- La caja de cada banda cubre en todas direcciones al menos su alcance: medido con la
-  cámara en varios puntos de su bloque, banda 1 ≥ 132 m, 2 ≥ 196 m, 3 ≥ 388 m. Por eso
-  las bandas terminan 8 m antes de `48 · 2^banda`.
-- La banda 3 ya no se usa para la hierba: cubría el anillo de 152 a 320 m con bloques
-  de 128 m y costaba más de la mitad del total. La hierba termina ahora en 130 m.
-- Con los bosques de árboles Branching, la banda 2 hasta 184 m era la parte más cara de la
-  vegetación en GPU (0,3-0,7 ms a 2560×1440, más que cualquier parte de los árboles): el
-  follaje la tapaba y, con bosques menos densos, quedaba a la vista. Terminarla en 130 m dio
-  +3 fps andando y +6 volando quieto; bajo los árboles y a ras de suelo no se distingue.
+### Horneado y aspecto
+
+`tools/vegetation/bake_grass_patch.tscn` distribuye cuatro matas de LOD2 y
+guarda su silueta de perfil y desde arriba en dos capas de 256 × 256 con mipmaps
+que conservan la cobertura. Cada capa guarda en gris la posición a lo largo de
+la hoja. Solo hay que repetir el horneado si cambia la geometría o el reparto.
+
+```sh
+godot --path . res://tools/vegetation/bake_grass_patch.tscn
+```
+
+Cada tarjeta usa dos planos cruzados y uno horizontal (seis triángulos).
+El ángulo con la vertical del planeta regula el paso a la vista cenital.
+La última banda ensancha el grupo ×1,55 en horizontal y conserva su altura.
+`grass_patch_impostor.gdshader` aplica la paleta de la variante, las manchas
+del prado, las ráfagas, el cambio de estación y la nieve. La luz usa la normal
+radial media. Los generadores conservan las máscaras del bioma y el shader
+excluye las calles y la tierra arada en la raíz del grupo.
 
 `Planet._set_mesh_lod_ratios` asigna los cuatro ratios en dos pasadas. El módulo
 recorta cada ratio al intervalo [anterior, siguiente] con los valores que tiene en ese
@@ -86,7 +99,7 @@ antes de que cambie la geometría del bloque entero.
   siguiente; una más simple se deja como está.
 - Con `mesh_lod_range_from_bounds` la distancia se mide al punto más cercano
   de la caja del bloque. Después del morph, el instancer espera otros 4 m
-  en la primera banda, 5 m en la segunda y 6 m en la tercera para absorber
+  en la primera banda, 5 m en la segunda y 8 m en las tarjetas para absorber
   el ajuste al relieve y el intervalo entre revisiones. Puede retirar
   triángulos ya invisibles sin cortar la parte visible de la mata. En motores
   sin esa propiedad se mantiene una malla por banda y se mide desde el centro
@@ -99,7 +112,7 @@ más simple antes de que sus matas terminen el morph y que el rango cubra el fun
 
 ## Densidad y manchas
 
-Los cuatro generadores cercanos usan `EMIT_FROM_FACES`. La densidad es por m² y no
+Los cinco generadores cercanos usan `EMIT_FROM_FACES`. La densidad es por m² y no
 depende de la resolución del terreno. La verde lleva además ruido 3D de manchas
 (frecuencia 0,045, `threshold` 0,3, `falloff` 0,25, `on_scale` 0,3), que deja el
 ~70 % del suelo dentro de alguna mancha, con bordes suaves. La capa lejana usa la
@@ -111,7 +124,8 @@ cobertura por mata cuesta menos que más matas.
 |---|---:|---:|---:|
 | Verde, banda 0 | 1,2 /m² | ~0,84 /m² | ~1,25 /m² (bandas 0 y 1 superpuestas) |
 | Verde, banda 1 | 0,84 /m² | ~0,59 /m² | ~0,25 /m² |
-| Verde lejana, banda 2 | 0,75 /m² | ~0,52 /m² | 0,6 /m² |
+| Verde, banda 2 | 0,1875 tarjetas/m² | ~0,13 /m² | 0,75 matas/m² |
+| Verde, banda 3 | 0,09375 tarjetas/m² | ~0,066 /m² | Sin cobertura |
 
 El umbral del ruido de `VoxelInstanceGenerator` recorta más cuanto más negativo es:
 con 0 sobrevive el 53 %, con −0,2 el 28 %, con 0,15 / `falloff` 0,2 el 55 % y con
@@ -122,7 +136,7 @@ la hierba principal de sus biomas. En el planeta real las máscaras de bioma
 
 ### Pradera entre el bosque y la taiga
 
-Las tres bandas de hierba verde empiezan a la cota −25 m respecto al radio del
+Las cuatro bandas de hierba verde empiezan a la cota −25 m respecto al radio del
 planeta (25 m sobre el mar). La densidad crece durante los primeros 8 m de
 desnivel para suavizar la transición desde la arena. A partir de 34,5° de latitud norte o sur
 (`meadow_from_latitude`), el nodo `open_meadow` deja pasar la hierba aunque ya
@@ -135,8 +149,8 @@ del grafo y mantienen la máscara de bosque.
 
 `low_poly_grass_jungle.tscn` es la misma malla con un gradiente verde amarillento
 (raíz `(0,26, 0,34, 0,10)`, punta `(0,70, 0,76, 0,30)`). La siembran `jungle_grass`
-(bandas 0 y 1, 1,3 /m² dentro de las manchas) y `jungle_grass_far` (banda 2,
-0,8 /m²), solo en las regiones `jungle` (`"region": "jungle"`). Escala 1,7-2,2: la
+(bandas 0 y 1, 1,3 /m² dentro de las manchas) y `jungle_grass_far` (bandas 2 y 3,
+0,20 y 0,10 tarjetas/m²), solo en las regiones `jungle` (`"region": "jungle"`). Escala 1,7-2,2: la
 mayoría de las puntas de la malla quedan entre 0,4 y 0,6 m, así que la mata típica
 llega a la cintura (~1-1,1 m) y alguna hoja pasa de 1,5 m; la verde normal (0,75-2,0)
 se queda por debajo de la rodilla de media. Manchas más marcadas que las del prado
@@ -197,7 +211,28 @@ a menos de 5 m calculan la distancia de sus raíces a ese segmento y combinan
 la presión lateral con el viento. El vuelo libre y los teletransportes reinician
 la estela. El contacto es visual y no se guarda en la partida.
 
-### Medición en pradera plana con viento
+### Coste de las tarjetas de hierba
+
+Pradera plana de `grass_lod_preview.tscn`, cuatro variantes juntas sin máscaras
+de bioma, densidad media, RX 9070, Godot 4.6 Forward+, 1280 × 720 con escala
+de render 0,65. Se alternaron dos terrenos en el mismo proceso, cada uno con
+su instancer. El anterior usaba las bandas geométricas de 88 y 130 m. Se midió
+el viewport completo en orden anterior, nuevo, nuevo y anterior. Cada valor es
+la media de dos medianas de 70 fotogramas, tras descartar los 20 primeros de
+cada tanda. La frecuencia en estas vistas estuvo alrededor de 2,9 GHz.
+
+| Distancia | Altura de cámara | GPU anterior | GPU con tarjetas |
+|---|---:|---:|---:|
+| Media | 1,7 m | 0,83 ms | 0,85 ms |
+| Media | 42 m | 0,59 ms | 0,65 ms |
+| Larga | 1,7 m | 0,98 ms | 0,87 ms |
+| Larga | 42 m | 0,74 ms | 0,69 ms |
+
+Media añade una banda. Larga sustituye la geometría lejana por tarjetas y
+añade la banda exterior. El resultado depende del relieve, la resolución y
+la vegetación visible. Estas medidas corresponden a la escena de prueba.
+
+### Medición anterior a los impostores en pradera plana con viento
 
 Godot 4.6 Forward+, RX 9070, 1920 × 1080 a escala 1, distancia y densidad medias,
 viento ×1,8. Misma distribución del instancer en `grass_lod_preview.tscn`,
@@ -252,6 +287,7 @@ Con el ejecutable personalizado de Godot que contiene Voxel Tools:
 
 ```sh
 godot --headless --path . --script res://tests/vegetation/test_grass_geometry_lods.gd
+godot --headless --path . --script res://tests/vegetation/test_grass_patch_mipmaps.gd
 godot --headless --path . res://tests/vegetation/test_grass_instancer.tscn
 godot --path . --script res://tests/vegetation/test_foliage_lighting.gd
 godot --path . res://tests/vegetation/grass_lod_preview.tscn -- --capture
@@ -260,16 +296,19 @@ godot --path . res://tests/vegetation/grass_quality_preview.tscn -- --capture
 
 Las pruebas comprueban los cinco assets, puntas y altura conservadas, normales,
 triángulos no degenerados y orientación de caras, UVs, datos de morph y anidamiento
-de hojas por LOD, presupuesto geométrico, registro de las 15 bandas, asignación de
+de hojas por LOD, presupuesto geométrico, registro de las 20 bandas, asignación de
 ratios, relevos encadenados, mallas por banda sin saltos, materiales y viento.
-La prueba del instancer activa el alcance largo en memoria y restaura el valor previo.
+La prueba del instancer recorre los tres alcances en memoria y restaura el valor previo.
 
 La escena gráfica usa el VoxelInstancer real sobre un terreno plano, con las
 densidades, escalas y LODs del planeta para las cuatro variantes. Desactiva las máscaras
 de bioma para llenar el terreno de prueba. Guarda capturas a ras de suelo, elevadas,
 durante un recorrido y a contraluz en `build/grass_lods/`. La vista `native_backlit`
 baja el sol al horizonte delante de la cámara para comprobar la transmisión.
-Sin `--capture`, permite recorrer la pradera con WASD, subir/bajar con E/Q y
+`native_flight` mira desde 42 m de altura y `native_100m` amplía el relevo
+con el centro del encuadre a 100 m. Con `--green` se aísla la variante verde.
+`--grass-distance=0`, `1` o `2` selecciona Corta, Media o Larga sin guardar
+el ajuste. Sin `--capture`, permite recorrer la pradera con WASD, subir/bajar con E/Q y
 acelerar con Shift. Con `--understory` carga también el sotobosque.
 
 ### Coste medido en la optimización original de los LODs

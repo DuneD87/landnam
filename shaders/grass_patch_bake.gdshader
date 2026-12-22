@@ -24,7 +24,7 @@ void vertex() {
 	// En el horneado el clúster está apoyado en y=0, así que la altura mundo
 	// equivale a la altura sobre la base de la brizna.
 	float h = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y;
-	height_factor = clamp(h / grass_height, 0.0, 1.0);
+	height_factor = UV2.y > 0.5 ? UV2.x : clamp(h / grass_height, 0.0, 1.0);
 }
 
 void fragment() {

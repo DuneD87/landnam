@@ -3022,24 +3022,14 @@
 					"grass_far_generator_green"
 				],
 				"wind_speed": 0.2,
-				"lod_index": [
-					2.0
-				],
+				"lod_index": [2, 3],
 				"instance_as_scene": false,
 				"cast_shadow": false,
 				"grass_lods": {
+					"patch_mesh": "res://data/vegetation/grass_patch.res",
 					"fade_width_m": 24.0,
-					"max_distance_m": 130.0,
-					"lod_morph_start_m": [
-						10.0,
-						24.0,
-						46.0
-					],
-					"lod_morph_end_m": [
-						16.0,
-						34.0,
-						62.0
-					]
+					"patch_split_m": 160.0,
+					"max_distance_m": 320.0
 				}
 			},
 			{
@@ -3048,24 +3038,14 @@
 					"grass_far_generator_green_sand"
 				],
 				"wind_speed": 0.2,
-				"lod_index": [
-					2.0
-				],
+				"lod_index": [2, 3],
 				"instance_as_scene": false,
 				"cast_shadow": false,
 				"grass_lods": {
+					"patch_mesh": "res://data/vegetation/grass_patch.res",
 					"fade_width_m": 24.0,
-					"max_distance_m": 130.0,
-					"lod_morph_start_m": [
-						10.0,
-						24.0,
-						46.0
-					],
-					"lod_morph_end_m": [
-						16.0,
-						34.0,
-						62.0
-					]
+					"patch_split_m": 160.0,
+					"max_distance_m": 320.0
 				}
 			},
 			{
@@ -3074,24 +3054,14 @@
 					"grass_far_generator_sand"
 				],
 				"wind_speed": 0.2,
-				"lod_index": [
-					2.0
-				],
+				"lod_index": [2, 3],
 				"instance_as_scene": false,
 				"cast_shadow": false,
 				"grass_lods": {
+					"patch_mesh": "res://data/vegetation/grass_patch.res",
 					"fade_width_m": 24.0,
-					"max_distance_m": 130.0,
-					"lod_morph_start_m": [
-						10.0,
-						24.0,
-						46.0
-					],
-					"lod_morph_end_m": [
-						16.0,
-						34.0,
-						62.0
-					]
+					"patch_split_m": 160.0,
+					"max_distance_m": 320.0
 				}
 			},
 			{
@@ -3745,24 +3715,14 @@
 					"grass_far_generator_tundra"
 				],
 				"wind_speed": 0.2,
-				"lod_index": [
-					2.0
-				],
+				"lod_index": [2, 3],
 				"instance_as_scene": false,
 				"cast_shadow": false,
 				"grass_lods": {
+					"patch_mesh": "res://data/vegetation/grass_patch.res",
 					"fade_width_m": 24.0,
-					"max_distance_m": 130.0,
-					"lod_morph_start_m": [
-						10.0,
-						24.0,
-						46.0
-					],
-					"lod_morph_end_m": [
-						16.0,
-						34.0,
-						62.0
-					]
+					"patch_split_m": 160.0,
+					"max_distance_m": 320.0
 				}
 			},
 			{
@@ -5064,12 +5024,15 @@
 					"jungle_grass_far"
 				],
 				"wind_speed": 0.2,
-				"lod_index": [
-					2.0
-				],
+				"lod_index": [2, 3],
 				"instance_as_scene": false,
 				"cast_shadow": false,
-				"grass_lods": {"fade_width_m": 24.0, "max_distance_m": 130.0, "lod_morph_start_m": [10.0, 24.0, 46.0], "lod_morph_end_m": [16.0, 34.0, 62.0]}
+				"grass_lods": {
+					"patch_mesh": "res://data/vegetation/grass_patch.res",
+					"fade_width_m": 24.0,
+					"patch_split_m": 160.0,
+					"max_distance_m": 320.0
+				}
 			},
 			{
 				"scene": "res://scenes/planet/planet_items/rocks/basalt_01.tscn",

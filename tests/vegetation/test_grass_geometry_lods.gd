@@ -143,7 +143,11 @@ func _test_configuration() -> void:
 		if item.has("grass_lods"):
 			count += 1
 			var cfg: Dictionary = item.grass_lods
-			_check(not item.has("grass_patch"), "La hierba geométrica no se hornea como tarjeta")
+			if cfg.has("patch_mesh"):
+				_check(ResourceLoader.exists(cfg.patch_mesh), "Existe el atlas compartido de los impostores")
+				_check(item.lod_index == [2.0, 3.0], "Dos bandas de tarjetas por variante")
+				_check(cfg.patch_split_m == 160.0 and cfg.max_distance_m == 320.0, "Alcance de las tarjetas")
+				continue
 			_check(item.wind_speed > 0.0, "La hierba lejana también recibe viento")
 			# Las bandas cambian de malla según el morph: no hay distancias fijas por item.
 			_check(not item.has("mesh_lod_distances_m"), "Sin distancias de malla fijas en la hierba")
@@ -159,7 +163,7 @@ func _test_configuration() -> void:
 	for generator in vegetation.generators:
 		if str(generator.name).begins_with("grass_far_generator_"):
 			_check(generator.emit_mode == "EMIT_FROM_FACES", "Densidad lejana independiente de resolución del terreno")
-			_check(generator.lod_density_falloff == 1.0, "Las bandas lejanas conservan la densidad")
+			_check(generator.lod_density_falloff == 1.0, "La densidad lejana se ajusta por tarjeta en el registro")
 		elif str(generator.name).begins_with("grass_generator_"):
 			_check(generator.emit_mode == "EMIT_FROM_FACES", "Densidad cercana independiente de resolución del terreno")
 			_check(generator.lod_density_falloff < 1.0, "La banda 1 cercana es más rala que la 0")

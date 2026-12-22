@@ -125,7 +125,7 @@ primavera. Con el frío, como los árboles:
   verde. Pierde un 20 % de altura en invierno (`winter_flatten`).
 - **Terreno** (`planet_biomes.gdshader`): las texturas de `"meadow_textures"` (en
   `climate_settings.terrain` del JSON: la pradera entera y el barro con vegetación a medias)
-  cambian igual, para que no haya salto donde termina la hierba (130 m).
+  cambian igual, para que no haya salto donde termina la hierba (40, 160 o 320 m según el ajuste).
 
 ## Sotobosque
 

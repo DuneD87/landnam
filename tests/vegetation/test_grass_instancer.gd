@@ -27,7 +27,8 @@ func _run() -> void:
 	for item in vegetation.items:
 		if not item.has("grass_lods"):
 			continue
-		cfg = item.grass_lods
+		if not item.grass_lods.has("patch_mesh"):
+			cfg = item.grass_lods
 		var first_id: int = planet._next_library_id
 		# Sin generar el mundo ni hornear texturas: comprobar el registro real de items.
 		await planet._load_vegetation_item(items, item, vegetation.generators, [])
@@ -39,27 +40,42 @@ func _run() -> void:
 		items += 1
 	_check_contact(planet)
 	await _check_generator_cache(vegetation)
+	await _check_profiles(config.data)
 	Settings.set_value("graphics/grass_distance", distance_setting)
 	_check(bands_by_scene.size() == 5, "Cinco variantes de hierba (con la alta de la jungla)")
-	_check(planet._next_library_id == 15, "Registradas las 15 bandas")
-	_check(planet.item_transparent_materials.size() == 15, "Cada banda recibe luz y viento")
+	_check(planet._next_library_id == 20, "Registradas las 20 bandas")
+	_check(planet.item_transparent_materials.size() == 20, "Cada banda recibe luz y viento")
 	var morph_end: Array = cfg.lod_morph_end_m
 	var field: ImageTexture3D
+	var atlas: Texture2DArray
 	for id in planet._next_library_id:
 		var item = planet.voxel_instancer.library.get_item(id)
 		var material: ShaderMaterial = null
 		for lod in 4:
-			_check(item.get_mesh(lod) != null, "LOD geométrico registrado")
+			_check(item.get_mesh(lod) != null, "Malla registrada")
 			if item.get_mesh(lod).get_surface_count() > 0:
 				if material == null:
 					material = item.get_mesh(lod).surface_get_material(0)
 				_check(item.get_mesh(lod).surface_get_material(0) == material, "Material compartido dentro de la banda")
-		_check(material.shader.resource_path.ends_with("grass_wind.gdshader"), "Todas las bandas usan el shader del modelo")
+		if item.lod_index >= 2:
+			_check(material.shader.resource_path.ends_with("grass_patch_impostor.gdshader"), "Tarjeta lejana")
+			if atlas == null:
+				atlas = material.get_shader_parameter("patch_atlas")
+			_check(atlas != null and atlas.get_layers() == 2 and atlas.get_width() == 256
+				and material.get_shader_parameter("patch_atlas") == atlas, "Atlas lateral y cenital compartido")
+			_check(item.get_mesh(0).get_faces().size() == 18, "Dos planos verticales y uno horizontal")
+			_check(item.get_mesh(0) == item.get_mesh(3), "La tarjeta no cambia al cruzar bloques")
+			if "mesh_lod_range_from_bounds" in item:
+				_check(item.mesh_lod_range_from_bounds > material.get_shader_parameter("fade_end"),
+					"El bloque conserva las tarjetas durante el fundido")
+		else:
+			_check(material.shader.resource_path.ends_with("grass_wind.gdshader"), "Geometría cercana")
+			_check(material.get_shader_parameter("lod_morph_enabled") == true, "Morph de LOD activo")
+			_check_band_slots(planet, item, material, morph_end)
 		if field == null:
 			field = material.get_shader_parameter("meadow_field")
 		_check(material.get_shader_parameter("use_meadow_field") and field != null
 			and material.get_shader_parameter("meadow_field") == field, "Mismo campo de viento en todas las bandas")
-		_check(material.get_shader_parameter("lod_morph_enabled") == true, "Morph de LOD activo")
 		_check(item.scene == null, "No se crean nodos ni colisiones por mata")
 		_check(item.cast_shadow == RenderingServer.SHADOW_CASTING_SETTING_OFF, "Sombras desactivadas como en LOD0")
 		_check(item.hide_beyond_max_lod, "Los bloques más allá del relevo no se dibujan")
@@ -69,14 +85,21 @@ func _run() -> void:
 			_check(material.get_shader_parameter("fade_in_end") > 0.0, "La banda se oculta cerca: no repite la anterior")
 		if item.lod_index >= 2:
 			_check(item.generator.emit_mode == VoxelInstanceGenerator.EMIT_FROM_FACES, "Generación por superficie")
-		_check_band_slots(planet, item, material, morph_end)
 	# Relevos encadenados: cada banda entra exactamente mientras sale la anterior.
 	var pairs: Array = []
 	for bands in bands_by_scene.values():
-		var complete: bool = bands.has(0) and bands.has(1) and bands.has(2)
-		_check(complete, "Bandas 0, 1 y 2 por variante")
+		var complete: bool = bands.has(0) and bands.has(1) and bands.has(2) and bands.has(3)
+		_check(complete, "Bandas 0, 1, 2 y 3 por variante")
 		if complete:
-			pairs.append_array([[bands[0], bands[1]], [bands[1], bands[2]]])
+			pairs.append_array([[bands[0], bands[1]], [bands[1], bands[2]], [bands[2], bands[3]]])
+			var near_mat := _band_material(planet, bands[1])
+			var lib := planet.voxel_instancer.library
+			for i in [2, 3]:
+				var card_mat := _band_material(planet, bands[i])
+				_check(card_mat.get_shader_parameter("tip_color") == near_mat.get_shader_parameter("tip_color"),
+					"La tarjeta usa la paleta de su bioma")
+			_check(is_equal_approx(lib.get_item(bands[3]).generator.density * 2.0,
+				lib.get_item(bands[2]).generator.density), "Mitad de tarjetas en la última banda")
 	for pair in pairs:
 		var out_mat: ShaderMaterial = _band_material(planet, pair[0])
 		var in_mat: ShaderMaterial = _band_material(planet, pair[1])
@@ -88,6 +111,31 @@ func _run() -> void:
 	await get_tree().process_frame
 	print("GRASS INSTANCER TESTS: %d failures" % _failures)
 	get_tree().quit(1 if _failures else 0)
+
+
+## Mismo orden que el planeta, que aplaza las tarjetas nuevas para conservar los ids.
+func _check_profiles(config: Dictionary) -> void:
+	var vegetation: Dictionary = config.vegetation_settings
+	for level in [0, 1, 2]:
+		Settings.set_value("graphics/grass_distance", level)
+		var planet := Planet.new(VoxelLodTerrain.new())
+		planet.radius = 30000.0
+		planet.climate = ClimateField.new(config.climate_settings, planet.radius)
+		var queue: Array[Callable] = []
+		var cache := {}
+		for item in vegetation.items:
+			if item.has("grass_lods"):
+				await planet._load_vegetation_item(0, item, vegetation.generators, [], cache, {}, queue.append)
+		_check(planet._next_library_id == [5, 10, 15][level], "Se conservan los ids anteriores")
+		for register in queue:
+			register.call()
+		_check(planet._next_library_id == [5, 15, 20][level], "Bandas según la distancia elegida")
+		var reach := 0.0
+		for id in planet._next_library_id:
+			reach = maxf(reach, _band_material(planet, id).get_shader_parameter("fade_end"))
+		_check(reach == [40.0, 160.0, 320.0][level], "Distancia final del perfil %d" % level)
+		planet.voxel_terrain.free()
+		planet.free()
 
 
 ## Pradera costera a 38,7°: la máscara de bosque termina antes de que empiece la taiga.
