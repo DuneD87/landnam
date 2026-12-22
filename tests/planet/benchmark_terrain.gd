@@ -101,7 +101,8 @@ func _check_pools(field: Dictionary) -> bool:
 
 ## Comprobar el recorte sobre los colores que devuelve ArrayMesh, ya cuantizados.
 ## Los centros de los triángulos también cuentan. Una celda parcialmente mojada
-## puede asomar por la cara exterior de la ribera aunque su eje esté bien.
+## puede asomar por la cara exterior de la ribera aunque su eje esté bien. Las celdas de los saltos
+## quedan fuera: allí la orilla se mide contra los cauces y no contra la imagen de distancias.
 func _check_water_mesh(field: Dictionary, water: RiverWater) -> bool:
 	var fade := water._bank_fade
 	var dist: Image = field.dist
@@ -113,6 +114,7 @@ func _check_water_mesh(field: Dictionary, water: RiverWater) -> bool:
 	var gaps := 0
 	var mouth := 0
 	var inland := 0
+	var falls := 0
 	for part: MeshInstance3D in water.get_children():
 		if part.material_override != OceanSystem.SURFACE_MATERIAL \
 				or part.get_instance_shader_parameter(&"river_bank_fade") != fade:
@@ -122,15 +124,25 @@ func _check_water_mesh(field: Dictionary, water: RiverWater) -> bool:
 		var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
 		var color: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
 		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var fine: Dictionary = water._detail._sources[part][2] if water._detail._sources.has(part) else {}
+		var falling := {}
+		for face: int in fine:
+			for q in 3:
+				falling[indices[face + q]] = true
+		falls += fine.size()
 		for i in uv.size() + indices.size() / 3:
+			if falling.has(i) if i < uv.size() else fine.has((i - uv.size()) * 3):
+				continue
 			var p: Vector2
 			var alpha: float
 			if i < uv.size():
 				p = uv[i]
 				alpha = color[i].a
-				var level := RiverField.sample(field.bed, p / size)
+				var level := (part.position + vertices[i]).length() - float(field.sea_radius)
 				var expected := clampf(level / RiverWater.MOUTH_HEIGHT, 0.0, 1.0)
-				if absf(color[i].b - expected) > 1.01 / 255.0:
+				# Un paso de la cuantización y el redondeo de unas posiciones de 30 km.
+				if absf(color[i].b - expected) > 1.5 / 255.0:
 					push_error("La transición al mar no sigue la cota del agua")
 					return false
 				if color[i].b >= 1.0:
@@ -154,8 +166,9 @@ func _check_water_mesh(field: Dictionary, water: RiverWater) -> bool:
 				gaps += int(mask < 1.0)
 	print("RECORTE: %d de %d muestras fuera de la ribera visibles, %d de %d mojadas recortadas" % [
 		leaks, dry, gaps, wet])
+	print("SALTOS: %d caras en celdas partidas" % falls)
 	print("MATERIAL: %d vértices de transición al mar y %d de interior" % [mouth, inland])
-	return dry > 0 and wet > 0 and leaks == 0 and gaps == 0 and mouth > 0 and inland > 0
+	return dry > 0 and wet > 0 and leaks == 0 and gaps == 0 and mouth > 0 and inland > 0 and falls > 0
 
 
 ## Leer los pesos interpolados de la malla, igual que el filtro de instancias.

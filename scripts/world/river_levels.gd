@@ -13,15 +13,27 @@ class_name RiverLevels extends RefCounted
 ##   - el corte tiene tope ('level_max_cut'): pasado ese punto el agua se queda más alta y el grafo
 ##     levanta una ribera bajo ella (relleno), en vez de abrir un cañón de cientos de metros.
 ## Sustituye seg[4] y seg[5] (antes, cota del lecho) por la cota del agua en cada extremo.
+##
+## La red une los ejes: un afluente llegaba hasta el centro del río que lo recibe, a veces tras
+## cientos de metros por dentro de su cauce y con la cota de la ladera, así que su agua quedaba
+## colgada sobre la del otro. Desde que su eje cruza la orilla ('_join_banks') toma la cota del río
+## que lo recibe: si llega alto, cae en un salto en la misma orilla.
 
 const _OFFSETS := [-1.2, -0.6, 0.0, 0.6, 1.2]
 
 
-static func resolve(generator: VoxelGeneratorGraph, seg: PackedFloat32Array, hs: Vector2i,
-		radius: float, sea_h: float, cfg: Dictionary) -> PackedFloat32Array:
+## Cuántos nodos aguas arriba de la confluencia se busca la orilla del río que recibe.
+const _JOIN_NODES := 24
+
+
+## Resuelve net.seg en el sitio. Al final van las lagunas de cabecera, desde net.pool_start.
+static func resolve(generator: VoxelGeneratorGraph, net: Dictionary, hs: Vector2i,
+		radius: float, sea_h: float, cfg: Dictionary) -> void:
+	var seg: PackedFloat32Array = net.seg
 	var count := seg.size() / 8
+	net.pool_start = count
 	if count == 0 or generator == null:
-		return seg
+		return
 	var t0 := Time.get_ticks_msec()
 	var bank_h := float(cfg.get("bank_height", 1.5))
 	var max_cut := float(cfg.get("level_max_cut", 40.0))
@@ -169,6 +181,17 @@ static func resolve(generator: VoxelGeneratorGraph, seg: PackedFloat32Array, hs:
 	print("[rivers] encaje en el fondo del valle: desplazamiento p50 %.0f p90 %.0f máx %.0f m" % [
 		shifts[n / 2], shifts[n * 9 / 10], shifts[n - 1]])
 
+	var joins := _join_banks(seg, hs, radius, dirs, ends, half, outs, order,
+		maxi(int(cfg.get("channel_subdivide", 1)), 1), TAU * radius / Vector2i(cfg.get("bed_size", Vector2i(2048, 1024))).x)
+	if not joins.is_empty():
+		count = seg.size() / 8
+		for i in range(n, dirs.size()):
+			var from: int = joins[i].from
+			shift.append(0.0)
+			sides.append((dirs[i] - dirs[from]).cross(dirs[i]).normalized())
+			guess.append(guess[from])
+		n = dirs.size()
+
 	# Terreno más bajo de orilla a orilla (un poco más allá del borde, para que la ribera también
 	# quede por encima del agua).
 	var tmin := PackedFloat32Array()
@@ -235,15 +258,24 @@ static func resolve(generator: VoxelGeneratorGraph, seg: PackedFloat32Array, hs:
 	var env := level.duplicate()
 	var lowered := PackedFloat32Array()
 	lowered.resize(n)
-	for idx in range(order.size() - 1, -1, -1):
-		var i := order[idx]
-		var s_max := clampf(slope_k / maxf(half[i], 1.0), slope_lo, slope_hi)
+	# La segunda pasada parte de la cota definitiva del río que recibe a cada afluente.
+	for step in 2:
+		for i: int in joins:
+			var join: Dictionary = joins[i]
+			# El punto más cercano del río puede quedar aguas abajo de la confluencia, más bajo que ella.
+			level[i] = clampf(lerpf(level[join.a], level[join.b], join.t), level[join.mouth], maxf(level[join.mouth], level[join.from]))
+		for idx in range(order.size() - 1, -1, -1):
+			var i := order[idx]
+			var s_max := clampf(slope_k / maxf(half[i], 1.0), slope_lo, slope_hi)
+			for b in outs[i]:
+				var lim := maxf(level[b], sea_h - 1.0) + s_max * (dirs[b] - dirs[i]).length() * radius
+				lim = maxf(lim, env[i] - max_lower)
+				if level[i] > lim:
+					level[i] = lim
+			lowered[i] = env[i] - level[i]
+	for i in order:
 		for b in outs[i]:
-			var lim := maxf(level[b], sea_h - 1.0) + s_max * (dirs[b] - dirs[i]).length() * radius
-			lim = maxf(lim, env[i] - max_lower)
-			if level[i] > lim:
-				level[i] = lim
-		lowered[i] = env[i] - level[i]
+			level[b] = minf(level[b], level[i])
 	var low_sorted := lowered.duplicate()
 	low_sorted.sort()
 	print("[rivers] pendiente del agua limitada: bajada extra p50 %.1f p90 %.1f p99 %.1f máx %.1f m" % [
@@ -271,6 +303,7 @@ static func resolve(generator: VoxelGeneratorGraph, seg: PackedFloat32Array, hs:
 		"lecho viejo p10 %.1f p50 %.1f p90 %.1f m; %d nodos con ribera levantada (máx %.1f m)") % [n,
 		calls, (Time.get_ticks_msec() - t0) / 1000.0, diffs[m2 / 10], diffs[m2 / 2], diffs[m2 * 9 / 10],
 		raised, max_raise])
+	net.pool_start = count
 	var pool_radius := float(cfg.get("source_pool_radius", 0.0))
 	if pool_radius > 0.0:
 		# Índice local de tramos cercanos para no excavar la laguna sobre otro
@@ -302,7 +335,147 @@ static func resolve(generator: VoxelGeneratorGraph, seg: PackedFloat32Array, hs:
 								nearby.append(dirs[b] * radius)
 			_add_pool(generator, buf, seg, hs, radius, up, upstream,
 				maxf(sea_h, level[i]), half[i], pool_radius, nearby)
-	return seg
+	net.seg = seg
+
+
+## Busca dónde entra por primera vez el eje de cada afluente en el cauce del río que lo recibe y pone
+## ahí un nodo. De ese nodo a la confluencia el agua es la del río: los tramos siguen excavando el
+## mismo cauce, pero sus cotas se copian de él. Devuelve, por nodo y de aguas arriba a aguas abajo,
+## el tramo del río (nodos 'a' y 'b', fracción 't') que da la cota y el nodo anterior ('from').
+## La última arista del afluente ('subdivide' tramos) se abre hasta la anchura del río: antes de la
+## orilla conserva la suya.
+## 'reach': a menos de un píxel del mapa de cotas de la orilla no caben dos alturas, y un afluente que
+## llegaba casi en paralelo se derramaba por todo el costado. El cambio de cota ocurre antes.
+static func _join_banks(seg: PackedFloat32Array, hs: Vector2i, radius: float,
+		dirs: PackedVector3Array, ends: PackedInt32Array, half: PackedFloat32Array, outs: Array,
+		order: PackedInt32Array, subdivide: int, reach: float) -> Dictionary:
+	var n := dirs.size()
+	var into := []
+	into.resize(n)
+	for i in n:
+		into[i] = PackedInt32Array()
+	for k in ends.size() / 2:
+		if ends[k * 2] != ends[k * 2 + 1]:
+			into[ends[k * 2 + 1]].append(k)
+	# El río que sigue tras una confluencia es el que llega más ancho.
+	var stem := PackedInt32Array()
+	stem.resize(n)
+	stem.fill(-1)
+	for i in n:
+		for k: int in into[i]:
+			var best := stem[i]
+			if best < 0 or Vector2(seg[k * 8 + 7], seg[k * 8 + 6]) > Vector2(seg[best * 8 + 7], seg[best * 8 + 6]):
+				stem[i] = k
+	var joins := {}
+	var count := 0
+	for i in n:
+		if into[i].size() < 2:
+			continue
+		# El río que recibe, aguas arriba y aguas abajo de la confluencia.
+		var host := PackedInt32Array()
+		var at := i
+		for hop in _JOIN_NODES:
+			var k := stem[at]
+			if k < 0:
+				break
+			host.append(k)
+			at = ends[k * 2]
+		at = i
+		for hop in _JOIN_NODES:
+			if outs[at].is_empty():
+				break
+			var next: int = outs[at][0]
+			for k: int in into[next]:
+				if ends[k * 2] == at:
+					host.append(k)
+			at = next
+		for last: int in into[i].duplicate():
+			if last == stem[i]:
+				continue
+			# Tramos del afluente, desde la confluencia hacia arriba.
+			var path := PackedInt32Array()
+			var up := last
+			while up >= 0 and path.size() < _JOIN_NODES:
+				path.append(up)
+				up = stem[ends[up * 2]]
+			for j in range(path.size() - 1, -1, -1):
+				var k := path[j]
+				var from := ends[k * 2]
+				var b := ends[k * 2 + 1]
+				var hit := _entry(dirs[from] * radius, dirs[b] * radius, host, dirs, ends, half, radius, reach)
+				if hit.is_empty():
+					continue
+				count += 1
+				var taper := mini(subdivide, path.size())
+				var own := seg[path[taper - 1] * 8 + 6]
+				var prev := from
+				if hit.at > 0.0:
+					var id := dirs.size()
+					var o := k * 8
+					dirs.append(dirs[from].slerp(dirs[b], hit.at))
+					half.append(lerpf(seg[o + 6], seg[o + 7], hit.at))
+					var pos := _hydro_pos(dirs[id], hs, seg[o])
+					# De la orilla a la confluencia, con la anchura que ya tenía.
+					seg.append_array([pos.x, pos.y, seg[o + 2], seg[o + 3], seg[o + 4], seg[o + 5], half[id], seg[o + 7]])
+					ends.append_array([id, b])
+					var rest := ends.size() / 2 - 1
+					var arrivals: PackedInt32Array = into[b]
+					arrivals[arrivals.find(k)] = rest
+					into[b] = arrivals
+					into.append(PackedInt32Array([k]))
+					stem.append(k)
+					if stem[b] == k:
+						stem[b] = rest
+					seg[o + 2] = pos.x
+					seg[o + 3] = pos.y
+					seg[o + 7] = half[id]
+					ends[k * 2 + 1] = id
+					var next: PackedInt32Array = outs[from]
+					next[next.find(b)] = id
+					outs[from] = next
+					outs.append(PackedInt32Array([b]))
+					order.insert(order.find(from) + 1, id)
+					for m in range(j, taper):
+						for q in [6, 7]:
+							seg[path[m] * 8 + q] = minf(seg[path[m] * 8 + q], own)
+					hit.from = from
+					hit.mouth = i
+					joins[id] = hit
+					prev = id
+				# Los nodos que ya están dentro del cauce.
+				for m in range(j - 1, -1, -1):
+					var node := ends[path[m] * 2]
+					var inside := _entry(dirs[node] * radius, dirs[node] * radius, host, dirs, ends, half, radius, INF)
+					inside.from = prev
+					inside.mouth = i
+					joins[node] = inside
+					prev = node
+				break
+	print("[rivers] %d afluentes toman la cota del río que los recibe desde su orilla (%d nodos)" % [count, joins.size()])
+	return joins
+
+
+## Primer punto de a-b dentro de los cauces de 'host': fracción 'at', y el tramo y la fracción del
+## río en ese punto. {} si no entra. 'reach': margen por fuera de la orilla.
+static func _entry(a: Vector3, b: Vector3, host: PackedInt32Array, dirs: PackedVector3Array,
+		ends: PackedInt32Array, half: PackedFloat32Array, radius: float, reach := 0.0) -> Dictionary:
+	var steps := maxi(2, ceili(a.distance_to(b) / 2.0))
+	for s in steps + 1:
+		var at := float(s) / steps
+		var p := a.lerp(b, at)
+		var nearest := INF
+		var found := {}
+		for k in host:
+			var u := dirs[ends[k * 2]] * radius
+			var uv := dirs[ends[k * 2 + 1]] * radius - u
+			var t := clampf((p - u).dot(uv) / maxf(uv.length_squared(), 1.0e-6), 0.0, 1.0)
+			var edge := p.distance_to(u + uv * t) - lerpf(half[ends[k * 2]], half[ends[k * 2 + 1]], t)
+			if edge <= reach and edge < nearest:
+				nearest = edge
+				found = {"at": at, "a": ends[k * 2], "b": ends[k * 2 + 1], "t": t}
+		if not found.is_empty():
+			return found
+	return {}
 
 
 ## Prolongar el nacimiento aguas arriba con dos tramos de agua quieta. El más

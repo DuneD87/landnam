@@ -5,6 +5,8 @@ extends RefCounted
 ## trabajo lee arrays inmutables y devuelve datos, nunca toca el árbol.
 const TILE := 96.0
 const STEPS := 18
+## Pasos por celda con los que se identifica un vértice: enteros en las esquinas, el centro y los saltos.
+const CORNER := 12
 const FORMAT := (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) \
 	| (Mesh.ARRAY_CUSTOM_R_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
 
@@ -20,6 +22,8 @@ class Impact:
 	var outward: Vector3
 	var strength: float
 	var bank: Vector2
+	## Metros que cae el agua hasta aquí.
+	var height := 0.0
 
 	func opacity_at(fraction: float) -> float:
 		return smoothstep(IMPACT_EDGE, 0.94, lerpf(bank.x, bank.y, fraction))
@@ -27,6 +31,8 @@ class Impact:
 var impacts: Array[Impact] = []
 var _pending_impacts: Array[Impact] = []
 var _tiles := {}
+var _feet := {}
+var _near_feet: Array[Impact] = []
 var _sources := {}
 var _original := {}
 var _active := {}
@@ -35,10 +41,14 @@ var _task := -1
 var _pending := {}
 
 
-func register(part: MeshInstance3D, arrays: Array, faces: PackedInt32Array) -> void:
+## 'fine': caras de 'faces' que ya vienen partidas en RiverWater.FALL_PARTS. 'feet': pies de sus
+## saltos (Impact), que ya trae calculados la malla.
+func register(part: MeshInstance3D, arrays: Array, faces: PackedInt32Array, fine := {}, feet := []) -> void:
+	for foot: Impact in feet:
+		_feet.get_or_add(Vector3i((foot.start / TILE).floor()), []).append(foot)
 	if faces.is_empty():
 		return
-	_sources[part] = [arrays, part.position]
+	_sources[part] = [arrays, part.position, fine]
 	_original[part] = part.mesh
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
@@ -92,10 +102,12 @@ func update(eye: Vector3) -> void:
 	# Dos anillos dejan tiempo para preparar el detalle antes de que la
 	# deformación gane amplitud. Al salir se recupera la malla original.
 	var nearby := {}
+	_near_feet = []
 	for z in range(-2, 3):
 		for y in range(-2, 3):
 			for x in range(-2, 3):
 				var key := tile + Vector3i(x, y, z)
+				_near_feet.append_array(_feet.get(key, []))
 				if not _tiles.has(key):
 					continue
 				for part in _tiles[key]:
@@ -121,17 +133,20 @@ func _refine() -> void:
 	# La clave UV identifica también las aristas que cruzan dos sectores.
 	var edges := {}
 	for part in _active:
-		_find_impacts(_sources[part][0], _active[part], _sources[part][1], edges)
+		_find_impacts(_sources[part][0], _active[part], _sources[part][1], edges, _sources[part][2])
+	_pending_impacts.append_array(_near_feet)
 	for part in _pending:
-		_pending[part] = _subdivide(_sources[part][0], _pending[part], _sources[part][1])
+		_pending[part] = _subdivide(_sources[part][0], _pending[part], _sources[part][1], _sources[part][2])
 
 
-func _find_impacts(source: Array, faces: PackedInt32Array, origin: Vector3, edges: Dictionary) -> void:
+func _find_impacts(source: Array, faces: PackedInt32Array, origin: Vector3, edges: Dictionary, fine: Dictionary) -> void:
 	var v: PackedVector3Array = source[Mesh.ARRAY_VERTEX]
 	var uv: PackedVector2Array = source[Mesh.ARRAY_TEX_UV]
 	var colors: PackedColorArray = source[Mesh.ARRAY_COLOR]
 	var ix: PackedInt32Array = source[Mesh.ARRAY_INDEX]
 	for i in faces:
+		if fine.has(i):
+			continue
 		var a := v[ix[i]]
 		var normal := (v[ix[i + 2]] - a).cross(v[ix[i + 1]] - a).normalized()
 		var up := (origin + a).normalized()
@@ -176,11 +191,15 @@ func _find_impacts(source: Array, faces: PackedInt32Array, origin: Vector3, edge
 			_pending_impacts.append(hit)
 
 
-static func _subdivide(source: Array, faces: PackedInt32Array, origin: Vector3) -> Array:
-	var v: PackedVector3Array = source[Mesh.ARRAY_VERTEX]
-	var n: PackedVector3Array = source[Mesh.ARRAY_NORMAL]
-	var col: PackedColorArray = source[Mesh.ARRAY_COLOR]
-	var uv: PackedVector2Array = source[Mesh.ARRAY_TEX_UV]
+## Los vértices se identifican por su UV: las celdas de un salto no los comparten, y con el índice cada
+## junta parecía un borde y dejaba el agua clavada en una rejilla.
+static func _subdivide(source: Array, faces: PackedInt32Array, origin: Vector3, fine := {}) -> Array:
+	# Copias: un array empaquetado sacado de otro array va por referencia, y la malla de origen crecía.
+	var v: PackedVector3Array = source[Mesh.ARRAY_VERTEX].duplicate()
+	var n: PackedVector3Array = source[Mesh.ARRAY_NORMAL].duplicate()
+	var col: PackedColorArray = source[Mesh.ARRAY_COLOR].duplicate()
+	var uv: PackedVector2Array = source[Mesh.ARRAY_TEX_UV].duplicate()
+	var flow: PackedVector2Array = source[Mesh.ARRAY_TEX_UV2].duplicate()
 	var grade := PackedFloat32Array()
 	grade.resize(v.size())
 	var bend := PackedFloat32Array()
@@ -188,7 +207,9 @@ static func _subdivide(source: Array, faces: PackedInt32Array, origin: Vector3) 
 	var count := PackedInt32Array()
 	count.resize(v.size())
 	var border := {}
-	var flow: PackedVector2Array = source[Mesh.ARRAY_TEX_UV2]
+	var slots := {}
+	var slot := PackedInt32Array()
+	slot.resize(v.size())
 	var indices: PackedInt32Array = source[Mesh.ARRAY_INDEX]
 	var result := PackedInt32Array()
 	var offsets := faces.duplicate()
@@ -207,8 +228,11 @@ static func _subdivide(source: Array, faces: PackedInt32Array, origin: Vector3) 
 			face = -face
 		var power := 1.0 - smoothstep(0.48, 0.93, face.dot(up))
 		for k in 3:
-			var u := indices[i + k]
-			var other := indices[i + (k + 1) % 3]
+			var at := indices[i + k]
+			slot[at] = slots.get_or_add(Vector2i((uv[at] * CORNER).round()), at)
+		for k in 3:
+			var u := slot[indices[i + k]]
+			var other := slot[indices[i + (k + 1) % 3]]
 			var edge := Vector2i(mini(u, other), maxi(u, other))
 			if not border.erase(edge):
 				border[edge] = true
@@ -221,6 +245,22 @@ static func _subdivide(source: Array, faces: PackedInt32Array, origin: Vector3) 
 		result.append_array(indices.slice(start, i))
 		start = i + 3
 	result.append_array(indices.slice(start))
+	# El lado de una celda normal junto a un salto se reparte entre las FALL_PARTS aristas del salto.
+	if not fine.is_empty():
+		for edge: Vector2i in border.keys():
+			var from := Vector2i((uv[edge.x] * CORNER).round())
+			var side := Vector2i((uv[edge.y] * CORNER).round()) - from
+			if absi(side.x) + absi(side.y) != CORNER or (side.x != 0 and side.y != 0):
+				continue
+			var parts := []
+			for k in RiverWater.FALL_PARTS:
+				var a: int = slots.get(from + side * k / RiverWater.FALL_PARTS, -1)
+				var b: int = slots.get(from + side * (k + 1) / RiverWater.FALL_PARTS, -1)
+				parts.append(Vector2i(mini(a, b), maxi(a, b)))
+			if parts.all(func(part: Vector2i) -> bool: return border.has(part)):
+				border.erase(edge)
+				for part: Vector2i in parts:
+					border.erase(part)
 	# El borde que toca la malla gruesa o el siguiente bloque nunca se mueve.
 	for edge: Vector2i in border:
 		normals[edge.x] = Vector3.ZERO
@@ -240,34 +280,53 @@ static func _subdivide(source: Array, faces: PackedInt32Array, origin: Vector3) 
 	var curvature := PackedFloat32Array()
 	curvature.resize(v.size())
 	# Mismo número de cortes en todas las aristas compartidas, también en
-	# la diagonal y en las celdas que tienen un quinto vértice.
-	for i in offsets:
+	# la diagonal y en las celdas que tienen un quinto vértice. Los saltos van primero: el borde
+	# de la celda vecina toma sus vértices y no se abre al ondular.
+	var welded := {}
+	var ordered := Array(offsets)
+	ordered.sort_custom(func(a: int, b: int) -> bool: return fine.has(a) and not fine.has(b))
+	for i: int in ordered:
 		var a := indices[i]
 		var b := indices[i + 1]
 		var c := indices[i + 2]
-		for row in STEPS + 1:
-			var width := STEPS + 1 - row
-			var y := float(row) / STEPS
-			for column in width:
-				var x := float(column) / STEPS
+		var sa := slot[a]
+		var sb := slot[b]
+		var sc := slot[c]
+		var steps := STEPS / RiverWater.FALL_PARTS if fine.has(i) else STEPS
+		var ids := PackedInt32Array()
+		for row in steps + 1:
+			var y := float(row) / steps
+			for column in steps + 1 - row:
+				var x := float(column) / steps
 				# Pesos idénticos aunque la cara vecina recorra la arista al revés.
-				var w := float(STEPS - column - row) / STEPS
-				var j := v.size()
+				var w := float(steps - column - row) / steps
+				var point := uv[a] * w + uv[b] * x + uv[c] * y
+				var key := Vector2i((point * STEPS * 2.0).round())
+				if welded.has(key):
+					ids.append(welded[key])
+					continue
+				welded[key] = v.size()
+				ids.append(v.size())
 				v.append(v[a] * w + v[b] * x + v[c] * y)
 				n.append((n[a] * w + n[b] * x + n[c] * y).normalized())
-				var axis := normals[a] * w + normals[b] * x + normals[c] * y
-				curvature.append(bend[a] * w + bend[b] * x + bend[c] * y)
+				var axis := normals[sa] * w + normals[sb] * x + normals[sc] * y
+				curvature.append(bend[sa] * w + bend[sb] * x + bend[sc] * y)
 				custom.append(axis.x)
 				custom.append(axis.y)
 				custom.append(axis.z)
-				custom.append(grade[a] * w + grade[b] * x + grade[c] * y)
+				custom.append(grade[sa] * w + grade[sb] * x + grade[sc] * y)
 				col.append(col[a] * w + col[b] * x + col[c] * y)
-				uv.append(uv[a] * w + uv[b] * x + uv[c] * y)
+				uv.append(point)
 				flow.append(flow[a] * w + flow[b] * x + flow[c] * y)
-				if column < width - 1:
-					result.append_array([j, j + 1, j + width])
+		var j := 0
+		for row in steps:
+			var width := steps + 1 - row
+			for column in width - 1:
+				result.append_array([ids[j], ids[j + 1], ids[j + width]])
 				if column < width - 2:
-					result.append_array([j + 1, j + width + 1, j + width])
+					result.append_array([ids[j + 1], ids[j + width + 1], ids[j + width]])
+				j += 1
+			j += 1
 	var arrays := source.duplicate()
 	arrays[Mesh.ARRAY_VERTEX] = v
 	arrays[Mesh.ARRAY_NORMAL] = n

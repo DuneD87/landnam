@@ -588,6 +588,15 @@ Las lagunas de cabecera conservan el 12 % de la velocidad de la corriente.
 
 ### Relieve de las cascadas
 
+Una celda de la lámina mide unos 23 m, demasiado para dibujar la boca de una
+cascada. Donde el agua pierde más de 4 m con pendiente superior a 0,65,
+`RiverWater._build_fall` parte la celda en 6 × 6 cuadros. La orilla se mide
+allí contra los cauces, y se oculta el agua que quedaría más de 1 m por encima
+de un río que no cae. `_thin_falls` baja la lámina hasta 2 m donde se despeña
+para pegarla a la roca y deja el pie a la altura del remanso. En el salto la
+corriente sigue la pendiente del mapa de cotas (`_downhill`) y no la dirección
+del cauce, que en la confluencia es la del río que lo recibe.
+
 En las pendientes fuertes el shader proyecta la espuma sobre la cara en reposo
 del salto y orienta la corriente hacia abajo. Calcula esa cara con posiciones
 relativas a la cámara para conservar precisión al acercarse. Así el dibujo
@@ -595,15 +604,20 @@ mantiene la escala en las paredes verticales y al cambiar el nivel de detalle.
 
 `river_detail.gd` indexa los triángulos por celdas de 96 m en coordenadas del
 planeta. Al cambiar de celda, un hilo de trabajo subdivide los tramos con
-desnivel o impacto de los alrededores. Cada arista recibe 18 segmentos.
+desnivel o impacto de los alrededores. Cada arista recibe 18 segmentos, 3 en
+los cuadros de un salto, que ya vienen partidos.
 El hilo principal sustituye las mallas afectadas y recupera las originales al
 alejarse. El borde compartido con la malla gruesa queda fijo.
+Los vértices se sueldan por su UV, porque las celdas de un salto no los
+comparten: si una junta se toma por un borde, el agua queda clavada en ella.
 
 En estas mallas `CUSTOM0.xyz` aporta la normal suavizada del salto y
 `CUSTOM0.w` su intensidad. Dos escalas de ruido animan el perfil del agua y
 sus derivadas orientan los reflejos. La espuma se acumula en los salientes.
 El desplazamiento pierde fuerza junto a las orillas y entre 90 y 150 m de
-la cámara. La flotación y el origen de las salpicaduras siguen la superficie
+la cámara. En la caída es un temblor de unos dos palmos, siempre hacia fuera.
+Con la amplitud de los rápidos la lámina se hinchaba en globos de varios metros
+y se hundía en la roca. La flotación y el origen de las salpicaduras siguen la superficie
 en reposo.
 
 En los rápidos, `CUSTOM1.x` guarda una corrección de altura de hasta un metro
@@ -951,9 +965,10 @@ Fuentes:
 
 `RiverWater` conserva la altura, la pendiente, el impacto y la distancia al
 borde de las celdas que pueden romper. `spray_at` interpola los mismos
-triángulos de la lámina fluvial, incluido el vértice central que se añade en
-desniveles fuertes. El remanso de cabecera, la parte seca de la orilla y
-los últimos 3 m de desnivel de la desembocadura quedan fuera de la emisión.
+triángulos de la lámina fluvial, incluidos el vértice central de las curvas y
+los cuadros de los saltos. El remanso de cabecera, la parte seca de la orilla y
+los últimos 3 m de desnivel de una desembocadura tendida quedan fuera de la
+emisión. Un salto que cae al mar sí salpica hasta abajo.
 
 `OceanSpray` sondea hasta 210 puntos por segundo delante de la cámara.
 Las gotas siguen la pendiente y rebotan donde la corriente se frena.
@@ -963,14 +978,19 @@ Las partículas utilizan los dos emisores del mar y el canal verde a cero
 para distinguirlas en el shader. La espuma de la superficie sigue visible
 a distancia.
 
-La espuma continua del impacto se calcula aparte. Al preparar el detalle,
-`river_detail.gd` localiza las aristas cóncavas entre una cara empinada y otra
-casi horizontal y recorta sus extremos dentro del agua. `OceanSpray` reparte
+La espuma continua del impacto se calcula aparte. El pie de cada salto lo
+busca `RiverWater._find_foot` en el mapa de cotas, porque al nivel del mar no
+hay lámina fluvial al otro lado. En el resto de la corriente, `river_detail.gd`
+localiza las aristas cóncavas entre una cara empinada y otra casi horizontal y
+recorta sus extremos dentro del agua. `OceanSpray` reparte
 las emisiones por longitud e inclinación, hasta 11 por metro y segundo con
 un máximo conjunto de 720 por segundo. Cada emisión lanza espuma y dos
 gotas hacia el remanso y algunas añaden bruma. La espuma reutiliza la
 textura del agua y la gravedad de las gotas. Se atenúa entre 55 y 90 m de
-distancia y entre 34 y 55 m de desnivel respecto a la cámara.
+distancia y entre 34 y 55 m de desnivel respecto a la cámara. A partir de 8 m
+de caída, el alcance y el tamaño de la espuma y de la bruma crecen con la altura.
+Las nubes grandes se solapan, así que son menos y más transparentes. Un salto de 35 m o más se ve hasta a 180 m. Las gotas sueltas solo
+se lanzan a menos de 60 m.
 
 Con `spray river off` y `spray river on` se puede comparar la misma vista
 sin cambiar las crestas ni las estelas. `spray river` muestra el estado

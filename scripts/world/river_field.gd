@@ -30,7 +30,9 @@ const FILE_MAGIC := "GVRF"
 ## 9-15: cota del agua sobre el terreno real (RiverLevels) y perfil del tallado v2 con sus ajustes.
 ## 16-18: altura sobre el mar, drenaje y celdas que cubre la corriente.
 ## 19–21: lagunas de cabecera al final de la red, con el centro nivelado.
-const FILE_VERSION := 21
+## 24: el afluente toma la cota del río que lo recibe desde su orilla, y cada orilla la de su cauce.
+## (22 y 23 fueron pruebas que no se quedaron, pero pueden existir en alguna caché.)
+const FILE_VERSION := 24
 
 ## Escalares del campo, en el orden en que se serializan.
 const _SCALARS := ["radius", "height_min", "height_span", "carve_range", "bank_slope",
@@ -263,9 +265,12 @@ static func _paint(net: Dictionary, hydro_size: Vector2i, size: Vector2i, radius
 					continue
 				var i := row + xi
 				if want_bed:
-					if d >= best[i]:
+					# El agua de la orilla es la del cauce que la baña, el del borde más próximo, como
+					# en la imagen de distancias. Con el eje, un arroyo le ganaba la orilla a un río ancho.
+					var rank := d - lerpf(half0, half1, t) if water else d
+					if rank >= best[i]:
 						continue
-					best[i] = d
+					best[i] = rank
 					if water:
 						var f := smoothstep(0.40, 0.60, t) if fall else t
 						out[i] = maxf(0.0, lerpf(bed0, bed1, f) - sea_h)
@@ -281,8 +286,7 @@ static func _paint(net: Dictionary, hydro_size: Vector2i, size: Vector2i, radius
 					# agua. Acortar el fondo plano, salvo junto a los polos,
 					# donde la proyección separa mucho las filas.
 					if bank > 0.0 and half < 12.0:
-						var shrink := 2.0 * (1.0 - smoothstep(5.0, 12.0, half))
-						half = maxf(2.5, half - shrink * (1.0 - smoothstep(0.72, 0.87, absf(yy))))
+						half = flat_half(half, yy)
 					var edge := maxf(d - half, 0.0) / local_range
 					if 1.0 - edge <= out[i]:
 						continue
@@ -296,6 +300,14 @@ static func _paint(net: Dictionary, hydro_size: Vector2i, size: Vector2i, radius
 						cells[left] = k
 						cells[left - w] = k
 	return out
+
+
+## Semianchura del fondo plano que se talla para un cauce, con 'y' la componente polar unitaria.
+static func flat_half(half: float, y: float) -> float:
+	if half >= 12.0:
+		return half
+	var shrink := 2.0 * (1.0 - smoothstep(5.0, 12.0, half))
+	return maxf(2.5, half - shrink * (1.0 - smoothstep(0.72, 0.87, absf(y))))
 
 
 ## Un afluente alto junto a un cauce bajo puede elevar un vértice compartido y

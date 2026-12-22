@@ -317,9 +317,12 @@ void vertex() {
                 float a=fract(water_time*0.63), b=fract(a+0.5);
                 vec4 roll=mix(river_roll(material_position-down*a*14.0),
                               river_roll(material_position-down*b*14.0),abs(2.0*a-1.0));
-                float amount=energy*(1.7+1.2*CUSTOM0.w);
-                displacement+=sampled_normal*(energy*mix(0.77,0.29,rapid)+roll.w*amount);
-                river_bend=vec4(roll.xyz*amount+bed.xyz*(0.25*energy*rapid),energy*(roll.w+0.46*bed.w*rapid));
+                // En la caída el agua va pegada a la roca: un temblor de un par de palmos y siempre
+                // hacia fuera. Con la amplitud de los rápidos se hinchaba en globos de varios metros
+                // y se hundía en la pared. La espuma (river_bend.w) conserva todo el contraste.
+                float amount=energy*mix(0.38,1.7+1.2*CUSTOM0.w,rapid);
+                displacement+=sampled_normal*(energy*mix(0.40,0.29,rapid)+roll.w*amount);
+                river_bend=vec4(roll.xyz*amount*mix(1.8,1.0,rapid)+bed.xyz*(0.25*energy*rapid),energy*(roll.w+0.46*bed.w*rapid));
             }
         }
     }
@@ -397,8 +400,8 @@ void fragment() {
         vec3 area=cross(dFdx(river_rest.xyz),dFdy(river_rest.xyz));
         vec3 face=dot(area,area)>0.0 ? normalize(area) : macro_normal;
         if(dot(face,radial)<0.0) face=-face;
-        // En pendientes medias, suavizar también la dirección del flujo.
-        face=normalize(mix(face,macro_normal,river_rest.w*smoothstep(0.54,0.85,dot(face,radial))));
+        // Con la malla fina, la normal interpolada evita que la espuma dé un salto en cada triángulo.
+        face=normalize(mix(face,macro_normal,river_rest.w));
         float fall=stream*(1.0-smoothstep(0.5,0.96,dot(face,radial)));
         foam_axis=normalize(mix(radial,face,fall));
         vec3 flow_normal=normalize(mix(macro_normal,face,0.74*fall*(1.0-river_rest.w)));

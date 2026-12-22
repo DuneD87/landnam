@@ -234,8 +234,9 @@ func _check_river_spray() -> void:
 	var middle := RiverWater._direction(Vector2(256.5, 128.5) / Vector2(size))
 	_check_fall_mesh(water, middle * (SEA_RADIUS + 169.0))
 	var hit := water.spray_at(middle)
-	check(hit != null and absf(hit.point.length() - SEA_RADIUS - 169.0) < 0.01,
-		"Las gotas salen del vértice central del salto")
+	var center_level := hit.point.length() - SEA_RADIUS if hit != null else 0.0
+	check(center_level < 169.01 and center_level > 168.99 - RiverWater.FALL_THIN,
+		"Las gotas salen de la lámina, que en el salto se afina sobre la roca")
 	var foot := RiverWater._direction(Vector2(257.25, 128.5) / Vector2(size))
 	hit = water.spray_at(foot)
 	check(hit != null and hit.impact > 0.5 and hit.flow.dot(Vector3.FORWARD) > 0.95,
@@ -273,14 +274,17 @@ func _check_river_spray() -> void:
 	water._detail.update(close_eye)
 	water._detail.finish(true)
 	var at_foot := not water.nearby_impacts().is_empty()
-	var fades_at_bank := false
+	var clear := 1.0
+	var solid := 0.0
 	for hit_edge in water.nearby_impacts():
 		at_foot = at_foot and absf(hit_edge.start.length() - SEA_RADIUS - 160.0) < 0.1 \
 			and hit_edge.outward.dot(Vector3.FORWARD) > 0.95
-		if absf(hit_edge.opacity_at(0.0) - hit_edge.opacity_at(1.0)) > 0.95:
-			fades_at_bank = true
+		at_foot = at_foot and hit_edge.height > 15.9 and hit_edge.height < 20.1
+		for end: float in [0.0, 1.0]:
+			clear = minf(clear, hit_edge.opacity_at(end))
+			solid = maxf(solid, hit_edge.opacity_at(end))
 	check(at_foot, "Solo el pie del salto emite espuma y la lanza hacia el remanso")
-	check(fades_at_bank, "La espuma de impacto pierde opacidad junto a la ribera")
+	check(clear < 0.05 and solid > 0.95, "La espuma de impacto pierde opacidad junto a la ribera")
 	# Al otro lado de la poza, fuera del alcance del muestreo aleatorio.
 	ocean.camera.position = close_eye + Vector3.FORWARD * 44.0
 	var continuous := true
@@ -289,7 +293,7 @@ func _check_river_spray() -> void:
 		spray._step(1.0 / 60.0)
 		continuous = continuous and spray._count_river > 0
 	check(continuous and spray._foam != null, "La espuma sigue rompiendo más allá del alcance de las gotas sueltas")
-	ocean.camera.position = close_eye + Vector3.FORWARD * (OceanSpray.IMPACT_REACH + 20.0)
+	ocean.camera.position = close_eye + Vector3.FORWARD * (OceanSpray.TALL_REACH + 20.0)
 	spray._count_river = 0
 	spray._step(0.05)
 	check(spray._count_river == 0, "El impacto no emite desde lejos")
@@ -360,6 +364,9 @@ func _check_fall_mesh(water: RiverWater, eye: Vector3) -> void:
 	var original := {}
 	for part: MeshInstance3D in water.get_children():
 		original[part] = part.mesh
+	var sizes := {}
+	for part: MeshInstance3D in detail._sources:
+		sizes[part] = detail._sources[part][0][Mesh.ARRAY_VERTEX].size()
 	detail.update(eye)
 	detail.finish(true)
 	var added := 0
@@ -369,12 +376,44 @@ func _check_fall_mesh(water: RiverWater, eye: Vector3) -> void:
 		var mesh := part.mesh
 		var extra: int = mesh.surface_get_array_index_len(0) - original[part].surface_get_array_index_len(0)
 		added += extra
-		valid = valid and extra == detail._active[part].size() * 3 * (RiverWater.RiverDetail.STEPS * RiverWater.RiverDetail.STEPS - 1)
+		# Las celdas del salto ya vienen partidas: reciben menos cortes para casar con las vecinas.
+		var expected := 0
+		for face: int in detail._active[part]:
+			var steps: int = RiverWater.RiverDetail.STEPS / (RiverWater.FALL_PARTS if detail._sources[part][2].has(face) else 1)
+			expected += 3 * (steps * steps - 1)
+		valid = valid and extra == expected
 		var data := mesh.surface_get_arrays(0)
 		var custom: PackedFloat32Array = data[Mesh.ARRAY_CUSTOM0]
 		for i in range(0, custom.size(), 4):
 			moving = moving or custom[i + 3] > 0.5
 			valid = valid and Vector3(custom[i], custom[i + 1], custom[i + 2]).length() <= 1.0001
+	var seams := 0
+	var pinned := 0
+	var intact := true
+	for part: MeshInstance3D in detail._active:
+		var source: Array = detail._sources[part][0]
+		intact = intact and source[Mesh.ARRAY_VERTEX].size() == sizes[part]
+		var cells := {}
+		for face: int in detail._sources[part][2]:
+			var middle := Vector2.ZERO
+			for k in 3:
+				middle += source[Mesh.ARRAY_TEX_UV][source[Mesh.ARRAY_INDEX][face + k]] / 3.0
+			cells[Vector2i(middle.floor())] = true
+		var data := part.mesh.surface_get_arrays(0)
+		var uv: PackedVector2Array = data[Mesh.ARRAY_TEX_UV]
+		var custom: PackedFloat32Array = data[Mesh.ARRAY_CUSTOM0]
+		for i in range(sizes[part], uv.size()):
+			# Solo la junta entre dos celdas del salto, sin las esquinas.
+			var line := uv[i].round()
+			var side := Vector2i(int(is_equal_approx(uv[i].x, line.x)), int(is_equal_approx(uv[i].y, line.y)))
+			if side.x + side.y != 1:
+				continue
+			var cell := Vector2i((uv[i] + Vector2(side) * 0.5).floor())
+			if cells.has(cell) and cells.has(cell - side):
+				seams += 1
+				pinned += int(Vector3(custom[4 * i], custom[4 * i + 1], custom[4 * i + 2]).is_zero_approx())
+	check(seams > 0 and pinned == 0, "El agua ondula también en las juntas de las celdas del salto (%d de %d fijas)" % [pinned, seams])
+	check(intact, "Subdividir no toca la malla de origen")
 	check(added > 0 and valid, "Solo se subdividen las caras cercanas al salto")
 	check(moving, "La pendiente de la cascada activa el desplazamiento de la superficie")
 	detail.update(eye)

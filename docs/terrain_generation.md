@@ -80,6 +80,11 @@ océano cubre el tramo final. El resto del cauce tiene una superficie propia.
   cuevas. Mide las dos orillas, comparte los nodos de confluencia y propaga las cotas
   aguas abajo. Si una divisoria no permite respetar el límite de corte sin elevar el
   cauce más de 4 m sobre su perfil, se permite una garganta más profunda.
+- La red une los ejes, así que un afluente puede recorrer cientos de metros dentro del
+  cauce que lo recibe. `RiverLevels._join_banks` pone un nodo donde su eje llega a la
+  orilla (a menos de un píxel del mapa de cotas) y desde ahí le da la cota del río. Si
+  llega alto, el desnivel queda en un salto en la misma orilla. Los tramos interiores
+  siguen excavando, y antes de la orilla el afluente conserva su anchura.
 - Cada nodo sin afluentes aguas arriba recibe una laguna de cabecera. El radio de
   referencia es de 30 m (`source_pool_radius`, 0 para desactivarlas). Se prueban
   cinco orientaciones sobre el relieve y se evitan las orillas bajas y los cauces
@@ -87,6 +92,8 @@ océano cubre el tramo final. El resto del cauce tiene una superficie propia.
   forman la cubeta de agua tranquila y la salida hacia el cauce original.
 - `RiverField` guarda la distancia al borde en 16384 × 8192 píxeles R8 y la altura del
   agua sobre el mar en 8192 × 4096 píxeles RF. Esta segunda imagen ocupa 128 MiB.
+  Cada píxel toma la cota del cauce con el borde más próximo. Al elegir por el eje, un
+  arroyo imponía su cota en la orilla de un río ancho.
   En tramos que pierden al menos 10 m y superan el 25 % de pendiente se concentra el
   desnivel en un salto. Para que la interpolación entre píxeles tampoco remonte, se
   propagan mínimos por las aristas de las celdas que cruza el eje del río.
@@ -100,7 +107,8 @@ océano cubre el tramo final. El resto del cauce tiene una superficie propia.
   1,5 km. Cada vértice guarda en el alfa la distancia al borde del fondo plano.
   El shader interpola esa distancia y desvanece agua y espuma dentro de la
   ribera, antes de que el terreno vuelva a bajar por el lado exterior. En curvas
-  y saltos se añade un vértice central para aproximar la interpolación bilineal.
+  se añade un vértice central para aproximar la interpolación bilineal. Las celdas de
+  los saltos se parten en 6 × 6 cuadros y miden la orilla contra los cauces.
   Los ríos y el océano comparten el [material de agua](ocean_water.md#desembocaduras-y-corriente).
   Las cascadas siguen el terreno. Cerca de la cámara se subdivide y deforma
   la superficie para dar [relieve a la caída](ocean_water.md#relieve-de-las-cascadas).
@@ -152,7 +160,7 @@ Tierra con una caché propia (`bench_terrain`). Mide la mediana de tres pasadas 
 1024 bloques de 16³ por nivel de detalle, repartidos por la esfera. Comprueba cinco
 puntos por tramo en el grafo sin cuevas y en la superficie interpolada. Verifica
 la conexión y el nivel de cada laguna. Contrasta el recorte de los vértices y
-centros de los triángulos de agua con el perfil del cauce. Muestrea mallas de las dos orillas y del
+centros de los triángulos de agua con el perfil del cauce, salvo en los saltos. Muestrea mallas de las dos orillas y del
 subsuelo cada 97 tramos y contrasta el filtro de profundidad con el grafo sin cuevas. La medición
 de CPU excluye el horneado, el mallado, las colisiones, la vegetación y el renderizado.
 

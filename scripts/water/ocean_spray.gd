@@ -21,10 +21,15 @@ const DROP_AMOUNT := 3000
 ## un 20 %) desde la última emisión, así que ninguna puede pedir más.
 const MAX_LIFETIME := 3.0
 ## Radio de la caja de visibilidad de los emisores, que siguen a la cámara.
-const REACH := 140.0
+const REACH := 200.0
 const GRAVITY := 9.8
 const RIVER_REACH := 32.0
 const IMPACT_REACH := 90.0
+## Alcance (m) de una cascada de TALL_FALL metros o más: su nube se ve desde la otra orilla.
+const TALL_REACH := 180.0
+const TALL_FALL := 35.0
+## Más lejos de esto no se lanzan gotas sueltas, que no llegan a un píxel.
+const DROP_REACH := 60.0
 const FOAM_PER_METRE := 11.0
 const FOAM_PER_SECOND := 720.0
 const RIVER_SAMPLES_PER_SECOND := 210.0
@@ -187,7 +192,7 @@ func _step(delta: float) -> void:
 		# La imagen de distancias puede sobrestimar la orilla en un téxel.
 		var distance := RiverField.distance_at(network, up)
 		near_river = distance < RIVER_REACH + 18.0
-		if distance < IMPACT_REACH + 18.0:
+		if distance < TALL_REACH + 8.0:
 			river = ocean.planet.voxel_terrain.get_node_or_null("RiverWater") as RiverWater
 	if altitude >= max_altitude and river == null:
 		return
@@ -220,15 +225,20 @@ func _impact_spray(impacts: Array[RiverWater.RiverDetail.Impact], eye: Vector3, 
 	var total_length := 0.0
 	for hit in impacts:
 		var offset: Vector3 = (hit.start + hit.end) * 0.5 - eye
-		if offset.length_squared() < IMPACT_REACH * IMPACT_REACH:
+		if offset.length() < lerpf(IMPACT_REACH, TALL_REACH, _tallness(hit)):
 			total_length += hit.start.distance_to(hit.end) * hit.strength
 	if total_length <= 0.0:
 		return
 	var rate := minf(FOAM_PER_METRE, FOAM_PER_SECOND / total_length) * minf(delta, 0.05)
 	for hit in impacts:
 		var offset: Vector3 = (hit.start + hit.end) * 0.5 - eye
-		var fade := 1.0 - smoothstep(55.0, IMPACT_REACH, offset.length())
-		fade *= 1.0 - smoothstep(34.0, 55.0, absf(offset.dot(up)))
+		var tall := _tallness(hit)
+		var distance := offset.length()
+		var reach := lerpf(IMPACT_REACH, TALL_REACH, tall)
+		var fade := 1.0 - smoothstep(reach * 0.61, reach, distance)
+		# Desde la cornisa de un salto alto también se ve su pie.
+		var above := maxf(55.0, hit.height + 20.0)
+		fade *= 1.0 - smoothstep(above - 21.0, above, absf(offset.dot(up)))
 		if fade <= 0.0:
 			continue
 		var across: Vector3 = hit.end - hit.start
@@ -238,11 +248,18 @@ func _impact_spray(impacts: Array[RiverWater.RiverDetail.Impact], eye: Vector3, 
 			# La razón áurea evita que dos emisiones seguidas salgan del mismo sitio.
 			_foam_phase = fposmod(_foam_phase + 0.618034, 1.0)
 			var point: Vector3 = _center + hit.start + across * _foam_phase
-			_impact_burst(point, up, hit.outward, hit.strength, fade * hit.opacity_at(_foam_phase))
+			_impact_burst(point, up, hit.outward, hit.strength, fade * hit.opacity_at(_foam_phase),
+				tall, distance < DROP_REACH)
 	_count_river += _count_particles - before
 
 
-func _impact_burst(point: Vector3, up: Vector3, out: Vector3, power: float, fade: float) -> void:
+## Cuánto tiene de gran cascada, de 0 a 1.
+static func _tallness(hit: RiverWater.RiverDetail.Impact) -> float:
+	return smoothstep(8.0, TALL_FALL, hit.height)
+
+
+func _impact_burst(point: Vector3, up: Vector3, out: Vector3, power: float, fade: float, tall: float,
+		with_drops: bool) -> void:
 	if _foam == null:
 		_make_foam()
 		_foam.global_position = _mist.global_position
@@ -251,10 +268,16 @@ func _impact_burst(point: Vector3, up: Vector3, out: Vector3, power: float, fade
 	var lift := randf_range(2.1, 6.7) * scale_factor
 	var launch := point + up * randf_range(0.52, 1.44) + out * randf_range(0.4, 1.75)
 	var velocity := out * randf_range(0.16, 3.4) + up * lift + side * randf_range(-1.5, 1.5)
-	_emit(_foam, launch, velocity, randf_range(1.60, 3.35) * scale_factor,
-		0.20 + lift * 0.16, fade, 0.0, true)
-	if randf() < 0.17:
-		_emit(_mist, launch, velocity * 0.55, randf_range(2.4, 4.4), randf_range(0.7, 1.15), fade * 0.53, 0.0, true)
+	_emit(_foam, launch, velocity * (1.0 + 0.35 * tall), randf_range(1.60, 3.35) * scale_factor * (1.0 + 0.5 * tall),
+		0.20 + lift * 0.16, fade * lerpf(1.0, 0.6, tall), 0.0, true)
+	# Un salto alto levanta una nube que sube despacio y se la lleva el viento. Son nubes más grandes
+	# y se solapan muchas: más flojas y menos, o tapan el pie con un bloque blanco.
+	if randf() < lerpf(0.17, 0.12, tall):
+		_emit(_mist, launch + up * randf_range(0.0, 4.0) * tall, velocity * (0.55 + 0.25 * tall),
+			randf_range(2.4, 4.4) * (1.0 + 0.8 * tall), randf_range(0.7, 1.15) * (1.0 + 0.9 * tall),
+			fade * lerpf(0.53, 0.30, tall), 0.0, true)
+	if not with_drops:
+		return
 	for i in 2:
 		_emit(_drops, launch, velocity + up * randf_range(1.2, 3.6) + side * randf_range(-1.8, 1.8),
 			randf_range(0.055, 0.17), randf_range(0.55, 1.15), fade, 0.0, true)

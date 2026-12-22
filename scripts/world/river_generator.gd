@@ -94,8 +94,7 @@ static func build_field(generator: VoxelGeneratorGraph, radius: float, sea_level
 	# seg[4..5] pasan de lecho del mapa de hidrología a cota del agua sobre el terreno real.
 	# Solo con el tallado v2 (agua propia): con el viejo el lecho baja hasta el mar.
 	if bool(cfg.get("water_levels", false)):
-		net.pool_start = net.count
-		net.seg = RiverLevels.resolve(generator, net.seg, size, radius, sea_level_radius - radius, cfg)
+		RiverLevels.resolve(generator, net, size, radius, sea_level_radius - radius, cfg)
 		net.count = net.seg.size() / 8
 
 	var field := RiverField.rasterize(net, size, radius, height_min, height_span, cfg, sea_level_radius - radius)
