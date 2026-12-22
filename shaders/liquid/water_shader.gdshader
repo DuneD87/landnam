@@ -147,6 +147,8 @@ varying float sea_ice;
 varying float ice_cover;
 // Espuma de las olas de casco (bigote de proa, costados, golpes): ver hull_waves.gdshaderinc.
 varying float hull_foam;
+// Anchura de la ribera (river_settings.bank_width).
+const float RIVER_BANK_WIDTH=12.0;
 varying vec4 river_bend;
 varying vec4 river_rest;
 
@@ -394,6 +396,7 @@ void fragment() {
     float phase_blend=0.0;
     vec3 current_slope=vec3(0.0);
     float rapids=0.0;
+    float falling=0.0;
     if(channel) {
         // En una caída casi vertical la proyección sobre el suelo colapsa.
         // La cara en reposo fija el plano de textura incluso si la ola la dobla.
@@ -403,6 +406,7 @@ void fragment() {
         // Con la malla fina, la normal interpolada evita que la espuma dé un salto en cada triángulo.
         face=normalize(mix(face,macro_normal,river_rest.w));
         float fall=stream*(1.0-smoothstep(0.5,0.96,dot(face,radial)));
+        falling=fall;
         foam_axis=normalize(mix(radial,face,fall));
         vec3 flow_normal=normalize(mix(macro_normal,face,0.74*fall*(1.0-river_rest.w)));
         vec3 gradient=river_bend.xyz-flow_normal*dot(river_bend.xyz,flow_normal);
@@ -430,6 +434,20 @@ void fragment() {
     }
     vec3 scene_view=ocean_view_position(SCREEN_UV,raw_depth,INV_PROJECTION_MATRIX);
     float separation=max(surface_view.z-scene_view.z,0.0);
+    // Borde de una cascada, de 0 a 1: poca agua sobre la roca o cerca de donde acaba la lámina.
+    float rim=1.0;
+    if(falling>0.0) {
+        float thickness=separation*view_distance/max(-surface_view.z,0.01)*abs(dot(eye_ray,macro_normal));
+        float bank=(1.0-COLOR.a)*4.0;
+        float inside=(river_bank_fade.y-bank)*RIVER_BANK_WIDTH;
+        // De lejos el terreno es más basto y casi toca la lámina: ahí manda la distancia a la orilla.
+        float far=smoothstep(50.0,130.0,view_distance);
+        float deep=mix(1.15,0.55,far);
+        rim=min(raw_depth>0.0 ? thickness/deep : 1.0,inside/3.0);
+        // El fondo del cauce puede clarear, pero no se queda sin agua.
+        rim=clamp(max(rim,mix(0.30,0.62,far)*(1.0-smoothstep(0.03,0.26,bank))),0.0,1.0);
+        rapids+=falling*(1.0-rim)*0.6;
+    }
     // La espuma de contacto, la estela y los rápidos pueden aparecer aunque
     // el espectro esté en calma. El modo 8 muestra la fase incluso sin espuma.
     float wake_mass=ocean_wake(surface_world,radial);
@@ -715,6 +733,18 @@ void fragment() {
         ALBEDO=vec3(0.0); EMISSION=shore_debug_color(material_position,water_time); ALPHA=1.0;
     }
     ALPHA*=bank_mask;
+    if(falling>0.0) {
+        // Al borde el agua se deshace en hebras de espuma que bajan con la corriente.
+        float strands=foam_pattern.z*0.7+foam_pattern.w*0.3;
+        float cover=mix(1.0,smoothstep(0.0,0.42,rim*1.6-(1.0-strands)*0.85),falling);
+        // Donde se retira deja la roca mojada: una película oscura y lisa.
+        float film=max((1.0-cover)*0.42*smoothstep(0.0,0.22,rim),0.0001);
+        float share=cover/(cover+film);
+        ALBEDO*=share;
+        EMISSION*=share;
+        ROUGHNESS=mix(0.45,ROUGHNESS,share);
+        ALPHA*=cover+film;
+    }
 }
 void light() {
     if(water_debug_mode==0 && shore_debug_mode==0) {

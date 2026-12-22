@@ -602,6 +602,12 @@ del salto y orienta la corriente hacia abajo. Calcula esa cara con posiciones
 relativas a la cámara para conservar precisión al acercarse. Así el dibujo
 mantiene la escala en las paredes verticales y al cambiar el nivel de detalle.
 
+En los bordes de la caída (`rim` en el shader) el agua se deshace en hebras
+con el mismo dibujo de espuma que baja con la corriente. Cuenta el agua que
+queda sobre la roca y la distancia al final de la lámina. Donde se retira deja
+una película oscura, que hace de roca mojada. Entre 50 y 130 m pesa menos el
+grosor, porque el terreno lejano es más basto y casi toca la lámina.
+
 `river_detail.gd` indexa los triángulos por celdas de 96 m en coordenadas del
 planeta. Al cambiar de celda, un hilo de trabajo subdivide los tramos con
 desnivel o impacto de los alrededores. Cada arista recibe 18 segmentos, 3 en
