@@ -29,12 +29,14 @@ const BACKDROP_SHADER := preload("res://shaders/ui/backdrop.gdshader")
 static var FILTERS: Array = [["INV_FILTER_ALL", -1]] + ItemTaxonomy.CATEGORIES.map(
 	func(entry: Array) -> Array: return [entry[1], entry[0]])
 ## Medidas en la escala base de 1440 px: ancho de las columnas de los lados, ancho del muñeco
-## (mínimo y máximo), hueco entre columnas, márgenes y la franja de abajo, que es de la barra.
+## (mínimo y máximo), hueco entre columnas, márgenes y la franja de abajo, que es de la barra: al
+## menos BOTTOM, y si la consola sube más, hasta ella con BAR_CLEARANCE de aire.
 const SIDE_WIDTH := 660.0
 const DOLL_WIDTH := Vector2(560.0, 900.0)
 const GAP := 36.0
 const MARGIN := Vector2(56.0, 40.0)
 const BOTTOM := 170.0
+const BAR_CLEARANCE := 12.0
 
 var inventory: Inventory
 var character_window: CharacterWindow
@@ -73,6 +75,7 @@ var _card_slot: ItemSlotView
 var _held: ItemSlotView
 var _held_root: Control
 var _hotbar_layer := -1
+var _fit_pending := false
 
 ## La ficha de atributos, que se desplaza si no cabe.
 var _stats_box: ScrollContainer
@@ -182,6 +185,8 @@ func _ready() -> void:
 	_build_held()
 	_apply_scale()
 	get_viewport().size_changed.connect(_apply_scale)
+	for column: Control in [_inventory_column, _side_column, _header]:
+		column.minimum_size_changed.connect(_queue_fit_grids)
 
 
 func setup(inv: Inventory, char_window: CharacterWindow, hbar: Hotbar) -> void:
@@ -203,6 +208,11 @@ func setup(inv: Inventory, char_window: CharacterWindow, hbar: Hotbar) -> void:
 	hotbar.hotbar_slot_clicked.connect(_on_hotbar_slot_clicked)
 	for slot in hotbar.slots:
 		slot.hover_changed.connect(_on_slot_hovered.bind(&"hotbar"))
+	# La barra cambia de alto con su ajuste de tamaño y al esconder la consola.
+	hotbar.plate.item_rect_changed.connect(_layout_frame)
+	hotbar.plate.visibility_changed.connect(_layout_frame)
+	hotbar.get_panel().item_rect_changed.connect(_layout_frame)
+	_layout_frame()
 
 	_create_slots()
 	_refresh()
@@ -820,9 +830,8 @@ func _build_held() -> void:
 	_held_root.add_child(_held)
 
 
-## Tema y medidas a la escala de la ventana. Si las columnas no caben a lo ancho, se encoge todo.
+## Tema y medidas a la escala de la ventana.
 func _apply_scale() -> void:
-	var viewport_size := get_viewport().get_visible_rect().size
 	_ui_scale = GameTheme.scale_for(get_viewport())
 	var theme := GameTheme.build(_ui_scale)
 	_root.theme = theme
@@ -834,14 +843,18 @@ func _apply_scale() -> void:
 	_crafting_panel.ui_scale = s
 	panel.add_theme_constant_override("separation", roundi(GAP * s))
 	_frame.add_theme_constant_override("separation", roundi(18 * s))
+	_layout_frame()
 
+
+## Coloca las columnas entre la cabecera y la barra rápida. Si no caben a lo ancho, se encoge todo.
+func _layout_frame() -> void:
+	var viewport_size := get_viewport().get_visible_rect().size
+	var s := _ui_scale
 	var sides := (2.0 * SIDE_WIDTH + 2.0 * GAP) * s
 	var available := viewport_size.x - 2.0 * MARGIN.x * s
 	var doll := clampf(available - sides, DOLL_WIDTH.x * s, DOLL_WIDTH.y * s)
 	var width := sides + doll
-	var height := viewport_size.y - MARGIN.y * s - BOTTOM * s
-	_inventory_panel.max_height = maxf(100.0 * s, height - 220.0 * s)
-	_loot_panel.max_height = maxf(100.0 * s, height - 220.0 * s)
+	var height := viewport_size.y - MARGIN.y * s - _bottom_strip(viewport_size.y)
 	var fit := minf(1.0, available / width) if available > 0.0 else 1.0
 	# Anclado y no con size: las etiquetas que parten líneas piden mucho alto mientras aún no
 	# tienen ancho, y un tamaño puesto a mano ya no volvería a encoger.
@@ -853,6 +866,40 @@ func _apply_scale() -> void:
 	_frame.offset_bottom = MARGIN.y * s + height / fit
 	_frame.pivot_offset = Vector2(width * 0.5, 0.0)
 	_frame.scale = Vector2(fit, fit)
+	_queue_fit_grids()
+
+
+## Lo que ocupa la barra rápida desde el borde de abajo, con su consola si se ve.
+func _bottom_strip(viewport_height: float) -> float:
+	var strip := BOTTOM * _ui_scale
+	if hotbar != null and hotbar.plate != null:
+		var bar: Control = hotbar.plate if hotbar.plate.visible else hotbar.get_panel()
+		strip = maxf(strip, viewport_height - bar.get_global_rect().position.y + BAR_CLEARANCE * _ui_scale)
+	return strip
+
+
+func _queue_fit_grids() -> void:
+	if _fit_pending:
+		return
+	_fit_pending = true
+	_fit_grids.call_deferred()
+
+
+## Las cuadrículas llegan hasta donde deja el resto de su columna (cabecera, filtros, ayuda) y
+## desde ahí se desplazan: con mochila, la columna estiraba la pantalla por debajo de la barra.
+func _fit_grids() -> void:
+	_fit_pending = false
+	var room := _frame.offset_bottom - _frame.offset_top
+	if _header.visible:
+		room -= _header.get_combined_minimum_size().y + _frame.get_theme_constant(&"separation")
+	for entry: Array in [[_inventory_column, _inventory_panel], [_side_column, _loot_panel]]:
+		var column: Control = entry[0]
+		var grid: InventoryPanel = entry[1]
+		var used := grid.get_combined_minimum_size().y if grid.get_parent_control().visible else 0.0
+		var rest := column.get_combined_minimum_size().y - used
+		var limit := floorf(maxf(100.0 * _ui_scale, room - rest))
+		if not is_equal_approx(grid.max_height, limit):
+			grid.max_height = limit
 
 
 # --- Contenido ----------------------------------------------------------------------------------
@@ -1123,6 +1170,7 @@ func _apply_view() -> void:
 	var vertical := Control.SIZE_FILL if full or crafting else Control.SIZE_SHRINK_CENTER
 	_inventory_column.size_flags_vertical = vertical
 	_side_column.size_flags_vertical = vertical
+	_queue_fit_grids()
 
 
 func close() -> void:

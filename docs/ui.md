@@ -59,6 +59,11 @@ mientras se saquea, el botín, con **Cogerlo todo**. Detrás queda el mundo dese
 oscurecido (`shaders/ui/backdrop.gdshader`), y la barra rápida sube por encima
 del fondo mientras la pantalla está abierta, para asignarle cosas.
 
+Las columnas acaban donde empieza la barra rápida con su consola (`_bottom_strip()`),
+sea cual sea su tamaño en Opciones, y se recolocan si cambia. Las cuadrículas del
+inventario y del botín miden lo que deja libre el resto de su columna
+(`_fit_grids()`) y desde ahí se desplazan, por muchos huecos que dé la mochila.
+
 Al pasar el ratón por un hueco sale la ficha del objeto (`ItemCard`): su tipo,
 sus cifras comparadas con lo que se lleva puesto en el mismo sitio (▲ mejor,
 ▼ peor) y qué hacen ahí los clics. Sale fuera de la columna del hueco, para no
