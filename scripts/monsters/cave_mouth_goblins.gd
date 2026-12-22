@@ -79,6 +79,15 @@ func setup(planet: Planet, player: PlayerController) -> void:
 	print("[Trasgos fuera] listos: junto a las bocas de las cuevas, a %.0f-%.0f m" % [SPAWN_RANGE.x, SPAWN_RANGE.y])
 
 
+## Al cargar una partida: sin grupos y con las bocas sin espera. A los que hubiera los quita GameManager
+## (RESET_ON_LOAD_GROUP).
+func reset() -> void:
+	_groups.clear()
+	_clock = 0.0
+	for mouth in _mouths:
+		mouth.next = 0.0
+
+
 func _exit_tree() -> void:
 	if _task >= 0:
 		WorkerThreadPool.wait_for_task_completion(_task)

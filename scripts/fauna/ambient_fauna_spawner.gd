@@ -101,6 +101,16 @@ func _physics_process(delta: float) -> void:
 	DebugStats.report_cost(&"fauna:spawner", elapsed)
 
 
+## Al cargar una partida: todas al pool, también los cadáveres. Las de antes no son de esa partida y se
+## quedarían sin suelo al cambiar el terreno. Salen otras cuando lo haya.
+func reset() -> void:
+	for animal in _pool:
+		if animal.in_play():
+			animal.deactivate()
+	_dormant.clear()
+	_idle_wait = 0.0
+
+
 ## Población del perfil con la escala de las opciones; una especie presente no baja de uno.
 func target_population() -> int:
 	if profile.population <= 0:

@@ -17,7 +17,8 @@ enum State {
 const SAVEABLE_GROUP: String = "saveable"
 const SAVE_DIR: String = SaveSlots.ROOT
 const SAVE_CATEGORIES: Array[String] = ["player", "grid", "planet", "npc", "remains", "world_items"]
-## Objetos de sesión que no tienen estado persistente (proyectiles, trozos de tala y minería).
+## Lo de la sesión que no tiene estado persistente (proyectiles, trozos de tala y minería, monstruos y
+## fieras sueltas: NPCController).
 const RESET_ON_LOAD_GROUP := &"reset_on_load"
 ## La partida de siempre del menú, de antes de las partidas con nombre.
 const MAIN_SLOT: String = SaveSlots.LEGACY_MAIN

@@ -875,6 +875,18 @@ func get_save_data() -> Dictionary:
 	}
 
 
+## Antes de cargar: la fauna y los monstruos de la sesión no son de la partida que entra.
+func prepare_restore() -> void:
+	for child in voxel_terrain.get_children():
+		if child is AmbientFaunaSpawner:
+			(child as AmbientFaunaSpawner).reset()
+	for director: WraithDirector in [wraith_director, goblin_director]:
+		if director != null:
+			director.reset()
+	if mouth_goblins != null:
+		mouth_goblins.reset()
+
+
 func restore_save_data(data: Dictionary) -> void:
 	config_file_path = data.config_file_path
 	gravity_strength = data.gravity_strength

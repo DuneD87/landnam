@@ -46,6 +46,20 @@ que un test headless no toque la de la partida abierta.
   de la anterior. Lo cavado desde el último guardado se pierde, igual que el resto de
   la partida.
 
+## Las criaturas al cargar
+
+Al cambiar el terreno desaparece su colisión hasta que se vuelve a streamear, así que lo que siguiera
+vivo de la sesión anterior caería a través del planeta. `load_game` lo quita en el mismo fotograma:
+
+- **Fauna del pool**: `PlanetLoader.prepare_restore` llama a `AmbientFaunaSpawner.reset()` en cada especie.
+- **Criaturas sueltas** (trasgos, espectros, ogros, esbirros, el guardián, las fieras de los encargos y las
+  de la consola): `NPCController` las mete en `reset_on_load` si no son `persistent` ni de un spawner.
+- **Quien las sacó** (`WraithDirector`, `CaveMouthGoblins`, `QuestDirector`) olvida sus grupos con `reset()`.
+  Un sistema nuevo que guarde referencias a criaturas tiene que hacer lo mismo.
+- **Aldeanos, compañeros, mascotas y ganado**: los rehace su gestor (`prepare_restore`).
+
+Prueba: `tests/monsters/test_load_creatures.tscn`.
+
 ## Protegidas
 
 Una partida protegida solo se carga: `save_game` y `delete_save` devuelven `false`.

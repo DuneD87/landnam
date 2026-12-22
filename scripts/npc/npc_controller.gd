@@ -195,6 +195,10 @@ func _ready() -> void:
 		entity_id = "npc_%d" % get_instance_id()
 	if persistent:
 		add_to_group(GameManager.SAVEABLE_GROUP)
+	elif not get_parent() is AmbientFaunaSpawner:
+		# Suelta (monstruos, fieras de encargo, consola) y sin guardar: al cargar se quita. Cargar cambia
+		# el terreno, y la que siguiera ahí caería a través del planeta. Las del pool las recoge su spawner.
+		add_to_group(GameManager.RESET_ON_LOAD_GROUP)
 	add_to_group("npc")
 	# Vivo y alcanzable: cañones y cascos buscan a las criaturas por el grupo de AmbientAnimal.
 	# El pool llama a deactivate() justo después de instanciar, así que uno de población

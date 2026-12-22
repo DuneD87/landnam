@@ -821,6 +821,8 @@ func prepare_restore() -> void:
 		_free_wall(v)
 	if _people != null:
 		_people.clear()
+	if director != null:
+		director.reset()
 	_queue.clear()
 	_queued.clear()
 

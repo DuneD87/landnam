@@ -56,6 +56,14 @@ func setup(owner_manager: SettlementManager, terrain: Node3D, player: Node3D) ->
 	name = "QuestDirector"
 
 
+## Al cargar una partida: olvida las fieras de los encargos de antes (las quita GameManager,
+## RESET_ON_LOAD_GROUP). Las de los encargos de la partida vuelven a salir.
+func reset() -> void:
+	_beasts.clear()
+	_packs.clear()
+	_ambush_left.clear()
+
+
 func _process(delta: float) -> void:
 	if manager == null or _terrain == null or not is_instance_valid(_terrain) or _player == null \
 			or not is_instance_valid(_player):

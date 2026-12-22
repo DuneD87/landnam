@@ -103,6 +103,16 @@ func setup(planet: Planet, player: PlayerController, species: StringName = &"wra
 		% [_tag, _depth_range.x, _depth_range.y, _first_delay])
 
 
+## Al cargar una partida: sin grupo y con las esperas de una recién abierta. A los que hubiera los quita
+## GameManager (RESET_ON_LOAD_GROUP).
+func reset() -> void:
+	_group.clear()
+	_clock = 0.0
+	_under = 0.0
+	_cooldown = 0.0
+	_last_depth = -1.0
+
+
 func species() -> StringName:
 	return _species
 

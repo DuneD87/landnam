@@ -132,7 +132,8 @@ func hit_kind(hit: CreatureHit) -> ItemData.DamageKind:
 ## El arma al puño, con la pose del esqueleto ya puesta; a la escala del modelo (el esqueleto puede ir
 ## en otras unidades que el modelo).
 func _place_weapon() -> void:
-	if _weapon_node == null or _weapon_skel == null or _weapon_hand < 0:
+	# El aviso del esqueleto llega en diferido: puede pillarlo ya fuera del árbol (al cargar una partida).
+	if _weapon_node == null or _weapon_skel == null or _weapon_hand < 0 or not is_inside_tree():
 		return
 	var hand := _weapon_skel.get_bone_global_pose(_weapon_hand)
 	var grip := hand * _grip
