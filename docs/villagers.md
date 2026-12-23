@@ -1247,7 +1247,7 @@ compañero de pega (el más cercano, no cambia por poco, ignora al caído).
 La consola `village` dice cuántos hay cerca y cuántos quedan por vestir, de qué fiera se esconden (si se
 esconden) y los encargos abiertos con cómo van. `village trust <0-100>` pone la confianza del poblado
 más cercano (para probar el compañero sin ganársela), `village grudge <0-100>` su rencor (10 cierra la
-puerta, 25 lo pone hostil), y `spawn <animal>` saca fieras para pelear o cazar.
+puerta, 25 lo pone hostil), y `spawn <criatura>` saca fieras o monstruos para pelear o cazar.
 
 ## Limitaciones
 

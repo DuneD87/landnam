@@ -409,7 +409,7 @@ func _register_commands() -> void:
 		func() -> PackedStringArray: return PackedStringArray(["debug", "probe", "gain", "cos"])))
 	_add(ConsoleCommand.new("scale", "scale [0.25-2.0]", "CON_HELP_SCALE", _cmd_scale))
 	_add(ConsoleCommand.new("terrain", TERRAIN_USAGE, "CON_HELP_TERRAIN", _cmd_terrain))
-	_add(ConsoleCommand.new("spawn", "spawn <animal> [amount] [distance] [variant]", "CON_HELP_SPAWN", _cmd_spawn, 1,
+	_add(ConsoleCommand.new("spawn", "spawn <creature> [amount] [distance] [variant]", "CON_HELP_SPAWN", _cmd_spawn, 1,
 		_complete_animals, _complete_animals))
 	_add(ConsoleCommand.new("ai", "ai [radius]", "CON_HELP_AI", _cmd_ai))
 	_add(ConsoleCommand.new("die", "die", "CON_HELP_DIE", _cmd_die))
@@ -1759,7 +1759,9 @@ func _get_health() -> Node:
 
 
 
-const ANIMAL_SCENES := {
+## Lo que suelta `spawn`: animales y, al final, monstruos (trasgos, ogros, espectros...). Los monstruos
+## no reciben hunt(): como los animales, van a por el jugador cuando lo perciben.
+const SPAWN_SCENES := {
 	"bear": "res://scenes/animals/Bear.tscn",
 	"deer": "res://scenes/animals/Deer.tscn",
 	"lion": "res://scenes/animals/Lion.tscn",
@@ -1787,16 +1789,22 @@ const ANIMAL_SCENES := {
 	"goat": "res://scenes/animals/Goat.tscn",
 	"labrador": "res://scenes/animals/Labrador.tscn",
 	"bloodhound": "res://scenes/animals/Bloodhound.tscn",
+	# Monstruos.
+	"goblin": "res://scenes/monsters/Goblin.tscn",
+	"ogre": "res://scenes/monsters/Ogre.tscn",
+	"wraith": "res://scenes/monsters/Wraith.tscn",
+	# El jefe de las cuevas suelto a mano: CaveGuardian no lo sigue, matarlo no rompe los sellos.
+	"obsidian_terror": "res://scenes/monsters/ObsidianTerror.tscn",
 	# El esbirro de Cthulhu: en el agua nada (en el mar puesto a la distancia, cae al fondo y sube).
 	"minion": "res://scenes/monsters/Minion.tscn",
 }
 
 
 func _complete_animals() -> PackedStringArray:
-	return PackedStringArray(ANIMAL_SCENES.keys())
+	return PackedStringArray(SPAWN_SCENES.keys())
 
 
-## Suelta animales sobre el terreno delante del jugador, repartidos en abanico. Quedan fuera del
+## Suelta animales o monstruos sobre el terreno delante del jugador, repartidos en abanico. Quedan fuera del
 ## pool de fauna (no se reciclan por distancia) y su cadáver dura dos minutos para despellejarlo.
 ## Salen como una manada (join_group); una palabra que no sea número es la variante para todos.
 func _cmd_spawn(args: PackedStringArray) -> String:
@@ -1804,8 +1812,8 @@ func _cmd_spawn(args: PackedStringArray) -> String:
 	if player == null or player.planet == null:
 		return _paint(COLOR_ERR, tr("CON_NO_PLAYER_PLANET"))
 	var kind := args[0].to_lower()
-	if not ANIMAL_SCENES.has(kind):
-		return _paint(COLOR_ERR, tr("CON_UNKNOWN_ANIMAL") % [kind, ", ".join(ANIMAL_SCENES.keys())])
+	if not SPAWN_SCENES.has(kind):
+		return _paint(COLOR_ERR, tr("CON_UNKNOWN_ANIMAL") % [kind, ", ".join(SPAWN_SCENES.keys())])
 	var numbers: Array[String] = []
 	var variant_id := ""
 	for arg in args.slice(1):
@@ -1815,7 +1823,7 @@ func _cmd_spawn(args: PackedStringArray) -> String:
 			variant_id = arg.to_lower()
 	var count := clampi(numbers[0].to_int(), 1, 12) if numbers.size() >= 1 and numbers[0].is_valid_int() else 1
 	var distance := clampf(numbers[1].to_float(), 3.0, 80.0) if numbers.size() >= 2 else 14.0
-	var scene: PackedScene = load(ANIMAL_SCENES[kind])
+	var scene: PackedScene = load(SPAWN_SCENES[kind])
 	var up := -player.gravity_direction.normalized()
 	var forward := -player.camera.global_basis.z
 	forward = (forward - up * forward.dot(up)).normalized()

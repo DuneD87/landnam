@@ -985,9 +985,12 @@ como esté.
 ## Consola
 
 - `spawn bear [amount] [distance] [variant]`: suelta osos delante (también `deer`, `lion`,
-  `buffalo`, `wolf`...; el tabulador da la lista). Los que salen juntos van en manada; con variante
-  (`spawn wolf 4 large`, `spawn bear young`)
-  salen todos de esa. Sus cadáveres duran dos minutos.
+  `buffalo`, `wolf`...; el tabulador da la lista) y también monstruos: `goblin`, `ogre`, `wraith`,
+  `obsidian_terror` y `minion`. Los monstruos no se lanzan a por el jugador al salir (no se les
+  llama a hunt()): atacan cuando lo perciben, como el oso; el Obsidian Terror soltado así no es el
+  de CaveGuardian y matarlo no cuenta como derrotar al jefe. Los que salen juntos van en manada; con
+  variante (`spawn wolf 4 large`, `spawn bear young`) salen todos de esa. Sus cadáveres duran dos
+  minutos.
 - `ai [radius]`: variante, estado, fase, ataque, combo, guardia y fuelle de cada criatura
   cercana, y lo que lee de su objetivo.
 - `die`: mata al jugador para probar la muerte y la reaparición.
