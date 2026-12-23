@@ -214,6 +214,14 @@ func _check_shape(body: HumanBodyData) -> void:
 ## Every hair needs valid textures and anchors after a fresh export, and must
 ## survive a save and refit to both ends of its offered body's head-size slider.
 func _check_hair_styles(body: HumanBodyData) -> void:
+	# Hair Tool leaves the tips of the braids at the scene's origin: at the feet, thrashing from the hair's bones.
+	for file in DirAccess.get_files_at("res://data/character/human/proxies"):
+		if file.begins_with("hair_") or file.begins_with("beard_"):
+			var proxy: HumanProxyData = load("res://data/character/human/proxies/" + file.trim_suffix(".remap"))
+			var lowest := INF
+			for vertex: Vector3 in proxy.arrays()[Mesh.ARRAY_VERTEX]:
+				lowest = minf(lowest, vertex.y)
+			check(lowest > 0.0, "%s has nothing below the waist (%.2f)" % [file, lowest])
 	var shape := HumanShape.new(body)
 	var option := AppearanceCatalog.find(AppearanceCatalog.HAIR_STYLE)
 	var broken := []

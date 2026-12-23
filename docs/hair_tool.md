@@ -173,3 +173,8 @@ más de dos tercios de las tarjetas; `CurlsWithTrackMesh` sale en forma de seta
 y `PigtailsBase` + `Pigtails` deja la cabeza sin base. `Dreadlocks` genera sus
 rastas sobre una malla, no sobre curvas: `hair_objects()` toma también las
 mallas con generador de Hair Tool.
+
+Las trenzas dejan además sus puntas sueltas en el origen de la escena, a los
+pies: en el juego colgaban de los huesos del pelo y se agitaban por el suelo.
+`drop_leftovers()` las quita al exportar, y `test_character_appearance` falla
+si algún peinado o barba tiene algo por debajo de la cintura.

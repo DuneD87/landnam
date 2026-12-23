@@ -58,6 +58,8 @@ ICP_STEPS = 40
 ## --spread) and the gain on that spread alpha.
 SPREAD = 10
 SPREAD_GAIN = 6.0
+## drop_leftovers(): cards wholly below this height (metres) are not hair.
+LEFTOVER_HEIGHT = 0.4
 ## Bounds of the per-axis scale of the fit.
 SCALE_RANGE = (0.8, 1.2)
 
@@ -255,6 +257,16 @@ def island_faces(bm):
     return islands
 
 
+def drop_leftovers(bm):
+    """Deletes the cards lying wholly at the feet: the tips of the braids,
+    which the braid generator also leaves at the scene's origin. In the game
+    they hung from the hair's bones and thrashed on the ground. Returns how
+    many it deleted."""
+    left = [island for island in island_faces(bm) if all(v.co.z < LEFTOVER_HEIGHT for f in island for v in f.verts)]
+    bmesh.ops.delete(bm, geom=[f for island in left for f in island], context="FACES")
+    return len(left)
+
+
 def roots(objects):
     return [o for o in objects if o.parent is None and o.type in ("MESH", "CURVES")]
 
@@ -357,6 +369,7 @@ def export_cards(objects, path, keep, unsubdivide=0, region=None, tree=None, see
         other = [f for f in bm.faces if images[f.index] != atlas]
         if other:
             bmesh.ops.delete(bm, geom=other, context="FACES")
+        drop_leftovers(bm)
         uv = bm.loops.layers.uv.get("UVMapGN")
         if keep < 1.0 or region:
             # Cards are islands; drop whole ones: by chance, and by where
