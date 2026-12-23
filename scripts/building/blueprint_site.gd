@@ -19,7 +19,7 @@ extends Node3D
 ## Construyendo gratis (BuildingSystem.free_build) los golpes no piden material.
 ##
 ## Sobre una construcción que ya está en pie van las reparaciones (RepairSite), las piezas navales
-## (PieceSite) y lo suelto (LooseSite): AttachedSite.
+## (PieceSite) y lo suelto (LooseSite): AttachedSite. Los objetos del suelo, GroundSite.
 ##
 ## Se guardan con las grids (GridManager): capture_all y restore_all.
 
@@ -559,6 +559,11 @@ func fill(_i: int, _inventory: Inventory) -> Dictionary:
 	return {"placed": 0, "sound": &"", "problem": &"missing", "finished": false, "grids": []}
 
 
+## Si basta con aportarle lo que pide para que quede puesto, sin martillo (GroundSite).
+func by_hand() -> bool:
+	return false
+
+
 ## Borra la entrada [_i]. Devuelve lo aportado que sobra.
 func take_out(_i: int) -> Dictionary:
 	return {}
@@ -837,6 +842,9 @@ static func restore_all(tree: SceneTree, entries: Array) -> void:
 				continue
 			LooseSite.LOOSE_KIND:
 				LooseSite.new().resume(tree, entry)
+				continue
+			GroundSite.KIND:
+				GroundSite.new().resume(tree, entry)
 				continue
 		var planet := tree.root.get_node_or_null(str(entry.get("planet_path", ""))) as Node3D
 		if planet == null:

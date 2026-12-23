@@ -14,7 +14,8 @@ extends Node
 ## - E junto a una hoguera o un horno los abre (InventoryUI.open_campfire, open_furnace); junto a una
 ##   estación de trabajo, abre la ventana de fabricar con sus recetas (InventoryUI.open_station).
 ## - Con algo que se planta seleccionado (una hoguera, un banco de trabajo: GroundPlaceableTrait),
-##   se ve dónde iría y el clic lo planta en el suelo.
+##   se ve dónde iría y el clic lo planta en el suelo. También con el martillo, elegido en el menú de
+##   bloques (B → Objetos, BuildingSystem.ground_item): si no se lleva, queda su fantasma (GroundSite).
 ## Los avisos salen sobre la barra rápida (Hotbar.notify). Ver docs/items.md.
 
 const USE_COOLDOWN := 0.7
@@ -22,6 +23,8 @@ const WaterAccessQuery = preload("res://scripts/player/water_access.gd")
 ## Hasta dónde se planta (m desde los pies).
 const PLACE_RANGE := 4.5
 const GHOST_OK := Color(0.6, 0.9, 0.55, 0.5)
+## Del martillo y sin llevarlo: queda por construir.
+const GHOST_LATER := Color(1.0, 0.75, 0.25, 0.5)
 const GHOST_BAD := Color(0.95, 0.35, 0.3, 0.5)
 
 var _player: PlayerController
@@ -440,8 +443,35 @@ func _skinning_tool() -> SkinningTrait:
 
 # --- Plantar --------------------------------------------------------------------------------------
 
+## El objeto del suelo que pone ahora el martillo (B → Objetos), o null: en modo quitar, o apuntando a un
+## fantasma suelto (el clic es para él), nada.
+func hammer_item() -> ItemData:
+	var building := _player.building_system
+	if building == null or not building.is_ground_mode() or not building.build_mode or not _player._holds_hammer() or _player.is_placing() \
+			or building.current_action_mode != BuildingSystem.ActionMode.BUILD or _player.site_builder.on_single():
+		return null
+	return building.ground_item
+
+
+## El clic del martillo con un objeto del suelo: lo planta si se lleva; si no, deja su fantasma. false si no
+## lleva ninguno.
+func place_with_hammer() -> bool:
+	var data := hammer_item()
+	if data == null:
+		return false
+	_place(data, data.get_trait(GroundPlaceableTrait))
+	return true
+
+
+## Si el martillo deja [data] en fantasma: no se lleva.
+func _leaves_ghost(data: ItemData) -> bool:
+	return not BuildingSystem.free_build and _player.inventory.get_item_count(data) <= 0
+
+
 func _selected_placeable() -> GroundPlaceableTrait:
-	var data := _player.hotbar.get_selected_data() if _player.hotbar != null else null
+	var data := hammer_item()
+	if data == null and _player.hotbar != null and not _player._holds_hammer():
+		data = _player.hotbar.get_selected_data()
 	return data.get_trait(GroundPlaceableTrait) as GroundPlaceableTrait if data != null else null
 
 
@@ -482,13 +512,18 @@ func _update_ghost() -> void:
 	var wet: bool = _player.movement.is_swimming
 	_place_ok = fit.tilt <= ground.max_slope and fit.rough <= ground.max_rough and not crowded and not wet
 	_ghost.global_transform = fit.transform
-	_ghost_material.albedo_color = GHOST_OK if _place_ok else GHOST_BAD
+	var hammer := hammer_item()
+	_ghost_material.albedo_color = GHOST_BAD if not _place_ok else GHOST_LATER if hammer != null and _leaves_ghost(hammer) \
+		else GHOST_OK
 	_ghost.visible = true
 
 
-## Si hay algo plantado (una hoguera, una estación) a menos de [spacing] de [at].
+## Si hay algo plantado (una hoguera, una estación), o su fantasma, a menos de [spacing] de [at].
 func _crowded(at: Vector3, spacing: float) -> bool:
-	for node in get_tree().get_nodes_in_group(GroundPlaceableTrait.PLACED_GROUP):
+	var placed := get_tree().get_nodes_in_group(GroundPlaceableTrait.PLACED_GROUP)
+	placed.append_array(get_tree().get_nodes_in_group(BlueprintSite.GROUP).filter(
+		func(node: Node) -> bool: return node is GroundSite))
+	for node in placed:
 		if node is Node3D and (node as Node3D).global_position.distance_to(at) < spacing:
 			return true
 	return false
@@ -516,24 +551,22 @@ func _make_ghost(scene: PackedScene) -> void:
 func _place(data: ItemData, ground: GroundPlaceableTrait) -> void:
 	if _cooldown > 0.0:
 		return
-	if _player.inventory.get_item_count(data) <= 0:
+	var hammer := hammer_item() == data
+	if not hammer and _player.inventory.get_item_count(data) <= 0:
 		notify(tr("SURV_NONE_LEFT") % data.get_display_name().to_lower())
 		return
 	if not _place_ok:
 		notify(tr("SURV_CANT_PLACE"))
 		return
-	var scene := load(ground.scene_path) as PackedScene
-	if scene == null:
-		return
 	_cooldown = USE_COOLDOWN
-	var node := scene.instantiate() as Node3D
-	if is_instance_valid(_place_ship):
-		_place_ship.add_child(node)
-		node.transform = _place_xform
-		GroundPlaceableTrait.attach_to_ship(node, _place_ship)
-	else:
-		var parent: Node = _player.planet if _player.planet != null else get_tree().current_scene
-		parent.add_child(node)
-		node.global_transform = _place_xform
-	_player.inventory.remove_item(data, 1)
+	var parent: Node = _player.planet if _player.planet != null else get_tree().current_scene
+	var ship: DynamicGridBody = _place_ship if is_instance_valid(_place_ship) else null
+	if hammer and _leaves_ghost(data):
+		GroundSite.lay(data, parent, ship, _place_xform)
+		notify(tr("SITE_PLACED"))
+		return
+	if ground.plant(parent, ship, _place_xform) == null:
+		return
+	if not (hammer and BuildingSystem.free_build):
+		_player.inventory.remove_item(data, 1)
 	notify(tr("SURV_PLACED") % data.get_display_name())

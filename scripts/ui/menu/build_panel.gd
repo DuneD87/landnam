@@ -10,9 +10,10 @@ extends HBoxContainer
 var building_system: BuildingSystem
 var inventory: Inventory
 
-## La ficha y su columna.
+## La ficha, su columna (se desplaza si no cabe) y el pie, siempre a la vista: lo que falta y el botón.
 var _inset: PanelContainer
 var _controls: VBoxContainer
+var _footer: VBoxContainer
 var _types: Array[Button] = []
 var _fields: Array[SpinBox] = []
 var _field_labels: Array[Label] = []
@@ -66,8 +67,18 @@ func _build_ui() -> void:
 	_inset = PanelContainer.new()
 	_inset.theme_type_variation = &"Inset"
 	add_child(_inset)
+	var column := VBoxContainer.new()
+	_inset.add_child(column)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	column.add_child(scroll)
 	_controls = VBoxContainer.new()
-	_inset.add_child(_controls)
+	_controls.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_controls.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_controls)
+	_footer = VBoxContainer.new()
+	column.add_child(_footer)
 	_add_label(title(), &"CardTitle")
 	_build_controls()
 
@@ -180,12 +191,13 @@ func _add_footer(hint_key: String, use_key: String, with_reason := true) -> Labe
 	_controls.add_child(spacer)
 	var hint := _add_label(hint_key, &"HintLabel")
 	if with_reason:
-		_reason = _add_label("", &"WorseLabel")
+		_reason = _label("", &"WorseLabel")
+		_footer.add_child(_reason)
 	_use = Button.new()
 	_use.theme_type_variation = &"AccentButton"
 	_use.text = use_key
 	_use.pressed.connect(_pick)
-	_controls.add_child(_use)
+	_footer.add_child(_use)
 	return hint
 
 

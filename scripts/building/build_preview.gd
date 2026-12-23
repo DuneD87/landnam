@@ -234,7 +234,7 @@ static func ghostify(node: Node, material: Material) -> void:
 	if node is MeshInstance3D:
 		(node as MeshInstance3D).material_override = material
 		(node as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	elif node is Light3D or node is GPUParticles3D:
+	elif node is Light3D or node is GPUParticles3D or node is Decal:
 		(node as Node3D).visible = false
 	for child in node.get_children():
 		ghostify(child, material)

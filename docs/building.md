@@ -74,7 +74,7 @@ Las medidas están en la escala base de 1440 px (`GameTheme.scale_for`). Si cues
   punto a punto y se abren con el pico; ver [Calzadas](roads.md)) y **Murallas** (muro, torres y portón;
   se trazan como las calzadas, su terreno se abre a pico y sus obras se levantan con el martillo; ver
   [Murallas](walls.md)), que enseñan su panel en lugar de los bloques y la ficha.
-- **Centro:** los bloques del material. Los que no alcanza para poner ni uno salen apagados, pero se
+- **Centro:** los bloques del material, o los objetos en **Objetos** (ver «Objetos en fantasma»). Los que no alcanza para poner ni uno salen apagados, pero se
   pueden elegir igual.
 - **Derecha:** la ficha del bloque bajo el ratón, o del elegido: el tamaño de celda, el coste por
   bloque, lo que se lleva, para cuántos bloques alcanza y si se gira.
@@ -98,6 +98,7 @@ con la vista que se gira y se acerca. Para añadir una:
 ## Lo que cuesta
 
 Un bloque gasta su material según el tamaño de celda: `BuildMaterial.get_cost_for_size`, como mínimo 1.
+Sin lo que cuesta, lo que se pone queda en fantasma (ver «Fantasmas sueltos»).
 Un colocable gasta una unidad de su objeto; las velas navales y las puertas y trampillas consumen
 materiales según sus medidas.
 Quitar un bloque devuelve la parte de su coste que le queda
@@ -263,6 +264,23 @@ segundo. Todos los de una construcción van en una sola obra, aunque sean de var
 - Un bloque puesto a mano en la celda de un fantasma lo borra.
 - Con simetría y material para uno solo, el reflejo queda en fantasma.
 - En el código, por entradas: `aimed_entry`, `can_fill`, `fill` y `take_out` de `BlueprintSite`.
+
+### Objetos en fantasma
+
+**B → Objetos** enseña todo lo que se planta en el suelo (cofres, hogueras, lechos, bancos de trabajo,
+hornos, comederos, bancadas, el trono) y lo que va en un bloque (la antorcha y la escala de cuerda), se
+lleve o no (`ItemCatalog.placeables`). Elegido uno, el martillo lo pone (`BuildingSystem.pick_object`):
+
+- **Llevándolo,** queda puesto al clic, igual que desde la barra.
+- **Sin llevarlo,** queda en fantasma, que pide el objeto **ya fabricado**. Lo del suelo es una obra propia
+  (`GroundSite`); la antorcha y la escala van con lo suelto de su construcción (`LooseSite`).
+- **Se planta** con la E, o con el clic del martillo, al llevar el objeto. Un colono constructor también lo
+  hace si está en los cofres.
+- **Se borra** con un clic en modo quitar.
+
+Sobre la cubierta de un barco, el fantasma cuelga de él. El sitio lo busca `SurvivalActions`, con las mismas
+reglas que desde la barra (llano, despejado, a distancia de otras cosas y de otros fantasmas), y lo planta
+`GroundPlaceableTrait.plant`. Un objeto nuevo con ese rasgo sale solo en la categoría.
 
 ### Reparar
 

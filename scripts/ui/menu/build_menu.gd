@@ -13,6 +13,8 @@ extends CanvasLayer
 ## el jugador, well_requested), «Casas» (la casa a medida: house_requested), «Calzadas» (el ancho; se
 ## trazan punto a punto: road_requested) y «Murallas» (el muro, las torres y el portón; se trazan punto a
 ## punto: wall_requested), cada una con su panel (BuildPanel) en lugar de los bloques y la ficha.
+## «Objetos» va entre los materiales y ellas: lo que se planta en el suelo o en un bloque (cofres, hogueras,
+## bancos de trabajo, antorchas), con las mismas fichas que los bloques. Se elige aunque no se lleve.
 ## Un clic en un bloque (o «Construir con este bloque») lo deja como el que pone el martillo, en
 ## modo poner, y cierra el menú. Se abre desde la rueda del martillo o con su tecla, y se cierra con
 ## Esc, la tecla, el aspa o un clic fuera de la ventana.
@@ -43,6 +45,7 @@ const WELLS_CATEGORY := "wells"
 const HOUSES_CATEGORY := "houses"
 const ROADS_CATEGORY := "roads"
 const WALLS_CATEGORY := "walls"
+const OBJECTS_CATEGORY := "objects"
 
 var building_system: BuildingSystem
 var inventory: Inventory
@@ -52,6 +55,7 @@ var _root: Control
 var _window: PanelContainer
 var _rail: VBoxContainer
 var _rail_detail: VBoxContainer
+var _rail_scroll: ScrollContainer
 var _rail_group := ButtonGroup.new()
 var _material_buttons := {}
 var _recent_box: VBoxContainer
@@ -108,12 +112,26 @@ func open() -> void:
 		_material_id = DOORS_CATEGORY
 	if building_system.is_fence_mode():
 		_material_id = FENCES_CATEGORY
+	if building_system.is_object_mode():
+		_material_id = OBJECTS_CATEGORY
 	if _panels.has(_material_id):
 		_panels[_material_id].configure(building_system, inventory)
 	_apply_scale()
 	visible = true
 	_refresh()
 	_show(_selected_item())
+	_show_row.call_deferred()
+
+
+## Con la ventana ya colocada, deja la lista desplazada como estaba ([keep]: al cambiar de categoría la
+## ventana cambia de alto un cuadro y se perdía) y con la fila elegida a la vista.
+func _show_row(keep := -1) -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if visible and _material_buttons.has(_material_id):
+		if keep >= 0:
+			_rail_scroll.scroll_vertical = keep
+		_rail_scroll.ensure_control_visible(_material_buttons[_material_id])
 
 
 func close() -> void:
@@ -221,7 +239,13 @@ func _build_ui() -> void:
 	_rail.add_child(_label("BUILD_MENU_MATERIALS", &"SectionLabel"))
 	_rail_detail = VBoxContainer.new()
 	_rail_detail.add_theme_constant_override("separation", 2)
-	_rail.add_child(_rail_detail)
+	_rail_detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# La lista se desplaza: no cabe entera, y los recientes se quedan siempre a la vista debajo.
+	_rail_scroll = ScrollContainer.new()
+	_rail_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_rail_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_rail_scroll.add_child(_rail_detail)
+	_rail.add_child(_rail_scroll)
 	_recent_box = VBoxContainer.new()
 	_recent_box.add_child(HSeparator.new())
 	_recent_box.add_child(_label("BUILD_MENU_RECENT", &"SectionLabel"))
@@ -352,32 +376,34 @@ func _apply_scale() -> void:
 
 # --- Materiales y recientes -----------------------------------------------------------------------
 
+## Las filas se conservan de una vez a otra: rehacerlas devolvía la lista arriba en cada clic.
 func _rebuild_rail() -> void:
-	_clear(_rail_detail)
-	_material_buttons.clear()
 	for mat in BlockDatabase.build_materials:
 		_add_rail_button(mat.material_id, "%s   %s" % [tr(mat.display_name), _have_text(mat.item)],
 			mat.item.icon if mat.item else null)
+	_add_rail_button(OBJECTS_CATEGORY, "OBJECTS_TITLE", ItemCatalog.get_item(&"wooden_chest").icon)
 	for id in _panels:
 		_add_rail_button(id, _panels[id].title(), _panels[id].rail_icon())
 
 
 func _add_rail_button(id: String, text: String, icon: Texture2D) -> void:
-	var button := Button.new()
-	button.theme_type_variation = &"RailButton"
-	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	button.toggle_mode = true
-	button.button_group = _rail_group
-	button.focus_mode = Control.FOCUS_NONE
+	var button: Button = _material_buttons.get(id)
+	if button == null:
+		button = Button.new()
+		button.theme_type_variation = &"RailButton"
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.toggle_mode = true
+		button.button_group = _rail_group
+		button.focus_mode = Control.FOCUS_NONE
+		button.pressed.connect(_set_material.bind(id))
+		_rail_detail.add_child(button)
+		_material_buttons[id] = button
 	button.text = text
 	if icon:
 		button.icon = icon
 		button.expand_icon = true
 		button.add_theme_constant_override("icon_max_width", roundi(MATERIAL_ICON * _ui_scale))
 	button.set_pressed_no_signal(id == _material_id)
-	button.pressed.connect(_set_material.bind(id))
-	_rail_detail.add_child(button)
-	_material_buttons[id] = button
 
 
 func _rebuild_recent() -> void:
@@ -399,6 +425,7 @@ func _rebuild_recent() -> void:
 
 
 func _set_material(mat_id: String) -> void:
+	_show_row.call_deferred(_rail_scroll.scroll_vertical)
 	_material_id = mat_id
 	if _panels.has(mat_id):
 		_panels[mat_id].configure(building_system, inventory)
@@ -407,7 +434,7 @@ func _set_material(mat_id: String) -> void:
 		(_material_buttons[id] as Button).set_pressed_no_signal(id == mat_id)
 	_rebuild_tiles()
 	var current := _selected_item()
-	_show(current if current and current.build_material_id == mat_id else _first_tile())
+	_show(current if _tile_buttons.has(current) else _first_tile())
 
 
 # --- Bloques --------------------------------------------------------------------------------------
@@ -416,12 +443,13 @@ func _rebuild_tiles() -> void:
 	_clear(_tiles)
 	_tile_buttons.clear()
 	var mat := BlockDatabase.get_material_by_id(_material_id)
-	_grid_title.text = tr(mat.display_name) if mat else ""
 	var grouped := BlockDatabase.get_block_items_by_material()
-	if not grouped.has(_material_id):
-		return
+	var items: Array = grouped[_material_id]["items"] if grouped.has(_material_id) else []
+	if _material_id == OBJECTS_CATEGORY:
+		items = ItemCatalog.placeables()
+	_grid_title.text = tr("OBJECTS_TITLE") if _material_id == OBJECTS_CATEGORY else tr(mat.display_name) if mat else ""
 	var selected := _selected_item()
-	for item: ItemData in grouped[_material_id]["items"]:
+	for item: ItemData in items:
 		var button := Button.new()
 		button.theme_type_variation = &"Tile"
 		button.toggle_mode = true
@@ -459,7 +487,10 @@ func _refresh_cell_buttons() -> void:
 func _pick(item: ItemData) -> void:
 	if item == null:
 		return
-	building_system.pick_block(item)
+	if item.category == ItemData.Category.BLOCK:
+		building_system.pick_block(item)
+	else:
+		building_system.pick_object(item)
 	block_picked.emit(item)
 	close()
 
@@ -467,16 +498,16 @@ func _pick(item: ItemData) -> void:
 # --- Ficha ----------------------------------------------------------------------------------------
 
 func _show(item: ItemData) -> void:
-	if _material_id in [NAVAL_CATEGORY, DOORS_CATEGORY, FENCES_CATEGORY, WELLS_CATEGORY, HOUSES_CATEGORY,
-			ROADS_CATEGORY, WALLS_CATEGORY]:
+	if _panels.has(_material_id):
 		_detail_box.visible = false
 		return
 	_shown = item
 	_detail_box.visible = item != null
 	if item == null:
 		return
-	var mat := BlockDatabase.get_material_by_id(item.build_material_id)
-	var block := BlockDatabase.get_block(item.block_id)
+	var is_block := item.category == ItemData.Category.BLOCK
+	var mat := BlockDatabase.get_material_by_id(item.build_material_id) if is_block else null
+	var block := BlockDatabase.get_block(item.block_id) if is_block else null
 	_preview.show_item(item.icon)
 	_name.text = item.get_display_name()
 	_kind.text = ItemTaxonomy.kind_line(item) + (" · " + tr(mat.display_name) if mat else "")
@@ -484,6 +515,15 @@ func _show(item: ItemData) -> void:
 	_description.visible = _description.text != ""
 
 	_clear(_stats)
+	_use_button.text = "BUILD_MENU_USE" if is_block else "OBJECT_USE"
+	if not is_block:
+		var carried := inventory.get_item_count(item) if inventory else 0
+		_stat("BUILD_MENU_HAVE", str(carried), &"BetterLabel" if carried > 0 else &"WorseLabel")
+		if item == _selected_item():
+			_stat("BUILD_MENU_STATE", tr("BUILD_MENU_IN_HAMMER"), &"ValueLabel")
+		_reason.text = "OBJECT_MISSING"
+		_reason.visible = inventory != null and carried == 0 and not BuildingSystem.free_build
+		return
 	var cell := building_system.cell_size
 	var cost := mat.get_cost_for_size(cell) if mat and mat.item else 0
 	var have := inventory.get_item_count(mat.item) if inventory and mat and mat.item else 0
@@ -524,6 +564,8 @@ func _selected_item() -> ItemData:
 ## Bloques de [item] que alcanza a poner lo que se lleva, al tamaño de celda de ahora (99999 si no
 ## cuesta nada).
 func _affordable(item: ItemData) -> int:
+	if item.category != ItemData.Category.BLOCK:
+		return 99999 if BuildingSystem.free_build or inventory == null else inventory.get_item_count(item)
 	var mat := BlockDatabase.get_material_by_id(item.build_material_id)
 	if BuildingSystem.free_build or mat == null or mat.item == null or inventory == null:
 		return 99999
@@ -538,6 +580,8 @@ func _have_text(data: ItemData) -> String:
 
 ## El nombre del bloque sin el material, que ya dice la pestaña («Rampa»).
 func _block_name(item: ItemData) -> String:
+	if item.category != ItemData.Category.BLOCK:
+		return item.get_display_name()
 	var generic := BlockDatabase.get_block_item(item.block_id)
 	return generic.get_display_name() if generic else item.get_display_name()
 

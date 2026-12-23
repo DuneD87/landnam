@@ -141,6 +141,8 @@ func deposit() -> bool:
 		_notify(tr("SITE_HAS_ALL"))
 	else:
 		_notify(tr("SITE_NOTHING_TO_GIVE"))
+	if site.by_hand() and site.work_problem() == &"":
+		_built(site, site.work())
 	_problem_left = 0.0
 	_refresh_panel()
 	return true
@@ -203,7 +205,9 @@ func _built(target: BlueprintSite, result: Dictionary) -> bool:
 		BuildCost.give(leftover, _player.inventory, _player, _player.gravity_direction)
 		if target is LooseSite:
 			return true
-		if target is RepairSite:
+		if target is GroundSite:
+			_notify(tr("SURV_PLACED") % target.get_title())
+		elif target is RepairSite:
 			_notify(tr("REPAIR_FINISHED") % name_shown)
 		else:
 			_notify(tr("SITE_FINISHED") % (name_shown if name_shown != "" else tr("SITE_TITLE")))

@@ -31,6 +31,23 @@ func describe() -> Array:
 	return [["TRAIT_PLACED", tr("TRAIT_ON_GROUND")]]
 
 
+## Lo planta en [place]: colgado de [parent], en el mundo, o de [ship], en el espacio de su casco. Devuelve lo
+## plantado, o null si su escena no carga.
+func plant(parent: Node, ship: DynamicGridBody, place: Transform3D) -> Node3D:
+	var scene := load(scene_path) as PackedScene
+	if scene == null:
+		return null
+	var node := scene.instantiate() as Node3D
+	if ship != null:
+		ship.add_child(node)
+		node.transform = place
+		attach_to_ship(node, ship)
+	else:
+		parent.add_child(node)
+		node.global_transform = place
+	return node
+
+
 ## Sobre la cubierta de un barco, lo plantado cuelga de él (se mueve con el casco) y su colisión no
 ## choca con el propio casco: hundida unos centímetros en la cubierta, lo empujaría sin parar.
 static func attach_to_ship(node: Node3D, ship: DynamicGridBody) -> void:

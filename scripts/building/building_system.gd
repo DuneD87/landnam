@@ -97,6 +97,9 @@ var naval_kind: int = -1
 ## La cerca del menú de bloques (B → Cercas) que pone el martillo: &"fence" (postes y varas) o
 ## &"fence_gate" (un portillo en un tramo), o &"" si no. La pone PlayerFencing, no este sistema.
 var fence_kind := &""
+## El objeto del menú de bloques (B → Objetos) que planta el martillo en el suelo (GroundPlaceableTrait), o
+## null. Lo planta SurvivalActions, no este sistema.
+var ground_item: ItemData = null
 var naval_size := NavalPiece.DEFAULT_SIZE
 var naval_profile := NavalPiece.Profile.ROUND
 var _naval_source: Dictionary = {}
@@ -159,6 +162,8 @@ func get_selected_block() -> BlockData:
 
 ## El item del bloque elegido con el material activo (su icono y su nombre, para la UI).
 func get_selected_block_item() -> ItemData:
+	if is_ground_mode():
+		return ground_item
 	if is_prop_mode() and _menu_prop:
 		return selected_placeable
 	if is_naval_mode():
@@ -182,7 +187,7 @@ func pick_block(item: ItemData) -> void:
 func select_block(block_id: int) -> void:
 	if BlockDatabase.get_block(block_id):
 		naval_kind = -1
-		_drop_fence()
+		_drop_ground()
 		selected_block_id = block_id
 		current_rotation_basis = Basis.IDENTITY
 		if selected_placeable:
@@ -257,6 +262,7 @@ func pick_fence(kind: StringName) -> void:
 	if is_prop_mode():
 		select_placeable(null)
 	naval_kind = -1
+	ground_item = null
 	fence_kind = kind
 	set_action_mode(ActionMode.BUILD)
 	clear_target()
@@ -267,7 +273,34 @@ func is_fence_mode() -> bool:
 	return fence_kind != &""
 
 
-func _drop_fence() -> void:
+## Un objeto del menú de bloques, se lleve o no: el martillo lo pone desde ahora. Lo que va en los bloques (la
+## antorcha, la escala), como una puerta; lo que va en el suelo, SurvivalActions.
+func pick_object(item: ItemData) -> void:
+	if item.placeable:
+		select_placeable(item, true)
+	else:
+		if is_prop_mode():
+			select_placeable(null)
+		naval_kind = -1
+		_drop_ground()
+		ground_item = item
+		naval_piece_changed.emit()
+	set_action_mode(ActionMode.BUILD)
+	clear_target()
+
+
+func is_ground_mode() -> bool:
+	return ground_item != null
+
+
+## Si lleva un objeto del menú, sea del suelo o de los bloques.
+func is_object_mode() -> bool:
+	return is_ground_mode() or (_menu_prop and is_prop_mode() and not is_sail_mode() and not is_door_mode())
+
+
+## Deja lo que el martillo pone en el suelo: la cerca o el objeto.
+func _drop_ground() -> void:
+	ground_item = null
 	if fence_kind != &"":
 		fence_kind = &""
 		fence_changed.emit()
@@ -333,7 +366,7 @@ func get_naval_plan() -> Dictionary:
 func select_placeable(item: ItemData, from_menu := false) -> void:
 	_menu_prop = item != null and from_menu
 	if item:
-		_drop_fence()
+		_drop_ground()
 	if item and is_naval_mode():
 		naval_kind = -1
 		naval_piece_changed.emit()
@@ -629,7 +662,7 @@ func _ghost_fits(corner: Vector3) -> bool:
 ## Con un bloque en el martillo, apunta a la cara de un fantasma suelto ([hit], BlueprintSite.aimed_cell) para
 ## poner otro a su lado, como en un bloque en pie: así se deja planteado un muro sin llevar nada.
 func _aim_loose(hit: Dictionary) -> bool:
-	if is_prop_mode() or is_naval_mode() or is_fence_mode():
+	if is_prop_mode() or is_naval_mode() or is_fence_mode() or is_ground_mode():
 		return false
 	_target_from_cell(hit["grid"], hit["cell"], hit["face"], hit["position"])
 	_can_afford = can_afford_block()

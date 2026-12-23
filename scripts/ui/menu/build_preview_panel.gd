@@ -51,7 +51,7 @@ func _build_view() -> void:
 	var visual := VBoxContainer.new()
 	visual.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_child(visual)
-	_preview_title = _label("DOOR_PREVIEW", &"SectionLabel")
+	_preview_title = _label("BUILD_PREVIEW", &"SectionLabel")
 	visual.add_child(_preview_title)
 	_view = SubViewportContainer.new()
 	_view.stretch = true

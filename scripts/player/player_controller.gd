@@ -246,7 +246,8 @@ func _perform_raycast() -> void:
 	# Un colocable en la mano, o una puerta, se ponen también en lo construido de una obra; lo suelto por
 	# construir se apunta con todo lo del martillo.
 	var on_site := site_builder != null and site_builder.is_aiming() and not building_system.is_hand_prop() \
-		and (not building_system.is_prop_mode() or building_system.is_sail_mode() or site_builder.on_single())
+		and (not (building_system.is_prop_mode() or building_system.is_ground_mode()) or building_system.is_sail_mode() \
+			or site_builder.on_single())
 	# Con el martillo en modo quitar, lo plantado en el suelo (bebedero, trono...) que esté delante
 	# del bloque apuntado es lo que se quita (PlacedRemover): sin resalte de bloque.
 	if placed_remover:
@@ -268,6 +269,11 @@ func _perform_raycast() -> void:
 		var near := not cam_hit.is_empty() and reference_pos.distance_to(cam_hit["position"]) <= ray_distance
 		_ray_hit = cam_hit if near else {}
 		fencing.aim(_ray_hit)
+		return
+	if survival.hammer_item() != null:
+		# Con un objeto del suelo en el martillo (B → Objetos), tampoco: apunta SurvivalActions.
+		building_system.clear_target()
+		_ray_hit = cam_hit if not cam_hit.is_empty() and reference_pos.distance_to(cam_hit["position"]) <= ray_distance else {}
 		return
 	if on_site and not site_builder.clicks_single() and building_system.aim_site(site_builder.site, cam_origin, cam_dir, ray_distance + extra):
 		return
@@ -2123,6 +2129,8 @@ func _handle_build_input(event: InputEvent) -> void:
 	if event.is_action_pressed("attack_1"):
 		# La acción también llega desde el gatillo derecho del mando.
 		if placed_remover.primary_pressed():
+			pass
+		elif survival.place_with_hammer():
 			pass
 		elif building_system.is_hand_prop() or building_system.joins_site() \
 				or (building_system.is_prop_mode() and not building_system.is_sail_mode() and not site_builder.on_single()) or not site_builder.primary_pressed():

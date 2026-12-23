@@ -15,6 +15,20 @@ static func get_item(id: StringName) -> ItemData:
 	return items.get(id)
 
 
+## Lo que se elige en B → Objetos: lo que se planta en el suelo o en un bloque, por nombre. Las puertas y la
+## vela van a medida, en sus propias categorías.
+static func placeables() -> Array[ItemData]:
+	get_item(&"")
+	var out: Array[ItemData] = []
+	for item: ItemData in items.values():
+		if (item.placeable or item.get_trait(GroundPlaceableTrait) != null) and item.get_trait(DoorTrait) == null \
+				and item.get_trait(SailTrait) == null:
+			out.append(item)
+	out.sort_custom(func(a: ItemData, b: ItemData) -> bool:
+		return a.get_display_name().naturalnocasecmp_to(b.get_display_name()) < 0)
+	return out
+
+
 static func _load_items_from_folder(path: String) -> void:
 	var dir := DirAccess.open(path)
 	if not dir:
