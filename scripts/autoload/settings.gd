@@ -102,6 +102,12 @@ const SHADOW_FILTER := [RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHA
 const POSITIONAL_SHADOW_FILTER := [RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW,
 	RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW,
 	RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM]
+## Atlas de sombras de las luces locales. Sus cuatro cuadrantes van iguales, a 16 huecos (32 luces en
+## total, dos huecos por luz): con los de serie (4, 4, 16 y 64) solo cuatro luces caben en los huecos grandes,
+## las demás piden siempre pasar a uno, y mientras no lo consiguen el motor no apunta su versión
+## (LightStorage::shadow_atlas_update_light) y repinta su mapa en cada fotograma. Cada cara mide un octavo del lado
+## (512): con 8192 repintarlas costaba más que lo ahorrado.
+const POSITIONAL_ATLAS_SIZE := 4096
 ## Fracción de la distancia de sombra de cada luz tal como viene en la escena.
 const SHADOW_DISTANCE_SCALE := [0.35, 0.6, 1.0]
 ## Primer corte de cascada con dos cascadas (calidad baja): con las cuatro de la escena el
@@ -576,6 +582,10 @@ func _apply_antialiasing() -> void:
 
 func _apply_shadow_atlas() -> void:
 	var quality := level("graphics/shadow_quality", SHADOW_ATLAS_SIZE.size())
+	var viewport := get_tree().root
+	viewport.positional_shadow_atlas_size = POSITIONAL_ATLAS_SIZE
+	for quadrant in 4:
+		viewport.set_positional_shadow_atlas_quadrant_subdiv(quadrant, Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_16)
 	if quality == 0:
 		return
 	RenderingServer.directional_shadow_atlas_set_size(SHADOW_ATLAS_SIZE[quality], true)

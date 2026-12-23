@@ -267,8 +267,9 @@ func _new_cell(mesh: Mesh, lod: int) -> MultiMeshInstance3D:
 	multimesh.mesh = mesh
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = multimesh
-	# La muesca de la tala (TreeFelling) solo pinta esta capa.
-	mmi.layers |= RenderLayers.NOTCH
+	# La muesca de la tala (TreeFelling) solo pinta la capa NOTCH; las otras dos separan lo que hace
+	# sombra a los fuegos.
+	mmi.layers = RenderLayers.NOTCH | (RenderLayers.TREES if lod == 0 else RenderLayers.TREES_FAR)
 	if lod >= _shadow_lods:
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mmi)

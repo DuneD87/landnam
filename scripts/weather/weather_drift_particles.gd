@@ -43,6 +43,9 @@ func setup(player: Node3D, planet_center: Vector3) -> void:
 	_planet_center = planet_center
 	local_coords = false
 	fixed_fps = 0
+	# Sin esto constan como objetos que proyectan sombra con material animado, aunque no llueva: toda luz
+	# con sombra que alcance su caja (la zona del jugador) repinta su mapa en cada fotograma.
+	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	amount = maxi(roundi(max_amount * WeatherParticles.amount_scale), 1)
 	lifetime = maxf(drift_lifetime, 0.05)
 	preprocess = 0.0

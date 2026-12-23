@@ -7,7 +7,14 @@ extends MeshInstance3D
 ## En el editor (sin portador) usa el up local del nodo para poder colocarlo con referencia.
 ## Si existe una OmniLight3D hermana, la hace parpadear para vender el fuego en el entorno.
 
+## Si los árboles cercanos hacen sombra a esta luz. Se mecen con el viento, así que un fuego que los tenga
+## al alcance repinta su mapa de sombra en cada fotograma: las antorchas de pared, que se ponen por
+## decenas, van sin ellos. Los árboles lejanos (RenderLayers.TREES_FAR) no la hacen nunca.
+@export var tree_shadows := true
+
 var _holder: PlanetaryBody
+## Posición respecto al planeta con la que se puso up_axis: un fuego quieto no lo vuelve a subir.
+var _up_from := Vector3.INF
 var _light: OmniLight3D
 var _base_energy := 0.0
 var _wants_shadow := false
@@ -61,6 +68,11 @@ func _set_shadow_mode() -> void:
 		return
 	_light.omni_shadow_mode = OmniLight3D.SHADOW_CUBE if _held_by_player() \
 			else OmniLight3D.SHADOW_DUAL_PARABOLOID
+	# NOTCH también fuera: la llevan todos los LOD de los árboles, y con una capa en común ya harían sombra.
+	var skipped := RenderLayers.TREES_FAR | RenderLayers.NOTCH
+	if not tree_shadows:
+		skipped |= RenderLayers.TREES
+	_light.shadow_caster_mask = 0xFFFFFFFF & ~skipped
 
 func _held_by_player() -> bool:
 	return _holder != null and is_instance_valid(_holder) and _holder.is_in_group(&"player")
@@ -86,6 +98,9 @@ func _update_up_axis() -> void:
 	if _holder == null or not is_instance_valid(_holder) or _holder.planet == null:
 		return
 	var up := global_position - _holder.planet.global_position
+	if up.is_equal_approx(_up_from):
+		return
+	_up_from = up
 	if up.length() > 0.001:
 		set_instance_shader_parameter("up_axis", up.normalized())
 

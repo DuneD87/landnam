@@ -591,6 +591,9 @@ func _register_multi_mesh_item(i: int, item, shared_data: Dictionary, generator:
 	if item.get("underwater", false):
 		multi_mesh_item.render_layer = RenderLayers.MARINE_NEAR if lod_index == 0 else RenderLayers.MARINE_FAR
 		_has_marine_flora = true
+	elif item.has("tree_lods"):
+		# El impostor, en la capa que los fuegos dejan fuera de sus sombras (VolumetricFire).
+		multi_mesh_item.render_layer = RenderLayers.TREES_FAR
 
 	if not casts:
 		if "cast_shadow" in multi_mesh_item:

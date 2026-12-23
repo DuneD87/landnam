@@ -77,6 +77,16 @@ float fire_sdf(vec3 local_p, vec3 wobble, float t_anim) {
 	return dist;
 }
 
+// Si en este punto puede haber fuego. Fuera de aquí la densidad es cero seguro (el ruido solo suma distancia
+// al elipsoide y el recorte radial se anula al 70 % del radio), y es la mayor parte de la esfera que se
+// marcha: saltarse esas muestras ahorra sus cinco lecturas de ruido 3D sin cambiar la imagen.
+bool may_burn(vec3 local_p, float nh) {
+	vec3 q = local_p;
+	q.xz /= max(0.01, 1.0 - nh * taper_factor);
+	return length(q / (vec3(fire_width, fire_height, fire_width) * 0.5)) < 1.0
+			&& length(local_p.xz) < fire_width * 0.35;
+}
+
 // Billboard esférico centrado en el volumen: el quad es solo la ventana por la que se marcha.
 // Ignora escala/rotación local del mesh (skip_vertex_transform).
 void vertex() {
@@ -130,6 +140,10 @@ void fragment() {
 		vec3 rel = p - origin;
 		vec3 local_p = vec3(dot(rel, tan1), dot(rel, axis) - fire_height * 0.5, dot(rel, tan2));
 		float nh = (local_p.y + fire_height * 0.5) / fire_height;
+		if (!may_burn(local_p, nh)) {
+			t += dt;
+			continue;
+		}
 
 		vec3 wob = wobble_offset(local_p, t_anim);
 		float sdf_dist = fire_sdf(local_p, wob, t_anim);
@@ -155,13 +169,14 @@ void fragment() {
 		t += dt;
 	}
 
+	if (alpha < 0.1) {
+		discard;
+	}
 	float a = clamp(alpha, 0.0, 1.0);
 	float depth_raw = textureLod(depth_texture, SCREEN_UV, 0.0).r;
 	vec4 vpos = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, depth_raw, 1.0);
 	vpos.xyz /= vpos.w;
 	a *= clamp(1.0 - smoothstep(vpos.z + proximity_fade_distance, vpos.z, VERTEX.z), 0.0, 1.0);
-	if (alpha < 0.1)
-		discard;
 	ALBEDO = acc * emission_strength;
 	ALPHA = a;
 }

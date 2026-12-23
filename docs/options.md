@@ -98,6 +98,26 @@ de GPU; con 8 m y *Soft Low*, 98 fps y 9,9 ms, casi lo mismo que el cupo viejo d
 (100 fps, 9,7 ms). Acortar la sombra de las antorchas de pared a 8-12 m o pasar la de mano a
 paraboloide no ganaba nada: lo caro es cuántas luces con sombra alcanzan cada píxel.
 
+El motor guarda el mapa de sombra de un fuego quieto y solo lo repinta, entero (obra y terreno incluidos), si
+algo que proyecta sombra se mueve en su alcance o tiene un material animado: `TIME` leído en `vertex()`, o en
+`fragment()` de un shader con `discard`. Tres cosas lo hacían repintar en cada fotograma sin motivo:
+
+- **Las partículas del clima.** Existen aunque no llueva, su caja rodea al jugador y constaban como objetos con
+  sombra y material animado. Van con `cast_shadow` apagado; cualquier emisor nuevo que no deba dar sombra, igual.
+- **El atlas de las luces locales.** Con los cuadrantes de serie solo cuatro luces caben en los huecos grandes. Las
+  demás piden siempre pasar a uno y, si no lo consiguen, el motor no apunta que su mapa está al día y lo repinta
+  siempre. `Settings` pone los cuatro cuadrantes iguales (16 huecos, 32 luces, 512 px por cara). Con el atlas a
+  8192, repintar costaba más que lo ahorrado.
+- **Los árboles** (el viento), que entran por la caja de su celda o bloque. Van en capas propias (`RenderLayers`) y
+  `volumetric_fire.gd` pone el `shadow_caster_mask` de cada fuego: los LOD lejanos y los impostores (`TREES_FAR`) no
+  dan sombra a ninguno, y la geometría cercana (`TREES`) solo a hogueras y antorchas de mano (`tree_shadows`). En
+  la partida medida, sin árboles pegados a las antorchas, no se notaba.
+
+Medido el 2026-12-23 junto a dos casas con 10 antorchas (2496×1404, 7 luces con sombra en cámara): dibujar sus
+sombras pasó de 1,0 a 0,4 ms y la GPU del fotograma de 8,9 a 8,2 ms. Lo que queda es el repintado por personajes
+y animales que se mueven cerca (5 de las 7 luces); sin ellos, ninguna se repinta. Evitarlo pide separar en el
+motor el mapa de lo fijo del de lo móvil, y ahorraría como mucho esos 0,4 ms.
+
 ## Añadir un ajuste
 
 1. Clave en `PRESETS` (si depende de la calidad, con sus cuatro valores) o en `DEFAULTS`.

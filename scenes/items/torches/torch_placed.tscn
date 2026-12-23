@@ -14,4 +14,7 @@ distance_fade_shadow = 14.0
 distance_fade_length = 6.0
 omni_range = 8.0
 
+[node name="Flame" parent="Torch"]
+tree_shadows = false
+
 [editable path="Torch"]

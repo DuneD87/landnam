@@ -11,6 +11,12 @@ extends RefCounted
 const MARINE_NEAR := 1 << 15
 const MARINE_FAR := 1 << 16
 
+## Capas 18 y 15: los árboles, para que las luces locales elijan cuáles les hacen sombra (VolumetricFire). En la
+## 18, la geometría cercana (LOD0 de TreeDetailRenderer); en la 15, los demás LOD y los impostores, que a la
+## distancia a la que un fuego lleva sombra están recortados y no se ven, pero se pintarían enteros en su mapa.
+const TREES := 1 << 17
+const TREES_FAR := 1 << 14
+
 ## Capa 19: los árboles que se pueden mellar (TreeDetailRenderer); la muesca solo pinta esta.
 const NOTCH := 1 << 18
 ## Capa 20: las mallas que se pueden manchar de sangre (BloodStains).
