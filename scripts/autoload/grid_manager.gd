@@ -797,7 +797,10 @@ func convert_to_dynamic(grid_id: String) -> Array:
 	var aligned: Array[PlanetGrid] = []
 	for grid: GridBase in get_grids_for_planet(planet):
 		if grid is PlanetGrid and grid.is_same_origin_basis(source):
-			if grid.get_block_count() > 0:
+			# Con ella van las vacías de una obra: lo que falta por poner tiene que ir en el barco.
+			if grid == source:
+				aligned.push_front(source)
+			elif grid.get_block_count() > 0 or not BlueprintSite.cells_on(grid).is_empty():
 				aligned.append(grid as PlanetGrid)
 
 	if aligned.is_empty():

@@ -209,7 +209,7 @@ func _has_brocal() -> bool:
 		return grid.get_block_count() > 0
 	for node in get_tree().get_nodes_in_group(BlueprintSite.GROUP):
 		var site := node as BlueprintSite
-		if site != null and site.get_grid_id() == grid_id:
+		if site != null and site.raises(grid_id):
 			return true
 	return false
 

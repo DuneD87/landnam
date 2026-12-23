@@ -80,7 +80,7 @@ func _refresh() -> void:
 	_mesh.position = Vector3(0.0, -size.y * cell * 0.5, 0.0)
 	_summary.text = tr("DOOR_SUMMARY") % [ItemTrait.number(size.x * cell), ItemTrait.number(size.y * cell),
 		ItemTrait.number(cell)]
-	_show_cost(DoorDesign.cost(design, cell))
+	_show_cost(DoorDesign.cost(design, cell), "", "BUILD_MENU_GHOST")
 	_update_camera()
 
 

@@ -112,7 +112,7 @@ func _refresh_sail() -> void:
 	_sail.configure(_sail_design)
 	_sail.position = -SailDesign.bounds(_sail_design).get_center()
 	_summary.text = tr("SAIL_DESIGN_SUMMARY") % ItemTrait.number(SailDesign.area(_sail_design))
-	_show_cost(SailDesign.cost(_sail_design), "", "SITE_PLACE_MISSING")
+	_show_cost(SailDesign.cost(_sail_design), "", "BUILD_MENU_GHOST")
 
 
 func _model_size() -> Vector3:

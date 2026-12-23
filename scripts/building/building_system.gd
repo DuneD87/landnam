@@ -21,7 +21,8 @@ signal mirror_changed()
 signal action_mode_changed(mode: ActionMode)
 signal recent_blocks_changed()
 signal naval_piece_changed()
-## Ha quedado una obra (PieceSite) de una pieza naval o de una vela.
+## Ha quedado una obra nueva: una pieza naval (PieceSite) o lo primero suelto que se pone sin sus materiales
+## (LooseSite).
 signal site_placed()
 signal fence_changed()
 
@@ -107,6 +108,8 @@ var _naval_space := false
 var _naval_grid_bounds := {}
 ## La pieza naval se engancha a una obra (aim_site): el clic la coloca en vez de martillear.
 var _joins_site := false
+## El colocable se eligió en el menú de bloques: lo pone el martillo, y sin él se deja su fantasma.
+var _menu_prop := false
 var _cube_merger := NavalCubeMerge.new()
 var _cube_merge_plan := {}
 
@@ -156,7 +159,7 @@ func get_selected_block() -> BlockData:
 
 ## El item del bloque elegido con el material activo (su icono y su nombre, para la UI).
 func get_selected_block_item() -> ItemData:
-	if is_sail_mode() or is_door_mode():
+	if is_prop_mode() and _menu_prop:
 		return selected_placeable
 	if is_naval_mode():
 		return _naval_item
@@ -191,6 +194,11 @@ func is_prop_mode() -> bool:
 	return selected_placeable != null
 
 
+## Con un colocable en la mano, elegido en la barra; los del menú de bloques los pone el martillo.
+func is_hand_prop() -> bool:
+	return is_prop_mode() and not _menu_prop
+
+
 func is_sail_mode() -> bool:
 	return selected_placeable != null and selected_placeable.get_trait(SailTrait) != null
 
@@ -198,7 +206,7 @@ func is_sail_mode() -> bool:
 func pick_sail(config: Dictionary) -> void:
 	sail_design = SailDesign.normalize(config)
 	current_rotation_basis = Basis.IDENTITY
-	select_placeable(ItemCatalog.get_item(SailDesign.ITEM))
+	select_placeable(ItemCatalog.get_item(SailDesign.ITEM), true)
 	set_action_mode(ActionMode.BUILD)
 	clear_target()
 
@@ -221,7 +229,7 @@ func get_prop_state() -> Dictionary:
 ## Una puerta o una trampilla del menú de bloques ([item_id], DoorDesign.KINDS) con las medidas de
 ## [config]: el martillo la pone desde ahora.
 func pick_door(item_id: StringName, config: Dictionary) -> void:
-	select_placeable(ItemCatalog.get_item(item_id))
+	select_placeable(ItemCatalog.get_item(item_id), true)
 	door_design = DoorDesign.normalize(config, item_id)
 	_door_cells = DoorDesign.cells(door_design)
 	set_action_mode(ActionMode.BUILD)
@@ -321,8 +329,9 @@ func get_naval_plan() -> Dictionary:
 	return plan
 
 
-## Selecciona el item placeable activo (null para volver al modo bloques).
-func select_placeable(item: ItemData) -> void:
+## Selecciona el item placeable activo (null para volver al modo bloques). [from_menu]: lo pone el martillo.
+func select_placeable(item: ItemData, from_menu := false) -> void:
+	_menu_prop = item != null and from_menu
 	if item:
 		_drop_fence()
 	if item and is_naval_mode():
@@ -436,10 +445,10 @@ func toggle_action_mode() -> void:
 	set_action_mode(ActionMode.DESTROY if current_action_mode == ActionMode.BUILD else ActionMode.BUILD)
 
 
-## Poner o quitar. Con un colocable en la mano siempre es poner: quitar es cosa del martillo (también
-## con la vela o una puerta del menú de bloques, que se ponen con él).
+## Poner o quitar. Con un colocable en la mano siempre es poner: quitar es cosa del martillo (también con
+## los del menú de bloques, que se ponen con él).
 func set_action_mode(mode: ActionMode) -> void:
-	if is_prop_mode() and not is_sail_mode() and not is_door_mode():
+	if is_hand_prop():
 		mode = ActionMode.BUILD
 	if mode == current_action_mode:
 		return
@@ -460,17 +469,15 @@ func get_player_basis() -> Basis:
 	return Basis.IDENTITY
 
 
-## Si se lleva lo que cuesta lo elegido. Una pieza naval y una vela no piden nada al colocarlas: dejan una
-## obra (PieceSite).
+## Si se lleva lo que cuesta lo elegido; si no, queda su fantasma por construir (LooseSite). Una pieza naval no
+## pide nada al colocarla: siempre deja una obra (PieceSite).
 func can_afford_block(block_data: BlockData = null) -> bool:
 	if builds_free() or is_naval_mode():
 		return true
 
 	if is_prop_mode():
-		if is_sail_mode():
-			return true
-		if is_door_mode():
-			return BuildCost.missing(door_cost(), _inventory).is_empty()
+		if is_sail_mode() or is_door_mode():
+			return BuildCost.missing(_prop_price(), _inventory).is_empty()
 		return _inventory.get_item_count(selected_placeable) >= 1 or _equipped_matches_placeable()
 
 	var mat := get_current_material()
@@ -478,6 +485,16 @@ func can_afford_block(block_data: BlockData = null) -> bool:
 		return true
 
 	return _inventory.get_item_count(mat.item) >= mat.get_cost_for_size(cell_size)
+
+
+## Si lo que se coloca queda por construir, en fantasma.
+func leaves_ghost() -> bool:
+	return not builds_free() and (is_naval_mode() or not can_afford_block())
+
+
+## Lo que cuesta el colocable elegido.
+func _prop_price() -> Dictionary:
+	return BuildCost.prop_cost({"item_id": selected_placeable.id, "state": get_prop_state()})
 
 
 ## Si lo que se coloca sale ya construido y sin pagar: construyendo gratis, o sin inventario.
@@ -571,10 +588,12 @@ func process_raycast(hit_collider: Object, hit_normal: Vector3, hit_pos: Vector3
 	if is_naval_mode() and current_action_mode == ActionMode.BUILD and _can_place:
 		_can_place = _check_naval_space()
 	_can_afford = can_afford_block()
+	if _can_place and not _can_afford and not is_prop_mode():
+		_can_place = _ghost_fits(_target_world_pos)
 
 	if _build_preview:
 		if current_action_mode == ActionMode.BUILD:
-			var is_valid := _can_place and _can_afford
+			var is_valid := _can_place
 			if is_prop_mode():
 				_build_preview.hide_preview()
 				if _has_prop_target:
@@ -596,35 +615,65 @@ func _check_naval_space() -> bool:
 	return _naval_space
 
 
-## Con una pieza naval en el martillo, apunta al extremo abierto de otra que está en obra ([site], por el
-## rayo): se engancha ahí como en un casco en pie, y así se deja puesto un barco entero antes de levantarlo.
-## false si no se apunta a un extremo de su ancho, o si no cabe: el martillo es entonces para la obra.
+## Si el fantasma de un bloque, con la esquina en [corner] (mundo), no pisa nada de lo que hay por poner.
+func _ghost_fits(corner: Vector3) -> bool:
+	var frame := Transform3D(_target_basis, corner)
+	for node in get_tree().get_nodes_in_group(BlueprintSite.GROUP):
+		var site := node as BlueprintSite
+		if site != null and not site.is_queued_for_deletion() \
+				and site.crosses({Vector3i.ZERO: true}, cell_size, frame, AABB(Vector3.ZERO, Vector3.ONE * cell_size)):
+			return false
+	return true
+
+
+## Con un bloque en el martillo, apunta a la cara de un fantasma suelto ([hit], BlueprintSite.aimed_cell) para
+## poner otro a su lado, como en un bloque en pie: así se deja planteado un muro sin llevar nada.
+func _aim_loose(hit: Dictionary) -> bool:
+	if is_prop_mode() or is_naval_mode() or is_fence_mode():
+		return false
+	_target_from_cell(hit["grid"], hit["cell"], hit["face"], hit["position"])
+	_can_afford = can_afford_block()
+	return _can_place and (_can_afford or _ghost_fits(_target_world_pos))
+
+
+## Apunta por el rayo a [site], una obra, para engancharle lo que lleva el martillo; false si el clic es para la
+## obra.
+## - Una pieza naval, al extremo abierto de otra de su ancho, como en un casco en pie: así se deja puesto un
+##   barco entero antes de levantarlo.
+## - Un bloque, a la cara de un fantasma suelto (LooseSite).
 func aim_site(site: BlueprintSite, origin: Vector3, direction: Vector3, max_distance: float) -> bool:
-	if not build_mode or not is_naval_mode() or current_action_mode != ActionMode.BUILD or site is RepairSite:
+	if not build_mode or current_action_mode != ActionMode.BUILD or site is RepairSite \
+			or not (is_naval_mode() or site is LooseSite):
 		return false
 	var hit := site.aimed_cell(origin, direction, max_distance)
-	if hit.is_empty() or not is_equal_approx((hit["grid"] as GridBase).cell_size, cell_size):
+	if hit.is_empty():
 		return false
-	var grid: GridBase = hit["grid"]
 	_cube_merge_plan = {}
 	_hit_grid_for_alignment = null
-	_target_grid = grid
-	_target_grid_pos = hit["cell"] + hit["face"]
-	_target_basis = grid.get_basis_world()
-	_target_world_pos = grid.grid_to_world(_target_grid_pos)
-	if not _align_naval_target(grid, hit["cell"], hit["face"]) or not _check_naval_space():
+	if not (_aim_naval_end(hit) if is_naval_mode() else _aim_loose(hit)):
 		return false
 	_is_aiming_at_block = true
 	_has_prop_target = false
 	_has_target = true
 	_can_place = true
-	_can_afford = true
 	_joins_site = true
-	_cached_grid_for_placement = grid
+	_cached_grid_for_placement = _target_grid
 	if _build_preview:
 		_build_preview.hide_highlight()
 		_build_preview.update_preview(_target_world_pos, _target_basis, true, {})
 	return true
+
+
+func _aim_naval_end(hit: Dictionary) -> bool:
+	var grid: GridBase = hit["grid"]
+	if not is_equal_approx(grid.cell_size, cell_size):
+		return false
+	_target_grid = grid
+	_target_grid_pos = hit["cell"] + hit["face"]
+	_target_basis = grid.get_basis_world()
+	_target_world_pos = grid.grid_to_world(_target_grid_pos)
+	_can_afford = true
+	return _align_naval_target(grid, hit["cell"], hit["face"]) and _check_naval_space()
 
 
 func joins_site() -> bool:
@@ -657,8 +706,6 @@ func _process_aim_at_block(hit_collider: Object, hit_normal: Vector3, hit_pos: V
 		return
 
 	var hit_grid_pos: Vector3i = _resolve_grid_pos(hit_collider as Node3D, hit_grid, hit_pos, hit_normal)
-	var hit_cell := hit_grid.cell_size
-	var target_cell := cell_size
 	var grid_face := _compute_grid_face(hit_collider as Node3D, hit_grid, hit_normal)
 	if _is_normal_cube() and NavalCubeMerge.is_hull(hit_grid.get_block(hit_grid_pos)) \
 		and current_action_mode == ActionMode.BUILD:
@@ -673,16 +720,22 @@ func _process_aim_at_block(hit_collider: Object, hit_normal: Vector3, hit_pos: V
 		_can_place = true
 		return
 
-	if is_equal_approx(target_cell, hit_cell):
-		_target_grid_pos = hit_grid_pos + grid_face
-		_target_grid = hit_grid
-		_target_world_pos = _target_grid.grid_to_world(_target_grid_pos)
-		_target_basis = _target_grid.get_basis_world()
-		_can_place = not _target_grid.has_block(_target_grid_pos)
-	else:
-		_process_cross_size_placement(hit_grid, hit_grid_pos, hit_cell, target_cell, grid_face, hit_pos, planet)
+	_target_from_cell(hit_grid, hit_grid_pos, grid_face, hit_pos)
 	if is_naval_mode() and current_action_mode == ActionMode.BUILD:
 		_align_naval_target(hit_grid, hit_grid_pos, grid_face)
+
+
+## Dónde va lo que lleva el martillo puesto en la cara [face] de la celda [cell] de [grid], apuntada en
+## [hit_pos] (mundo).
+func _target_from_cell(grid: GridBase, cell: Vector3i, face: Vector3i, hit_pos: Vector3) -> void:
+	if not is_equal_approx(cell_size, grid.cell_size):
+		_process_cross_size_placement(grid, cell, grid.cell_size, cell_size, face, hit_pos, current_planet)
+		return
+	_target_grid_pos = cell + face
+	_target_grid = grid
+	_target_world_pos = grid.grid_to_world(_target_grid_pos)
+	_target_basis = grid.get_basis_world()
+	_can_place = not grid.has_block(_target_grid_pos)
 
 
 ## La esquina del módulo queda fuera de la cara apuntada también al construir hacia -X/-Y/-Z.
@@ -811,7 +864,7 @@ func _process_aim_prop(hit_collider: Node3D, hit_normal: Vector3, hit_pos: Vecto
 	if is_ladder_mode() and face_allowed:
 		_ladder_length = _measure_ladder(_target_prop_world)
 
-	_can_place = face_allowed and not hit_grid.has_prop(cell, face)
+	_can_place = face_allowed and not hit_grid.has_prop(cell, face) and not LooseSite.plans_prop(hit_grid, cell, face)
 
 
 func _process_cross_size_placement(hit_grid: GridBase, hit_grid_pos: Vector3i, hit_cell: float, target_cell: float,
@@ -901,7 +954,9 @@ func try_place_block() -> bool:
 
 	if not _can_place or not _has_target:
 		return false
-	if not _can_afford:
+	# Sin sus materiales queda en fantasma (LooseSite).
+	var ghost := not _can_afford
+	if ghost and not _ghost_fits(_target_world_pos):
 		return false
 	if _is_normal_cube():
 		var reference := _target_grid if _target_grid else _hit_grid_for_alignment
@@ -918,7 +973,7 @@ func try_place_block() -> bool:
 	if not block_data:
 		return false
 
-	if not _consume_block_cost(block_data):
+	if not ghost and not _consume_block_cost(block_data):
 		return false
 
 	var grid := _cached_grid_for_placement
@@ -940,6 +995,13 @@ func try_place_block() -> bool:
 	var mat_id := mat.material_id if mat else ""
 	if mat and mat.surface_material and not grid.mesh_materials.has(mat_id):
 		grid.mesh_materials[mat_id] = mat.surface_material
+
+	if ghost:
+		var blocks := {_target_grid_pos: {"block_id": block_data.block_id, "rotation_basis": current_rotation_basis,
+			"material_id": mat_id}}
+		blocks.merge(_mirrored_ghost(grid, block_data, mat_id))
+		_lay_loose(grid, blocks)
+		return true
 
 	var rot_basis := get_rotation_basis()
 	var place_transform := Transform3D(_target_basis * rot_basis, _target_world_pos)
@@ -972,8 +1034,37 @@ func try_place_block() -> bool:
 				}
 
 				grid.place_block(mirror_pos, block_data, mirror_rot, mirror_transform, mat_id, mirror_info)
+			else:
+				# Llevaba para uno: el reflejo queda en fantasma.
+				var reflected := _mirrored_ghost(grid, block_data, mat_id)
+				if not reflected.is_empty():
+					_lay_loose(grid, reflected)
 
 	return true
+
+
+## El reflejo del bloque elegido, para dejarlo en fantasma: su celda → bloque, o {} sin simetría o si no cabe.
+func _mirrored_ghost(grid: GridBase, block: BlockData, mat_id: String) -> Dictionary:
+	if not _should_mirror():
+		return {}
+	var cell := _get_mirror_pos(_target_grid_pos, grid)
+	if cell == _target_grid_pos or grid.has_block(cell) or not _ghost_fits(grid.grid_to_world(cell)):
+		return {}
+	return {cell: {"block_id": block.block_id, "material_id": mat_id,
+		"rotation_basis": _get_mirror_rotation(current_rotation_basis),
+		"mirrored": true, "mirror_axis": _get_mirror_axis_index()}}
+
+
+## Añade a lo suelto por construir (LooseSite) de la construcción de [grid].
+func _lay_loose(grid: GridBase, blocks: Dictionary, props: Array = []) -> void:
+	var site := LooseSite.on(grid)
+	var first := site == null
+	if first:
+		site = LooseSite.begin(grid)
+	site.add(grid, blocks, props)
+	clear_target()
+	if first:
+		site_placed.emit()
 
 
 func _is_normal_cube() -> bool:
@@ -994,20 +1085,25 @@ func _try_place_merged_cube(reference: GridBase, plan: Dictionary) -> bool:
 	var position := _target_grid_pos
 	var will_mirror := _should_mirror()
 	var reflected := mirror_position_for_size(position, reference) if will_mirror else position
+	var built := can_afford_block()
 	if not _place_cube_part(reference, position, plan):
 		return false
 	if will_mirror and reflected != position:
 		var mirror_plan := _cube_merger.resolve(reference, reflected, cell_size, get_current_material().material_id, true, true)
 		if mirror_plan.get("allowed", false):
 			_place_cube_part(reference, reflected, mirror_plan)
-	AudioManager.play_material_flat(&"block_place", get_current_material().sound_material)
+	if built:
+		AudioManager.play_material_flat(&"block_place", get_current_material().sound_material)
 	clear_target()
 	return true
 
 
 func _place_cube_part(reference: GridBase, position: Vector3i, plan: Dictionary) -> bool:
 	var mat := get_current_material()
-	if not _consume_block_cost(get_selected_block()):
+	var ghost := not can_afford_block()
+	if ghost and not _ghost_fits(reference.get_grid_world_transform() * (Vector3(position) * cell_size)):
+		return false
+	if not ghost and not _consume_block_cost(get_selected_block()):
 		return false
 	var destination: GridBase = plan.get("grid")
 	var created := destination == null
@@ -1015,6 +1111,11 @@ func _place_cube_part(reference: GridBase, position: Vector3i, plan: Dictionary)
 		destination = GridManager.create_grid_aligned(current_planet, reference, cell_size)
 	destination.mesh_materials[mat.material_id] = mat.surface_material
 	var info: Dictionary = plan["info"]
+	if ghost:
+		info = info.duplicate()
+		info["material_id"] = mat.material_id
+		_lay_loose(destination, {position: info})
+		return true
 	var block := BlockDatabase.get_block(int(info["block_id"]))
 	var world := Transform3D(destination.get_basis_world(), destination.grid_to_world(position))
 	if not destination.place_block(position, block, Basis.IDENTITY, world, mat.material_id, info):
@@ -1164,19 +1265,19 @@ func try_remove_block(ray_hit: Dictionary) -> bool:
 func try_place_prop() -> bool:
 	if not _can_place or not _has_target or not _has_prop_target:
 		return false
-	if not _can_afford or not _target_prop_grid:
+	if not _target_prop_grid:
 		return false
-	if is_door_mode():
-		var cost := door_cost()
-		if not free_build and not BuildCost.pay(cost, _inventory):
+	if not _can_afford:
+		return _menu_prop and _lay_ghost_prop()
+	if is_door_mode() or is_sail_mode():
+		var cost := _prop_price()
+		if not builds_free() and not BuildCost.pay(cost, _inventory):
 			return false
 		var hung := _target_prop_grid.place_prop(_target_prop_cell, _target_prop_face, selected_placeable.id,
 			_target_prop_local, get_prop_state())
-		if not hung and not free_build:
+		if not hung and not builds_free():
 			BuildCost.give(cost, _inventory, _player, _player_down())
 		return hung
-	if is_sail_mode() and not builds_free():
-		return _lay_sail()
 
 	if _inventory and not free_build and _inventory.remove_item(selected_placeable, 1) < 1:
 		var consumed_equipped: bool = _equipped_matches_placeable() \
@@ -1191,19 +1292,14 @@ func try_place_prop() -> bool:
 	return placed
 
 
-## Deja la obra de la vela (PieceSite) en la cubierta apuntada, si no hay ya otra puesta o por poner.
-func _lay_sail() -> bool:
+## Deja en fantasma el colocable elegido, si en esa cara no hay ya otro, puesto o por poner.
+func _lay_ghost_prop() -> bool:
 	var grid := _target_prop_grid
-	if _target_prop_face != Vector3i.UP or not grid.has_block(_target_prop_cell) \
-			or grid.has_prop(_target_prop_cell, _target_prop_face) \
-			or PieceSite.plans_prop(get_tree(), grid, _target_prop_cell, _target_prop_face):
+	if not grid.has_block(_target_prop_cell) or grid.has_prop(_target_prop_cell, _target_prop_face) \
+			or LooseSite.plans_prop(grid, _target_prop_cell, _target_prop_face):
 		return false
-	var box := _target_prop_local * SailDesign.bounds(sail_design)
-	var prop := GridBlueprint.pack_prop(SailDesign.ITEM, _target_prop_cell, _target_prop_face, _target_prop_local,
-		get_prop_state())
-	PieceSite.lay(GridBlueprint.single(grid.cell_size, {}, [prop], box.position, box.end), grid, tr("ITEM_HIDE_SAIL"))
-	clear_target()
-	site_placed.emit()
+	_lay_loose(grid, {}, [GridBlueprint.pack_prop(selected_placeable.id, _target_prop_cell, _target_prop_face,
+		_target_prop_local, get_prop_state())])
 	return true
 
 

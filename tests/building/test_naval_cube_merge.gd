@@ -136,7 +136,7 @@ func _target(grid: GridBase, position: Vector3i, size_index: int) -> void:
 	_building._target_basis = grid.get_basis_world()
 	_building._has_target = true
 	_building._can_place = true
-	_building._can_afford = true
+	_building._can_afford = _building.can_afford_block()
 
 
 func _check_target(hull: GridBase) -> void:
@@ -180,11 +180,13 @@ func _check_same_size(hull: GridBase) -> void:
 	check(absf(plan["info"]["naval_shape"]["volume"] - expected) < 0.0002,
 		"el relleno ocupa exactamente el hueco que no ocupa la madera del casco")
 	_inventory.clear()
-	var before := GridManager.get_grid_group(hull.grid_id).size()
-	check(not _building.try_place_block() and GridManager.get_grid_group(hull.grid_id).size() == before,
-		"sin materiales no se crea una grid vacía ni se toca el casco")
+	_target(hull, position, 0)
+	check(_building.try_place_block() and hull.get_block(position) == original and LooseSite.on(hull) != null,
+		"sin materiales el cubo queda en fantasma, sin tocar el casco")
+	_target(hull, position, 0)
+	check(not _building.try_place_block(), "donde ya hay un fantasma no se deja otro")
 	_inventory.add_item(_wood, 1)
-	check(_building.try_place_block(), "coloca el cubo completo dentro de la estructura")
+	check(LooseSite.on(hull).fill(0, _inventory)["finished"], "coloca el cubo completo dentro de la estructura")
 	var group := GridManager.get_grid_group(hull.grid_id)
 	var volume := 0.0
 	var infill: GridBase
@@ -196,8 +198,8 @@ func _check_same_size(hull: GridBase) -> void:
 	check(absf(volume - original_volume - expected * pow(0.25, 3)) < 0.00001,
 		"la masa del barco suma solo el volumen nuevo del cubo")
 	check(_inventory.get_item_count(_wood) == 0, "el relleno gasta un solo bloque de material")
-	_target(hull, position, 0)
 	_inventory.add_item(_wood, 1)
+	_target(hull, position, 0)
 	check(not _building.try_place_block() and _inventory.get_item_count(_wood) == 1,
 		"un relleno ya construido sigue bloqueando cubos duplicados")
 	if infill:
@@ -236,6 +238,7 @@ func _check_sizes(hull: GridBase) -> void:
 	check(absf(plan["info"]["naval_shape"]["volume"] + occupied - 1.0) < 0.001,
 		"la unión de distintos tamaños descuenta todas las intersecciones del casco")
 	_inventory.add_item(_wood, 1)
+	_target(hull, Vector3i.ZERO, 2)
 	check(_building.try_place_block(), "el cubo de un metro se coloca con su coste normal")
 	var saved := GridBlueprint.capture(GridManager.get_grid_group(hull.grid_id))
 	var cost := BuildCost.of_blueprint(saved)

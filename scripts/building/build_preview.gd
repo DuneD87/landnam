@@ -5,6 +5,7 @@ extends Node3D
 ## a update_preview() / hide_preview() cada frame.
 
 @export var ghost_color_valid: Color = Color(0.3, 0.8, 1.0, 0.35)
+@export var ghost_color_later: Color = Color(1.0, 0.75, 0.25, 0.35)
 @export var ghost_color_invalid: Color = Color(1.0, 0.2, 0.2, 0.35)
 
 var _building_system: BuildingSystem = null
@@ -85,7 +86,7 @@ func update_preview(world_pos: Vector3, basis: Basis, can_place: bool, _ray_hit:
 	_ghost_node.global_transform = Transform3D(basis, world_pos)
 	if _building_system.is_naval_mode():
 		_ghost_mesh_instance.transform = Transform3D(Basis.from_scale(Vector3.ONE * _building_system.cell_size), Vector3.ZERO)
-		_ghost_material.albedo_color = ghost_color_valid if can_place else ghost_color_invalid
+		_ghost_material.albedo_color = _ghost_color(can_place)
 		_update_naval_hint()
 		_update_mirror_preview()
 		return
@@ -98,7 +99,7 @@ func update_preview(world_pos: Vector3, basis: Basis, can_place: bool, _ray_hit:
 
 	_ghost_mesh_instance.transform = Transform3D(rot_basis, rotated_offset)
 	_ghost_mesh_instance.scale = Vector3(s, s, s)
-	_ghost_material.albedo_color = ghost_color_valid if can_place else ghost_color_invalid
+	_ghost_material.albedo_color = _ghost_color(can_place)
 
 	_update_mirror_preview()
 
@@ -204,6 +205,30 @@ func _on_placeable_changed(item: ItemData) -> void:
 	_prop_ghost.visible = false
 
 
+## Azul, se construye al clic; ámbar, queda por construir (LooseSite, PieceSite); rojo, ahí no cabe.
+func _ghost_color(fits: bool) -> Color:
+	if not fits:
+		return ghost_color_invalid
+	return ghost_color_later if _building_system.leaves_ghost() else ghost_color_valid
+
+
+## La caja de lo que se ve de [node], en el espacio de [space] (los dos en el árbol).
+static func visual_box(node: Node3D, space: Node3D) -> AABB:
+	var out := AABB()
+	var found := false
+	var to_space := space.global_transform.affine_inverse()
+	var meshes := node.find_children("*", "MeshInstance3D", true, false)
+	if node is MeshInstance3D:
+		meshes.append(node)
+	for mesh: MeshInstance3D in meshes:
+		if mesh.mesh == null or not mesh.visible:
+			continue
+		var box := (to_space * mesh.global_transform) * mesh.get_aabb()
+		out = out.merge(box) if found else box
+		found = true
+	return out
+
+
 ## Pinta la escena de un colocable ([node] y sus hijos) con [material], sin luces ni partículas ni sombra.
 static func ghostify(node: Node, material: Material) -> void:
 	if node is MeshInstance3D:
@@ -220,7 +245,7 @@ func update_prop_preview(world_transform: Transform3D, valid: bool) -> void:
 		return
 	_prop_ghost.visible = true
 	_prop_ghost.global_transform = world_transform
-	_prop_ghost_material.albedo_color = ghost_color_valid if valid else ghost_color_invalid
+	_prop_ghost_material.albedo_color = _ghost_color(valid)
 	# La escala, hasta donde llegará colgada; la puerta, a la medida de la grid y con sus bisagras.
 	if _prop_ghost is RopeLadder or _prop_ghost is WoodenDoor:
 		_prop_ghost.restore_prop_state(_building_system.get_prop_state())

@@ -267,8 +267,8 @@ func _check_custom_building() -> void:
 	var grid := _new_grid(Vector3(60, 0, 0))
 	_set_sail_target(building, grid)
 	var cost := SailDesign.cost(design)
-	check(building.can_afford_block() and building.try_place_prop() and grid.get_all_props().is_empty(),
-		"sin materiales deja la obra de la vela")
+	check(not building.can_afford_block() and building.try_place_prop() and grid.get_all_props().is_empty(),
+		"sin materiales deja la vela en fantasma")
 	var sail_site := _sail_site()
 	check(sail_site != null and sail_site.get_missing() == cost and sail_site._prop_ghosts.size() == 1,
 		"la obra pide pieles, tendones, fibra y ramas y enseña la vela")
@@ -328,9 +328,7 @@ func _check_custom_building() -> void:
 		return inventory.get_item_count(ItemCatalog.get_item(id)) == cost[id]),
 		"desmontar recupera los materiales de esa vela")
 	_set_sail_target(building, grid)
-	building.try_place_prop()
-	_sail_site().deposit(inventory)
-	check(_sail_site().work()["finished"] and inventory.get_item_count(ItemCatalog.get_item(&"raw_hide")) == 0,
+	check(building.try_place_prop() and _sail_site() == null and grid.get_all_props().size() == 1 and inventory.get_item_count(ItemCatalog.get_item(&"raw_hide")) == 0,
 		"los materiales recuperados permiten reconstruirla")
 	var removed := grid.remove_block(Vector3i.ZERO)
 	building._refund_block(removed, grid.cell_size)

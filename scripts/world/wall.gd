@@ -340,7 +340,7 @@ func dismantle() -> Dictionary:
 		var id := str(part.grid)
 		for node in get_tree().get_nodes_in_group(BlueprintSite.GROUP):
 			var site := node as BlueprintSite
-			if site != null and not site.is_queued_for_deletion() and site.get_grid_id() == id:
+			if site != null and not site.is_queued_for_deletion() and site.raises(id):
 				var deposited := site.take_deposited()
 				for item: StringName in deposited:
 					BuildCost.add(back, item, int(deposited[item]))
@@ -638,7 +638,7 @@ func _part_span(part: Dictionary, side: Dictionary, frame: Transform3D, grid: Gr
 		lo = mini(lo, cell.x)
 		hi = maxi(hi, cell.x + 1)
 	if lo > hi:
-		for site: BlueprintSite in RepairSite.sites_on(get_tree(), [grid]):
+		for site: BlueprintSite in RepairSite.sites_on(get_tree(), [grid], false):
 			lo = mini(lo, floori(site._box.position.x))
 			hi = maxi(hi, ceili(site._box.end.x))
 	if lo > hi:
@@ -692,7 +692,7 @@ func _rework_run(entry: Dictionary, own: Vector2, s: int, before: Dictionary, af
 	if not changed:
 		return 0
 	var whole := false
-	for site: BlueprintSite in RepairSite.sites_on(get_tree(), [grid]):
+	for site: BlueprintSite in RepairSite.sites_on(get_tree(), [grid], false):
 		_take_deposit(site, refund)
 		whole = true
 	# Lo que sobra, fuera.
@@ -891,7 +891,7 @@ func _cells_box(grid: GridBase) -> AABB:
 		high = high.max(Vector3(cell + Vector3i.ONE))
 	if low.x <= high.x:
 		return AABB(low * grid.cell_size, (high - low) * grid.cell_size)
-	for site: BlueprintSite in RepairSite.sites_on(get_tree(), [grid]):
+	for site: BlueprintSite in RepairSite.sites_on(get_tree(), [grid], false):
 		return site._box
 	return AABB()
 

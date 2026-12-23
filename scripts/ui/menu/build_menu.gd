@@ -501,7 +501,7 @@ func _show(item: ItemData) -> void:
 	if item == _selected_item():
 		_stat("BUILD_MENU_STATE", tr("BUILD_MENU_IN_HAMMER"), &"ValueLabel")
 
-	_reason.text = "" if free or have >= cost else tr("BUILD_MENU_MISSING") % mat.item.get_display_name().to_lower()
+	_reason.text = "" if free or have >= cost else tr("BUILD_MENU_GHOST") % mat.item.get_display_name().to_lower()
 	_reason.visible = _reason.text != ""
 
 

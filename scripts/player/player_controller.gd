@@ -243,8 +243,10 @@ func _perform_raycast() -> void:
 	# sueltos: su clic es para la obra (SiteBuilder).
 	if site_builder:
 		site_builder.update_aim(cam_origin, cam_dir, ray_distance + extra, cam_hit, reference_pos, ray_distance)
-	var on_site := site_builder != null and site_builder.is_aiming() \
-		and (not building_system.is_prop_mode() or building_system.is_sail_mode())
+	# Un colocable en la mano, o una puerta, se ponen también en lo construido de una obra; lo suelto por
+	# construir se apunta con todo lo del martillo.
+	var on_site := site_builder != null and site_builder.is_aiming() and not building_system.is_hand_prop() \
+		and (not building_system.is_prop_mode() or building_system.is_sail_mode() or site_builder.on_single())
 	# Con el martillo en modo quitar, lo plantado en el suelo (bebedero, trono...) que esté delante
 	# del bloque apuntado es lo que se quita (PlacedRemover): sin resalte de bloque.
 	if placed_remover:
@@ -267,7 +269,7 @@ func _perform_raycast() -> void:
 		_ray_hit = cam_hit if near else {}
 		fencing.aim(_ray_hit)
 		return
-	if on_site and building_system.aim_site(site_builder.site, cam_origin, cam_dir, ray_distance + extra):
+	if on_site and not site_builder.clicks_single() and building_system.aim_site(site_builder.site, cam_origin, cam_dir, ray_distance + extra):
 		return
 	if cam_hit.is_empty() or on_site:
 		if building_system.build_mode:
@@ -529,9 +531,7 @@ func _sync_build_mode() -> void:
 	# Un trazado a medias no se pierde: se aparca y se sigue viendo (_resume_trace vuelve a él).
 	if not hammer:
 		_hold_traces()
-	if building_system.is_sail_mode() and not hammer:
-		building_system.select_placeable(null)
-	elif hammer and building_system.is_prop_mode() and not building_system.is_sail_mode():
+	if building_system.is_prop_mode() and building_system.is_hand_prop() == hammer:
 		building_system.select_placeable(null)
 	building_system.set_build_mode(hammer or building_system.is_prop_mode())
 
@@ -2124,12 +2124,12 @@ func _handle_build_input(event: InputEvent) -> void:
 		# La acción también llega desde el gatillo derecho del mando.
 		if placed_remover.primary_pressed():
 			pass
-		elif (building_system.is_prop_mode() and not building_system.is_sail_mode()) or building_system.joins_site() \
-				or not site_builder.primary_pressed():
+		elif building_system.is_hand_prop() or building_system.joins_site() \
+				or (building_system.is_prop_mode() and not building_system.is_sail_mode() and not site_builder.on_single()) or not site_builder.primary_pressed():
 			building_system.execute_primary_action(_ray_hit)
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("attack_2"):
-		if building_system.is_prop_mode() and not building_system.is_sail_mode():
+		if building_system.is_hand_prop():
 			building_system.toggle_build_mode()
 		else:
 			var mode := BuildRadialMenu.Option.ADD

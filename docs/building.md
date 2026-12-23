@@ -241,9 +241,28 @@ una grid nueva en el mismo sitio.
 ### Obras sobre una construcción
 
 `AttachedSite` es la base de las obras que van sobre algo en pie: se cuelga del cuerpo del barco (o del
-planeta), en el espacio de sus grids, y se guarda con `kind`. De ella salen la reparación (`RepairSite`) y
-la pieza naval o la vela (`PieceSite`). Para que otra cosa del martillo se coloque sin materiales: su
-blueprint (`GridBlueprint.single`) y `PieceSite.lay`.
+planeta), en el espacio de sus grids, y se guarda con `kind`. De ella salen la reparación (`RepairSite`), la
+pieza naval (`PieceSite`) y lo suelto por construir (`LooseSite`).
+
+### Fantasmas sueltos
+
+Un bloque, una puerta, una trampilla o una vela se construyen al clic si se lleva lo que cuestan; si no,
+queda su **fantasma** (`LooseSite`). El fantasma del martillo sale azul en el primer caso y ámbar en el
+segundo. Todos los de una construcción van en una sola obra, aunque sean de varios tamaños de celda.
+
+| Apuntando a un fantasma suelto | |
+|---|---|
+| Clic con el martillo, llevando lo que cuesta | Construye ese |
+| Clic con el martillo, con lo aportado | Martillea: varios por golpe, de abajo arriba |
+| Clic con un bloque en el martillo, sin nada | Pone otro fantasma en esa cara: así se deja planteado un muro |
+| Clic en modo quitar | Borra ese (uno solo, sin confirmar) y devuelve lo que sobre de lo aportado |
+| E | Aporta para todos |
+
+- Los colonos constructores los levantan como cualquier obra.
+- Una puerta, una vela o una antorcha espera al bloque en el que se apoya, y se borra si ese bloque se quita.
+- Un bloque puesto a mano en la celda de un fantasma lo borra.
+- Con simetría y material para uno solo, el reflejo queda en fantasma.
+- En el código, por entradas: `aimed_entry`, `can_fill`, `fill` y `take_out` de `BlueprintSite`.
 
 ### Reparar
 
@@ -414,8 +433,8 @@ caen en el borde de la celda si las tapa un macizo):
 ## Piezas navales
 
 **B → Naval → Vela** ofrece un aparejo a medida: ancho y alto del paño y altura del
-mástil, con vista 3D y coste según el tamaño. Se coloca sobre un bloque de cubierta y se levanta
-como una obra, con pieles, tendones, fibra y ramas. Los barcos dinámicos se propulsan con esas velas
+mástil, con vista 3D y coste según el tamaño. Se pone sobre un bloque de cubierta con
+pieles, tendones, fibra y ramas o, sin ellos, en fantasma. Los barcos dinámicos se propulsan con esas velas
 y el viento ligado al clima. Las flechas gobiernan el rumbo y el despliegue;
 R permite remar gastando aguante. Ver [Velas y navegación](sailing.md).
 

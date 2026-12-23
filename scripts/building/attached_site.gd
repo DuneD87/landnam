@@ -2,7 +2,7 @@ class_name AttachedSite
 extends BlueprintSite
 
 ## Una obra sobre una construcción: lo que ya está en pie que se repara (RepairSite) o la pieza que se le
-## añade (PieceSite). Va colgada de lo que la mueve (el cuerpo del barco o, si es estática, el planeta) y
+## añade (PieceSite, LooseSite). Va colgada de lo que la mueve (el cuerpo del barco o, si es estática, el planeta) y
 ## en el espacio de sus grids, así que la sigue al navegar, y las celdas de su blueprint son las de esas
 ## grids. Las busca por id: al convertirla en dinámica cambian de objeto, no de id.
 
@@ -96,13 +96,18 @@ func _process(delta: float) -> void:
 ## La construcción ya no está (desmontarla desde el menú devuelve lo aportado; aquí no se llega): lo
 ## aportado cae donde estaba y la obra se quita.
 func _on_lost() -> void:
+	_spill()
+	remove()
+
+
+## Lo aportado cae donde está la obra.
+func _spill() -> void:
 	var down := -global_basis.y
 	for id: StringName in deposited:
 		var data := ItemCatalog.get_item(id)
 		if data != null and int(deposited[id]) > 0:
 			DroppedItem.spawn_at(self, data, int(deposited[id]), get_center(), down)
 	deposited = {}
-	remove()
 
 
 ## Acabada: quita las grids que tuvo que crear y se quedaron vacías. Devuelve las de la construcción.

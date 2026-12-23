@@ -61,7 +61,7 @@ static func start(grid_id: String, bp_name: String = "") -> Dictionary:
 	if group.is_empty():
 		return {"error": "GRID_GONE"}
 	var tree := (group[0] as GridBase).planet_node.get_tree()
-	for site: BlueprintSite in sites_on(tree, group):
+	for site: BlueprintSite in sites_on(tree, group, false):
 		return {"error": "GRID_REPAIR_ACTIVE" if site is RepairSite else "GRID_REPAIR_IS_SITE",
 			"name": site.blueprint_name}
 	var found := from_source(group, bp_name)
@@ -103,12 +103,13 @@ static func result_text(result: Dictionary) -> String:
 		result["damaged"]]
 
 
-## Las obras y reparaciones que tienen alguna grid de [group].
-static func sites_on(tree: SceneTree, group: Array) -> Array:
+## Las obras y reparaciones que tienen alguna grid de [group]. Sin [additions], ni las piezas navales ni lo
+## suelto por construir (PieceSite).
+static func sites_on(tree: SceneTree, group: Array, additions := true) -> Array:
 	var out := []
 	for node in tree.get_nodes_in_group(GROUP):
 		var site := node as BlueprintSite
-		if site == null or site.is_queued_for_deletion():
+		if site == null or site.is_queued_for_deletion() or (site is PieceSite and not additions):
 			continue
 		for grid: GridBase in group:
 			if site.owns_grid(grid):

@@ -648,6 +648,7 @@ BUILD_MENU_ROTATES_YES,"Yes · numpad 4, 8 and 9","Sí · 4, 8 y 9 del teclado n
 BUILD_MENU_STATE,State,Estado,
 BUILD_MENU_IN_HAMMER,In your hammer,En el martillo,
 BUILD_MENU_MISSING,You don't carry enough %s: you can still choose it.,No llevas bastante %s: puedes elegirlo igual.,
+BUILD_MENU_GHOST,You don't carry enough %s: it is placed as a ghost to build later.,No llevas bastante %s: se pone en fantasma para construirlo después.,
 BUILD_RADIAL_ADD,Add block,Añadir bloque,
 BUILD_RADIAL_REMOVE,Remove,Quitar,
 BUILD_RADIAL_SELECT_BLOCK,Choose block,Elegir bloque,
@@ -800,6 +801,10 @@ SITE_DISMANTLE_CONFIRM,Click again to dismantle the site,Clic otra vez para desm
 SITE_DISMANTLED,Site dismantled: you get back %s,Obra desmontada: recuperas %s,
 SITE_PLACED,Site laid out: give it materials with E and build it with the hammer,Obra puesta: apórtale los materiales con E y constrúyela con el martillo,
 SITE_PLACE_MISSING,You don't carry enough %s: you can place it anyway and bring it later.,No llevas bastante %s: puedes colocarla igual y aportarlo después.,
+LOOSE_TITLE,Left to build,Por construir,
+LOOSE_HINT,Click with the hammer: build it if you carry its materials · E: give materials to all of it · In remove mode a click erases it,Clic con el martillo: construirlo si llevas sus materiales · E: aportar materiales para todo · En modo quitar un clic lo borra,
+LOOSE_FILL,Left click to build this one,Clic izquierdo para construir este,
+LOOSE_JOIN,Left click to place another ghost next to it,Clic izquierdo para poner otro fantasma al lado,
 REPAIR_AIM,Aim at what you want to repair,Apunta a lo que quieras reparar,
 REPAIR_TITLE,Repair: %s,Reparación: %s,The name of the blueprint
 REPAIR_HINT,With the hammer: E gives materials · Left click repairs (hold to keep going) · In remove mode two clicks cancel it,Con el martillo: E aporta materiales · Clic izq. repara (mantenlo para seguir) · En modo quitar dos clics la cancelan,

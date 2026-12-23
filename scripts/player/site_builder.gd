@@ -32,6 +32,8 @@ var _player: PlayerController
 var _panel: BlueprintSitePanel
 var _holding := false
 var _armed: BlueprintSite = null
+## Lo apuntado de lo que se maneja de uno en uno (BlueprintSite.aimed_entry), o -1.
+var _entry := -1
 var _armed_left := 0.0
 var _problem := &""
 var _problem_left := 0.0
@@ -74,10 +76,21 @@ func update_aim(origin: Vector3, direction: Vector3, length: float, hit: Diction
 		_problem_left = 0.0
 		if site != null:
 			site.set_aimed(true)
+	_entry = site.aimed_entry(origin, direction, length) if site != null else -1
 	if site != null:
 		_refresh_panel()
 	else:
 		_panel.hide_site()
+
+
+## Si apunta a algo suelto por construir (LooseSite, GroundSite).
+func on_single() -> bool:
+	return is_aiming() and _entry >= 0
+
+
+## Si apuntando a algo suelto el clic lo construye: hay aportado para martillear, o se lleva lo que cuesta.
+func clicks_single() -> bool:
+	return on_single() and (site.work_problem([_player.global_position]) == &"" or site.can_fill(_entry, _player.inventory))
 
 
 func is_aiming() -> bool:
@@ -97,7 +110,16 @@ func primary_pressed() -> bool:
 	if not is_aiming() or not _player._holds_hammer():
 		return false
 	if _player.building_system.current_action_mode == BuildingSystem.ActionMode.DESTROY:
-		_press_dismantle()
+		if _entry >= 0:
+			var spare := site.take_out(_entry)
+			_dismantled(spare, spare)
+			_entry = -1
+		else:
+			_press_dismantle()
+		return true
+	if _entry >= 0 and site.work_problem([_player.global_position]) != &"" and site.can_fill(_entry, _player.inventory):
+		_built(site, site.fill(_entry, _player.inventory))
+		_entry = -1
 		return true
 	_holding = true
 	_strike()
@@ -156,8 +178,13 @@ func _strike() -> void:
 func _on_impact(target: BlueprintSite) -> bool:
 	if not is_instance_valid(target) or target.is_queued_for_deletion():
 		return false
+	return _built(target, target.work([_player.global_position]))
+
+
+## Lo que ha puesto un golpe o un clic en [target] ([result], BlueprintSite.work): suena, da experiencia y, si
+## la ha acabado, devuelve lo que sobra y avisa.
+func _built(target: BlueprintSite, result: Dictionary) -> bool:
 	var name_shown := target.blueprint_name
-	var result := target.work([_player.global_position])
 	_problem_left = 0.0
 	if result["placed"] == 0 and not result["finished"]:
 		_holding = false
@@ -174,6 +201,8 @@ func _on_impact(target: BlueprintSite) -> bool:
 			_dismantled(leftover, leftover)
 			return true
 		BuildCost.give(leftover, _player.inventory, _player, _player.gravity_direction)
+		if target is LooseSite:
+			return true
 		if target is RepairSite:
 			_notify(tr("REPAIR_FINISHED") % name_shown)
 		else:
@@ -237,7 +266,10 @@ func _refresh_panel() -> void:
 	var state := ""
 	var ok := _problem == &""
 	if _player.building_system.joins_site():
-		state = tr("NAVAL_JOIN_SITE")
+		state = tr("LOOSE_JOIN" if site is LooseSite else "NAVAL_JOIN_SITE")
+		ok = true
+	elif not ok and _entry >= 0 and hammer and site.can_fill(_entry, _player.inventory):
+		state = tr("LOOSE_FILL")
 		ok = true
 	elif ok:
 		state = tr("REPAIR_READY" if site is RepairSite else "SITE_READY") if hammer else tr("SITE_NEED_HAMMER")

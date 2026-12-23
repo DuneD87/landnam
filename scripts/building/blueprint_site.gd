@@ -18,8 +18,8 @@ extends Node3D
 ##
 ## Construyendo gratis (BuildingSystem.free_build) los golpes no piden material.
 ##
-## Sobre una construcción que ya está en pie van las reparaciones (RepairSite) y las piezas navales y velas
-## (PieceSite): AttachedSite.
+## Sobre una construcción que ya está en pie van las reparaciones (RepairSite), las piezas navales
+## (PieceSite) y lo suelto (LooseSite): AttachedSite.
 ##
 ## Se guardan con las grids (GridManager): capture_all y restore_all.
 
@@ -284,9 +284,7 @@ func work_problem(bodies: Array = []) -> StringName:
 	for i in range(_cursor, _state.size()):
 		if _state[i] != State.PENDING:
 			continue
-		if _keys[i] is int and _blocks_left > 0:
-			break
-		if not _can_pay(i):
+		if not _can_put(i) or not _can_pay(i):
 			continue
 		if _needs_room(i) and _under_body(i, boxes):
 			blocked = true
@@ -337,10 +335,7 @@ func work(bodies: Array = []) -> Dictionary:
 	for i in range(_cursor, _state.size()):
 		if _state[i] != State.PENDING:
 			continue
-		var is_prop: bool = _keys[i] is int
-		if is_prop and _blocks_left > 0:
-			break
-		if not _can_pay(i):
+		if not _can_put(i) or not _can_pay(i):
 			continue
 		if _needs_room(i) and _under_body(i, boxes):
 			blocked = true
@@ -369,6 +364,11 @@ func work(bodies: Array = []) -> Dictionary:
 		result["finished"] = true
 		result["grids"] = _complete()
 	return result
+
+
+## Si ya le toca a la entrada [i]: los colocables, con todos los bloques puestos.
+func _can_put(i: int) -> bool:
+	return _keys[i] is String or _blocks_left == 0
 
 
 func _can_pay(i: int) -> bool:
@@ -538,6 +538,32 @@ func owns_grid(grid: GridBase) -> bool:
 	return grid != null and _is_own(grid)
 
 
+## Si es la obra de la que sale la construcción de la grid [grid_id] (una casa, un pozo, una muralla).
+func raises(grid_id: String) -> bool:
+	return get_grid_id() == grid_id
+
+
+## Lo que apunta el rayo (mundo), si la obra se maneja también de uno en uno (LooseSite, GroundSite): su
+## entrada, o -1.
+func aimed_entry(_origin: Vector3, _direction: Vector3, _max_distance: float) -> int:
+	return -1
+
+
+## Si con lo aportado y [_inventory] se puede construir ya la entrada [_i].
+func can_fill(_i: int, _inventory: Inventory) -> bool:
+	return false
+
+
+## Construye la entrada [_i]. Devuelve lo de work.
+func fill(_i: int, _inventory: Inventory) -> Dictionary:
+	return {"placed": 0, "sound": &"", "problem": &"missing", "finished": false, "grids": []}
+
+
+## Borra la entrada [_i]. Devuelve lo aportado que sobra.
+func take_out(_i: int) -> Dictionary:
+	return {}
+
+
 ## Si apuntar a cualquier bloque de [grid_hit] es apuntar a la obra. Si no, solo se la apunta por sus
 ## celdas (ray_distance).
 func aims_whole(grid_hit: GridBase) -> bool:
@@ -631,7 +657,7 @@ func ray_distance(origin: Vector3, direction: Vector3, max_distance: float) -> f
 
 
 ## La celda de la obra, puesta o por poner, que toca primero el rayo (mundo): {"grid", "cell", "face": la
-## cara por la que entra, en celdas}; {} si ninguna antes de [max_distance] o si su grid ya no está.
+## cara por la que entra, en celdas, "position": dónde (mundo), "distance"}; {} si ninguna antes de [max_distance] o si su grid ya no está.
 func aimed_cell(origin: Vector3, direction: Vector3, max_distance: float) -> Dictionary:
 	var to_local := global_transform.affine_inverse()
 	var o := to_local * origin
@@ -661,7 +687,7 @@ func aimed_cell(origin: Vector3, direction: Vector3, max_distance: float) -> Dic
 				nearest = depth
 				face = Vector3i.ZERO
 				face[axis] = -int(signf(d[axis]))
-		out = {"grid": grid, "cell": cell, "face": face}
+		out = {"grid": grid, "cell": cell, "face": face, "position": global_transform * (o + d * t), "distance": t}
 	return out
 
 
@@ -808,6 +834,9 @@ static func restore_all(tree: SceneTree, entries: Array) -> void:
 				continue
 			PieceSite.KIND:
 				PieceSite.new().resume(tree, entry)
+				continue
+			LooseSite.LOOSE_KIND:
+				LooseSite.new().resume(tree, entry)
 				continue
 		var planet := tree.root.get_node_or_null(str(entry.get("planet_path", ""))) as Node3D
 		if planet == null:

@@ -256,7 +256,7 @@ func _burning(i: int) -> bool:
 func _has_site() -> bool:
 	for node in get_tree().get_nodes_in_group(BlueprintSite.GROUP):
 		var site := node as BlueprintSite
-		if site != null and site.get_grid_id() == grid_id:
+		if site != null and site.raises(grid_id):
 			return true
 	return false
 
