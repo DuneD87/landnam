@@ -2,6 +2,8 @@ extends Node3D
 
 ## godot --headless --path . res://tests/building/test_naval_pieces.tscn
 var failures := 0
+## Hace de planeta sin mar para los cuerpos dinámicos (DynamicGridBody).
+var planet := {"has_water": false}
 var _building: BuildingSystem
 var _inventory: Inventory
 var _ghost: BuildPreview
@@ -38,6 +40,7 @@ func _run() -> void:
 	_check_menu()
 	_check_placement()
 	_check_symmetry()
+	await _check_sites()
 	await _check_join_and_physics()
 	_check_save()
 	await _check_large_reach()
@@ -264,14 +267,17 @@ func _check_placement() -> void:
 	_building.pick_naval_piece(NavalPiece.Kind.HULL, Vector3i(5, 4, 6))
 	_target(null, Vector3i.ZERO)
 	var count := _building.get_naval_blocks().size()
-	_inventory.add_item(wood, count - 1)
-	check(not _building.try_place_block() and GridManager.get_grids_for_planet(self).is_empty(),
-		"sin material para toda la pieza no paga ni coloca una parte")
-	_inventory.add_item(wood, 1)
-	check(_building.try_place_block(), "coloca el tramo completo con el material justo")
+	check(_building.can_afford_block() and _building.try_place_block(), "sin materiales deja la obra del tramo")
 	var grid: GridBase = GridManager.get_grids_for_planet(self)[0]
-	check(grid.get_block_count() == count and _inventory.get_item_count(wood) == 0,
-		"el coste coincide exactamente con los bloques construidos")
+	var site := _site()
+	check(site != null and grid.get_block_count() == 0 and site.get_missing() == {&"wood_01": count},
+		"la obra pide la madera del tramo y no pone nada")
+	check(site.work_problem() == &"missing", "sin madera no se martillea")
+	_inventory.add_item(wood, count)
+	site.deposit(_inventory)
+	_hammer(site)
+	check(grid.get_block_count() == count and _inventory.get_item_count(wood) == 0 and _site() == null,
+		"con la madera justa se levanta entero a martillazos y la obra desaparece")
 	var volume := 0.0
 	for info: Dictionary in grid.get_all_blocks().values():
 		volume += GridBase._info_volume_factor(info) * pow(0.25, 3)
@@ -321,6 +327,107 @@ func _check_large_reach() -> void:
 	BuildingSystem.free_build = false
 	_building.set_cell_size_index(0)
 	GridManager.remove_grid_group(grid.grid_id)
+
+
+## La primera obra que no se ha quitado, o null.
+func _site() -> PieceSite:
+	for node in get_tree().get_nodes_in_group(BlueprintSite.GROUP):
+		if not node.is_queued_for_deletion():
+			return node as PieceSite
+	return null
+
+
+func _hammer(site: BlueprintSite, hits := 100) -> Dictionary:
+	var result := {}
+	for hit in hits:
+		result = site.work()
+		if result["finished"] or result["placed"] == 0:
+			break
+	return result
+
+
+## Apunta a [site] desde [from] hacia [to] (en el espacio de la grid) como el jugador.
+func _aim(site: BlueprintSite, from: Vector3, to: Vector3) -> bool:
+	_building._naval_check_left = 0.0
+	var frame := site.global_transform
+	return _building.aim_site(site, frame * from, frame.basis * (to - from).normalized(), 20.0)
+
+
+## Un barco entero puesto sin materiales, pieza a pieza sobre las que aún están en obra.
+func _check_sites() -> void:
+	var wood := ItemCatalog.get_item(&"wood_01")
+	_inventory.clear()
+	_building.pick_naval_piece(NavalPiece.Kind.HULL, Vector3i(7, 5, 8))
+	_target(null, Vector3i.ZERO)
+	_building.try_place_block()
+	var hull := _site()
+	var grid := GridManager.get_grid(hull.get_grid_id())
+	_building.pick_naval_piece(NavalPiece.Kind.BOW, Vector3i(7, 5, 9))
+	# El canto del costado en el extremo +Z (celda 6,3,7), mirándolo desde fuera.
+	var edge := Vector3(6.5, 3.5, 8.0) * 0.25
+	check(_aim(hull, edge + Vector3(0, 0, 2), edge) and _building.joins_site() and _building._target_grid_pos == Vector3i(0, 0, 8),
+		"la proa se engancha al extremo abierto de un tramo aún sin construir")
+	check(_building.try_place_block() and get_tree().get_nodes_in_group(BlueprintSite.GROUP).size() == 2
+		and grid.get_block_count() == 0, "y queda otra obra en la misma grid")
+	check(not _aim(hull, edge + Vector3(0, 0, 2), edge), "donde ya hay otra pieza en obra no cabe una más")
+	check(not _aim(hull, Vector3(-2, 0.6, 1), Vector3(1, 0.6, 1)), "apuntando al costado el clic es para la obra")
+	_target(grid, Vector3i(0, 0, 3))
+	check(not _building.try_place_block(), "no se coloca una pieza encima de una obra")
+	_building.pick_naval_piece(NavalPiece.Kind.STERN, Vector3i(7, 5, 3))
+	var back := Vector3(6.5, 3.5, 0.0) * 0.25
+	check(_aim(hull, back - Vector3(0, 0, 2), back) and _building._target_grid_pos == Vector3i(0, 0, -3)
+		and _building.try_place_block(), "la popa, al otro extremo")
+	var sites := get_tree().get_nodes_in_group(BlueprintSite.GROUP)
+	var stern := sites[2] as PieceSite
+	_building.pick_naval_piece(NavalPiece.Kind.HULL, Vector3i(7, 5, 8))
+	var flat := Vector3(3.5, 2.5, -3.0) * 0.25
+	check(not _aim(stern, flat - Vector3(0, 0, 2), flat), "por la popa plana no sigue el casco")
+
+	# A medio levantar: se guarda y se carga con lo suyo.
+	var bow := sites[1] as PieceSite
+	var bow_count := int(bow.get_missing()[&"wood_01"])
+	var hull_count := int(hull.get_missing()[&"wood_01"])
+	_inventory.add_item(wood, hull_count + bow_count)
+	hull.deposit(_inventory)
+	_hammer(hull, 2)
+	bow.deposit(_inventory)
+	var built := grid.get_block_count()
+	check(built > 0 and built < hull_count, "el tramo, a medias")
+	# Sin planeta de verdad no hay ruta que guardar: solo las obras, como las guarda GridManager.
+	var saved: Array = JSON.parse_string(JSON.stringify(BlueprintSite.capture_all(get_tree())))
+	BlueprintSite.clear_all(get_tree())
+	BlueprintSite.restore_all(get_tree(), saved)
+	sites = get_tree().get_nodes_in_group(BlueprintSite.GROUP).filter(func(n: Node) -> bool: return not n.is_queued_for_deletion())
+	check(sites.size() == 3 and sites.all(func(n: Node) -> bool: return n is PieceSite), "las tres obras vuelven al cargar")
+	hull = sites[0]
+	bow = sites[1]
+	stern = sites[2]
+	check(hull.progress() > 0.0 and hull.get_missing().is_empty() and bow.get_missing().is_empty()
+		and not stern.get_missing().is_empty() and grid.get_block_count() == built, "con lo aportado y lo construido")
+
+	# Convertido en barco a medias, las obras lo siguen.
+	var dynamic: Array = GridManager.convert_to_dynamic(grid.grid_id)
+	var body := (dynamic[0] as DynamicPlanetGrid)._body
+	body.freeze = true
+	for site: AttachedSite in sites:
+		site._process(1.0)
+	check(sites.all(func(site: Node) -> bool: return site.get_parent() == body), "al hacerlo barco se cuelgan de su cuerpo")
+	_hammer(hull)
+	_hammer(bow)
+	grid = dynamic[0]
+	check(grid.get_block_count() == hull_count + bow_count, "y se acaban sobre él, cada una con su madera")
+
+	# Desmontar una solo quita lo suyo.
+	_inventory.add_item(wood, 40)
+	stern.deposit(_inventory)
+	_hammer(stern, 1)
+	check(grid.get_block_count() > hull_count + bow_count, "la popa, empezada")
+	var recovered := stern.take_down()
+	check(grid.get_block_count() == hull_count + bow_count and recovered == {&"wood_01": 40},
+		"desmontarla devuelve toda su madera y deja el resto del barco (%s)" % recovered)
+	GridManager.remove_grid_group(grid.grid_id)
+	_inventory.clear()
+	await get_tree().physics_frame
 
 
 func _check_join_and_physics() -> void:
@@ -407,9 +514,12 @@ func _check_symmetry() -> void:
 		"la simetría refleja el módulo completo y cuenta una sola vez las celdas compartidas")
 	var wood := ItemCatalog.get_item(&"wood_01")
 	_inventory.clear()
+	check(_building.try_place_block() and _site().get_missing() == {&"wood_01": plan.size()},
+		"la obra de una pieza simétrica pide exactamente el plan visible")
 	_inventory.add_item(wood, plan.size())
-	check(_building.try_place_block() and _inventory.get_item_count(wood) == 0 and grid.get_block_count() == plan.size(),
-		"la colocación simétrica paga exactamente el plan visible")
+	_site().deposit(_inventory)
+	_hammer(_site())
+	check(_inventory.get_item_count(wood) == 0 and grid.get_block_count() == plan.size(), "y se levanta con él")
 	_target(grid, Vector3i.ZERO)
 	_building.mirror_center_world = grid.get_origin_world() + Vector3.ONE * grid.cell_size * 0.5
 	check(_building.get_naval_plan().is_empty(), "la simetría rechaza recortes diferentes que se pisan dentro de una misma celda")

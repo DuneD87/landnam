@@ -120,7 +120,7 @@ func _refresh() -> void:
 		parts.append(tr("HOUSE_SUMMARY_BATTLEMENTS"))
 	parts.append(tr("HOUSE_SUMMARY_BLOCKS"))
 	_summary.text = " · ".join(parts)
-	_show_cost(HouseDesign.cost(_design), "", "HOUSE_MISSING")
+	_show_cost(HouseDesign.cost(_design), "", "SITE_PLACE_MISSING")
 	_update_camera()
 
 

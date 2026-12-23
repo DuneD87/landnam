@@ -291,10 +291,10 @@ func _impact() -> void:
 ## Apunta lo puesto y, acabada la obra, recoge lo que sobra y avisa.
 func _count(site: BlueprintSite, result: Dictionary, sound: bool, point := Vector3.ZERO) -> void:
 	var placed := int(result["placed"])
-	if placed == 0:
+	if placed == 0 and not result["finished"]:
 		return
 	w.gathered += placed
-	if sound:
+	if sound and placed > 0:
 		AudioManager.play_material(&"block_place", result["sound"], point)
 	if not result["finished"]:
 		return

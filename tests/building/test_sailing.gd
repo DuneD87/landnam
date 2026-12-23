@@ -266,13 +266,20 @@ func _check_custom_building() -> void:
 	menu.close()
 	var grid := _new_grid(Vector3(60, 0, 0))
 	_set_sail_target(building, grid)
-	check(not building.can_afford_block() and not building.try_place_prop() and grid.get_all_props().is_empty(),
-		"sin materiales no instala el aparejo")
 	var cost := SailDesign.cost(design)
+	check(building.can_afford_block() and building.try_place_prop() and grid.get_all_props().is_empty(),
+		"sin materiales deja la obra de la vela")
+	var sail_site := _sail_site()
+	check(sail_site != null and sail_site.get_missing() == cost and sail_site._prop_ghosts.size() == 1,
+		"la obra pide pieles, tendones, fibra y ramas y enseña la vela")
+	var mast := grid.get_grid_world_transform() * Vector3(0.5, 4.0, 0.5)
+	check(sail_site.ray_distance(mast + Vector3(0, 0, 5), Vector3.FORWARD, 8.0) > 0.0, "se apunta a la vela por poner")
+	_set_sail_target(building, grid)
+	check(not building.try_place_prop(), "donde ya hay una vela en obra no se coloca otra")
 	for id: StringName in cost:
 		inventory.add_item(ItemCatalog.get_item(id), cost[id])
-	_set_sail_target(building, grid)
-	check(building.try_place_prop(), "construye directamente con pieles, tendones, fibra y ramas")
+	sail_site.deposit(inventory)
+	check(sail_site.work()["finished"], "un martillazo la instala")
 	check(cost.keys().all(func(id: StringName) -> bool: return inventory.get_item_count(ItemCatalog.get_item(id)) == 0),
 		"la colocación consume exactamente el coste del tamaño elegido")
 	var info: Dictionary = grid.get_all_props().values()[0]
@@ -286,12 +293,8 @@ func _check_custom_building() -> void:
 	var drive := sailing.step(2.0, Vector3.BACK * 8, Vector3.ZERO, Vector3.BACK, Vector3.UP)
 	check(sailing.area == 24.0 and drive.is_equal_approx(BoatSailing.drive_force(Vector3.BACK * 8, Vector3.BACK, 24.0 * 1.2)),
 		"el empuje usa la superficie de esa vela y la eficiencia de las pieles")
-	for id: StringName in cost:
-		inventory.add_item(ItemCatalog.get_item(id), cost[id])
 	_set_sail_target(building, grid)
-	check(not building.try_place_prop() and cost.keys().all(func(id: StringName) -> bool:
-		return inventory.get_item_count(ItemCatalog.get_item(id)) == cost[id]),
-		"si falla el anclaje se devuelve todo lo pagado sin duplicar materiales")
+	check(not building.try_place_prop() and _sail_site() == null, "donde ya hay una vela no se deja otra obra")
 	var blueprint := GridBlueprint.capture([grid])
 	var blueprint_cost := BuildCost.of_blueprint(blueprint)
 	check(blueprint_cost == BuildCost.of_grids([grid]) and not blueprint_cost.has(SailDesign.ITEM),
@@ -325,7 +328,10 @@ func _check_custom_building() -> void:
 		return inventory.get_item_count(ItemCatalog.get_item(id)) == cost[id]),
 		"desmontar recupera los materiales de esa vela")
 	_set_sail_target(building, grid)
-	check(building.try_place_prop(), "los materiales recuperados permiten reconstruirla")
+	building.try_place_prop()
+	_sail_site().deposit(inventory)
+	check(_sail_site().work()["finished"] and inventory.get_item_count(ItemCatalog.get_item(&"raw_hide")) == 0,
+		"los materiales recuperados permiten reconstruirla")
 	var removed := grid.remove_block(Vector3i.ZERO)
 	building._refund_block(removed, grid.cell_size)
 	check(cost.keys().all(func(id: StringName) -> bool: return inventory.get_item_count(ItemCatalog.get_item(id)) == cost[id]),
@@ -334,6 +340,13 @@ func _check_custom_building() -> void:
 	builder.queue_free()
 	GridManager.clear_all()
 	await get_tree().process_frame
+
+
+func _sail_site() -> PieceSite:
+	for node in get_tree().get_nodes_in_group(BlueprintSite.GROUP):
+		if node is PieceSite and not node.is_queued_for_deletion():
+			return node
+	return null
 
 
 func _set_sail_target(building: BuildingSystem, grid: GridBase) -> void:

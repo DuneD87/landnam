@@ -9,6 +9,8 @@ extends Node
 ##   golpea y avisa;
 ## - con el martillo en modo quitar, dos clics seguidos la desmontan: devuelve lo aportado y lo
 ##   construido.
+## Con una pieza naval en el martillo, el clic en el extremo abierto de otra en obra le engancha la nueva
+## (BuildingSystem.aim_site) en vez de martillear.
 ## Una reparación (RepairSite) se maneja igual, pero solo se apunta con el martillo en la mano (es
 ## la construcción entera: navegando no tiene que salir su panel) y los dos clics la cancelan sin
 ## tocar la construcción.
@@ -58,7 +60,7 @@ func update_aim(origin: Vector3, direction: Vector3, length: float, hit: Diction
 				continue
 			if candidate.get_center().distance_to(from) > candidate.get_radius() + reach + length:
 				continue
-			var t := hit_t if candidate.owns_grid(hit_grid) else candidate.ray_distance(origin, direction, length)
+			var t := hit_t if candidate.aims_whole(hit_grid) else candidate.ray_distance(origin, direction, length)
 			if t < 0.0 or t > hit_t + AIM_SLACK or t >= best_t:
 				continue
 			if from.distance_to(origin + direction * t) > reach:
@@ -157,15 +159,20 @@ func _on_impact(target: BlueprintSite) -> bool:
 	var name_shown := target.blueprint_name
 	var result := target.work([_player.global_position])
 	_problem_left = 0.0
-	if result["placed"] == 0:
+	if result["placed"] == 0 and not result["finished"]:
 		_holding = false
 		_notify(_problem_text(result["problem"]))
 		return false
-	AudioManager.play_material_flat(&"block_place", result["sound"])
-	Progression.reward(_player, &"build", float(result["placed"]))
+	if result["placed"] > 0:
+		AudioManager.play_material_flat(&"block_place", result["sound"])
+		Progression.reward(_player, &"build", float(result["placed"]))
 	if result["finished"]:
 		_holding = false
 		var leftover := target.take_deposited()
+		if not target.has_built():
+			# Ya no cabía nada (la vela, sin su cubierta): se queda en nada.
+			_dismantled(leftover, leftover)
+			return true
 		BuildCost.give(leftover, _player.inventory, _player, _player.gravity_direction)
 		if target is RepairSite:
 			_notify(tr("REPAIR_FINISHED") % name_shown)
@@ -184,6 +191,13 @@ func _press_dismantle() -> void:
 	_armed = null
 	_holding = false
 	var target := site
+	if target is PieceSite:
+		# Va en la grid del casco: solo se quita lo suyo.
+		site = null
+		_panel.hide_site()
+		var recovered := (target as PieceSite).take_down()
+		_dismantled(recovered, recovered)
+		return
 	var deposited := target.take_deposited()
 	var grid_id := target.get_grid_id()
 	target.remove()
@@ -202,7 +216,12 @@ func _press_dismantle() -> void:
 		var built := _player.building_system.dismantle_group(grid_id)
 		for id: StringName in built:
 			BuildCost.add(back, id, int(built[id]))
-	BuildCost.give(deposited, _player.inventory, _player, _player.gravity_direction)
+	_dismantled(deposited, back)
+
+
+## Da [give] al jugador y le cuenta lo que ha recuperado en total ([back]).
+func _dismantled(give: Dictionary, back: Dictionary) -> void:
+	BuildCost.give(give, _player.inventory, _player, _player.gravity_direction)
 	AudioManager.play_material_flat(&"block_remove", &"wood")
 	_notify(tr("SITE_DISMANTLED") % (BuildCost.describe(back) if not back.is_empty() else tr("GRID_VALUE_NONE").to_lower()))
 
@@ -217,7 +236,10 @@ func _refresh_panel() -> void:
 	var hammer := _player._holds_hammer()
 	var state := ""
 	var ok := _problem == &""
-	if ok:
+	if _player.building_system.joins_site():
+		state = tr("NAVAL_JOIN_SITE")
+		ok = true
+	elif ok:
 		state = tr("REPAIR_READY" if site is RepairSite else "SITE_READY") if hammer else tr("SITE_NEED_HAMMER")
 		ok = hammer
 	else:

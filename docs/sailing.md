@@ -12,9 +12,10 @@ en metros y en pasos de 0,25 m. La vista 3D, la superficie y el coste se actuali
 al cambiar cada medida. Se puede orbitar arrastrando y acercar con la rueda, como
 en las piezas del casco. El mástil se alarga si hace falta para dejar espacio bajo el paño.
 
-**Construir con esta vela** lleva el aparejo elegido al martillo. El fantasma muestra
-su tamaño y el coste; al colocarlo sobre un bloque de cubierta se pagan directamente
-pieles, tendones, fibra vegetal y ramas. No requiere un objeto prefabricado ni banco
+**Colocar esta vela** lleva el aparejo elegido al martillo. El fantasma muestra
+su tamaño y el coste. Se coloca sobre un bloque de cubierta ya construido sin llevar nada: queda una obra
+([PieceSite](building.md#obras-sobre-una-construcción)) a la que se aportan pieles, tendones, fibra vegetal
+y ramas con la E, y un martillazo la instala. No requiere un objeto prefabricado ni banco
 de trabajo. No se instala en paredes, techos ni sin soporte. El tamaño de celda del casco
 no cambia las medidas de la vela; B vuelve al diseño activo y el giro en Y orienta su base.
 

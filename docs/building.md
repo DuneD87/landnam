@@ -238,6 +238,13 @@ de verdad en las grids de la obra, que se crean vacías al colocarla. `SiteBuild
 Si se desmonta o se convierte desde el menú una grid de la obra a medio hacer, lo que queda se pone en
 una grid nueva en el mismo sitio.
 
+### Obras sobre una construcción
+
+`AttachedSite` es la base de las obras que van sobre algo en pie: se cuelga del cuerpo del barco (o del
+planeta), en el espacio de sus grids, y se guarda con `kind`. De ella salen la reparación (`RepairSite`) y
+la pieza naval o la vela (`PieceSite`). Para que otra cosa del martillo se coloque sin materiales: su
+blueprint (`GridBlueprint.single`) y `PieceSite.lay`.
+
 ### Reparar
 
 `RepairSite` (`scripts/building/repair_site.gd`): una obra sobre una construcción que ya está en pie,
@@ -407,8 +414,8 @@ caen en el borde de la celda si las tapa un macizo):
 ## Piezas navales
 
 **B → Naval → Vela** ofrece un aparejo a medida: ancho y alto del paño y altura del
-mástil, con vista 3D y coste según el tamaño. Se construye con pieles, tendones, fibra
-y ramas directamente sobre cubierta. Los barcos dinámicos se propulsan con esas velas
+mástil, con vista 3D y coste según el tamaño. Se coloca sobre un bloque de cubierta y se levanta
+como una obra, con pieles, tendones, fibra y ramas. Los barcos dinámicos se propulsan con esas velas
 y el viento ligado al clima. Las flechas gobiernan el rumbo y el despliegue;
 R permite remar gastando aguante. Ver [Velas y navegación](sailing.md).
 
@@ -426,15 +433,26 @@ Los tramos abren ambos extremos, la proa cierra +Z y la popa cierra -Z. Todas de
 abierto. El tamaño inicial es 12 × 6 × 12 bloques; con celda de 0,25 m son 3 × 1,5 × 3 m.
 Los límites por pieza son 3–64 bloques de ancho, 2–32 de alto y 3–64 de largo.
 
-**Construir con esta pieza** la deja en el martillo y cierra el menú. El fantasma muestra la
+**Colocar esta pieza** la deja en el martillo y cierra el menú. El fantasma muestra la
 geometría completa; B vuelve a las medidas. Los giros del teclado numérico funcionan en XYZ.
 Al apuntar a la cara de un extremo abierto del mismo ancho, se alinean el suelo y los dos costados
 (también al girar el casco alrededor de Y). Para probar: colocar un tramo, añadir una proa por
 su extremo +Z y una popa por -Z, y convertir la construcción en dinámica con J.
 
+**Se coloca sin llevar nada**, como las casas y los blueprints: queda una obra con su fantasma azul, a la
+que se aportan los materiales con la E y que se levanta con el martillo (o los colonos de la zona).
+Construyendo gratis sale ya hecha. No se coloca si alguna celda está ocupada por otra construcción, de
+cualquier tamaño de celda, o por lo que falta de otra obra.
+
+**Un barco entero antes de levantarlo:** el extremo abierto de una pieza en obra sirve igual que el de una en
+pie. Apuntándolo con otra pieza del mismo ancho en el martillo, el fantasma se engancha y el clic la
+coloca; en el resto de la obra, el clic martillea.
+
+Cada pieza es una obra aparte (`PieceSite`) en la grid del casco: lleva su cuenta de materiales, sigue al
+barco si se convierte en dinámico a medias, y desmontarla (modo quitar, dos clics) devuelve lo suyo y no
+toca el resto.
+
 El coste es la suma de los bloques de madera que se colocan, no el volumen de la caja exterior.
-Se valida y paga el módulo entero al confirmar: sin material suficiente o con una celda ocupada,
-no se coloca una parte. Se comprueban también las otras grids y los otros tamaños de celda.
 La simetría refleja la pieza completa y cuenta solo una vez las celdas compartidas.
 Las piezas ya colocadas admiten edición, daño, reparación, desmontaje y blueprints como cualquier
 construcción de bloques. Un casco de proa + tramo + popa forma una bodega continua bajo la borda;

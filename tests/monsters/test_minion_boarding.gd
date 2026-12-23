@@ -10,6 +10,9 @@ class SeaData extends RefCounted:
 	var radius := 100000.0
 	var water_radius := 0.0
 
+	func is_sea_blocked(_point: Vector3) -> bool:
+		return false
+
 class FlatSea extends RefCounted:
 	var quadtree_material: ShaderMaterial
 	var mesh_manager: QuadTreeMeshManager

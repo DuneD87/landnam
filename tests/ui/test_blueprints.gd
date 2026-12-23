@@ -65,6 +65,7 @@ func _run() -> void:
 	_check_dismantle()
 	_check_free_build()
 	_check_overlap()
+	_check_repair()
 	await _check_menu()
 
 	GridBlueprint.delete_from_disk(_bp_name)
@@ -111,6 +112,53 @@ func _check_costs() -> void:
 	check(JSON.parse_string(JSON.stringify(counts)) is Dictionary
 		and BuildCost.of_counts(JSON.parse_string(JSON.stringify(counts))) == cost,
 		"el recuento sobrevive al JSON de la ficha y da el mismo precio")
+
+
+## Reparar una construcción (RepairSite): lo que falta y lo dañado, guardarla y cargarla a medias, acabarla
+## y cancelarla.
+func _check_repair() -> void:
+	BuildingSystem.free_build = false
+	_inventory.clear()
+	GridBlueprint.save_to_disk(_bp_name, _blueprint())
+	var grids := GridBlueprint.instantiate(_blueprint(), _planet, Vector3(0, 500, 0), Basis.IDENTITY, true, _bp_name)
+	var stone: GridBase = grids[0]
+	var whole := stone.get_block_count()
+	stone.remove_block(Vector3i(0, 0, 0))
+	stone.remove_block(Vector3i(1, 0, 0))
+	var started := RepairSite.start(stone.grid_id)
+	var site := started.get("site") as RepairSite
+	check(site != null and started["missing"] == 3 and site.get_cost() == {&"stone_01": 2, &"torch_placeable_01": 1},
+		"reparar pide los 2 bloques que faltan y su antorcha (%s)" % started)
+	check(site.owns_grid(grids[1]) and site.aims_whole(grids[1]), "la construcción entera es la reparación")
+	check(RepairSite.start(stone.grid_id).get("error", "") == "GRID_REPAIR_ACTIVE", "no se empieza otra encima")
+	_give(&"stone_01", 1)
+	site.deposit(_inventory)
+	site.work()
+	check(stone.get_block_count() == whole - 1, "con una piedra se repone un bloque")
+	var saved: Array = JSON.parse_string(JSON.stringify(BlueprintSite.capture_all(get_tree())))
+	BlueprintSite.clear_all(get_tree())
+	BlueprintSite.restore_all(get_tree(), saved)
+	site = RepairSite.sites_on(get_tree(), grids)[0]
+	check(site is RepairSite and site.get_missing() == {&"stone_01": 1, &"torch_placeable_01": 1},
+		"guardada y cargada, le falta lo mismo")
+	_give(&"stone_01", 1)
+	_give(&"torch_placeable_01", 1)
+	site.deposit(_inventory)
+	var result := {}
+	for hit in 10:
+		result = site.work()
+		if result["finished"]:
+			break
+	check(result["finished"] and stone.get_block_count() == whole and stone.get_all_props().size() == 1
+		and stone.source_blueprint.get("name", "") == _bp_name, "y se acaba: los bloques, la antorcha y de qué blueprint es")
+	check(RepairSite.start(stone.grid_id).get("error", "") == "GRID_REPAIR_NOTHING", "entera, no hay nada que reparar")
+	stone.remove_block(Vector3i(1, 0, 0))
+	site = RepairSite.start(stone.grid_id)["site"]
+	_give(&"stone_01", 1)
+	site.deposit(_inventory)
+	check(BuildCost.total(_building.dismantle_group(stone.grid_id)) == 5 + 1
+		and RepairSite.sites_on(get_tree(), grids).is_empty(), "desmontar la construcción se lleva la reparación y devuelve lo aportado")
+	_inventory.clear()
 
 
 func _give(id: StringName, amount: int) -> void:

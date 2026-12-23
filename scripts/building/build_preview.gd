@@ -200,17 +200,19 @@ func _on_placeable_changed(item: ItemData) -> void:
 	_prop_ghost_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_prop_ghost_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	add_child(_prop_ghost)
-	_apply_prop_ghost_material(_prop_ghost)
+	ghostify(_prop_ghost, _prop_ghost_material)
 	_prop_ghost.visible = false
 
 
-func _apply_prop_ghost_material(node: Node) -> void:
+## Pinta la escena de un colocable ([node] y sus hijos) con [material], sin luces ni partículas ni sombra.
+static func ghostify(node: Node, material: Material) -> void:
 	if node is MeshInstance3D:
-		(node as MeshInstance3D).material_override = _prop_ghost_material
+		(node as MeshInstance3D).material_override = material
+		(node as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	elif node is Light3D or node is GPUParticles3D:
 		(node as Node3D).visible = false
 	for child in node.get_children():
-		_apply_prop_ghost_material(child)
+		ghostify(child, material)
 
 
 func update_prop_preview(world_transform: Transform3D, valid: bool) -> void:
@@ -377,5 +379,6 @@ func _update_naval_hint() -> void:
 	_naval_hint.text = "%s · %s × %s × %s m\n%s · %s\n%s" % [
 		tr(NavalPiece.NAME_KEYS[_building_system.naval_kind]), ItemTrait.number(size.x),
 		ItemTrait.number(size.y), ItemTrait.number(size.z),
-		tr("NAVAL_THICKNESS_VALUE") % ItemTrait.number(_building_system.cell_size), price, tr("NAVAL_PLACE_HINT")]
+		tr("NAVAL_THICKNESS_VALUE") % ItemTrait.number(_building_system.cell_size), price,
+		tr("NAVAL_PLACE_HINT")]
 	_naval_hint.visible = true

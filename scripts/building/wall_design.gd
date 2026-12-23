@@ -1077,15 +1077,7 @@ static func _postern_leaf(x: int, base: int) -> Dictionary:
 
 
 static func _wrap(b: Dictionary, props: Array) -> Dictionary:
-	return {
-		"version": GridBlueprint.FORMAT_VERSION,
-		"dynamic": false,
-		"bounds_min": [0.0, 0.0, 0.0],
-		"bounds_max": HouseDesign._bounds_max(b),
-		"block_count": b.size(),
-		"prop_count": props.size(),
-		"grids": [{"cell_size": CELL, "blocks": b, "props": props, "materials": {}}],
-	}
+	return GridBlueprint.single(CELL, b, props, Vector3.ZERO, HouseDesign._bounds_max(b))
 
 
 # --- Reformar una muralla en pie ---------------------------------------------------------------------

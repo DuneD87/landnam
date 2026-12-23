@@ -799,6 +799,7 @@ SITE_FINISHED,Finished: %s,Terminada: %s,The name of the blueprint
 SITE_DISMANTLE_CONFIRM,Click again to dismantle the site,Clic otra vez para desmontar la obra,
 SITE_DISMANTLED,Site dismantled: you get back %s,Obra desmontada: recuperas %s,
 SITE_PLACED,Site laid out: give it materials with E and build it with the hammer,Obra puesta: apórtale los materiales con E y constrúyela con el martillo,
+SITE_PLACE_MISSING,You don't carry enough %s: you can place it anyway and bring it later.,No llevas bastante %s: puedes colocarla igual y aportarlo después.,
 REPAIR_AIM,Aim at what you want to repair,Apunta a lo que quieras reparar,
 REPAIR_TITLE,Repair: %s,Reparación: %s,The name of the blueprint
 REPAIR_HINT,With the hammer: E gives materials · Left click repairs (hold to keep going) · In remove mode two clicks cancel it,Con el martillo: E aporta materiales · Clic izq. repara (mantenlo para seguir) · En modo quitar dos clics la cancelan,
@@ -1473,11 +1474,11 @@ NAVAL_PROFILE_ROUND,Rounded taper,Punta curva,
 NAVAL_SUMMARY,"Thickness: %s m (1 block)
 %d blocks · Wood","Grosor: %s m (1 bloque)
 %d bloques · Madera",
-NAVAL_COST,Cost: %d wood · Carrying: %d,Coste: %d madera · Llevas: %d,
-NAVAL_JOIN_HINT,The bow points towards +Z. Aim at an open end of the same width to align the floor and sides. Rotate the piece to change direction.,La proa apunta hacia +Z. Apunta a un extremo abierto del mismo ancho para alinear fondo y costados. Gira la pieza para cambiar su dirección.,
-NAVAL_USE,Build with this piece,Construir con esta pieza,
+NAVAL_JOIN_HINT,The bow points towards +Z. Aim at an open end of the same width to align the floor and sides: it also works on a piece that is not built yet. Rotate the piece to change direction.,"La proa apunta hacia +Z. Apunta a un extremo abierto del mismo ancho para alinear fondo y costados: vale también el de una pieza aún sin construir. Gira la pieza para cambiar su dirección.",
+NAVAL_USE,Place this piece,Colocar esta pieza,
 NAVAL_THICKNESS_VALUE,Thickness: %s m,Grosor: %s m,
-NAVAL_PLACE_HINT,B: dimensions · Numpad 4 / 8 / 9: rotate · Click: build,B: medidas · Num 4 / 8 / 9: girar · Clic: construir,
+NAVAL_PLACE_HINT,B: dimensions · Numpad 4 / 8 / 9: rotate · Click: place,B: medidas · Num 4 / 8 / 9: girar · Clic: colocar,
+NAVAL_JOIN_SITE,Left click joins the next piece here · Elsewhere on it: build,Clic izquierdo para enganchar aquí la siguiente pieza · En el resto: construirla,
 NAVAL_WORKSHOP_HINT,Naval workshop · B: dimensions · Drag: orbit · Wheel: zoom,Astillero naval · B: medidas · Arrastrar: girar · Rueda: acercar,
 ,,,## Fishing
 ITEM_FISHING_ROD,Fishing rod,Caña de pescar,
@@ -1546,7 +1547,7 @@ SAIL_HEIGHT,Cloth height,Alto del paño,
 SAIL_MAST_HEIGHT,Mast height,Altura del mástil,
 SAIL_BUILD_DESCRIPTION,Design a stitched hide sail and its wooden rig to fit your vessel.,Diseña una vela de pieles cosidas y su aparejo de madera para adaptarlos a tu embarcación.,
 SAIL_BUILD_HINT,Anchor it to the top of a deck block. The mast leaves room below the cloth.,Se ancla sobre un bloque de cubierta. El mástil deja espacio bajo el paño.,
-SAIL_BUILD_USE,Build with this sail,Construir con esta vela,
+SAIL_BUILD_USE,Place this sail,Colocar esta vela,
 SAIL_DESIGN_SUMMARY,Sail area: %s m²,Superficie vélica: %s m²,
 SAIL_MATERIAL_LINE,%s: %d needed / %d available,%s: %d necesarios / %d disponibles,
 SAIL_PREVIEW_TITLE,Sail preview,Vista de la vela,
@@ -2660,7 +2661,6 @@ HOUSE_FLOORS,Floors,Pisos,casas
 HOUSE_CHIMNEYS,Chimneys,Chimeneas,casas
 HOUSE_BUILD_HINT,"The width goes in odd metres so the ridge sits on a row of blocks. Every floor has its staircase against an end wall, alternating ends, and the chimneys stand against the back wall. Light the hearths with firewood: inside the house their heat fills the whole room, and the chimney smokes. When placing it, shift + wheel raises or lowers it: the ground under it is levelled when you confirm.","El ancho va en metros impares para que la cumbrera caiga en una fila de bloques. Cada piso tiene su escalera contra un testero, alternando de lado, y las chimeneas van contra el muro de atrás. Enciende los hogares con leña: dentro de la casa su calor llena toda la sala, y la chimenea echa humo. Al colocarla, mayúsculas + rueda la sube o la baja: al confirmar se allana el terreno bajo ella.",casas
 HOUSE_BUILD_USE,Place the house,Colocar la casa,casas
-HOUSE_MISSING,You don't carry enough %s: you can place it anyway and bring it later.,No llevas bastante %s: puedes colocarla igual y aportarlo después.,casas
 HOUSE_SITE_NAME,House,Casa,casas
 HOUSE_PLACE_LEVEL,Too steep: the house would have to cut or fill more than 3 m of ground. Raise or lower it (shift + wheel) or look for flatter ground,Demasiado desnivel: habría que cortar o rellenar más de 3 m de tierra. Súbela o bájala (mayúsculas + rueda) o busca un sitio más llano,casas
 HOUSE_PLACE_LOADING,The ground there is not loaded yet: get closer,El terreno de ahí aún no está cargado: acércate,casas

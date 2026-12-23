@@ -267,6 +267,8 @@ func _perform_raycast() -> void:
 		_ray_hit = cam_hit if near else {}
 		fencing.aim(_ray_hit)
 		return
+	if on_site and building_system.aim_site(site_builder.site, cam_origin, cam_dir, ray_distance + extra):
+		return
 	if cam_hit.is_empty() or on_site:
 		if building_system.build_mode:
 			building_system.clear_target()
@@ -693,6 +695,7 @@ func _ready():
 	collision_layer |= PhysicsLayers.PLAYER_BODY
 	collision_mask |= PhysicsLayers.FURNITURE | PhysicsLayers.CREATURE_BODY
 	build_menu.setup(building_system, inventory)
+	building_system.site_placed.connect(func() -> void: hotbar.notify(tr("SITE_PLACED")))
 	build_menu.closed.connect(capture_mouse.bind(true))
 	build_menu.well_requested.connect(_on_well_requested)
 	build_menu.house_requested.connect(_on_house_requested)
@@ -2121,7 +2124,8 @@ func _handle_build_input(event: InputEvent) -> void:
 		# La acción también llega desde el gatillo derecho del mando.
 		if placed_remover.primary_pressed():
 			pass
-		elif (building_system.is_prop_mode() and not building_system.is_sail_mode()) or not site_builder.primary_pressed():
+		elif (building_system.is_prop_mode() and not building_system.is_sail_mode()) or building_system.joins_site() \
+				or not site_builder.primary_pressed():
 			building_system.execute_primary_action(_ray_hit)
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("attack_2"):

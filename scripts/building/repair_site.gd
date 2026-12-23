@@ -1,5 +1,5 @@
 class_name RepairSite
-extends BlueprintSite
+extends AttachedSite
 
 ## Una reparación: la obra (BlueprintSite) de lo que le falta a una construcción en pie para volver a
 ## ser la de un blueprint. Se le aportan los materiales con la E y se rehace a martillazos, como una
@@ -21,9 +21,8 @@ extends BlueprintSite
 ## tampoco, se elige a mano en la biblioteca, y entonces basta con que coincida algo. Girado no casa
 ## (el giro va en la pose de la grid, no en sus celdas).
 ##
-## Va colgada del cuerpo del barco (o del planeta, si es estática), en el espacio de sus grids, así
-## que lo sigue al navegar. Su blueprint es solo lo que hay que hacer, ya en las celdas de esas grids:
-## por cada grid del blueprint, una con lo que falta y otra con lo dañado ("repair" en la grid y
+## Su blueprint es solo lo que hay que hacer, ya en las celdas de las grids de la construcción: por
+## cada grid del blueprint, una con lo que falta y otra con lo dañado ("repair" en la grid y
 ## "repair_cost" en cada bloque). Se guarda con las obras.
 
 const KIND := "repair"
@@ -44,19 +43,12 @@ const HEAL_COLOR := Color(1.0, 0.7, 0.3, 0.16)
 const HEAL_AIMED_COLOR := Color(1.0, 0.76, 0.38, 0.3)
 ## Lo que el fantasma de lo dañado sobresale del bloque (m), para no pelear con su cara.
 const HEAL_GROW := 0.015
-## Cada cuánto mira si su construcción sigue ahí o se ha vuelto dinámica (s).
-const RESYNC_TIME := 0.5
 
-## Una grid de la construcción: con ella se encuentran las demás (las de su grupo).
-var _anchor_id := ""
-## Grids que tuvo que crear (se perdió la suya): si acaban vacías, se quitan.
-var _created: Array = []
 var _heal_grids := PackedByteArray()
 var _heal_material: StandardMaterial3D = null
 ## La construcción entera en el espacio de sus grids: se apunta a la reparación desde cualquier
 ## punto de ella.
 var _reach_box := AABB()
-var _resync_left := RESYNC_TIME
 
 
 ## Empieza a reparar la construcción de [grid_id] con el blueprint [bp_name] (elegido a mano) o, sin
@@ -135,13 +127,7 @@ static func create_on(plan: Dictionary, group: Array, bp_name: String) -> Repair
 	if reference == null:
 		reference = group[0]
 	var site := RepairSite.new()
-	site._anchor_id = reference.grid_id
-	site._attach(reference)
-	site._setup(plan["plan"], bp_name, true)
-	site._planet = reference.planet_node
-	site._grids = (plan["grids"] as Array).duplicate()
-	site._grid_ids = site._grids.map(func(grid: GridBase) -> String: return grid.grid_id if grid != null else "")
-	site._refresh_ghost()
+	site._start(plan["plan"], reference, plan["grids"], bp_name)
 	return site
 
 
@@ -608,90 +594,16 @@ func _put(i: int, grid: GridBase, others: Array) -> bool:
 		and grid.repair_block(_cells[i])
 
 
-## Su grid [gi], buscada por id (al convertirla en dinámica cambia el objeto, no el id); si se perdió,
-## otra alineada con la construcción.
-func _grid(gi: int) -> GridBase:
-	var grid: GridBase = GridManager.get_grid(str(_grid_ids[gi])) if gi < _grid_ids.size() else null
-	if grid != null:
-		_grids[gi] = grid
-		return grid
-	var reference := _reference()
-	if reference == null or _planet == null:
-		return null
-	grid = GridManager.create_grid_aligned(_planet, reference, _cell_sizes[gi])
-	GridBlueprint._restore_materials(grid, _data["grids"][gi])
-	_grids[gi] = grid
-	_grid_ids[gi] = grid.grid_id
-	_created.append(grid.grid_id)
-	return grid
-
-
-## Una grid de la construcción que sigue en pie, o null.
-func _reference() -> GridBase:
-	var grid := GridManager.get_grid(_anchor_id)
-	if grid != null:
-		return grid
-	for id: Variant in _grid_ids:
-		grid = GridManager.get_grid(str(id))
-		if grid != null:
-			_anchor_id = grid.grid_id
-			return grid
-	return null
-
-
 ## Toda la construcción es suya: apuntándola se apunta a la reparación.
 func _is_own(grid: GridBase) -> bool:
 	var reference := _reference()
 	return grid != null and reference != null and (grid == reference or grid.is_same_origin_basis(reference))
 
 
-## Se cuelga de lo que mueve a [reference] (el cuerpo del barco o el planeta), en el espacio de sus
-## grids.
-func _attach(reference: GridBase) -> void:
-	var parent: Node3D = (reference as DynamicPlanetGrid)._body if reference is DynamicPlanetGrid else reference.planet_node
-	if parent == null or not is_instance_valid(parent):
-		return
-	if get_parent() != parent:
-		if get_parent() != null:
-			get_parent().remove_child(self)
-		parent.add_child(self)
-	transform = parent.global_transform.affine_inverse() * reference.get_grid_world_transform()
-
-
-func _process(delta: float) -> void:
-	_resync_left -= delta
-	if _resync_left > 0.0:
-		return
-	_resync_left = RESYNC_TIME
-	var reference := _reference()
-	if reference == null:
-		# La construcción ya no está (desmontarla desde el menú devuelve lo aportado; aquí no se
-		# llega): lo aportado cae donde estaba y la reparación se quita.
-		var down := -global_basis.y
-		for id: StringName in deposited:
-			var data := ItemCatalog.get_item(id)
-			if data != null and int(deposited[id]) > 0:
-				DroppedItem.spawn_at(self, data, int(deposited[id]), get_center(), down)
-		deposited = {}
-		remove()
-		return
-	# Convertida en dinámica: ahora la mueve su cuerpo.
-	var body: Node3D = (reference as DynamicPlanetGrid)._body if reference is DynamicPlanetGrid else null
-	if body != null and get_parent() != body:
-		_attach(reference)
-
-
-## Acabada: quita las grids que tuvo que crear y se quedaron vacías, y apunta en las de la
-## construcción que son su blueprint. Devuelve las de la construcción.
+## Acabada, apunta en las grids de la construcción que son su blueprint.
 func _complete() -> Array:
-	for id: Variant in _created:
-		var grid := GridManager.get_grid(str(id))
-		if grid != null and grid.get_block_count() == 0 and grid.get_all_props().is_empty():
-			GridManager.remove_grid(grid.grid_id)
 	_mark_source()
-	var reference := _reference()
-	remove()
-	return GridManager.get_grid_group(reference.grid_id) if reference != null else []
+	return super()
 
 
 ## Ya es la de su blueprint: lo apunta en sus grids (GridBase.source_blueprint), y la próxima vez
@@ -736,29 +648,5 @@ func get_hint() -> String:
 	return "REPAIR_HINT"
 
 
-# --- Guardado -----------------------------------------------------------------------------------------
-
-func get_save_data() -> Dictionary:
-	var out := super()
-	out["kind"] = KIND
-	out["anchor_id"] = _anchor_id
-	out["created"] = _created.duplicate()
-	return out
-
-
-## Vuelve a poner una reparación guardada, con las grids ya restauradas.
-static func restore(tree: SceneTree, entry: Dictionary) -> void:
-	var planet := tree.root.get_node_or_null(str(entry.get("planet_path", ""))) as Node3D
-	var site := RepairSite.new()
-	site._anchor_id = str(entry.get("anchor_id", ""))
-	site._grid_ids = (entry.get("grid_ids", []) as Array).duplicate()
-	var reference := site._reference()
-	if planet == null or reference == null:
-		push_warning("[RepairSite] No se encontró la construcción de la reparación '%s'" % entry.get("name", ""))
-		site.free()
-		return
-	site._attach(reference)
-	site._setup(entry.get("blueprint", {}), str(entry.get("name", "")), true)
-	site._planet = planet
-	site._created = (entry.get("created", []) as Array).duplicate()
-	site._restore(entry)
+func _kind() -> String:
+	return KIND

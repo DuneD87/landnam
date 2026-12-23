@@ -18,7 +18,8 @@ extends Node3D
 ##
 ## Construyendo gratis (BuildingSystem.free_build) los golpes no piden material.
 ##
-## Una reparación (RepairSite) es una obra sobre una construcción que ya está en pie.
+## Sobre una construcción que ya está en pie van las reparaciones (RepairSite) y las piezas navales y velas
+## (PieceSite): AttachedSite.
 ##
 ## Se guardan con las grids (GridManager): capture_all y restore_all.
 
@@ -228,6 +229,11 @@ func _advance_cursor() -> void:
 
 func is_complete() -> bool:
 	return _left == 0
+
+
+## Si ha llegado a poner algo.
+func has_built() -> bool:
+	return _done_work > 0.0
 
 
 ## Lo hecho (0–1), por trabajo.
@@ -532,6 +538,12 @@ func owns_grid(grid: GridBase) -> bool:
 	return grid != null and _is_own(grid)
 
 
+## Si apuntar a cualquier bloque de [grid_hit] es apuntar a la obra. Si no, solo se la apunta por sus
+## celdas (ray_distance).
+func aims_whole(grid_hit: GridBase) -> bool:
+	return owns_grid(grid_hit)
+
+
 ## Lo que pone el panel arriba.
 func get_title() -> String:
 	return blueprint_name if blueprint_name != "" else tr("SITE_TITLE")
@@ -616,6 +628,71 @@ func ray_distance(origin: Vector3, direction: Vector3, max_distance: float) -> f
 		if t >= 0.0 and (best < 0.0 or t < best):
 			best = t
 	return best
+
+
+## La celda de la obra, puesta o por poner, que toca primero el rayo (mundo): {"grid", "cell", "face": la
+## cara por la que entra, en celdas}; {} si ninguna antes de [max_distance] o si su grid ya no está.
+func aimed_cell(origin: Vector3, direction: Vector3, max_distance: float) -> Dictionary:
+	var to_local := global_transform.affine_inverse()
+	var o := to_local * origin
+	var d := (to_local.basis * direction).normalized()
+	var span := _slab(o, d, _box.grow(0.01))
+	if span.y < 0.0 or span.x > max_distance:
+		return {}
+	var best := INF
+	var out := {}
+	for gi in _cells_by_grid.size():
+		var cell_size := _cell_sizes[gi]
+		var t := _march(o, d, maxf(span.x, 0.0), minf(span.y, max_distance), cell_size, _cells_by_grid[gi])
+		var grid := GridManager.get_grid(str(_grid_ids[gi])) if gi < _grid_ids.size() else null
+		if t < 0.0 or t >= best or grid == null:
+			continue
+		best = t
+		var at := (o + d * (t + 0.0001)) / cell_size
+		var cell := Vector3i(at.floor())
+		# Entra por la cara más cercana de las que mira el rayo.
+		var face := Vector3i.ZERO
+		var nearest := INF
+		for axis in 3:
+			if is_zero_approx(d[axis]):
+				continue
+			var depth := absf(at[axis] - float(cell[axis] + (1 if d[axis] < 0.0 else 0))) / absf(d[axis])
+			if depth < nearest:
+				nearest = depth
+				face = Vector3i.ZERO
+				face[axis] = -int(signf(d[axis]))
+		out = {"grid": grid, "cell": cell, "face": face}
+	return out
+
+
+## Las celdas que tienen en [grid] las obras, puestas y por poner (una tabla con sus celdas por obra).
+static func cells_on(grid: GridBase) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for node in grid.planet_node.get_tree().get_nodes_in_group(GROUP):
+		var site := node as BlueprintSite
+		if site == null or site.is_queued_for_deletion():
+			continue
+		for gi in mini(site._grid_ids.size(), site._cells_by_grid.size()):
+			if str(site._grid_ids[gi]) == grid.grid_id:
+				out.append(site._cells_by_grid[gi])
+	return out
+
+
+## Si algo de lo que falta por poner cae donde las celdas de [plan] (de [cell_size], en el marco [frame] del
+## mundo, y todas dentro de [bounds]).
+func crosses(plan: Dictionary, cell_size: float, frame: Transform3D, bounds: AABB) -> bool:
+	var to_local := global_transform.affine_inverse() * frame
+	if _blocks_left == 0 or not (to_local * bounds).intersects(_box):
+		return false
+	for gi in _cells_by_grid.size():
+		var cells := _cells_by_grid[gi]
+		var pending := func(cell: Vector3i) -> bool:
+			return cells.has(cell) and _state[cells[cell]] == State.PENDING
+		for cell: Vector3i in plan:
+			if GridBase.any_cell_in(to_local * AABB(Vector3(cell) * cell_size, Vector3.ONE * cell_size),
+					_cell_sizes[gi], pending):
+				return true
+	return false
 
 
 ## Si la obra tiene un bloque (puesto o por poner) en el sitio [world_pos]: BlueprintPlacer no deja
@@ -725,9 +802,13 @@ static func capture_all(tree: SceneTree) -> Array:
 ## Vuelve a poner las obras guardadas, con las grids ya restauradas.
 static func restore_all(tree: SceneTree, entries: Array) -> void:
 	for entry: Dictionary in entries:
-		if entry.get("kind", "") == RepairSite.KIND:
-			RepairSite.restore(tree, entry)
-			continue
+		match str(entry.get("kind", "")):
+			RepairSite.KIND:
+				RepairSite.new().resume(tree, entry)
+				continue
+			PieceSite.KIND:
+				PieceSite.new().resume(tree, entry)
+				continue
 		var planet := tree.root.get_node_or_null(str(entry.get("planet_path", ""))) as Node3D
 		if planet == null:
 			push_warning("[BlueprintSite] No se encontró el planeta de la obra '%s'" % entry.get("name", ""))

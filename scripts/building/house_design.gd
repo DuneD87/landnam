@@ -843,15 +843,7 @@ static func blueprint(design: Dictionary) -> Dictionary:
 			_put(b, Vector3i(cx, y, cz), _CUBE, WALL)
 
 	var props := [_door_prop(dz, dx, dw)]
-	return {
-		"version": GridBlueprint.FORMAT_VERSION,
-		"dynamic": false,
-		"bounds_min": [0.0, 0.0, 0.0],
-		"bounds_max": _bounds_max(b),
-		"block_count": b.size(),
-		"prop_count": props.size(),
-		"grids": [{"cell_size": CELL, "blocks": b, "props": props, "materials": {}}],
-	}
+	return GridBlueprint.single(CELL, b, props, Vector3.ZERO, _bounds_max(b))
 
 
 ## Los huecos del arco de la nave a la torre de la iglesia (celdas del blueprint): ARCH en el centro del
@@ -1202,9 +1194,9 @@ static func _key(c: Vector3i) -> String:
 	return "%d,%d,%d" % [c.x, c.y, c.z]
 
 
-static func _bounds_max(b: Dictionary) -> Array:
+static func _bounds_max(b: Dictionary) -> Vector3:
 	var hi := Vector3i.ZERO
 	for key: String in b:
 		var p := key.split(",")
 		hi = hi.max(Vector3i(int(p[0]), int(p[1]), int(p[2])))
-	return [(hi.x + 1) * CELL, (hi.y + 1) * CELL, (hi.z + 1) * CELL]
+	return Vector3(hi + Vector3i.ONE) * CELL

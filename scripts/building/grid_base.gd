@@ -879,6 +879,18 @@ func get_block(grid_pos: Vector3i) -> Dictionary:
 func get_block_count() -> int:
 	return _blocks.size()
 
+## Si [test] acepta alguna de las celdas de [size] m que pisa [box] (en el espacio de esa grid).
+static func any_cell_in(box: AABB, size: float, test: Callable) -> bool:
+	var low := Vector3i(((box.position + Vector3.ONE * 0.001) / size).floor())
+	var high := Vector3i(((box.end - Vector3.ONE * 0.001) / size).floor())
+	for x in range(low.x, high.x + 1):
+		for y in range(low.y, high.y + 1):
+			for z in range(low.z, high.z + 1):
+				if test.call(Vector3i(x, y, z)):
+					return true
+	return false
+
+
 func get_all_blocks() -> Dictionary:
 	return _blocks
 

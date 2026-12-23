@@ -1,7 +1,8 @@
 class_name NavalBuildPanel
 extends BuildPreviewPanel
 
-## Editor del catálogo naval del martillo. La vista usa el mismo mallador que la partida.
+## Editor del catálogo naval del martillo. La vista usa el mismo mallador que la partida. Lo que se elige se
+## coloca sin pagar: queda una obra (PieceSite).
 signal piece_picked()
 const SAIL_KIND := 3
 
@@ -103,11 +104,7 @@ func _refresh() -> void:
 	_mesh.mesh = _block_mesh(_blocks, cell)
 	_mesh.position = -Vector3(_size) * cell * 0.5
 	_summary.text = tr("NAVAL_SUMMARY") % [ItemTrait.number(cell), _blocks.size()]
-	var cost := mat.get_cost_for_size(cell) * _blocks.size()
-	var have := inventory.get_item_count(mat.item) if inventory else 0
-	_cost.text = tr("BUILD_MENU_FREE") if BuildingSystem.free_build else tr("NAVAL_COST") % [cost, have]
-	_reason.text = tr("BUILD_MENU_MISSING") % mat.item.get_display_name().to_lower()
-	_reason.visible = inventory != null and not BuildingSystem.free_build and have < cost
+	_show_cost({mat.item.id: mat.get_cost_for_size(cell) * _blocks.size()}, "", "SITE_PLACE_MISSING")
 	_update_camera()
 
 
@@ -115,7 +112,7 @@ func _refresh_sail() -> void:
 	_sail.configure(_sail_design)
 	_sail.position = -SailDesign.bounds(_sail_design).get_center()
 	_summary.text = tr("SAIL_DESIGN_SUMMARY") % ItemTrait.number(SailDesign.area(_sail_design))
-	_show_cost(SailDesign.cost(_sail_design))
+	_show_cost(SailDesign.cost(_sail_design), "", "SITE_PLACE_MISSING")
 
 
 func _model_size() -> Vector3:

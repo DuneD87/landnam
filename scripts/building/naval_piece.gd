@@ -45,5 +45,19 @@ static func rotated(blocks: Dictionary, size: Vector3i, rotation: Basis) -> Dict
 	return out
 
 
+## La pieza por construir (PieceSite): [plan] es celda de la grid → bloque, y todos de [material_id].
+static func blueprint(plan: Dictionary, cell_size: float, material_id: String) -> Dictionary:
+	var blocks := {}
+	var low := Vector3i.MAX
+	var high := Vector3i.MIN
+	for cell: Vector3i in plan:
+		var info: Dictionary = plan[cell].duplicate()
+		info["material_id"] = material_id
+		blocks[GridBlueprint.cell_key(cell)] = GridBlueprint.pack_block(info)
+		low = low.min(cell)
+		high = high.max(cell)
+	return GridBlueprint.single(cell_size, blocks, [], Vector3(low) * cell_size, Vector3(high + Vector3i.ONE) * cell_size)
+
+
 static func rotated_size(size: Vector3i, rotation: Basis) -> Vector3i:
 	return Vector3i((rotation.x.abs() * size.x + rotation.y.abs() * size.y + rotation.z.abs() * size.z).round())

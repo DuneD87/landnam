@@ -21,6 +21,8 @@ signal mirror_changed()
 signal action_mode_changed(mode: ActionMode)
 signal recent_blocks_changed()
 signal naval_piece_changed()
+## Ha quedado una obra (PieceSite) de una pieza naval o de una vela.
+signal site_placed()
 signal fence_changed()
 
 ## Bloques recientes que recuerda el menú de bloques.
@@ -103,6 +105,8 @@ var _naval_item: ItemData
 var _naval_check_left := 0.0
 var _naval_space := false
 var _naval_grid_bounds := {}
+## La pieza naval se engancha a una obra (aim_site): el clic la coloca en vez de martillear.
+var _joins_site := false
 var _cube_merger := NavalCubeMerge.new()
 var _cube_merge_plan := {}
 
@@ -456,13 +460,15 @@ func get_player_basis() -> Basis:
 	return Basis.IDENTITY
 
 
+## Si se lleva lo que cuesta lo elegido. Una pieza naval y una vela no piden nada al colocarlas: dejan una
+## obra (PieceSite).
 func can_afford_block(block_data: BlockData = null) -> bool:
-	if not _inventory or free_build:
+	if builds_free() or is_naval_mode():
 		return true
 
 	if is_prop_mode():
 		if is_sail_mode():
-			return BuildCost.missing(SailDesign.cost(sail_design), _inventory).is_empty()
+			return true
 		if is_door_mode():
 			return BuildCost.missing(door_cost(), _inventory).is_empty()
 		return _inventory.get_item_count(selected_placeable) >= 1 or _equipped_matches_placeable()
@@ -471,10 +477,12 @@ func can_afford_block(block_data: BlockData = null) -> bool:
 	if not mat or not mat.item:
 		return true
 
-	var cost := mat.get_cost_for_size(cell_size)
-	if is_naval_mode():
-		cost *= get_naval_plan().size()
-	return _inventory.get_item_count(mat.item) >= cost
+	return _inventory.get_item_count(mat.item) >= mat.get_cost_for_size(cell_size)
+
+
+## Si lo que se coloca sale ya construido y sin pagar: construyendo gratis, o sin inventario.
+func builds_free() -> bool:
+	return free_build or _inventory == null
 
 
 func _consume_block_cost(block_data: BlockData) -> bool:
@@ -497,6 +505,7 @@ func _consume_block_cost(block_data: BlockData) -> bool:
 ## Procesa el raycast del jugador cada frame en modo build: resuelve objetivo y actualiza el preview.
 func process_raycast(hit_collider: Object, hit_normal: Vector3, hit_pos: Vector3, ray_hit: Dictionary) -> void:
 	_has_target = true
+	_joins_site = false
 	_cube_merge_plan = {}
 
 	var resolved_node := _get_hit_shape_node(ray_hit)
@@ -560,11 +569,7 @@ func process_raycast(hit_collider: Object, hit_normal: Vector3, hit_pos: Vector3
 
 	_cached_grid_for_placement = _target_grid
 	if is_naval_mode() and current_action_mode == ActionMode.BUILD and _can_place:
-		_naval_check_left -= get_process_delta_time()
-		if _naval_check_left <= 0.0:
-			_naval_check_left = 0.15
-			_naval_space = naval_has_space(get_naval_plan(), _target_grid)
-		_can_place = _naval_space
+		_can_place = _check_naval_space()
 	_can_afford = can_afford_block()
 
 	if _build_preview:
@@ -582,8 +587,53 @@ func process_raycast(hit_collider: Object, hit_normal: Vector3, hit_pos: Vector3
 			_build_preview.hide_preview()
 
 
+## Cabe la pieza donde se apunta, mirado cada 0,15 s.
+func _check_naval_space() -> bool:
+	_naval_check_left -= get_process_delta_time()
+	if _naval_check_left <= 0.0:
+		_naval_check_left = 0.15
+		_naval_space = naval_has_space(get_naval_plan(), _target_grid)
+	return _naval_space
+
+
+## Con una pieza naval en el martillo, apunta al extremo abierto de otra que está en obra ([site], por el
+## rayo): se engancha ahí como en un casco en pie, y así se deja puesto un barco entero antes de levantarlo.
+## false si no se apunta a un extremo de su ancho, o si no cabe: el martillo es entonces para la obra.
+func aim_site(site: BlueprintSite, origin: Vector3, direction: Vector3, max_distance: float) -> bool:
+	if not build_mode or not is_naval_mode() or current_action_mode != ActionMode.BUILD or site is RepairSite:
+		return false
+	var hit := site.aimed_cell(origin, direction, max_distance)
+	if hit.is_empty() or not is_equal_approx((hit["grid"] as GridBase).cell_size, cell_size):
+		return false
+	var grid: GridBase = hit["grid"]
+	_cube_merge_plan = {}
+	_hit_grid_for_alignment = null
+	_target_grid = grid
+	_target_grid_pos = hit["cell"] + hit["face"]
+	_target_basis = grid.get_basis_world()
+	_target_world_pos = grid.grid_to_world(_target_grid_pos)
+	if not _align_naval_target(grid, hit["cell"], hit["face"]) or not _check_naval_space():
+		return false
+	_is_aiming_at_block = true
+	_has_prop_target = false
+	_has_target = true
+	_can_place = true
+	_can_afford = true
+	_joins_site = true
+	_cached_grid_for_placement = grid
+	if _build_preview:
+		_build_preview.hide_highlight()
+		_build_preview.update_preview(_target_world_pos, _target_basis, true, {})
+	return true
+
+
+func joins_site() -> bool:
+	return _joins_site
+
+
 func clear_target() -> void:
 	_has_target = false
+	_joins_site = false
 	_cube_merge_plan = {}
 	_can_place = false
 	_can_afford = false
@@ -636,8 +686,10 @@ func _process_aim_at_block(hit_collider: Object, hit_normal: Vector3, hit_pos: V
 
 
 ## La esquina del módulo queda fuera de la cara apuntada también al construir hacia -X/-Y/-Z.
-## En un extremo de casco del mismo ancho se reconoce el suelo y se alinean fondo y costados.
-func _align_naval_target(hit_grid: GridBase, hit_cell: Vector3i, face: Vector3i) -> void:
+## En un extremo de casco del mismo ancho, en pie o en obra, se reconoce el suelo y se alinean fondo y
+## costados. Devuelve si es un extremo así y además abierto (por la popa plana no sigue el casco).
+func _align_naval_target(hit_grid: GridBase, hit_cell: Vector3i, face: Vector3i) -> bool:
+	var open_end := false
 	var size := NavalPiece.rotated_size(naval_size, current_rotation_basis)
 	var offset := Vector3i.ZERO
 	for axis in 3:
@@ -649,17 +701,26 @@ func _align_naval_target(hit_grid: GridBase, hit_cell: Vector3i, face: Vector3i)
 		and current_rotation_basis.y.is_equal_approx(Vector3.UP):
 		var low := Vector3i(2147483647, 2147483647, 2147483647)
 		var high := -low
-		for cell: Vector3i in hit_grid.get_all_blocks():
-			if cell[length_axis] != hit_cell[length_axis]:
-				continue
-			low = low.min(cell)
-			high = high.max(cell)
+		var tables: Array[Dictionary] = BlueprintSite.cells_on(hit_grid)
+		tables.append(hit_grid.get_all_blocks())
+		for cells in tables:
+			for cell: Vector3i in cells:
+				if cell[length_axis] != hit_cell[length_axis]:
+					continue
+				low = low.min(cell)
+				high = high.max(cell)
 		if high[width_axis] - low[width_axis] + 1 == size[width_axis]:
 			offset[width_axis] = low[width_axis] - _target_grid_pos[width_axis]
 			offset.y = low.y - _target_grid_pos.y
+			var middle := hit_cell
+			middle[width_axis] = (low[width_axis] + high[width_axis]) / 2
+			middle.y = high.y
+			open_end = not tables.any(func(cells: Dictionary) -> bool: return cells.has(middle))
 	_target_grid_pos += offset
 	_target_world_pos += _target_basis * (Vector3(offset) * cell_size)
 	_can_place = true
+	return open_end
+
 
 ## Cara del bloque impactado, en coordenadas de grid, a partir de la normal del hit.
 func _compute_grid_face(hit_collider: Node3D, hit_grid: GridBase, hit_normal: Vector3) -> Vector3i:
@@ -965,7 +1026,8 @@ func _place_cube_part(reference: GridBase, position: Vector3i, plan: Dictionary)
 	return true
 
 
-## Comprueba todo el volumen construido, incluidas otras grids y tamaños de celda. Solo la
+## Comprueba todo el volumen construido, incluidas otras grids y tamaños de celda, y lo que falta por poner
+## en las obras. Solo la
 ## madera ocupa espacio: el interior del módulo admite cubiertas, cofres y construcciones.
 func naval_has_space(plan: Dictionary, grid: GridBase) -> bool:
 	if plan.is_empty():
@@ -990,14 +1052,13 @@ func naval_has_space(plan: Dictionary, grid: GridBase) -> bool:
 		if not (to_other * plan_bounds).intersects(_naval_bounds(other)):
 			continue
 		for cell: Vector3i in plan:
-			var box: AABB = to_other * AABB(Vector3(cell) * cell_size, Vector3.ONE * cell_size)
-			var low := Vector3i(((box.position + Vector3.ONE * 0.001) / other.cell_size).floor())
-			var high := Vector3i(((box.end - Vector3.ONE * 0.001) / other.cell_size).floor())
-			for x in range(low.x, high.x + 1):
-				for y in range(low.y, high.y + 1):
-					for z in range(low.z, high.z + 1):
-						if other.has_block(Vector3i(x, y, z)):
-							return false
+			if GridBase.any_cell_in(to_other * AABB(Vector3(cell) * cell_size, Vector3.ONE * cell_size),
+					other.cell_size, other.has_block):
+				return false
+	for node in get_tree().get_nodes_in_group(BlueprintSite.GROUP):
+		var site := node as BlueprintSite
+		if site != null and not site.is_queued_for_deletion() and site.crosses(plan, cell_size, transform_world, plan_bounds):
+			return false
 	return true
 
 
@@ -1014,18 +1075,17 @@ func _naval_bounds(grid: GridBase) -> AABB:
 	return cached[1]
 
 
+## Coloca la pieza naval: queda una obra (PieceSite) en la grid apuntada o en una nueva, o, construyendo
+## gratis, la pieza ya hecha.
 func _try_place_naval() -> bool:
 	if not _has_target or not _can_place or not current_planet:
 		return false
-	# Revalidación completa al confirmar: ni el fantasma ni la cuenta del frame anterior pagan.
+	# Revalidación completa al confirmar: el fantasma se mira cada 0,15 s.
 	var grid := _target_grid
 	var plan := get_naval_plan()
 	if not naval_has_space(plan, grid):
 		return false
 	var mat := get_current_material()
-	var cost := mat.get_cost_for_size(cell_size) * plan.size()
-	if _inventory and not free_build and _inventory.get_item_count(mat.item) < cost:
-		return false
 	var created := grid == null
 	if not grid:
 		if _hit_grid_for_alignment:
@@ -1034,9 +1094,12 @@ func _try_place_naval() -> bool:
 			grid = GridManager.create_grid_exact(current_planet, _target_world_pos, _target_basis, cell_size)
 			# Sin grid previa el plan está en coordenadas locales al fantasma.
 			_target_grid_pos = Vector3i.ZERO
-	if _inventory and not free_build:
-		_inventory.remove_item(mat.item, cost)
-		Progression.reward(_player, &"build", float(cost))
+	if not builds_free():
+		PieceSite.lay(NavalPiece.blueprint(plan, cell_size, mat.material_id), grid, tr(NavalPiece.NAME_KEYS[naval_kind]))
+		_naval_check_left = 0.0
+		clear_target()
+		site_placed.emit()
+		return true
 	grid.mesh_materials[mat.material_id] = mat.surface_material
 	grid.begin_bulk_edit()
 	var placed: Array[Vector3i] = []
@@ -1049,8 +1112,6 @@ func _try_place_naval() -> bool:
 			for previous in placed:
 				grid.remove_block(previous)
 			grid.end_bulk_edit()
-			if _inventory and not free_build:
-				_inventory.add_item(mat.item, cost)
 			if created:
 				GridManager.remove_grid(grid.grid_id)
 			return false
@@ -1114,16 +1175,8 @@ func try_place_prop() -> bool:
 		if not hung and not free_build:
 			BuildCost.give(cost, _inventory, _player, _player_down())
 		return hung
-	if is_sail_mode():
-		var state := get_prop_state()
-		var cost := SailDesign.cost(sail_design)
-		if not free_build and not BuildCost.pay(cost, _inventory):
-			return false
-		var installed := _target_prop_grid.place_prop(_target_prop_cell, _target_prop_face,
-			SailDesign.ITEM, _target_prop_local, state)
-		if not installed and not free_build:
-			BuildCost.give(cost, _inventory, _player, _player_down())
-		return installed
+	if is_sail_mode() and not builds_free():
+		return _lay_sail()
 
 	if _inventory and not free_build and _inventory.remove_item(selected_placeable, 1) < 1:
 		var consumed_equipped: bool = _equipped_matches_placeable() \
@@ -1136,6 +1189,22 @@ func try_place_prop() -> bool:
 	if not placed and _inventory and not free_build:
 		_inventory.add_item(selected_placeable, 1)
 	return placed
+
+
+## Deja la obra de la vela (PieceSite) en la cubierta apuntada, si no hay ya otra puesta o por poner.
+func _lay_sail() -> bool:
+	var grid := _target_prop_grid
+	if _target_prop_face != Vector3i.UP or not grid.has_block(_target_prop_cell) \
+			or grid.has_prop(_target_prop_cell, _target_prop_face) \
+			or PieceSite.plans_prop(get_tree(), grid, _target_prop_cell, _target_prop_face):
+		return false
+	var box := _target_prop_local * SailDesign.bounds(sail_design)
+	var prop := GridBlueprint.pack_prop(SailDesign.ITEM, _target_prop_cell, _target_prop_face, _target_prop_local,
+		get_prop_state())
+	PieceSite.lay(GridBlueprint.single(grid.cell_size, {}, [prop], box.position, box.end), grid, tr("ITEM_HIDE_SAIL"))
+	clear_target()
+	site_placed.emit()
+	return true
 
 
 ## Lo que colgará una escala con el marco [xform] (el del colocable, en mundo): hasta el suelo o
@@ -1187,18 +1256,10 @@ func _refund_block(block_data: Dictionary, block_cell_size: float) -> void:
 	if mat_id == "":
 		return
 
-	var build_mat := _find_build_material(mat_id)
-	if not build_mat or not build_mat.item:
-		return
-
 	# Lo que se recupera va con la vida que le quedaba al bloque. Con devolución íntegra, romper y
 	# recolocar era una reparación gratis e instantánea, y encima un bloque a punto de caerse
 	# rendía tanto material como uno intacto. Uno sano (hp = 1) devuelve todo, como siempre.
-	var cost := build_mat.get_cost_for_size(block_cell_size)
-	var hp: float = block_data.get("hp", 1.0)
-	var refund := mini(cost, ceili(cost * clampf(hp, 0.0, 1.0)))
-	if refund > 0:
-		_give(build_mat.item, refund)
+	BuildCost.give(BuildCost.of_block(block_data, block_cell_size, true), _inventory, _player, _player_down())
 
 
 ## Al inventario; lo que no quepa cae al suelo delante del jugador, en vez de perderse.
@@ -1213,7 +1274,7 @@ func _player_down() -> Vector3:
 
 ## Desmonta la construcción entera de [grid_id] (su grupo de grids) como si se quitara bloque a
 ## bloque: devuelve a cada uno lo que le queda de vida y los colocables enteros (con
-## construir gratis, nada). Una reparación suya en marcha se va con ella y devuelve lo aportado.
+## construir gratis, nada). Una reparación o una pieza suya en marcha se va con ella y devuelve lo aportado.
 ## Devuelve lo devuelto.
 func dismantle_group(grid_id: String) -> Dictionary:
 	var group := GridManager.get_grid_group(grid_id)
@@ -1221,7 +1282,7 @@ func dismantle_group(grid_id: String) -> Dictionary:
 		return {}
 	var refund := {} if free_build else BuildCost.of_grids(group, true)
 	for site: BlueprintSite in RepairSite.sites_on(get_tree(), group):
-		if site is RepairSite:
+		if site is AttachedSite:
 			var deposited := site.take_deposited()
 			for id: StringName in deposited:
 				BuildCost.add(refund, id, int(deposited[id]))

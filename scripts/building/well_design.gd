@@ -67,15 +67,7 @@ static func blueprint(design: Dictionary, cell: float) -> Dictionary:
 					continue
 				blocks["%d,%d,%d" % [x, y, z]] = {"block_id": BlockDatabase.BLOCK_CUBE_ID, "rotation_basis": rotation,
 					"material_id": MATERIAL, "mirrored": false, "mirror_axis": -1}
-	return {
-		"version": GridBlueprint.FORMAT_VERSION,
-		"dynamic": false,
-		"bounds_min": [0.0, 0.0, 0.0],
-		"bounds_max": [size.x * cell, size.y * cell, size.z * cell],
-		"block_count": blocks.size(),
-		"prop_count": 0,
-		"grids": [{"cell_size": cell, "blocks": blocks, "props": [], "materials": {}}],
-	}
+	return GridBlueprint.single(cell, blocks, [], Vector3.ZERO, Vector3(size) * cell)
 
 
 ## Lo que cuesta levantar el brocal (id de objeto → cantidad).

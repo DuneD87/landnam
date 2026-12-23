@@ -98,20 +98,26 @@ static func of_grids(grids: Array, by_health: bool = false) -> Dictionary:
 	for grid: GridBase in grids:
 		var blocks := grid.get_all_blocks()
 		for grid_pos: Vector3i in blocks:
-			var info: Dictionary = blocks[grid_pos]
-			var mat := BlockDatabase.get_material_by_id(info.get("material_id", ""))
-			if mat == null or mat.item == null:
-				continue
-			var amount := mat.get_cost_for_size(grid.cell_size)
-			if by_health:
-				amount = mini(amount, ceili(amount * clampf(info.get("hp", 1.0), 0.0, 1.0)))
-			add(cost, mat.item.id, amount)
+			var price := of_block(blocks[grid_pos], grid.cell_size, by_health)
+			for id: StringName in price:
+				add(cost, id, int(price[id]))
 		var props := grid.get_all_props()
 		for key: String in props:
 			var price := prop_cost(props[key])
 			for id: StringName in price:
 				add(cost, id, int(price[id]))
 	return cost
+
+
+## Lo que vale un bloque puesto en una grid de [cell_size] (como en of_grids).
+static func of_block(info: Dictionary, cell_size: float, by_health: bool = false) -> Dictionary:
+	var mat := BlockDatabase.get_material_by_id(str(info.get("material_id", "")))
+	if mat == null or mat.item == null:
+		return {}
+	var amount := mat.get_cost_for_size(cell_size)
+	if by_health:
+		amount = mini(amount, ceili(amount * clampf(float(info.get("hp", 1.0)), 0.0, 1.0)))
+	return {mat.item.id: amount}
 
 
 ## Lo que falta en [inventory] para pagar [cost] (id → cuánto falta); vacío si alcanza.

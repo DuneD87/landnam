@@ -118,17 +118,7 @@ static func _capture_grid(grid: GridBase, cell_offset: Vector3i, offset_m: Vecto
 	var blocks_data: Dictionary = {}
 	var all_blocks := grid.get_all_blocks()
 	for grid_pos: Vector3i in all_blocks:
-		var info: Dictionary = all_blocks[grid_pos]
-		var local := grid_pos - cell_offset
-		blocks_data["%d,%d,%d" % [local.x, local.y, local.z]] = {
-			"block_id": info["block_id"],
-			"rotation_basis": GridBase._basis_to_array(info.get("rotation_basis", Basis.IDENTITY)),
-			"material_id": info.get("material_id", ""),
-			"mirrored": info.get("mirrored", false),
-			"mirror_axis": info.get("mirror_axis", -1),
-		}
-		if info.has("naval_shape"):
-			blocks_data["%d,%d,%d" % [local.x, local.y, local.z]]["naval_shape"] = info["naval_shape"]
+		blocks_data[cell_key(grid_pos - cell_offset)] = pack_block(all_blocks[grid_pos])
 
 	var props_data: Array = []
 	var all_props := grid.get_all_props()
@@ -136,13 +126,8 @@ static func _capture_grid(grid: GridBase, cell_offset: Vector3i, offset_m: Vecto
 		var info: Dictionary = all_props[key]
 		var local_xform: Transform3D = info["local_transform"]
 		local_xform.origin -= offset_m
-		props_data.append({
-			"item_id": str(info["item_id"]),
-			"cell": GridBase._vec3i_to_array(info["cell"] - cell_offset),
-			"face": GridBase._vec3i_to_array(info["face"]),
-			"local_transform": GridBase._transform_to_array(local_xform),
-			"state": info.get("state", {}).duplicate(true),
-		})
+		props_data.append(pack_prop(info["item_id"], info["cell"] - cell_offset, info["face"], local_xform,
+			info.get("state", {})))
 
 	var materials_data: Dictionary = {}
 	for mat_id: String in grid.mesh_materials:
@@ -155,6 +140,51 @@ static func _capture_grid(grid: GridBase, cell_offset: Vector3i, offset_m: Vecto
 		"blocks": blocks_data,
 		"props": props_data,
 		"materials": materials_data,
+	}
+
+
+## Un blueprint de una sola grid, hecho y no capturado (una casa, un pozo, una muralla, una pieza naval):
+## sus bloques (cell_key → pack_block) y colocables (pack_prop), y su caja en metros.
+static func single(cell_size: float, blocks: Dictionary, props: Array, low: Vector3, high: Vector3) -> Dictionary:
+	return {
+		"version": FORMAT_VERSION,
+		"dynamic": false,
+		"bounds_min": GridBase._vec3_to_array(low),
+		"bounds_max": GridBase._vec3_to_array(high),
+		"block_count": blocks.size(),
+		"prop_count": props.size(),
+		"grids": [{"cell_size": cell_size, "blocks": blocks, "props": props, "materials": {}}],
+	}
+
+
+## La clave de una celda en el blueprint (parse_cell la lee).
+static func cell_key(cell: Vector3i) -> String:
+	return "%d,%d,%d" % [cell.x, cell.y, cell.z]
+
+
+## Un bloque (en el formato de las grids) como va en el blueprint; block_info lo lee.
+static func pack_block(info: Dictionary) -> Dictionary:
+	var out := {
+		"block_id": info["block_id"],
+		"rotation_basis": GridBase._basis_to_array(info.get("rotation_basis", Basis.IDENTITY)),
+		"material_id": info.get("material_id", ""),
+		"mirrored": info.get("mirrored", false),
+		"mirror_axis": info.get("mirror_axis", -1),
+	}
+	if info.has("naval_shape"):
+		out["naval_shape"] = info["naval_shape"]
+	return out
+
+
+## Un colocable como va en el blueprint; place_prop lo lee.
+static func pack_prop(item_id: StringName, cell: Vector3i, face: Vector3i, local_transform: Transform3D,
+	state: Dictionary) -> Dictionary:
+	return {
+		"item_id": str(item_id),
+		"cell": GridBase._vec3i_to_array(cell),
+		"face": GridBase._vec3i_to_array(face),
+		"local_transform": GridBase._transform_to_array(local_transform),
+		"state": state.duplicate(true),
 	}
 
 
