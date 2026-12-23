@@ -133,8 +133,8 @@ var _path_index := 0
 var _path_dest := Vector3.INF
 var _path_target := 0
 var _path_failed := false
-## Reparte las búsquedas de trabajo entre fotogramas si varios colonos llegan a la vez.
-static var _work_search_frame := -1
+## Reparte las búsquedas entre pasos si varios colonos, o varios del grupo, las piden a la vez: una por paso.
+static var _search_frame := -1
 var _steer_best := INF
 var _steer_left := REPATH
 var _path_tries := 0
@@ -473,21 +473,32 @@ func steer(dest: Vector3, reach: float, delta: float, moving := false,
 			if (target != null and distance <= reach) or _blocked_ahead(aim, distance, up):
 				_steer_left = 0.0
 	if _steer_left <= 0.0 and _path_tries < PATH_TRIES:
-		if working:
-			var frame := Engine.get_physics_frames()
-			if frame == _work_search_frame:
+		var known := _known_way(dest, up) if not working else PackedVector3Array()
+		if not known.is_empty():
+			_steer_left = REPATH * 2.0
+			_steer_best = INF
+			_search_cool = REPATH
+			_path = known
+			_path_index = 0
+		elif (working or _takes_turns()) and Engine.get_physics_frames() == _search_frame:
+			# Otro ya busca en este paso: le toca en el siguiente. Un colono espera quieto; quien va detrás
+			# del jugador sigue como iba.
+			if working:
 				return Vector3.ZERO
-			_work_search_frame = frame
-		_path_tries += 1
-		_steer_left = REPATH * 2.0
-		_steer_best = INF
-		_search_cool = REPATH
-		var found := GroundPath.find(self, global_position, dest, up, reach, target, work_trip)
-		_path = PackedVector3Array()
-		for point in found:
-			_path.append(to_local * point)
-		_path_index = 1 if _path.size() > 1 else 0
-		_path_failed = working and found.is_empty()
+			_look_left = 0.0
+		else:
+			if working or _takes_turns():
+				_search_frame = Engine.get_physics_frames()
+			_path_tries += 1
+			_steer_left = REPATH * 2.0
+			_steer_best = INF
+			_search_cool = REPATH
+			var found := GroundPath.find(self, global_position, dest, up, reach, target, work_trip)
+			_path = PackedVector3Array()
+			for point in found:
+				_path.append(to_local * point)
+			_path_index = 1 if _path.size() > 1 else 0
+			_path_failed = working and found.is_empty()
 	if _path_failed and working:
 		return Vector3.ZERO
 	if not _path.is_empty():
@@ -681,6 +692,16 @@ func _swim_changed(_on: bool) -> void:
 ## steer va por un camino; [point] (mundo) es el siguiente punto.
 func _steer_path(_point: Vector3) -> void:
 	pass
+
+
+## Un camino ya sabido hacia [dest] (puntos, marco del terreno), sin buscarlo; vacío si no lo hay.
+func _known_way(_dest: Vector3, _up: Vector3) -> PackedVector3Array:
+	return PackedVector3Array()
+
+
+## Si sus búsquedas de camino esperan turno (_search_frame).
+func _takes_turns() -> bool:
+	return false
 
 
 ## Por qué ángulo de _teleport_angles empieza a probar (_teleport).

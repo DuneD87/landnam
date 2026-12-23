@@ -36,6 +36,13 @@ const GAP := 1.7
 const CRUMB := 0.5
 const CRUMBS := 48
 const TRAIL_BREAK := 20.0
+## El rastro como camino (way_behind): se entra en él a menos de TRAIL_JOIN m, y no vale si sube más de
+## TRAIL_RISE m en TRAIL_RISE_SPAN puntos (1,5 m de rastro): por ahí se trepa, no se anda.
+const TRAIL_JOIN := 12.0
+const TRAIL_RISE := 1.2
+const TRAIL_RISE_SPAN := 3
+## Dos puntos seguidos a más de esto (m): el jugador no anduvo de uno a otro.
+const TRAIL_GAP := 2.0
 ## Hacia dónde va el jugador: de donde estaba HEADING_BACK m atrás a donde está.
 const HEADING_BACK := 1.5
 ## Sueltos: cada uno se para LOOSE_STEP m más lejos que el anterior.
@@ -294,6 +301,26 @@ func _trail_point(behind: float) -> Vector3:
 	var up := last.normalized()
 	var back := -(_heading.slide(up))
 	return last + (back.normalized() * left if back.length() > 0.01 else Vector3.ZERO)
+
+
+## Por dónde ha pasado el jugador desde donde lo alcanza un cuerpo que está en [feet] (mundo) hasta donde está
+## (marco del terreno): de los puntos del rastro a los que [reaches] (Callable: punto en mundo -> bool) dice
+## que se llega derecho, desde el más cercano al jugador. Vacío si a ninguno, si se llega derecho hasta el
+## jugador (el rastro no aporta nada) o si por el medio trepó, o apareció en otro sitio.
+func way_behind(feet: Vector3, reaches: Callable) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	var to_world := _terrain.global_transform
+	for i in range(_trail.size() - 1, -1, -1):
+		# Lo que sube en los últimos TRAIL_RISE_SPAN puntos hacia el jugador.
+		var ahead := mini(i + TRAIL_RISE_SPAN, _trail.size() - 1)
+		if (_trail[ahead] - _trail[i]).dot(_trail[i].normalized()) > TRAIL_RISE:
+			return out
+		if i + 1 < _trail.size() and _trail[i].distance_to(_trail[i + 1]) > TRAIL_GAP:
+			return out
+		var at := to_world * _trail[i]
+		if at.distance_to(feet) <= TRAIL_JOIN and reaches.call(at):
+			return _trail.slice(i) if i < _trail.size() - 2 else out
+	return out
 
 
 ## Donde está el jugador (marco del terreno): _here, o la última miga si aún no se ha tomado.

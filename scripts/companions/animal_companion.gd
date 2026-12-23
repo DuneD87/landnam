@@ -23,6 +23,8 @@ enum Task {NONE, HUNT, FETCH, GUARD}
 enum Answer {GOES, REFUSES, CANNOT}
 
 const GROUP := &"animal_companion"
+## Lo que ocupa alrededor de los pies (m), para saber si asoma en cámara.
+const VIEW_RADIUS := 1.5
 ## A más de esto (m) del jugador no se mueve ni cae (por allí no hay colisión de terreno); siguiendo, a
 ## más de TELEPORT aparece junto a él.
 const FREEZE := 120.0
@@ -130,6 +132,9 @@ var _sniff_left := 0.0
 ## La capa de las orejas (otro AnimationPlayer sobre el mismo esqueleto, o null) y lo que falta para
 ## alzarlas.
 var _ears: AnimationPlayer
+## Lo que falta por animar (s) y los fotogramas que lleva (_process).
+var _anim_accum := 0.0
+var _anim_frame := randi() % AnimationLod.HIDDEN_STRIDE
 var _ear_left := 0.0
 ## Su voz (la última que suena: la sigue mientras dura), lo que falta para volver a gemir y el
 ## jadeo: lo que lleva corriendo y lo que le queda jadeando.
@@ -206,14 +211,15 @@ func setup(p: AnimalCompanionProfile, terrain: Node3D, player: Node3D) -> void:
 		_model.add_child(_anim_player)
 	if p.animations != null and not _anim_player.has_animation_library(&""):
 		_anim_player.add_animation_library(&"", p.animations)
-	_anim_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
+	# A mano (_process): fuera de cámara se anima uno de cada pocos fotogramas.
+	_anim_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	if p.clip_ears != &"" and _anim_player.has_animation(p.clip_ears):
 		_ears = AnimationPlayer.new()
 		_ears.name = "Ears"
 		_anim_player.get_parent().add_child(_ears)
 		_ears.root_node = _anim_player.root_node
 		_ears.add_animation_library(&"", p.animations)
-		_ears.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
+		_ears.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 		_ears.animation_finished.connect(func(_clip: StringName) -> void: _ears.play(profile.clip_ears, 0.3))
 	var skeletons := _model.find_children("*", "Skeleton3D", true, false)
 	_skeleton = skeletons[0] as Skeleton3D if not skeletons.is_empty() else null
@@ -371,6 +377,27 @@ func save_data() -> Dictionary:
 
 
 # --- El paso --------------------------------------------------------------------------------------
+
+## Lo anima: cada fotograma en cámara (o mordiendo, o con algo en la boca, que se coloca con sus huesos) y
+## uno de cada pocos fuera de ella, como los compañeros (HumanDetail).
+func _process(delta: float) -> void:
+	_anim_accum += delta
+	_anim_frame += 1
+	var stride := 1
+	if _attack_left <= 0.0 and _carry == null:
+		stride = AnimationLod.stride_for(self, VIEW_RADIUS, AnimationLod.CREATURE_STRIDES)
+		if stride == AnimationLod.HIDDEN_STRIDE and _player != null and is_instance_valid(_player) \
+				and global_position.distance_to(_player.global_position) < Villager.SHADOW_REACH:
+			# De cerca su sombra puede asomar.
+			stride = HumanDetail.NEAR_HIDDEN_STRIDE
+	if _anim_frame % stride != 0:
+		return
+	_anim_player.advance(_anim_accum)
+	# Las orejas, encima de lo que ponga el cuerpo.
+	if _ears != null:
+		_ears.advance(_anim_accum)
+	_anim_accum = 0.0
+
 
 func _physics_process(delta: float) -> void:
 	var start := Time.get_ticks_usec()
@@ -1109,6 +1136,7 @@ func _play(anim: StringName, blend := BLEND, again := false, then := &"") -> voi
 	if anim == &"" or (_anim == anim and not again):
 		return
 	_anim = anim
+	_anim_accum = 0.0
 	_anim_player.speed_scale = 1.0
 	_anim_player.clear_queue()
 	var intro: StringName = profile.clip_intros.get(anim, &"")

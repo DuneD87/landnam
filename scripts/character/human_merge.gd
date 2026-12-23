@@ -166,14 +166,17 @@ static func gather(model: Node3D) -> Dictionary:
 ## In a thread: {near: ArrayMesh, skin: Skin, far: ArrayMesh, far_materials: the source material of
 ## each of its surfaces, image: the bone matrices}. {} if nothing came out.
 static func build(job: Dictionary) -> Dictionary:
-	CrowdClips.ensure()
+	# Just the merged mesh (a companion, whose crowd body would lack what it carries).
+	var near_only: bool = job.get("near_only", false)
+	if not near_only:
+		CrowdClips.ensure()
 	var bones: PackedStringArray = job.bones
 	var parents: PackedInt32Array = job.parents
 	var rests: Array = job.rests
 	var offsets: Dictionary = job.offsets
 	var to_model: Transform3D = job.to_model
 	var count := bones.size()
-	var crowd_bones := CrowdClips.bones()
+	var crowd_bones := CrowdClips.bones() if not near_only else PackedStringArray()
 	# The human's own rest pose, and the crowd's bone each of its bones follows (itself, or the
 	# nearest one above it that the clips move).
 	var ref: Array[Transform3D] = []
@@ -230,13 +233,17 @@ static func build(job: Dictionary) -> Dictionary:
 			var lods := _lods(arrays, carried)
 			if not far_only:
 				_append(_group(near, material), arrays, _indices(arrays, lods, NEAR_ERROR), unified, [], Transform3D.IDENTITY)
+			if near_only:
+				continue
 			_append(_group(far, material), arrays, _indices(arrays, lods, FAR_ERROR), crowd, at_rest, to_model)
 			_append(_group(distant, material), arrays, _indices(arrays, lods, DISTANT_ERROR), crowd, at_rest, to_model)
-	if far.is_empty():
+	if far.is_empty() and near.is_empty():
 		return {}
 	var skin := Skin.new()
 	for i in bind_names.size():
 		skin.add_named_bind(bind_names[i], bind_poses[i])
+	if near_only:
+		return {near = _mesh(near.values(), false), skin = skin}
 	var far_materials := _materials(far.values())
 	var distant_materials := _materials(distant.values())
 	# The crowd's shaders, here: compiling one on the main thread (crowd()) was a 300 ms frame.

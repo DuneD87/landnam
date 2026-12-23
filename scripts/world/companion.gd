@@ -180,6 +180,10 @@ const RETREAT_TIME := 12.0
 ## Mandado a su base desde lejos (homing): va derecho a ella, trotando, hasta quedar a HOME_NEAR m; fuera
 ## de la vista del jugador (FREEZE) llega cuando habría llegado andando.
 const HOME_NEAR := 12.0
+## Ir por donde pasó el jugador (_known_way): si por ahí no avanza, busca otro camino durante TRAIL_REST s;
+## y solo hacia un sitio a menos de TRAIL_NEAR m del jugador (él o su hueco en la formación).
+const TRAIL_REST := 8.0
+const TRAIL_NEAR := 12.0
 ## Llamado por la campana (muster): lo que espera allí (s) y lo que se le da de más para llegar (s).
 const MUSTER_STAY := 90.0
 ## Lo que se queda sentado en el banco de la iglesia (s), y a cuánto (m) del asiento deja de andar y se
@@ -343,6 +347,8 @@ var _down_for := 0.0
 var _home := Vector3.ZERO
 var _model: Node3D
 var _rig: CharacterAppearanceRig
+## Lo que se anima y cómo se dibuja según dónde lo ve la cámara.
+var detail: HumanDetail
 var _anim_player: AnimationPlayer
 var _anim := &""
 ## 0 anda, 1 trota, 2 corre.
@@ -456,6 +462,9 @@ var gear: CompanionGear
 ## escolta al poblado vecino. Es el "id" de quien lo pidió (el encargo es suyo), o "". No ocupa sitio en el
 ## grupo, no se le manda trabajar ni quedarse en la base: solo seguir o esperar.
 var ward := ""
+## Si el camino que lleva es el rastro del jugador, y hasta cuándo no vale (Time.get_ticks_msec).
+var _on_trail := false
+var _trail_rest := 0
 ## Brazos por código sobre su animación, como los del jugador (CombatPose, combat_pose()): el arco
 ## (BowAnimRig: el arco en el puño, la cuerda en los dedos y la flecha, sobre bow_draw y bow_recoil) y la
 ## caña del pescador (FishingPose, que lleva SettlerFish). Se crea la primera vez que hace falta.
@@ -525,7 +534,7 @@ func setup(who: Dictionary, v: int, v_name: String, trust: SettlementRelations, 
 	_model.transform = Transform3D.IDENTITY
 	add_child(_model)
 	_anim_player = _model.get_node("AnimationPlayer") as AnimationPlayer
-	_anim_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
+	detail = HumanDetail.new(self, _model)
 	# Los golpes, el respingo y la caída, los del jugador.
 	if not _anim_player.has_animation_library(&"combat") and ResourceLoader.exists(PlayerCombat.COMBAT_LIBRARY):
 		_anim_player.add_animation_library(&"combat", load(PlayerCombat.COMBAT_LIBRARY))
@@ -539,6 +548,7 @@ func setup(who: Dictionary, v: int, v_name: String, trust: SettlementRelations, 
 		_tool.visible = false
 	_rng.seed = hash([who.get("look", 0), "companion"])
 	gear = CompanionGear.new(self, _model, who.get("outfit", []))
+	gear.before_change = detail.undo_merge
 	gear.guard.blocked.connect(_on_guard_blocked)
 	gear.guard.broken.connect(_on_guard_broken)
 	health = HealthComponent.new()
@@ -593,7 +603,6 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	set_process(_seated)
 	_forward = _tangent(global_basis.z)
 	if _forward == Vector3.ZERO:
 		_forward = _tangent(Vector3.FORWARD)
@@ -605,6 +614,8 @@ func _exit_tree() -> void:
 	# cargar otra partida o retirar el planeta (no solo al morir o cambiar de oficio).
 	if work != null:
 		work.stop()
+	if detail != null:
+		detail.leave_tree()
 
 
 ## Se queda donde está hasta que se le diga que siga.
@@ -1338,10 +1349,6 @@ func _drop_route() -> void:
 
 func _physics_process(delta: float) -> void:
 	var start := Time.get_ticks_usec()
-	# Como los aldeanos, fuera del encuadre se ahorra el vaivén del pelo y la ropa.
-	# El margen incluye la cabeza y la capa. La pose y el equipo siguen al mismo ritmo.
-	if is_instance_valid(_rig):
-		_rig.swings_enabled = AnimationLod.in_view(self, 2.5)
 	_step(delta)
 	DebugStats.report_cost(&"companeros", Time.get_ticks_usec() - start)
 
@@ -1748,6 +1755,7 @@ func _play(anim: StringName, blend := Villager.BLEND, again := false) -> void:
 	if _anim == anim and not again:
 		return
 	_anim = anim
+	detail.restart()
 	_anim_player.speed_scale = 1.0
 	_anim_player.play(anim, blend)
 	if again:
@@ -2904,6 +2912,8 @@ func _die(killer: NPCController, crushed := false, taken := false) -> void:
 		_tool.visible = false
 	_gone_left = GONE_TIME
 	collision_layer = 0
+	# Sus restos los llevan otros (NpcDevouring), con sus mallas y su esqueleto.
+	detail.release()
 	_play(ANIM_DOWN, 0.1)
 	var who := String(resident.get("name", ""))
 	var content: Array[InventoryItem] = []
@@ -3091,7 +3101,6 @@ func stand_up() -> void:
 	_sit_time = -1.0
 	_shape.disabled = false
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_INHERIT
-	set_process(false)
 	velocity = Vector3.ZERO
 	if b != null and b.is_inside_tree():
 		global_position = b.global_transform * RowingBench.STAND
@@ -3198,8 +3207,7 @@ func _sit(walked: bool) -> void:
 		_play(ANIM_SEATED, 0.0)
 		_sit_time = -1.0
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	set_process(true)
-	_process(0.0)
+	_seat_frame(0.0)
 
 
 ## Dónde quedan las caderas en su marco con su pose y sus proporciones. Las articulaciones las
@@ -3228,9 +3236,22 @@ func _hips_in_body() -> Vector3:
 	return global_transform.affine_inverse() * (skeleton.global_transform * pose.origin)
 
 
+func _process(delta: float) -> void:
+	_seat_frame(delta)
+	var start := Time.get_ticks_usec()
+	detail.advance(delta, _poses_matter())
+	DebugStats.report_cost(&"companeros:anim", Time.get_ticks_usec() - start)
+
+
+## Si algo de lo que hace se mide con sus huesos (el arco, el remo) o le va en ello la pose de cada
+## fotograma (peleando): se anima entero aunque no se vea.
+func _poses_matter() -> bool:
+	return _target != null or _attack_left > 0.0 or _aim > 0.0 or _sit_time >= 0.0 or is_rowing()
+
+
 ## Sentado va pegado a la bancada en cada fotograma (con la pose interpolada del barco: en el paso
 ## de física iría un paso por detrás y resbalaría sobre el asiento al navegar).
-func _process(delta: float) -> void:
+func _seat_frame(delta: float) -> void:
 	if not _seated or not is_instance_valid(bench) or not bench.is_inside_tree():
 		return
 	var frame := bench.get_global_transform_interpolated().orthonormalized()
@@ -3259,6 +3280,43 @@ func _process(delta: float) -> void:
 
 
 # --- Lo suyo de CompanionBody ---------------------------------------------------------------------
+
+## Siguiendo al jugador, si algo le corta el paso va primero por donde pasó él (SettlementCompanions.way_behind).
+## Si por ahí tampoco avanza (steer vuelve a pedir camino antes de acabarlo), lo deja TRAIL_REST s y busca.
+func _known_way(dest: Vector3, up: Vector3) -> PackedVector3Array:
+	if mode != Mode.FOLLOW or _target != null or _swimming or is_kept_aboard():
+		return PackedVector3Array()
+	var now := Time.get_ticks_msec()
+	if _on_trail and not _path.is_empty():
+		_trail_rest = now + int(TRAIL_REST * 1000.0)
+	_on_trail = false
+	var party := _party()
+	if now < _trail_rest or party == null or dest.distance_to(_player.global_position) > TRAIL_NEAR:
+		return PackedVector3Array()
+	var way := party.way_behind(global_position, func(at: Vector3) -> bool: return _walks_straight(at, up))
+	_on_trail = not way.is_empty()
+	return way
+
+
+## Si su cuerpo pasa derecho de donde está a [at] (mundo), por encima de lo que sube de un escalón.
+func _walks_straight(at: Vector3, up: Vector3) -> bool:
+	var probe := CapsuleShape3D.new()
+	probe.radius = GroundPath.RADIUS
+	probe.height = Villager.BODY_HEIGHT - GroundPath.STEP
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = probe
+	query.collision_mask = PhysicsLayers.WORLD
+	query.exclude = [get_rid()]
+	query.transform = Transform3D(Basis(Quaternion(Vector3.UP, up)),
+		global_position + up * (GroundPath.STEP + probe.height * 0.5))
+	query.motion = at - global_position
+	return get_world_3d().direct_space_state.cast_motion(query)[0] >= 1.0
+
+
+## Los del grupo piden camino de uno en uno.
+func _takes_turns() -> bool:
+	return mode == Mode.FOLLOW
+
 
 func _jump_speed() -> float:
 	return JUMP_SPEED

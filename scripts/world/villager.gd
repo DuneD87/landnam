@@ -828,26 +828,9 @@ func _set_shadowless(off: bool) -> void:
 	if _model == null:
 		return
 	if off:
-		for mesh: GeometryInstance3D in _model.find_children("*", "GeometryInstance3D", true, false):
-			if mesh == _merged or mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
-				continue
-			_shadows[mesh] = mesh.cast_shadow
-			if mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
-				mesh.set_meta(&"shadow_hidden", mesh.visible)
-				mesh.visible = false
-			else:
-				mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		HumanDetail.cut_shadows(_model, _merged, _shadows)
 	else:
-		for mesh: Variant in _shadows:
-			if not is_instance_valid(mesh):
-				continue
-			var instance := mesh as GeometryInstance3D
-			if instance.has_meta(&"shadow_hidden"):
-				instance.visible = instance.get_meta(&"shadow_hidden")
-				instance.remove_meta(&"shadow_hidden")
-			else:
-				instance.cast_shadow = _shadows[mesh]
-		_shadows.clear()
+		HumanDetail.restore_shadows(_shadows)
 
 
 func _exit_tree() -> void:

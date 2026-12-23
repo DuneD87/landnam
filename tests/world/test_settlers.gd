@@ -151,6 +151,15 @@ func _run() -> void:
 	if _want("follow_wall"):
 		print("SECTION _check_follow_wall t=%.1f" % (Time.get_ticks_msec() / 1000.0))
 		await _check_follow_wall()
+	if _want("trail"):
+		print("SECTION _check_trail t=%.1f" % (Time.get_ticks_msec() / 1000.0))
+		await _check_trail()
+	if _want("turns"):
+		print("SECTION _check_turns t=%.1f" % (Time.get_ticks_msec() / 1000.0))
+		await _check_turns()
+	if _want("detail"):
+		print("SECTION _check_detail t=%.1f" % (Time.get_ticks_msec() / 1000.0))
+		await _check_detail()
 	if _want("swim"):
 		print("SECTION _check_swim t=%.1f" % (Time.get_ticks_msec() / 1000.0))
 		await _check_swim()
@@ -1471,6 +1480,169 @@ func _check_follow_wall() -> void:
 	wall.queue_free()
 	_companions.formation = SettlementCompanions.Formation.WEDGE
 	await _clear()
+
+
+## Una pared de [size] en [at].
+func _wall(at: Vector3, size: Vector3) -> StaticBody3D:
+	var wall := StaticBody3D.new()
+	wall.collision_layer = PhysicsLayers.WORLD
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	shape.shape = box
+	wall.add_child(shape)
+	_host.add_child(wall)
+	wall.global_position = at
+	return wall
+
+
+## El jugador rodea una pared por un extremo: el que se queda detrás va por donde pasó él, sin buscar camino.
+func _check_trail() -> void:
+	_companions.formation = SettlementCompanions.Formation.LOOSE
+	_player.global_position = Vector3(0.0, 0.05, 2.0)
+	await _wait(0.2)
+	_companions._trail.clear()
+	var wall := _wall(Vector3(0.0, 1.5, 0.0), Vector3(10.0, 3.0, 0.4))
+	var c := _spawn(Vector3(0.0, 0.05, 3.5), Companion.Mode.WAIT)
+	# Hasta pasado el extremo, al otro lado y de vuelta al medio.
+	for spot: Vector3 in [Vector3(6.5, 0.0, 2.0), Vector3(6.5, 0.0, -2.5), Vector3(0.0, 0.0, -2.5)]:
+		for i in 120:
+			var to := (spot - _player.global_position).slide(Vector3.UP)
+			if to.length() < 0.3:
+				break
+			_player.walk = to.limit_length(3.0)
+			await get_tree().physics_frame
+	_player.walk = Vector3.ZERO
+	await _wait(0.2)
+	c.follow()
+	var searches := 0
+	var on_trail := false
+	var last := c.global_position
+	var jump := 0.0
+	for i in 60:
+		var tries := c._path_tries
+		await _wait(0.25)
+		searches += maxi(c._path_tries - tries, 0)
+		on_trail = on_trail or c._on_trail
+		jump = maxf(jump, c.global_position.distance_to(last))
+		last = c.global_position
+		if c.global_position.distance_to(_player.global_position) < 4.0 and c.global_position.z < 0.0:
+			break
+	var d := c.global_position.distance_to(_player.global_position)
+	check(d < 4.5 and c.global_position.z < 0.0, "va hasta el jugador por detrás de la pared (a %.1f m)" % d)
+	check(on_trail and searches == 0, "por su rastro, sin buscar camino (%d búsquedas)" % searches)
+	check(jump < 2.5, "andando (mayor salto %.1f m en 0,25 s)" % jump)
+	# Si trepó por el medio, el rastro no vale.
+	var climbed := PackedVector3Array()
+	for i in 12:
+		climbed.append(_local(Vector3(0.0, 0.5 * clampi(i - 4, 0, 6), -4.0 - 0.5 * mini(i, 4))))
+	_companions._trail = climbed
+	check(_companions.way_behind(Vector3(0.0, 0.05, -3.0), func(at: Vector3) -> bool: return at.y < 0.3).is_empty(),
+		"por donde trepó no se va andando")
+	_companions._trail.clear()
+	wall.queue_free()
+	_companions.formation = SettlementCompanions.Formation.WEDGE
+	await _clear()
+
+
+## Seis a la vez contra una pared, sin rastro que seguir: buscan camino de uno en uno, y todos llegan.
+func _check_turns() -> void:
+	_companions.formation = SettlementCompanions.Formation.LOOSE
+	_player.global_position = Vector3(0.0, 0.05, -9.0)
+	var wall := _wall(Vector3(0.0, 1.5, 0.0), Vector3(12.0, 3.0, 0.4))
+	await _wait(0.2)
+	_companions._trail.clear()
+	var group: Array[TestCompanion] = []
+	for i in SettlementCompanions.MAX:
+		group.append(_spawn(Vector3(-2.5 + i, 0.05, 2.0)))
+	var most := 0
+	var total := 0
+	# Hasta que lleguen todos, como mucho 40 s de juego.
+	for i in ceili(40.0 * Engine.physics_ticks_per_second / Engine.time_scale):
+		var before := group.map(func(c: TestCompanion) -> int: return c._path_tries)
+		await get_tree().physics_frame
+		var now := 0
+		for k in group.size():
+			now += 1 if group[k]._path_tries > int(before[k]) else 0
+		most = maxi(most, now)
+		total += now
+		if group.all(func(c: TestCompanion) -> bool: return c.global_position.z < -1.0):
+			break
+	var near := 0
+	var gaps := PackedStringArray()
+	for c in group:
+		var d := c.global_position.distance_to(_player.global_position)
+		gaps.append("%.1f" % d)
+		near += 1 if c.global_position.z < -1.0 else 0
+	check(total >= 1 and most == 1, "como mucho uno busca camino en cada paso (%d búsquedas, %d a la vez)" % [total, most])
+	check(near == group.size(), "y los seis rodean la pared (a %s m del jugador)" % ", ".join(gaps))
+	wall.queue_free()
+	_companions.formation = SettlementCompanions.Formation.WEDGE
+	await _clear()
+
+
+## Fuera de cámara se anima a saltos, y entero si pelea; lejos, sin sombra y fundido; al cambiarle la ropa
+## vuelve a sus mallas y, muerto, queda como venía.
+func _check_detail() -> void:
+	var camera := Camera3D.new()
+	_host.add_child(camera)
+	camera.current = true
+	_player.global_position = Vector3(0.0, 0.05, 0.0)
+	var c := _spawn(Vector3(0.0, 0.05, -4.0), Companion.Mode.WAIT)
+	await _wait(0.5)
+	camera.look_at_from_position(Vector3(0.0, 1.6, 0.0), Vector3(0.0, 1.6, -10.0))
+	await _frames(2)
+	check(c.detail.stride() == 1, "en cámara, cada fotograma")
+	camera.look_at_from_position(Vector3(0.0, 1.6, 0.0), Vector3(0.0, 1.6, 10.0))
+	await _frames(2)
+	check(c.detail.stride() == HumanDetail.NEAR_HIDDEN_STRIDE, "a la espalda y cerca, uno de cada pocos")
+	var skeleton := c._model.get_node("Armature/Skeleton3D") as Skeleton3D
+	var poses := [0]
+	skeleton.skeleton_updated.connect(func() -> void: poses[0] += 1)
+	await _frames(30)
+	check(poses[0] >= 8 and poses[0] <= 12, "el esqueleto se mueve a ese paso (%d de 30)" % poses[0])
+	c._sit_time = 0.0
+	poses[0] = 0
+	await _frames(30)
+	check(poses[0] >= 28, "y entero si su pose cuenta (%d de 30)" % poses[0])
+	c._sit_time = -1.0
+	# Lejos: sin sombra y, con la malla hecha (sin ventana no se puede leer la suya: una de pega), fundido.
+	camera.look_at_from_position(Vector3(0.0, 1.6, 20.0), Vector3(0.0, 1.6, 40.0))
+	c.detail._look()
+	check(c.detail._shadowless and c.detail.stride() == AnimationLod.HIDDEN_STRIDE, "lejos y sin verse, uno de cada ocho y sin sombra")
+	c.detail.undo_merge()
+	var job := HumanMerge.gather(c._model)
+	check(not job.is_empty(), "sus mallas se pueden fundir")
+	c.detail._merged_for = job.nodes
+	c.detail._merged = MeshInstance3D.new()
+	c.detail._merged.visible = false
+	skeleton.add_child(c.detail._merged)
+	c.detail._light = HumanDetail.Light.READY
+	c.detail._look()
+	var hidden := func() -> bool: return job.nodes.all(func(m: MeshInstance3D) -> bool: return not m.visible)
+	var shown := func() -> bool: return job.nodes.all(func(m: Variant) -> bool: return not is_instance_valid(m) or m.visible)
+	check(c.detail.is_merged() and hidden.call(), "fundido, sus mallas se ocultan")
+	(job.nodes[0] as MeshInstance3D).material_overlay = StandardMaterial3D.new()
+	c.detail._look()
+	check(not c.detail.is_merged() and shown.call(), "con nieve encima, sus mallas")
+	(job.nodes[0] as MeshInstance3D).material_overlay = null
+	c.detail._look()
+	check(c.detail.is_merged(), "y sin ella, fundido otra vez")
+	c.pack.add_item(_item(&"hide_tunic"), 1)
+	check(not c.detail.is_merged() and shown.call(), "al ponerse otra ropa vuelve a sus mallas")
+	camera.look_at_from_position(Vector3(0.0, 1.6, 0.0), Vector3(0.0, 1.6, -10.0))
+	c.detail._look()
+	check(not c.detail._shadowless and c.detail._shadows.is_empty(), "de cerca recupera la sombra")
+	c._die(null, false, true)
+	check(c._anim_player.callback_mode_process == AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
+		and skeleton.modifier_callback_mode_process == Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_IDLE, "muerto se anima solo")
+	camera.queue_free()
+	await _clear()
+
+
+func _frames(count: int) -> void:
+	for i in count:
+		await get_tree().process_frame
 
 
 ## En agua honda nada con la cabeza fuera (quieto, los pies a SWIM_FLOAT_IDLE m; nadando, a

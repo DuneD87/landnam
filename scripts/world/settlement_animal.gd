@@ -38,6 +38,8 @@ const PROBE_DOWN := 4.0
 const REST_PROBE_INTERVAL := 1.0
 ## A más de esto del jugador se oculta y no hace nada (m).
 const SLEEP_DISTANCE := 140.0
+## Lo que ocupa alrededor de los pies (m), para saber si asoma en cámara.
+const VIEW_RADIUS := 2.0
 const ARRIVE := 0.3
 
 enum State {REST, WALK, LIE}
@@ -60,6 +62,9 @@ var _state := State.REST
 var _left := 0.0
 var _probe_left := 0.0
 var _sleep_check := 0.0
+## Lo que falta por animar (s) y los fotogramas que lleva (_process).
+var _anim_accum := 0.0
+var _anim_frame := 0
 var _rng := RandomNumberGenerator.new()
 static var _scenes := {}
 ## Por librería de animaciones: la suya con el hueso "root" quieto (_still_root), o ella misma.
@@ -176,6 +181,9 @@ func _ready() -> void:
 	_player = _model.get_node_or_null("AnimationPlayer") as AnimationPlayer
 	if _player != null:
 		_player.animation_finished.connect(_on_finished)
+		# A mano (_process), como los aldeanos: fuera de cámara, uno de cada pocos fotogramas.
+		_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	_anim_frame = randi() % AnimationLod.HIDDEN_STRIDE
 	_follow_ground()
 	_place()
 	_rest()
@@ -197,6 +205,11 @@ func _process(delta: float) -> void:
 					_player.pause()
 	if not visible:
 		return
+	_anim_accum += delta
+	_anim_frame += 1
+	if _player != null and _anim_frame % AnimationLod.stride_for(self, VIEW_RADIUS, AnimationLod.CREATURE_STRIDES) == 0:
+		_player.advance(_anim_accum)
+		_anim_accum = 0.0
 	match _state:
 		State.WALK:
 			_walk(delta)

@@ -24,6 +24,8 @@ var stamina: StaminaComponent
 ## Con qué para (null: sin escudo) y con qué dispara (null: sin arco).
 var shield: ItemData
 var bow: ItemData
+## Se llama antes de cambiarle alguna pieza de ropa o armadura (HumanDetail.undo_merge).
+var before_change := Callable()
 
 var _model: Node3D
 var _skeleton: Skeleton3D
@@ -95,6 +97,8 @@ func refresh(pack: Inventory) -> bool:
 		var have: ItemData = _worn[slot][0] if _worn.has(slot) else null
 		if _same(want, have):
 			continue
+		if not changed and before_change.is_valid():
+			before_change.call()
 		_take_off(slot)
 		if want != null:
 			_put_on(slot, want)

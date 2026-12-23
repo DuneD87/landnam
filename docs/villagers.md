@@ -163,6 +163,13 @@ Medido en la villa del banco de pruebas (27 vecinos en pie, de día): de 62-74 f
 Y 2000 figuras de multitud alrededor del jugador, con 38 cuerpos distintos, cuestan 1 ms de fotograma
 (unos 400 dibujos) con la malla ligera, y 4 ms con la de media distancia.
 
+**Compañeros y colonos** (`HumanDetail`, en `Companion.detail`): fuera de cámara se animan uno de cada 8
+fotogramas (uno de cada 3 a menos de 10 m, donde su sombra aún puede asomar), salvo si pelean, tensan el
+arco o reman (`Companion._poses_matter`). A más de 10 m, sin sombra y fundidos en una malla, que se deshace
+al cambiarles la ropa y no se usa con nieve encima. No tienen el nivel de multitud. Las mascotas y los
+animales del poblado (`SettlementAnimal`) también se animan a saltos fuera de cámara. Medido con seis
+humanos en una escena vacía: a la espalda, el fotograma baja de 0,85 a 0,57 ms; a 13 m, de 293 dibujos a 80.
+
 ## La rutina
 
 Por la hora solar del poblado (`Seasons.solar_hour`; sin sol, mediodía):
@@ -568,6 +575,11 @@ flotante lo mueve con ellas.
 - Con más de uno, cada uno va a su **hueco de la formación** (ver **El grupo**); sueltos, cada uno se
   para 0,6 m más lejos que el anterior y se apartan entre ellos (a menos de 0,9 m, con un empujón que
   crece desde cero en ese borde: entero de golpe, entrar y salir del borde los hacía temblar).
+- **Por donde pasó el jugador**: si algo le corta el paso va primero por el rastro del jugador (los últimos
+  24 m, `SettlementCompanions.way_behind`), desde el punto más cercano al jugador al que llega derecho. No
+  vale si por el medio trepó o apareció en otro sitio, ni a bordo. Si por ahí no avanza en 3 s, o no hay
+  rastro que valga, busca camino, y no vuelve al rastro en 8 s (`TRAIL_REST`). Los que siguen al jugador
+  buscan de uno en uno, uno por paso de física: cada búsqueda corta cuesta 3-4 ms.
 - A más de 120 m del jugador no se mueve ni cae, y sin suelo a menos de 60 m por debajo (la colisión
   del terreno aún no ha llegado) tampoco cae: espera.
 
@@ -1289,3 +1301,11 @@ puerta, 25 lo pone hostil), y `spawn <criatura>` saca fieras o monstruos para pe
   a salir con toda su vida. Las fieras de un rescate o de una emboscada no tienen en cuenta el bioma: son
   las que rondan el poblado o lobos.
 - Una casa que ha pasado a la partida pierde sus lechos al cargarla, porque son decorado.
+
+### Compañeros: lo que queda por hacer
+
+Lo que se acordó el 22-12-2026 y falta, solo para los que siguen al jugador:
+
+- **Pelear en grupo**: repartirse las fieras en vez de ir todos a la misma, rodearla y que el malherido
+  se retire.
+- **Formación que se adapta**: la cuña pasa a fila en los sitios estrechos.
