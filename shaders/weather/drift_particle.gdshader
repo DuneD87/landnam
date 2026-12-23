@@ -4,7 +4,8 @@ shader_type spatial;
 // leve culebreo propio, y con hebras que corren a lo largo de él. Se posa sobre el suelo del
 // campo de WeatherOcclusionField (rain_field_ground, como las salpicaduras) a una altura propia: la
 // mayoría barren el suelo y unos pocos suben hasta ~1,5 m. Gira solo sobre su eje para mirar a la
-// cámara. Sin suelo al aire libre (bajo techo, sobre el agua, fuera del campo) no se dibuja.
+// cámara. Sin suelo (sobre el agua, fuera del campo) no se dibuja, y se apaga al
+// llegar a un escalón (el canto de un tejado, un muro).
 // Luz como la precipitación: sol y luna por sun_light, rayo y fuego del jugador.
 render_mode blend_mix, cull_disabled, unshaded, depth_draw_never, skip_vertex_transform, shadows_disabled;
 
@@ -50,7 +51,8 @@ void vertex() {
 	vec3 particle_pos = MODEL_MATRIX[3].xyz;
 	vec3 ground;
 	vec3 normal;
-	if (!rain_field_ground(particle_pos, ground, normal)) {
+	float grounded = rain_field_ground(particle_pos, ground, normal);
+	if (grounded <= 0.0) {
 		v_hidden = 1.0;
 		VERTEX = vec3(0.0, 0.0, 1.0);   // detrás de la cámara: no rasteriza
 	} else {
@@ -79,7 +81,7 @@ void vertex() {
 		float wid = mix(wisp_width.x, wisp_width.y, h3) * s * (1.0 - 0.3 * h1);
 		v_seed = h2 * 7.0 + h3;
 		// Los altos son más ralos: nieve que se dispersa.
-		v_alpha = (1.0 - 0.7 * h1) * smoothstep(near_fade.x, near_fade.y, cam_dist);
+		v_alpha = grounded * (1.0 - 0.7 * h1) * smoothstep(near_fade.x, near_fade.y, cam_dist);
 		vec3 world = pos + axis * VERTEX.x * len + side * VERTEX.y * wid;
 		v_torch = vec3(0.0);
 		if (torch_light.w > 0.0) {

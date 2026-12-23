@@ -28,7 +28,7 @@ varying float v_glint;
 void vertex() {
 	vec3 ground_pos;
 	vec3 normal;
-	bool on_ground = rain_field_ground(MODEL_MATRIX[3].xyz, ground_pos, normal);
+	bool on_ground = rain_field_ground(MODEL_MATRIX[3].xyz, ground_pos, normal) > 0.5;
 	v_age = INSTANCE_CUSTOM.y / max(INSTANCE_CUSTOM.w, 0.001) / max(crown_life, 0.01);
 	v_seed = fract(sin(float(INSTANCE_ID) * 78.233 + floor(INSTANCE_CUSTOM.w * 977.0)) * 43758.5453);
 	if (!on_ground || v_age >= 1.0) {

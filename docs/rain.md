@@ -3,7 +3,8 @@
 La lluvia la gobierna `WeatherController` (el `rain_rate` del evento, con la cobertura local de nubes y la
 altitud) y la dibuja `WeatherFX` (scripts/weather/weather_fx.gd). Hay cinco capas, y todas se ocultan bajo
 techo con la rejilla de `WeatherOcclusionField` (un rayo por celda de ~1,5 m en 100 m alrededor del
-jugador: R = primer techo desde arriba, G = suelo, B,A = su normal).
+jugador: R = primer techo desde arriba, G = lo primero que toca la lluvia, suelo o tejado, B,A = su
+normal). Los rayos solo ven la capa del mundo: las criaturas no hacen de techo ni de suelo.
 
 ## Gotas
 
@@ -42,6 +43,12 @@ de 10 m sobre el jugador. Los puntos de emisión están precalculados y apretado
    la primera mitad de la vida (`crown_life`) se abre un borde elíptico que sube y suelta seis gotitas en
    parábola. La edad sale de `INSTANCE_CUSTOM.y / INSTANCE_CUSTOM.w`. Pasada la corona, el quad se
    colapsa y no rasteriza.
+
+Bajo un tejado no hay suelo donde posarse: el de la rejilla es el propio tejado, y ahí salpican. Entre
+celdas, `rain_field_ground` compara la altura que da el plano de cada una de las cuatro vecinas. Si
+discrepan más de `edge_tolerance` (0,3 m) hay un escalón (el canto de un tejado, un muro) y no se dibuja
+nada: interpolar inventaba una rampa del tejado a la calle, y las salpicaduras se veían en las paredes
+por dentro de las casas. A cambio, queda una franja de hasta ~1,5 m sin salpicaduras junto a los muros.
 
 Sobre el agua no hay salpicaduras: `WeatherOcclusionField._is_under_water` deja el suelo sin dato
 (G = 0) bajo el mar (salvo donde `Planet.is_sea_blocked`) y bajo los ríos (`RiverField.surface_at`).

@@ -4,7 +4,8 @@ extends Node3D
 ## Rejilla de oclusión radial: por cada celda alrededor del jugador lanza un rayo hacia arriba
 ## buscando un techo y guarda su altura en una textura; el shader oculta las gotas que quedan por
 ## debajo (no llueve dentro de cuevas, pero sí al aire libre). La textura es RG: R = altura del
-## techo (oclusión de lluvia), G = altura del suelo (para posar los splashes sobre el terreno).
+## techo (oclusión de lluvia), G = altura de lo primero que toca la lluvia al caer, sea el suelo o un
+## tejado (para posar los splashes).
 ## Del mismo barrido sale open_sky_pos: la celda despejada más cercana, donde WeatherFX emite la
 ## precipitación cuando el jugador está bajo techo (así se ve llover por la boca de la cueva).
 
@@ -24,7 +25,8 @@ extends Node3D
 @export var probe_below: float = 60.0
 ## Distancia (m) que se busca el suelo hacia abajo (para los splashes).
 @export var probe_ground: float = 80.0
-@export_flags_3d_physics var terrain_mask: int = 3
+## Solo el mundo (terreno y grids, también las que se mueven): una criatura no hace de techo ni de suelo.
+@export_flags_3d_physics var terrain_mask: int = PhysicsLayers.WORLD
 ## Cada cuánto (s) se comprueba si toca barrer. La comprobación cuesta UN rayo (el central).
 @export var update_interval: float = 0.15
 ## Cuánto puede alejarse el jugador (m) del centro de la rejilla publicada antes de rebarrer. La
@@ -42,8 +44,8 @@ extends Node3D
 
 # Offset (m) sobre el jugador donde arranca el rayo de techo, para no chocar con el suelo de los pies.
 const CEILING_START := 1.0
-# Offset (m) sobre el jugador donde arranca el rayo de suelo.
-const GROUND_START := 3.0
+# Lo que se solapa (m) el rayo de suelo con el final del de techo, para no dejar una rendija entre los dos.
+const GROUND_OVERLAP := 0.1
 # Holgura (m) sobre el radio de la región de suelo. La región se congela al empezar el barrido,
 # pero el emisor sigue al jugador todo el rato y los anillos viven medio segundo donde nacieron:
 # sin margen, los del borde acabarían en celdas sin dato (canal G a 0) y el shader los descartaría.
@@ -329,7 +331,7 @@ func _commit_sweep() -> void:
 		_publish_debug()
 
 
-## Lanza los rayos de la celda (i, j) y devuelve su color RGBA: R=techo, G=suelo, B,A=normal del suelo.
+## Lanza los rayos de la celda (i, j) y devuelve su color RGBA: R=techo, G=suelo (o tejado), B,A=su normal.
 func _probe_cell(i: int, j: int, n: int, space: PhysicsDirectSpaceState3D) -> Color:
 	var fw := (float(j) / float(n - 1) - 0.5) * grid_size
 	var fu := (float(i) / float(n - 1) - 0.5) * grid_size
@@ -362,16 +364,16 @@ func _probe_cell(i: int, j: int, n: int, space: PhysicsDirectSpaceState3D) -> Co
 	var gn_x := 0.5
 	var gn_z := 0.5
 	if _w_ground and absf(fu - _w_gu) <= _w_ghalf and absf(fw - _w_gw) <= _w_ghalf:
-		var gfrom := cell + _w_up * GROUND_START
-		var gto := cell - _w_up * probe_ground
-		var gquery := PhysicsRayQueryParameters3D.create(gfrom, gto, terrain_mask)
-		gquery.exclude = _w_exclude
-		var ghit := space.intersect_ray(gquery)
-		# Celda enterrada (cuesta arriba, un talud, un bache): el rayo arranca dentro de la roca y
-		# sale por una cara trasera, que el trimesh ignora. Ahí el suelo es la superficie que el
-		# rayo de techo ya encontró desde arriba; sin esto esa columna se queda sin splashes.
+		# La lluvia se queda en lo primero que encuentra. Si el rayo de techo ya ha dado con algo (un
+		# tejado, una ladera más alta que el jugador), el suelo es eso y no lo que haya debajo: buscarlo
+		# ahí ponía salpicaduras dentro de las casas. Si no, se sigue bajando desde donde acabó.
+		var gfrom := cell + _w_up * (CEILING_START + GROUND_OVERLAP)
+		var ghit := hit
 		if ghit.is_empty():
-			ghit = hit
+			var gquery := PhysicsRayQueryParameters3D.create(
+				gfrom, cell - _w_up * probe_ground, terrain_mask)
+			gquery.exclude = _w_exclude
+			ghit = space.intersect_ray(gquery)
 		if not ghit.is_empty() and _is_under_water(ghit["position"]):
 			ghit = {}
 		if not ghit.is_empty():

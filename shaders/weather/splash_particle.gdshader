@@ -2,7 +2,7 @@ shader_type spatial;
 // Anillo de las salpicaduras de lluvia: cada partícula se posa sobre el suelo (rain_field.gdshaderinc)
 // y se dibuja como un aro alineado a la normal del terreno. La animación (crecer + desvanecer) la lleva
 // el ParticleProcessMaterial vía scale_curve + color_ramp; aquí solo se coloca/orienta el quad y se
-// descarta donde no hay suelo, hay techo o hay agua. La corona que salta encima es la otra pasada
+// descarta donde no hay suelo, hay un escalón (el canto de un tejado) o hay agua. La corona que salta encima es la otra pasada
 // (splash_crown.gdshader).
 render_mode blend_mix, cull_disabled, unshaded, depth_draw_never;
 
@@ -21,7 +21,7 @@ varying float v_hidden;
 void vertex() {
 	vec3 ground_pos;
 	vec3 normal;
-	v_hidden = rain_field_ground(MODEL_MATRIX[3].xyz, ground_pos, normal) ? 0.0 : 1.0;
+	v_hidden = rain_field_ground(MODEL_MATRIX[3].xyz, ground_pos, normal) > 0.5 ? 0.0 : 1.0;
 
 	// Quad en el plano perpendicular a la normal del terreno (tangente estable derivada de field_x),
 	// con la escala por partícula (la columna del model matrix la fija scale_min/max * scale_curve).
