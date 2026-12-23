@@ -21,6 +21,8 @@ const NEAR_ERROR := 0.008
 const FAR_ERROR := 0.06
 ## The crowd body's second, lighter mesh, for the figures further than CrowdBody.DISTANT_REACH.
 const DISTANT_ERROR := 0.3
+## The crowd body's close mesh (CrowdBody.close, `job.close`): SKIP's parts too, a face needs its eyes.
+const CLOSE_ERROR := 0.012
 const READ_PAUSE_MS := 3
 
 
@@ -124,6 +126,7 @@ static func gather(model: Node3D) -> Dictionary:
 	if skeleton == null or armature == null:
 		return {}
 	var sources := []
+	var extras := []
 	var nodes: Array[MeshInstance3D] = []
 	for instance: MeshInstance3D in skeleton.find_children("*", "MeshInstance3D", true, false):
 		if instance.mesh == null or instance.skin == null or not instance.mesh is ArrayMesh:
@@ -140,14 +143,13 @@ static func gather(model: Node3D) -> Dictionary:
 			continue
 		nodes.append(instance)
 		if SKIP.has(instance.name):
+			if at.is_equal_approx(Transform3D.IDENTITY):
+				extras.append(_source(instance))
 			continue
 		# A skinned mesh is posed in its skeleton's space: off it, it would not land where it does.
 		if not at.is_equal_approx(Transform3D.IDENTITY):
 			return {}
-		var materials := []
-		for s in instance.mesh.get_surface_count():
-			materials.append(instance.get_active_material(s))
-		sources.append({mesh = instance.mesh, skin = instance.skin, materials = materials})
+		sources.append(_source(instance))
 	if sources.is_empty():
 		return {}
 	var bones := PackedStringArray()
@@ -158,13 +160,21 @@ static func gather(model: Node3D) -> Dictionary:
 		parents.append(skeleton.get_bone_parent(b))
 		rests.append(skeleton.get_bone_rest(b))
 	var proportions := skeleton.get_node_or_null("BodyProportions") as BodyProportions
-	return {sources = sources, nodes = nodes, bones = bones, parents = parents, rests = rests,
+	return {sources = sources, extras = extras, nodes = nodes, bones = bones, parents = parents, rests = rests,
 		offsets = proportions.bone_offsets.duplicate() if proportions != null else {},
 		to_model = armature.transform * skeleton.transform}
 
 
+static func _source(instance: MeshInstance3D) -> Dictionary:
+	var materials := []
+	for s in instance.mesh.get_surface_count():
+		materials.append(instance.get_active_material(s))
+	return {mesh = instance.mesh, skin = instance.skin, materials = materials}
+
+
 ## In a thread: {near: ArrayMesh, skin: Skin, far: ArrayMesh, far_materials: the source material of
-## each of its surfaces, image: the bone matrices}. {} if nothing came out.
+## each of its surfaces, image: the bone matrices}. {} if nothing came out. With `job.close`, also the
+## crowd body's close mesh and its materials.
 static func build(job: Dictionary) -> Dictionary:
 	# Just the merged mesh (a companion, whose crowd body would lack what it carries).
 	var near_only: bool = job.get("near_only", false)
@@ -193,10 +203,16 @@ static func build(job: Dictionary) -> Dictionary:
 	var near := {}
 	var far := {}
 	var distant := {}
+	var close := {}
+	var wants_close: bool = job.get("close", false) and not near_only
 	var binds := {}
 	var bind_names: Array[StringName] = []
 	var bind_poses: Array[Transform3D] = []
-	for source: Dictionary in job.sources:
+	var shown: int = job.sources.size()
+	var all: Array = job.sources + (job.get("extras", []) if wants_close else [])
+	for n in all.size():
+		var source: Dictionary = all[n]
+		var extra := n >= shown
 		var mesh: ArrayMesh = source.mesh
 		var skin: Skin = source.skin
 		var unified := PackedInt32Array()
@@ -209,11 +225,13 @@ static func build(job: Dictionary) -> Dictionary:
 				bone = 0
 			var pose := skin.get_bind_pose(i)
 			var key := [bone, pose]
-			if not binds.has(key):
+			if extra:
+				pass
+			elif not binds.has(key):
 				binds[key] = bind_names.size()
 				bind_names.append(StringName(bones[bone]))
 				bind_poses.append(pose)
-			unified.append(binds[key])
+			unified.append(binds.get(key, 0))
 			crowd.append(follows[bone])
 			at_rest.append(ref[bone] * pose)
 		for s in mesh.get_surface_count():
@@ -231,6 +249,10 @@ static func build(job: Dictionary) -> Dictionary:
 				continue
 			var material: Material = source.materials[s]
 			var lods := _lods(arrays, carried)
+			if wants_close:
+				_append(_group(close, material), arrays, _indices(arrays, lods, CLOSE_ERROR), crowd, at_rest, to_model)
+			if extra:
+				continue
 			if not far_only:
 				_append(_group(near, material), arrays, _indices(arrays, lods, NEAR_ERROR), unified, [], Transform3D.IDENTITY)
 			if near_only:
@@ -247,8 +269,10 @@ static func build(job: Dictionary) -> Dictionary:
 	var far_materials := _materials(far.values())
 	var distant_materials := _materials(distant.values())
 	# The crowd's shaders, here: compiling one on the main thread (crowd()) was a 300 ms frame.
-	CrowdShader.warm(far_materials + distant_materials)
-	return {near = _mesh(near.values(), false) if not far_only else null, skin = skin,
+	var close_materials := _materials(close.values())
+	CrowdShader.warm(far_materials + distant_materials + close_materials)
+	return {close = _mesh(close.values(), true) if wants_close else null, close_materials = close_materials,
+		near = _mesh(near.values(), false) if not far_only else null, skin = skin,
 		far = _mesh(far.values(), true), far_materials = far_materials,
 		distant = _mesh(distant.values(), true), distant_materials = distant_materials,
 		image = _bake(job, ref)}
@@ -280,7 +304,8 @@ static func crowd(result: Dictionary) -> CrowdBody:
 	body.mesh = result.far
 	body.distant = result.distant
 	body.bones = ImageTexture.create_from_image(result.image)
-	# One material per source material, shared by the two meshes.
+	body.close = result.get("close")
+	# One material per source material, shared by the meshes.
 	var made := {}
 	for pair: Array in [[body.mesh, result.far_materials], [body.distant, result.distant_materials]]:
 		var mesh: ArrayMesh = pair[0]
@@ -291,6 +316,16 @@ static func crowd(result: Dictionary) -> CrowdBody:
 			if made[materials[s]] == null:
 				return null
 			mesh.surface_set_material(s, made[materials[s]])
+	if body.close != null:
+		var materials: Array = result.close_materials
+		for s in body.close.get_surface_count():
+			if not made.has(materials[s]):
+				made[materials[s]] = CrowdShader.material(materials[s], body.bones)
+			if made[materials[s]] == null:
+				# One of the face's cannot be posed so: without the close mesh, then.
+				body.close = null
+				break
+			body.close.surface_set_material(s, made[materials[s]])
 	return body
 
 

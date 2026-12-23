@@ -19,7 +19,9 @@ class_name Villager extends Node3D
 ## Va por los sitios de su poblado (SettlementVillage) en línea recta y sin física: sigue el suelo con
 ## un rayo y abre y cierra las puertas al cruzarlas. Un collider lo hace sólido para el jugador. Su
 ## sitio va en el marco del terreno (el del plano), y su pose en el mundo sale de él en cada paso: así
-## el origen flotante no lo mueve. El humano se viste fuera del árbol (build_model, en un hilo).
+## el origen flotante no lo mueve. El humano se viste fuera del árbol (build_model, en un hilo), y mientras
+## tanto el aldeano ya vive: anda, trabaja y se le habla con un cuerpo de multitud prestado (lend), que
+## suelta cuando el suyo está vestido (wear).
 
 const MODEL := "res://scenes/character/character_model.tscn"
 const ANIMS := "res://models/player/village_anims.tres"
@@ -148,9 +150,12 @@ const SHADOW_RESCAN := 8
 ## acercarse de más para volver del de multitud, para que no baile en el borde.
 enum Tier { FULL, MERGED, CROWD }
 const TIER_MARGIN := 1.5
+## A más de esto de la cámara (m), o fuera de ella, no se nota que cambie el cuerpo prestado por el suyo, o por
+## otro: es otra cara y otro pelo, y a la vista se transformaba en otra persona.
+const UNNOTICED := 60.0
 ## Cuántas miradas seguidas (DETAIL_INTERVAL) tiene que llevar vestido antes de pedir sus versiones ligeras.
 const LIGHT_SETTLE := 4
-enum Light { NONE, BUILDING, READY, FAILED }
+enum Light { NONE, BUILDING, READY, REDOING, FAILED }
 ## Hablando con el jugador: lo que dura cada frase (s).
 const SAY_TIME := 2.6
 
@@ -242,12 +247,18 @@ var _shadows := {}
 var _tier := Tier.FULL
 var _light := Light.NONE
 var _light_wait := 0
+## Sus versiones ligeras son del ajuste rápido de la ropa (CharacterAppearanceRig.is_draft): se rehacen.
+var _light_draft := false
 ## La malla fundida (bajo su esqueleto) y las mallas a las que sustituye.
 var _merged: MeshInstance3D
 var _merged_for: Array[MeshInstance3D] = []
+var _merged_next: Array[MeshInstance3D] = []
 ## Su cuerpo de multitud y dónde se dibuja (CrowdBody.figure, en sus pies).
 var _crowd_body: CrowdBody
 var _crowd: Node3D
+## El cuerpo de multitud prestado con el que se le ve mientras el suyo no está (lend), y su figura.
+var _borrowed: CrowdBody
+var _figure: Node3D
 ## Cuándo empezó el clip que suena, en el reloj de la multitud (CrowdClips.time).
 var _clip_started := 0.0
 ## La última pose puesta (_pose): si no cambia, no se vuelve a poner.
@@ -255,6 +266,8 @@ var _posed := Transform3D()
 var _posed_frame := Transform3D()
 var _body: AnimatableBody3D
 var _tool: Node3D
+## Si la lleva en la mano (_show_tool), también antes de tener mano.
+var _tool_shown := false
 var _anim := &""
 var _anim_speed := 1.0
 var _anim_accum := 0.0
@@ -269,7 +282,8 @@ var _grounded := false
 ## y con sus animaciones, fuera del árbol. Se puede llamar desde un hilo, de uno en uno
 ## (AppearanceCatalog ya cargado): el ajuste de la ropa sigue en el WorkerThreadPool y lo recoge el rig
 ## al entrar en el árbol. [fits]: la ropa ya ajustada de otro modelo suyo (CharacterAppearanceRig.share_fits).
-static func build_model(who: Dictionary, pieces: Array, tool := "", fits := {}) -> Node3D:
+## [draft]: la ropa, con el ajuste rápido primero (CharacterAppearanceRig.draft_first).
+static func build_model(who: Dictionary, pieces: Array, tool := "", fits := {}, draft := false) -> Node3D:
 	var model := (load(MODEL) as PackedScene).instantiate() as Node3D
 	var rig := model.get_node("AppearanceRig") as CharacterAppearanceRig
 	var skeleton := model.get_node("Armature/Skeleton3D") as Skeleton3D
@@ -280,6 +294,7 @@ static func build_model(who: Dictionary, pieces: Array, tool := "", fits := {}) 
 	look.randomize_values(rng, [], &"north")
 	rig.apply(look)
 	rig.adopt_fits(fits)
+	rig.draft_first = draft
 	for piece: Array in pieces:
 		var item := (load(String(piece[0])) as PackedScene).instantiate()
 		skeleton.add_child(item)
@@ -322,27 +337,16 @@ static func hold(model: Node3D, scene: String) -> Node3D:
 	return item
 
 
-## Lo pone en su poblado con su humano (build_model), donde le toca a esta hora. Antes de add_child.
-func setup(who: Dictionary, home_village: SettlementVillage, model: Node3D) -> void:
+## Lo pone en su poblado con su humano (build_model), donde le toca a esta hora. Antes de add_child. Sin
+## [model], vive ya con un cuerpo prestado (lend) y se lo pone después (wear).
+func setup(who: Dictionary, home_village: SettlementVillage, model: Node3D = null) -> void:
 	resident = who
 	village = home_village
 	name = "Villager_%s" % String(who.get("id", "")).replace(":", "_")
 	_rng.seed = hash([who.get("look", 0), "routine"])
 	add_to_group(GROUP)
-	_model = model
-	add_child(_model)
-	_player = _model.get_node("AnimationPlayer") as AnimationPlayer
-	_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
-	_tool = _model.get_node_or_null("Armature/Skeleton3D/ToolHand/Grip/Tool") as Node3D
-	_skeleton = _model.get_node("Armature/Skeleton3D") as Skeleton3D
-	_skeleton.skeleton_updated.connect(_on_skeleton_updated)
-	# Con modificadores (las proporciones, los vaivenes), el esqueleto se actualiza entero en cada
-	# fotograma aunque nadie lo pose. A mano va al paso de la animación (_process), que se espacia
-	# lejos y fuera de cámara.
-	_skeleton.modifier_callback_mode_process = Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_MANUAL
-	_rig = _model.get_node_or_null("AppearanceRig") as CharacterAppearanceRig
-	_sleep_routine = SleepRoutine.new(_player, hash([who.get("look", 0), "sleep"]),
-		_model.get_node_or_null("AppearanceRig") as CharacterAppearanceRig)
+	if model != null:
+		_take(model)
 	_body = AnimatableBody3D.new()
 	_body.collision_layer = BODY_LAYER
 	_body.collision_mask = 0
@@ -398,6 +402,124 @@ func setup(who: Dictionary, home_village: SettlementVillage, model: Node3D) -> v
 		_decide()
 
 
+## [model] (build_model) pasa a ser su humano.
+func _take(model: Node3D) -> void:
+	_model = model
+	add_child(_model)
+	_player = _model.get_node("AnimationPlayer") as AnimationPlayer
+	_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	_tool = _model.get_node_or_null("Armature/Skeleton3D/ToolHand/Grip/Tool") as Node3D
+	_skeleton = _model.get_node("Armature/Skeleton3D") as Skeleton3D
+	_skeleton.skeleton_updated.connect(_on_skeleton_updated)
+	# Con modificadores (las proporciones, los vaivenes), el esqueleto se actualiza entero en cada
+	# fotograma aunque nadie lo pose. A mano va al paso de la animación (_process), que se espacia
+	# lejos y fuera de cámara.
+	_skeleton.modifier_callback_mode_process = Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_MANUAL
+	_rig = _model.get_node_or_null("AppearanceRig") as CharacterAppearanceRig
+	_sleep_routine = SleepRoutine.new(_player, hash([resident.get("look", 0), "sleep"]),
+		_model.get_node_or_null("AppearanceRig") as CharacterAppearanceRig)
+
+
+## Ya en el árbol y sin cuerpo propio: el suyo, [model] (build_model). Con uno prestado, sigue con él hasta
+## que acabe el ajuste de la ropa (_update_figure).
+func wear(model: Node3D) -> void:
+	if _model != null:
+		return
+	# Oculto de entrada: al meterlo en el árbol se vería sin la ropa.
+	model.visible = _figure == null
+	_take(model)
+	if act == Act.SLEEP:
+		_sleep_routine.lie_down(true)
+	elif _anim != &"":
+		_player.play(_anim, 0.0, _anim_speed)
+		_seek_clip()
+	_show_tool(_tool_shown)
+
+
+## Si le hace falta un cuerpo prestado: el suyo no está, o su ropa se está ajustando. Dormido no (la
+## multitud no sabe tumbarse).
+func wants_figure() -> bool:
+	if act == Act.SLEEP or act == Act.DEAD:
+		return false
+	return _model == null or (_rig != null and _rig.is_dressing())
+
+
+## Le presta [body] mientras se viste el suyo, si le va mejor que el que ya tenga y no se nota el cambio
+## ([appearing]: acaba de salir, no hay cambio que notar).
+func lend(body: CrowdBody, appearing := false) -> void:
+	var id := String(resident.get("id", ""))
+	var kind := CrowdBody.kind_of(resident)
+	if body == null or CrowdBody.fitness(body, id, kind) <= CrowdBody.fitness(_borrowed, id, kind):
+		return
+	if not appearing and not _unnoticed() and not (_figure == null and body == CrowdBody.own(id)):
+		return
+	if _figure != null:
+		_figure.queue_free()
+	_borrowed = body
+	_figure = body.figure(true)
+	_figure.name = "Borrowed"
+	add_child(_figure)
+	if _model != null:
+		_model.visible = false
+	_sync_crowd()
+
+
+## Si ahora puede cambiar de aspecto sin que se vea: lejos (UNNOTICED) o fuera de cámara.
+func _unnoticed() -> bool:
+	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
+	return camera != null and (camera.global_position.distance_to(global_position) > UNNOTICED
+		or not AnimationLod.in_view(self, 2.0))
+
+
+## Si se le ve con su propio humano.
+func has_own_body() -> bool:
+	return _model != null and _figure == null
+
+
+## Con un cuerpo prestado, a [d] m de la cámara: lo suelta en cuanto el suyo se puede ver (vestido y, de
+## lejos, con sus versiones ligeras: entero costaría casi cien dibujos) y nadie ve el cambio, salvo que el
+## prestado ya fuera el suyo.
+func _update_figure(d: float) -> void:
+	_figure.visible = act != Act.SLEEP
+	if _model == null or (_rig != null and _rig.is_dressing()):
+		return
+	if d > SWING_REACH and act != Act.SLEEP and not _has_light() and _light != Light.FAILED:
+		return
+	if act != Act.SLEEP and _borrowed != CrowdBody.own(String(resident.get("id", ""))) and not _unnoticed():
+		return
+	_drop_figure()
+
+
+func _drop_figure() -> void:
+	_borrowed = null
+	if _figure == null:
+		return
+	_figure.queue_free()
+	_figure = null
+	if _model != null:
+		_model.visible = true
+		if act != Act.SLEEP and act != Act.DEAD:
+			_seek_clip()
+
+
+## Pone la animación por donde va el clip en el reloj de la multitud.
+func _seek_clip() -> void:
+	_anim_accum = 0.0
+	if not _player.is_playing():
+		return
+	var length := _player.current_animation_length
+	if length <= 0.0:
+		return
+	var at := (CrowdClips.time - _clip_started) * _anim_speed
+	var loops := _player.get_animation(_player.current_animation).loop_mode != Animation.LOOP_NONE
+	_player.seek(fposmod(at, length) if loops else minf(at, length), true)
+
+
+## Lo que dura la animación [anim] (s), tenga ya su humano o no.
+func _clip_length(anim: StringName) -> float:
+	return _player.get_animation(anim).length if _player != null else CrowdClips.length(anim)
+
+
 ## Dónde y cómo aparecería [who] en [village] ahora (setup), para su figura de multitud mientras no
 ## tiene cuerpo (SettlementVillagers): {"at" y "forward" (marco del terreno), "inside", "clip"}.
 static func spawn_pose(who: Dictionary, village: SettlementVillage) -> Dictionary:
@@ -437,7 +559,9 @@ static func spawn_point(who: Dictionary, village: SettlementVillage) -> Dictiona
 
 
 func _ready() -> void:
-	if act == Act.SLEEP:
+	if _player == null:
+		pass
+	elif act == Act.SLEEP:
 		# Se acostó en setup (de noche): ya dormido.
 		_sleep_routine.lie_down(true)
 	else:
@@ -534,6 +658,13 @@ func is_chatting() -> bool:
 ## Se va con el jugador (SettlementCompanions): sale de su poblado y suelta su humano, que se lleva el
 ## compañero. Después se puede liberar.
 func leave_with_player() -> Node3D:
+	if _model == null:
+		# Aún sin vestir: se viste ahora, que se va ya.
+		CharacterAppearanceRig.warm_materials()
+		_take(build_model(resident, SettlementVillagers.pieces_of(resident), SettlementVillagers.tool_of(resident)))
+	_drop_figure()
+	if _rig != null:
+		_rig.refine()
 	_abort_leg()
 	_drop_partner()
 	village.villagers.erase(self)
@@ -549,6 +680,7 @@ func leave_with_player() -> Node3D:
 	_set_shadowless(false)
 	if _rig != null:
 		_rig.swings_enabled = true
+		_rig.process_mode = Node.PROCESS_MODE_INHERIT
 	_skeleton.modifier_callback_mode_process = Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_IDLE
 	var model := _model
 	remove_child(model)
@@ -616,6 +748,7 @@ func _physics_process(delta: float) -> void:
 				_tick(delta, _end_talk)
 		Act.WORK:
 			_face(_look_at - _pos, delta)
+			_settle(delta)
 			_strike(delta)
 			_tick(delta, _decide)
 		Act.FIGHT:
@@ -646,6 +779,14 @@ func _physics_process(delta: float) -> void:
 					_decide())
 		Act.SLEEP:
 			_bed_fit_left -= delta
+			if _sleep_routine == null:
+				# Sin cuerpo todavía: ni se acuesta ni se levanta poco a poco.
+				if village.danger:
+					_decide()
+				else:
+					_tick(delta, _decide)
+				_pose()
+				return
 			_sleep_routine.update(delta)
 			if village.danger or _sleep_routine.done():
 				# Con una fiera, de un salto; si no, ya sentado: de pie.
@@ -690,7 +831,7 @@ func _process(delta: float) -> void:
 	if _detail_left <= 0.0:
 		_detail_left = DETAIL_INTERVAL
 		_update_detail()
-	if _tier == Tier.CROWD:
+	if _tier == Tier.CROWD or not has_own_body():
 		# Lo posa su textura: ni animación ni esqueleto.
 		_anim_accum = 0.0
 		return
@@ -706,11 +847,16 @@ func _process(delta: float) -> void:
 ## (en cámara y a menos de SWING_REACH) y, mientras no tiene sus versiones ligeras, la sombra.
 func _update_detail() -> void:
 	var camera := get_viewport().get_camera_3d()
-	if camera == null or _model == null:
+	if camera == null or (_model == null and _figure == null):
 		return
 	var d := camera.global_position.distance_to(global_position)
 	var t0 := Time.get_ticks_usec()
-	_prepare_light()
+	if _model != null:
+		_prepare_light()
+	if _figure != null:
+		_update_figure(d)
+		if _figure != null:
+			return
 	DebugStats.report_cost(&"aldeanos:ligeras", Time.get_ticks_usec() - t0)
 	var tier := _tier_for(d)
 	if tier != _tier:
@@ -729,10 +875,15 @@ func _update_detail() -> void:
 		_set_shadowless(far)
 
 
+## Si tiene sus versiones ligeras (aunque se estén rehaciendo).
+func _has_light() -> bool:
+	return _light == Light.READY or _light == Light.REDOING
+
+
 ## Cómo le toca dibujarse a [d] m de la cámara. Dormido no va de multitud (sus clips no están en la
 ## textura y se apoya en el lecho con el esqueleto), ni hablando con el jugador.
 func _tier_for(d: float) -> Tier:
-	if _light != Light.READY or act == Act.DEAD:
+	if not _has_light() or act == Act.DEAD:
 		return Tier.FULL
 	if _crowd != null and act != Act.SLEEP and act != Act.CHAT and CrowdClips.has(_anim) \
 			and d > (SWING_REACH - TIER_MARGIN if _tier == Tier.CROWD else SWING_REACH):
@@ -745,6 +896,9 @@ func _tier_for(d: float) -> Tier:
 ## Pide sus versiones ligeras cuando lleva un rato vestido (el ajuste de la ropa acaba ya en el árbol) y
 ## las recoge cuando están (HumanMerge las hace en un hilo, de uno en uno).
 func _prepare_light() -> void:
+	if _rig != null:
+		# De multitud el humano está parado (_set_tier), pero el rig aún tiene que recoger el ajuste fino.
+		_rig.process_mode = Node.PROCESS_MODE_PAUSABLE if _rig.is_draft() else Node.PROCESS_MODE_INHERIT
 	match _light:
 		Light.NONE:
 			if _rig == null or _rig.is_dressing():
@@ -759,8 +913,40 @@ func _prepare_light() -> void:
 				_light = Light.FAILED
 				return
 			_merged_for = job.nodes
+			_light_draft = _rig.is_draft()
+			job.close = not CrowdBody.has_close(CrowdBody.kind_of(resident))
 			HumanMerge.request(get_instance_id(), job)
 			_light = Light.BUILDING
+		Light.READY:
+			# Ya con la ropa bien ajustada: otra vez, y mientras se queda con las que tiene.
+			if not _light_draft or _rig.is_draft():
+				return
+			# Fundido, sus mallas están ocultas y no contarían.
+			for mesh in _merged_for:
+				if is_instance_valid(mesh):
+					mesh.visible = true
+			var job := HumanMerge.gather(_model)
+			_set_tier_meshes()
+			_light_draft = false
+			if job.is_empty():
+				return
+			job.close = false
+			_merged_next = job.nodes
+			HumanMerge.request(get_instance_id(), job)
+			_light = Light.REDOING
+		Light.REDOING:
+			HumanMerge.pump()
+			var result: Variant = HumanMerge.take(get_instance_id())
+			if result == null:
+				return
+			MeshArrays.forget(_model)
+			_light = Light.READY
+			if not (result as Dictionary).is_empty():
+				_merged_for = _merged_next
+				_wear_light(result)
+				_set_tier_meshes()
+				if _tier == Tier.CROWD:
+					_sync_crowd()
 		Light.BUILDING:
 			HumanMerge.pump()
 			var result: Variant = HumanMerge.take(get_instance_id())
@@ -771,18 +957,33 @@ func _prepare_light() -> void:
 			if (result as Dictionary).is_empty():
 				_light = Light.FAILED
 				return
-			_merged = HumanMerge.merged(result)
-			_skeleton.add_child(_merged)
-			_merged.skeleton = _merged.get_path_to(_skeleton)
-			_crowd_body = HumanMerge.crowd(result)
-			if _crowd_body != null:
-				_crowd_body.kind = CrowdBody.kind_of(resident)
-				CrowdBody.remember(String(resident.get("id", "")), _crowd_body)
-				_crowd = _crowd_body.figure()
-				_crowd.name = "Crowd"
-				_crowd.visible = false
-				add_child(_crowd)
+			_wear_light(result)
 			_light = Light.READY
+
+
+## Sus versiones ligeras, las de [result] (HumanMerge.build), en lugar de las que tuviera; ocultas.
+func _wear_light(result: Dictionary) -> void:
+	if _merged != null:
+		_merged.free()
+	_merged = HumanMerge.merged(result)
+	_skeleton.add_child(_merged)
+	_merged.skeleton = _merged.get_path_to(_skeleton)
+	var body := HumanMerge.crowd(result)
+	if body == null:
+		return
+	_crowd_body = body
+	_crowd_body.kind = CrowdBody.kind_of(resident)
+	var before := CrowdBody.own(String(resident.get("id", "")))
+	if before != null and before.kind == body.kind and before.close != null:
+		# La de cerca sigue siendo la buena de su clase, aunque sea del ajuste rápido.
+		_crowd_body.close = before.close
+	CrowdBody.remember(String(resident.get("id", "")), _crowd_body)
+	if _crowd != null:
+		_crowd.free()
+	_crowd = _crowd_body.figure()
+	_crowd.name = "Crowd"
+	_crowd.visible = false
+	add_child(_crowd)
 
 
 ## Pasa a dibujarse como [tier].
@@ -802,13 +1003,15 @@ func _set_tier(tier: Tier) -> void:
 		_sync_crowd()
 	elif was == Tier.CROWD and _player.is_playing():
 		# Y al volver, la animación por donde iba la textura.
-		var length := _player.current_animation_length
-		var at := (CrowdClips.time - _clip_started) * _anim_speed
-		if length > 0.0:
-			var loops := _player.get_animation(_player.current_animation).loop_mode != Animation.LOOP_NONE
-			_player.seek(fposmod(at, length) if loops else minf(at, length), true)
-		_anim_accum = 0.0
-	var merged := tier == Tier.MERGED
+		_seek_clip()
+	_set_tier_meshes()
+
+
+## Enseña la malla fundida, las que lleva o la de multitud, según su nivel.
+func _set_tier_meshes() -> void:
+	var merged := _tier == Tier.MERGED
+	if _crowd != null:
+		_crowd.visible = _tier == Tier.CROWD
 	if _merged != null:
 		_merged.visible = merged
 		for mesh in _merged_for:
@@ -816,10 +1019,11 @@ func _set_tier(tier: Tier) -> void:
 				mesh.visible = not merged
 
 
-## El clip que suena, a su instancia de multitud.
+## El clip que suena, a su instancia de multitud (y a la prestada).
 func _sync_crowd() -> void:
-	if _crowd != null:
-		CrowdBody.clip(_crowd, CrowdClips.params(_anim, _anim_speed, (CrowdClips.time - _clip_started) * _anim_speed))
+	for figure: Node3D in [_crowd, _figure]:
+		if figure != null:
+			CrowdBody.clip(figure, CrowdClips.params(_anim, _anim_speed, (CrowdClips.time - _clip_started) * _anim_speed))
 
 
 ## Le quita la sombra a todas sus mallas, o se la devuelve como la tenían. La que solo daba sombra (el
@@ -835,7 +1039,7 @@ func _set_shadowless(off: bool) -> void:
 
 
 func _exit_tree() -> void:
-	if _light == Light.BUILDING:
+	if _light == Light.BUILDING or _light == Light.REDOING:
 		HumanMerge.cancel(get_instance_id())
 
 
@@ -970,11 +1174,12 @@ static func _alive(creature: NPCController) -> bool:
 	return creature != null and is_instance_valid(creature) and not creature.is_dead
 
 
-## Le llega un golpe (Hurtbox): se dobla. Solo el de una fiera le quita vida (sin ella muere: _die); si
+## Le llega un golpe (Hurtbox): se dobla. Solo el de una fiera le quita vida (sin ella muere: _die), y no
+## mientras lleva un cuerpo prestado, que no puede caer; si
 ## se lo ha dado el jugador, el poblado se lo apunta (SettlementVillage.struck) y se asusta: corre a casa, o
 ## el guardia se revuelve.
 func _on_hit(info: DamageInfo, _applied: float) -> void:
-	if info.source is NPCController:
+	if info.source is NPCController and has_own_body():
 		_since_hit = 0.0
 	else:
 		# hit_received va antes de descontar el golpe: se le devuelve lo que se le va a quitar.
@@ -1115,7 +1320,7 @@ func _fight(delta: float) -> void:
 				_follow_ground()
 		return
 	if _fight_cool <= 0.0:
-		var length := _player.get_animation(ANIM_STRIKE).length / FIGHT_STRIKE_SPEED
+		var length := _clip_length(ANIM_STRIKE) / FIGHT_STRIKE_SPEED
 		_play(ANIM_STRIKE, FIGHT_STRIKE_SPEED, 0.1)
 		_hit_left = length * 0.45
 		_fight_cool = length + _rng.randf_range(0.3, 0.8)
@@ -1231,7 +1436,7 @@ func _strike(delta: float) -> void:
 	else:
 		var speed := BENCH_STRIKE_SPEED if StringName(resident.job.kind) in [&"bench", &"forge"] else 1.0
 		_play(ANIM_STRIKE, speed, 0.15)
-		_strike_left = _player.get_animation(ANIM_STRIKE).length / speed
+		_strike_left = _clip_length(ANIM_STRIKE) / speed
 
 
 ## Busca pareja y van los dos a encontrarse a medio camino. Falso si no hay nadie libre.
@@ -1400,7 +1605,7 @@ func _sleep(instant := false) -> void:
 	_set_solid(false)
 	# Sin mezcla: de los pies del lecho aparece sentado en él (SleepRoutine lleva las animaciones).
 	# Fuera del árbol (setup) lo acuesta _ready.
-	if is_inside_tree():
+	if is_inside_tree() and _sleep_routine != null:
 		_sleep_routine.lie_down(instant)
 	_anim = &""
 	_bed_fit_left = 0.0
@@ -1410,7 +1615,8 @@ func _sleep(instant := false) -> void:
 ## Se levanta del lecho: de pie a sus pies.
 func _get_up() -> void:
 	var b: int = resident.home
-	_sleep_routine.reset()
+	if _sleep_routine != null:
+		_sleep_routine.reset()
 	_pos = village.bed_foot(b, resident.bed)
 	_forward = _tangent(village.homes[b].inside - _pos, _pos)
 	_set_solid(true)
@@ -1637,6 +1843,7 @@ func _set_solid(solid: bool) -> void:
 
 
 func _show_tool(shown: bool) -> void:
+	_tool_shown = shown
 	if _tool != null:
 		_tool.visible = shown
 
@@ -1647,10 +1854,10 @@ func _play(anim: StringName, speed := 1.0, blend := BLEND) -> void:
 	_anim = anim
 	_anim_speed = speed
 	_clip_started = CrowdClips.time
-	if _tier == Tier.CROWD:
+	if _tier == Tier.CROWD or _figure != null:
 		_sync_crowd()
-	# Fuera del árbol (setup) arranca en _ready.
-	if is_inside_tree():
+	# Fuera del árbol (setup) arranca en _ready; sin su humano todavía, en wear.
+	if is_inside_tree() and _player != null:
 		_player.play(anim, blend, speed)
 
 

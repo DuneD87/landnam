@@ -89,18 +89,49 @@ hacia ella.
 
 **Por cercanía** (`SettlementVillagers._stream`). Cuando el poblado cobra vida, sus vecinos no salen todos:
 cada uno sale si el sitio donde le toca aparecer (`Villager.spawn_point`: su lecho de noche o con lluvia o
-alarma, su puesto en hora de trabajo, la plaza si no) está a menos de 90 m del jugador, o de 30 si es dentro
+alarma, su puesto en hora de trabajo, la plaza si no) está a menos de 220 m del jugador, o de 30 si es dentro
 de una casa; los más cercanos primero (la cola de vestir se ordena por distancia cada medio segundo) y como
-mucho 60 a la vez entre todos los poblados. Quien queda a más de 130 m del jugador se va (si cruzaba una
+mucho 60 a la vez entre todos los poblados. Quien queda a más de 260 m del jugador se va (si cruzaba una
 puerta, la suelta), y vuelve a salir donde le toque cuando el jugador se acerca. En hora de trabajo
 aparecen ya trabajando en su puesto. Así una villa de cien vecinos solo tiene en pie a los de alrededor.
 
-A menos de `villager_distance` (200 m) del centro, con todas las casas levantadas, el poblado se llena
+A menos de `villager_distance` (300 m) del centro, con todas las casas levantadas, el poblado se llena
 y se vacía a 60 m más. La casa que el jugador ya ha tocado es suya, y en ella no vive nadie.
+
+**Con un cuerpo prestado** (`SettlementVillagers._appear`, `Villager.lend`). Los de fuera no esperan a estar
+vestidos: salen ya con toda su lógica (andan, trabajan, chocan, se les habla, comercian) y un cuerpo de
+multitud prestado (`CrowdBody.stand_in`: el suyo si ya se hizo, uno de su clase o, si no hay, uno de su sexo).
+Cuando llega su humano (`Villager.wear`) entra oculto, y el prestado se suelta al acabar el ajuste de la ropa
+(de lejos, cuando tiene además sus versiones ligeras).
+
+**Nadie cambia de persona a la vista** (`Villager._unnoticed`). El cuerpo de otro solo se da o se quita a más
+de 60 m de la cámara (`UNNOTICED`) o fuera de cuadro, y a menos de esa distancia no se saca a nadie con él, ni
+vivo ni de figura quieta: espera al suyo, que tarda poco. Mientras lo lleva puesto:
+
+- no lleva la herramienta en la mano y una fiera no lo puede matar (no tiene cuerpo que caiga);
+- dormido no se le ve (la multitud no sabe tumbarse);
+- si se va con el jugador, se viste en ese momento.
+
+No sale así quien estaría dentro de una casa, ni si aún no hay ningún cuerpo que prestar (los primeros
+segundos de la partida) o el terreno no tiene colisión en su sitio: espera a su humano, como antes.
 
 Crear un humano cuesta ~100 ms (aplicar el aspecto y vestirlo) más el ajuste de la ropa en hilos. En
 el hilo principal cada aldeano sería un tirón, así que `SettlementVillagers` los viste en un hilo de
 fondo, de uno en uno y fuera del árbol (`Villager.build_model`), y mete uno por fotograma.
+
+- **El hilo es suyo** (`Thread`), no una tarea del `WorkerThreadPool`: allí, cuando una tarea espera algo (una
+  textura por cargar), su hilo se pone con otra de la cola, que era el ajuste de la ropa de otro vecino, y
+  vestir a uno costaba más de 1 s.
+- **Los materiales se copian con `CharacterAppearanceRig._copy_of`**, no con `duplicate()`: desde un hilo,
+  `duplicate()` pregunta al renderer por cada parámetro y cada respuesta espera al fotograma siguiente
+  (solo la piel, 32 fotogramas: a menos fps, más lento).
+- **Como mucho 4 ajustándose la ropa** a la vez (`MAX_FITTING`), para que el siguiente sea siempre el más
+  cercano.
+- **La ropa se ajusta en dos pasos** (`CharacterAppearanceRig.draft_first`). Primero deprisa: solo se lleva la
+  prenda del cuerpo de referencia al suyo (`ArmorFit.fit` con `draft`, 0,07-0,22 s por prenda), y ya se le ve,
+  con algo de piel asomando en algún borde. Cuando no queda nadie por vestir, `refine()` la separa de la piel
+  (el ajuste entero, 0,3-1 s por prenda), los más cercanos primero y de 3 en 3 (`MAX_REFINING`), y se rehacen
+  sus versiones ligeras. Quien se va con el jugador lo pide en ese momento.
 
 - **Antes de lanzarlo**, el hilo principal carga `AppearanceCatalog`: se rellena la primera vez y dos
   hilos a la vez se pisaban.
@@ -113,7 +144,11 @@ fondo, de uno en uno y fuera del árbol (`Villager.build_model`), y mete uno por
   de esas tareas hasta que terminan. Así se puede borrar el modelo sin bloquear el final del
   fotograma. Al cerrar la escena se vacía la cola y se espera a las tareas en curso.
 
-Nueve aldeanos tardan unos 10 s en estar todos. Cada uno cuesta en el hilo principal ~1 ms al entrar
+Medido sin ventana en la ciudad con castillo (52 vecinos fuera; la villa mayor, con 56, da lo mismo): andando
+a 5 m/s desde 330 m, todos viven ya a 190 m y llevan su propio cuerpo a 70 m; apareciendo de golpe en la plaza,
+a los 12 s están todos, cada uno con el suyo. En ninguno de los dos casos cambia nadie de cuerpo a la vista. El
+ajuste fino acaba después: a los 40 s le falta a la mitad. Antes, montar a 60 vecinos costaba más de 70 s; ahora, 10 s,
+sin contar el ajuste. Cada uno cuesta en el hilo principal ~1 ms al entrar
 y, al acabar el ajuste, montar su ropa (el peor fotograma medido con 20 a la vez, 9 ms).
 
 ## De lejos: tres niveles y la multitud
@@ -142,7 +177,8 @@ segundo por aldeano. Hasta entonces va entero, y lejos sin sombra.
   pesos como bytes (`CUSTOM0`, `CUSTOM1`). Los huesos que añaden el pelo o la falda siguen al hueso del
   que cuelgan. Su textura lleva la matriz de cada uno de los 65 huesos del modelo en cada fila de
   `CrowdClips` (los clips de los aldeanos muestreados a 15 fps, 439 filas), cocida con sus proporciones:
-  195 × 439 texeles RGBAH, 0,7 MB.
+  195 × 439 texeles RGBAH, 0,7 MB. Uno de cada clase lleva además la malla de cerca (`CrowdBody.close`,
+  unos 100.000 triángulos, con ojos, cejas y sombra), para quien lo lleva prestado a menos de 15 m.
 - **El sombreador** (`CrowdShader`) es el del material de siempre con un paso delante de su `vertex()`
   que posa el vértice desde la textura, interpolando dos filas. Un `StandardMaterial3D` (cuyo sombreador
   no se puede leer desde un script) pasa a uno propio con lo que se ve de lejos: color, color de vértice,
@@ -1200,7 +1236,7 @@ No pasa de `MAX_SETTLERS`. Se guardan como cualquier colono.
 
 ## Configuración
 
-`villager_distance` (200 m) en `settlement_settings`.
+`villager_distance` (300 m) en `settlement_settings`.
 
 ## Comprobaciones
 

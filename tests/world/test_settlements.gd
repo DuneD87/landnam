@@ -39,7 +39,7 @@ func _run() -> void:
 	east = Vector3(-sin(lon), 0.0, -cos(lon))
 	north = origin.cross(east).normalized()
 
-	# -- --only=prefabs,sites,layout,fields,rampart,walled,clearance,flatten,manager,retirement,villagers,crowd corre solo esas secciones.
+	# -- --only=prefabs,sites,layout,fields,rampart,walled,clearance,flatten,manager,retirement,villagers,borrowed,crowd corre solo esas secciones.
 	var only := PackedStringArray()
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -67,6 +67,8 @@ func _run() -> void:
 		await _check_retirement()
 	if run.call("villagers"):
 		await _check_villagers()
+	if run.call("borrowed"):
+		await _check_borrowed()
 	if run.call("crowd"):
 		_check_crowd()
 	print("SETTLEMENT TESTS: %d failures" % failures)
@@ -999,6 +1001,181 @@ func _check_manager() -> void:
 	manager.queue_free()
 	planet.queue_free()
 	player.queue_free()
+
+
+## Vivir sin cuerpo propio: con uno prestado anda, trabaja, habla y duerme; ninguna fiera lo mata, y se pone el
+## suyo cuando está vestido, siguiendo por donde iba. Y el cuerpo que se presta.
+func _check_borrowed() -> void:
+	slope = 0.0
+	var cfg := {"radius": RADIUS, "sea_radius": RADIUS - 50.0, "max_slope": 0.25, "max_step": 3.0}
+	var center := SettlementLayout.find_center({"dir": _dir(Vector2.ZERO), "into": north}, _ground, cfg)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var road := func(_d: Vector3) -> float: return 100.0
+	var plan := SettlementLayout.plan(SettlementField.template(&"aldea"), center, north, _measures(), _ground, road, cfg, rng)
+	var prefabs := {}
+	for b: Dictionary in plan.buildings:
+		prefabs[StringName(b.prefab)] = SettlementField.prefab(StringName(b.prefab))
+	var terrain := Node3D.new()
+	add_child(terrain)
+	var village := SettlementVillage.new(0, plan, prefabs, terrain)
+	village.door_of = func(_b: int) -> Node: return null
+	var people := SettlementPopulation.residents(plan, 0, prefabs, 9)
+	var who: Dictionary = people[0]
+	for other in people:
+		if StringName(other.get("job", {}).get("kind", &"")) == &"woodpile":
+			who = other
+	CrowdClips.ensure()
+	village.hour_override = 10.0
+
+	# Un humano de verdad, para sacarle el cuerpo que se presta.
+	AppearanceCatalog.categories()
+	CharacterAppearanceRig.warm_materials()
+	var model := Villager.build_model(who, SettlementVillagers.pieces_of(who), SettlementVillagers.tool_of(who))
+	var donor := Node3D.new()
+	add_child(donor)
+	donor.add_child(model)
+	var rig := model.get_node("AppearanceRig") as CharacterAppearanceRig
+	for i in 1200:
+		if not rig.is_dressing():
+			break
+		await get_tree().process_frame
+	var job := HumanMerge.gather(model)
+	job.close = true
+	job.far_only = true
+	var result := HumanMerge.build(job)
+	var body := HumanMerge.crowd(result)
+	var tris := func(mesh: ArrayMesh) -> int:
+		var n := 0
+		for s in mesh.get_surface_count():
+			n += mesh.surface_get_array_index_len(s) / 3
+		return n
+	check(body != null and body.close != null and tris.call(body.close) > tris.call(body.mesh),
+		"el cuerpo prestado lleva malla de cerca, con más detalle (%s triángulos de %s)" % [
+			tris.call(body.close) if body != null and body.close != null else 0, tris.call(body.mesh) if body != null else 0])
+	check(body.close.get_surface_count() > body.mesh.get_surface_count(), "y la cara entera: ojos y cejas")
+
+	body.kind = CrowdBody.kind_of(who)
+	CrowdBody.remember("prestado", body)
+	var sex := body.kind.get_slice(":", 0)
+	var other_sex := "male" if sex == "female" else "female"
+	check(CrowdBody.stand_in("nadie", body.kind) == body and CrowdBody.stand_in("nadie", sex + ":otra") == body
+		and CrowdBody.stand_in("nadie", other_sex + ":otra") == null,
+		"se presta uno de su clase o, si no, de su sexo; nunca del otro")
+
+	var villager := Villager.new()
+	villager.setup(who, village)
+	add_child(villager)
+	villager.set_physics_process(false)
+	villager.set_process(false)
+	check(villager.wants_figure() and villager.can_chat() and villager.is_in_group(Villager.GROUP),
+		"sin cuerpo propio ya está en el poblado y se le puede hablar")
+	# Una cámara: a 5 m y mirándolo, de espaldas o lejos.
+	var camera := Camera3D.new()
+	add_child(camera)
+	camera.make_current()
+	var watch := func(distance: float, facing := true) -> void:
+		var up: Vector3 = villager.global_basis.y
+		var eye: Vector3 = villager.global_position + villager.global_basis.z * distance + up
+		camera.look_at_from_position(eye, villager.global_position + up if facing else eye * 2.0 - villager.global_position, up)
+		await get_tree().process_frame
+	await watch.call(5.0)
+	villager.lend(body)
+	check(villager._figure == null, "de cerca y a la vista no se le presta el cuerpo de otro")
+	villager.lend(body, true)
+	var figure := villager._figure
+	villager.lend(body)
+	check(figure != null and villager._figure == figure and figure.get_child_count() == 3 and not villager.has_own_body(),
+		"lleva el prestado, con sus tres mallas por distancia, y no lo cambia por otro igual")
+	var step := func(seconds: float) -> void:
+		for i in int(seconds * 30.0):
+			villager._physics_process(1.0 / 30.0)
+	step.call(12.0)
+	var worked := villager.act == Villager.Act.WORK
+	check(worked or who.get("job", {}).is_empty(), "trabaja (también a golpes) sin animaciones propias")
+	var from := villager.local_position()
+	villager._go_to(village.plaza_spot(rng), -1, func() -> void: villager._stand(500.0))
+	step.call(60.0)
+	check(villager.act == Villager.Act.STAND and villager.local_position().distance_to(from) > 1.0, "anda hasta donde va")
+	check(villager.begin_chat() and villager.is_chatting(), "se para a hablar")
+	villager.say()
+	villager.end_chat()
+
+	village.hour_override = 23.0
+	villager._decide()
+	step.call(120.0)
+	villager._update_figure(5.0)
+	check(villager.act == Villager.Act.SLEEP and not villager._figure.visible and not villager.wants_figure(),
+		"de noche se acuesta, y no se le ve de pie en el lecho")
+	village.hour_override = 10.0
+	step.call(Villager.SLEEP_CHECK + 1.0)
+	villager._update_figure(5.0)
+	check(villager.act != Villager.Act.SLEEP and villager._figure.visible, "y de día se levanta")
+	villager._abort_leg()
+	villager._stand(500.0)
+
+	var beast := NPCController.new()
+	var blow := DamageInfo.create(Villager.HEALTH * 5.0, beast, villager.global_position, Vector3.FORWARD, 0.0)
+	villager._hurtbox.receive(blow)
+	check(villager.act != Villager.Act.DEAD and villager.health.health > 0.0,
+		"una fiera no lo mata mientras no tiene cuerpo que caiga")
+	beast.free()
+	villager._stand(500.0)
+
+	# Le llega el suyo.
+	donor.remove_child(model)
+	villager.wear(model)
+	check(villager._model == model and not model.visible and not villager.has_own_body(),
+		"su humano entra oculto, detrás del prestado")
+	await watch.call(5.0)
+	villager._update_figure(5.0)
+	check(not villager.has_own_body(), "a la vista no cambia de cuerpo, aunque el suyo ya esté")
+	await watch.call(5.0, false)
+	villager._update_figure(5.0)
+	check(villager.has_own_body() and model.visible and villager._player.current_animation == String(villager._anim),
+		"y en cuanto no se le mira suelta el prestado y sigue con su animación")
+	villager._go_work(who.job) if not who.get("job", {}).is_empty() else villager._stand(1.0)
+
+	# Se va con el jugador antes de estar vestido.
+	var leaver := Villager.new()
+	leaver.setup(who, village)
+	village.villagers.append(leaver)
+	add_child(leaver)
+	leaver.lend(body, true)
+	var own := leaver.leave_with_player()
+	check(own != null and own.get_parent() == null and own.visible and not village.villagers.has(leaver),
+		"si se va con el jugador sin estar vestido, se viste para irse")
+	own.free()
+	leaver.queue_free()
+
+	# La ropa, primero deprisa y luego del todo, sin dejar de estar vestido.
+	var rough := Villager.build_model(who, SettlementVillagers.pieces_of(who), "", {}, true)
+	add_child(rough)
+	var rough_rig := rough.get_node("AppearanceRig") as CharacterAppearanceRig
+	for i in 1200:
+		if not rough_rig.is_dressing():
+			break
+		await get_tree().process_frame
+	var pieces := rough_rig._dressed.filter(func(item: Node) -> bool: return item is MeshInstance3D)
+	var first: Mesh = pieces[0].mesh
+	check(rough_rig.is_draft() and pieces[0].visible, "sale con la ropa ajustada deprisa")
+	rough_rig.refine()
+	var always := true
+	for i in 1800:
+		always = always and pieces[0].visible and not rough_rig.is_dressing()
+		if not rough_rig.is_draft():
+			break
+		await get_tree().process_frame
+	check(always and not rough_rig.is_draft() and pieces[0].mesh != first,
+		"y se le termina de ajustar puesta, sin que desaparezca")
+	rough.queue_free()
+	camera.queue_free()
+	villager.queue_free()
+	donor.queue_free()
+	terrain.queue_free()
+	CrowdBody._forget_kind("prestado")
+	CrowdBody._by_owner.erase("prestado")
+	CrowdBody._order.erase("prestado")
 
 
 ## Cruzar el límite mientras se viste el vecino. El cálculo no puede terminar

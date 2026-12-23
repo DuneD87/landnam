@@ -40,6 +40,11 @@ static func has(clip: StringName) -> bool:
 	return _clips.has(clip)
 
 
+## How long a clip lasts (s), or `fallback` if it is not baked.
+static func length(clip: StringName, fallback := 1.0) -> float:
+	return float(_clips.get(clip, {}).get("length", fallback))
+
+
 static func bones() -> PackedStringArray:
 	return _bones
 

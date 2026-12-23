@@ -110,6 +110,11 @@ var _fitted := {}
 var _fitting := {}
 ## Fits whose body changed while they ran, still to be waited for.
 var _stale_tasks: Array[int] = []
+## Fit what is put on roughly at first (ArmorFit.fit()'s `draft`), to be seen in it at once; refine()
+## finishes it later. Set it before dress() (Villager.build_model).
+var draft_first := false
+## refine() is running: what is worn stays on show meanwhile.
+var _refining := false
 ## Task -> the ArmorFit it runs on, until it is done: a Callable does not
 ## keep its RefCounted alive, and the context is dropped (_fit_context = null)
 ## when bones are added, while fits on it are still running.
@@ -145,8 +150,10 @@ var swings_enabled := true: set = set_swings_enabled
 static var _orphans := {}
 ## The game is closing: fits not started yet are skipped, nobody will wear them.
 static var _closing := false
-## [part, sex] -> the hair's rig for that style (_hair_rig()).
-var _hair_rigs := {}
+## [part, sex] -> the hair's rig for that style (_hair_rig()), shared by everybody: working one out
+## takes most of a second for long hair. Any thread, under the lock.
+static var _hair_rigs := {}
+static var _hair_rigs_lock := Mutex.new()
 ## The eyes' mesh and forward offset the eye point was taken with, and that
 ## point (head bone space).
 var _eye_mesh: ArrayMesh
@@ -162,6 +169,8 @@ var _veiled := false
 static var _reference: BodyMeasurements
 ## The shared materials every body copies (SKIN_MATERIAL, MATERIALS), kept loaded and warmed (warm_materials).
 static var _warm: Array[Material] = []
+## Shared ShaderMaterial -> {uniform: value}, what a copy of it is given (_copy_of()).
+static var _warm_params := {}
 
 
 ## Copying a ShaderMaterial (duplicate) fills its parameter caches the first time, without a lock; and
@@ -170,6 +179,7 @@ static var _warm: Array[Material] = []
 ## A lock around the copy does not do: the copy asks the RenderingServer, which from a worker waits for
 ## the main thread. So the main thread fills those caches once, before any worker dresses anyone; from
 ## then on, copying them only reads. Call it on the main thread before starting a dressing task.
+## It also keeps their parameters for _copy_of().
 static func warm_materials() -> void:
 	if not _warm.is_empty() or OS.get_thread_caller_id() != OS.get_main_thread_id():
 		return
@@ -182,7 +192,32 @@ static func warm_materials() -> void:
 		while material != null:
 			material.get_property_list()
 			_warm.append(material)
+			var shaded := material as ShaderMaterial
+			if shaded != null and shaded.shader != null:
+				var params := {}
+				for uniform: Dictionary in shaded.shader.get_shader_uniform_list():
+					var value: Variant = shaded.get_shader_parameter(uniform.name)
+					if value != null:
+						params[StringName(uniform.name)] = value
+				_warm_params[shaded] = params
 			material = material.next_pass
+
+
+## A copy of a shared material, its next pass shared. Not duplicate() once warmed: it asks the
+## RenderingServer about each uniform, and from a worker every answer waits for the main thread's next
+## frame (the skin alone, 32 frames: dressing somebody took one to three seconds, more the lower the fps).
+static func _copy_of(material: Material) -> Material:
+	var shaded := material as ShaderMaterial
+	if shaded == null or not _warm_params.has(shaded):
+		return material.duplicate()
+	var copy := ShaderMaterial.new()
+	copy.shader = shaded.shader
+	copy.render_priority = shaded.render_priority
+	copy.next_pass = shaded.next_pass
+	var params: Dictionary = _warm_params[shaded]
+	for param: StringName in params:
+		copy.set_shader_parameter(param, params[param])
+	return copy
 
 
 func _ready() -> void:
@@ -509,9 +544,14 @@ func _rig_hair(state: Dictionary) -> void:
 	if ring.is_empty():
 		return
 	var key := [state.part, _applied_sex]
-	if not _hair_rigs.has(key):
-		_hair_rigs[key] = _hair_rig(state.mesh, ring)
-	var rig: Dictionary = _hair_rigs[key]
+	_hair_rigs_lock.lock()
+	var rig: Dictionary = _hair_rigs.get(key, {})
+	_hair_rigs_lock.unlock()
+	if rig.is_empty():
+		rig = _hair_rig(state.mesh, ring)
+		_hair_rigs_lock.lock()
+		_hair_rigs[key] = rig
+		_hair_rigs_lock.unlock()
 	if HairBones.add_to(_skeleton):
 		_fit_context = null
 	HairBones.set_joints(_skeleton, rig.joints, ring)
@@ -668,7 +708,29 @@ static func _shadow_only(instance: GeometryInstance3D, enabled: bool) -> void:
 
 ## Whether some armour is still being fitted, or the hair tucked under it.
 func is_dressing() -> bool:
-	return not _fitting.is_empty() or _hair_task >= 0 or _hair_dirty
+	return not _refining and (not _fitting.is_empty() or _hair_task >= 0 or _hair_dirty)
+
+
+## Whether some piece worn still has its rough fit (draft_first).
+func is_draft() -> bool:
+	return _refining or _fitted.values().any(func(fit: Dictionary) -> bool:
+		return fit.version == _body_version and fit.get("draft", false))
+
+
+## Fits again, all the way, what has a rough fit; it stays on show until the good one replaces it.
+func refine() -> void:
+	draft_first = false
+	if _refining or is_dressing() or not is_draft():
+		return
+	_refining = true
+	for item in _dressed:
+		if not is_instance_valid(item):
+			continue
+		for instance in _armour_meshes(item):
+			var source: ArrayMesh = instance.get_meta(&"armor_source")
+			var fitted: Dictionary = _fitted.get(source, {})
+			if fitted.get("draft", false) and fitted.version == _body_version and not _fitting.has(source):
+				_start_fit(item, instance, source, false)
 
 
 ## Only for a model about to be freed. Both worker functions are static and operate
@@ -704,7 +766,7 @@ func adopt_fits(shared: Dictionary) -> void:
 		return
 	for source in shared.fits:
 		var fit: Dictionary = shared.fits[source]
-		_fitted[source] = {version = _body_version, mesh = fit.mesh, points = fit.points}
+		_fitted[source] = {version = _body_version, mesh = fit.mesh, points = fit.points, draft = fit.get("draft", false)}
 
 
 func _refit_dressed() -> void:
@@ -749,31 +811,38 @@ func _fit(item: Node) -> void:
 		var running: Dictionary = _fitting.get(source, {})
 		if running.get("version", -1) == _body_version:
 			continue
-		var surfaces := ArmorFit.source(source)
-		var binds: Array[Transform3D] = []
-		for b in instance.skin.get_bind_count():
-			binds.append(instance.skin.get_bind_pose(b))
-		var bones := BodyMeasurements.bind_bones(instance.skin, _skeleton)
-		var context := _context()
-		var bare := _bare_bones(item, instance)
-		var built := {}
-		var rigid := source.has_meta(&"rigid_fit") and bool(source.get_meta(&"rigid_fit"))
-		var task := WorkerThreadPool.add_task(_fit_and_build.bind(context, surfaces, binds, bones, bare, rigid,
-				source.resource_name, built), false, "Armour fit")
-		_task_contexts[task] = context
-		if running.has("task"):
-			_stale_tasks.append(running.task)
-		_fitting[source] = {task = task, version = _body_version, surfaces = surfaces, built = built}
-		set_process(true)
+		_start_fit(item, instance, source, draft_first)
+
+
+## Starts fitting `source`, worn by `instance` of `item`, on a worker thread.
+func _start_fit(item: Node, instance: MeshInstance3D, source: ArrayMesh, draft: bool) -> void:
+	var running: Dictionary = _fitting.get(source, {})
+	var surfaces := ArmorFit.source(source)
+	var binds: Array[Transform3D] = []
+	for b in instance.skin.get_bind_count():
+		binds.append(instance.skin.get_bind_pose(b))
+	var bones := BodyMeasurements.bind_bones(instance.skin, _skeleton)
+	var context := _context()
+	var bare := _bare_bones(item, instance)
+	var built := {}
+	var rigid := source.has_meta(&"rigid_fit") and bool(source.get_meta(&"rigid_fit"))
+	var task := WorkerThreadPool.add_task(_fit_and_build.bind(context, surfaces, binds, bones, bare, rigid,
+			source.resource_name, built, draft), false, "Armour fit")
+	_task_contexts[task] = context
+	if running.has("task"):
+		_stale_tasks.append(running.task)
+	_fitting[source] = {task = task, version = _body_version, surfaces = surfaces, built = built, draft = draft}
+	set_process(true)
 
 
 ## In a worker thread: fits `surfaces` (ArmorFit.fit) and builds the fitted mesh into `built`.mesh,
 ## so the main thread only hands it over.
 static func _fit_and_build(context: ArmorFit, surfaces: Array[Dictionary], binds: Array[Transform3D],
-		bones: PackedInt32Array, bare: PackedByteArray, rigid: bool, mesh_name: String, built: Dictionary) -> void:
+		bones: PackedInt32Array, bare: PackedByteArray, rigid: bool, mesh_name: String, built: Dictionary,
+		draft := false) -> void:
 	if _closing:
 		return
-	context.fit(surfaces, binds, bones, bare, rigid)
+	context.fit(surfaces, binds, bones, bare, rigid, draft)
 	if surfaces.all(func(surface: Dictionary) -> bool: return surface.has("points")):
 		built.mesh = ArmorFit.build(surfaces, mesh_name)
 
@@ -832,7 +901,7 @@ func _pick_up_fits() -> void:
 		var points := PackedVector3Array()
 		for surface in running.surfaces:
 			points.append_array(surface.points)
-		_fitted[source] = {version = running.version, mesh = mesh, points = points}
+		_fitted[source] = {version = running.version, mesh = mesh, points = points, draft = running.get("draft", false)}
 		for item in _dressed:
 			if not is_instance_valid(item):
 				continue
@@ -854,7 +923,11 @@ func _pick_up_fits() -> void:
 		if _hair_task < 0 and not _hair_dirty:
 			_reveal()
 	if _fitting.is_empty() and _stale_tasks.is_empty() and _hair_task < 0 and not _hair_dirty:
+		_refining = false
 		set_process(false)
+		# refine() was asked for while the rough fits still ran.
+		if not draft_first:
+			refine()
 
 
 ## Starts tucking the hair and beard under the covering pieces, or lets them
@@ -1142,9 +1215,9 @@ func _show(slot: StringName, part: StringName, geometry_changed: bool) -> void:
 func _material_for(proxy: HumanProxyData) -> Material:
 	if proxy.kind == HumanProxyData.Kind.GENITALS:
 		return _skin_material
-	var material: Material = load(MATERIALS[proxy.kind]).duplicate()
+	var material := _copy_of(load(MATERIALS[proxy.kind]))
 	if material.next_pass != null:
-		material.next_pass = material.next_pass.duplicate()
+		material.next_pass = _copy_of(material.next_pass)
 	if material is StandardMaterial3D:
 		if proxy.textures.has("albedo"):
 			material.albedo_texture = load(proxy.textures.albedo)
@@ -1189,7 +1262,7 @@ func _setup() -> bool:
 		return false
 	_data = load(BODY_DATA)
 	_shape = HumanShape.new(_data)
-	_skin_material = load(SKIN_MATERIAL).duplicate()
+	_skin_material = _copy_of(load(SKIN_MATERIAL))
 	_body.material_override = _skin_material
 	# The LODs' error (MeshLods) is in the meshes' metres and the renderer scales it by the
 	# instance, which carries the armature's 0.01: the bias undoes it. Live (the creation screen),

@@ -198,8 +198,9 @@ static func body_surface(meshes: Array, skeleton: Skeleton3D, globals: Array[Tra
 ## the widest slice of each bone, anchored at RIGID_ANCHOR along it. Mapped
 ## slice by slice, a head shorter than the reference's squashed it and
 ## brought its brow down over the eyes.
+## `draft`: only step 1, a fifth of the time: here and there some skin shows through.
 func fit(surfaces: Array[Dictionary], skin_binds: Array[Transform3D], bind_bones: PackedInt32Array,
-		bare := PackedByteArray(), rigid := false) -> void:
+		bare := PackedByteArray(), rigid := false, draft := false) -> void:
 	var reference_binds: Array[Transform3D] = []
 	var body_binds: Array[Transform3D] = []
 	# A bone the skeleton got after this was set up (it has no rest here) counts as none.
@@ -229,14 +230,15 @@ func fit(surfaces: Array[Dictionary], skin_binds: Array[Transform3D], bind_bones
 		carried[bone] = ancestor if ancestor >= 0 and measured[ancestor] else bone
 	for data in surfaces:
 		data.points = _fit_surface(data.arrays, reference_binds, body_binds, bind_bones, to_bones, measured, carried,
-				bare, rigid)
+				bare, rigid, draft)
 
 
 ## Fits one surface's arrays in place; returns its points at rest on the
 ## body, in skeleton space.
 func _fit_surface(arrays: Array, reference_binds: Array[Transform3D], body_binds: Array[Transform3D],
 		bind_bones: PackedInt32Array, to_bones: Array[Transform3D], measured: PackedByteArray,
-		carried: PackedInt32Array, bare: PackedByteArray, rigid := false) -> PackedVector3Array:
+		carried: PackedInt32Array, bare: PackedByteArray, rigid := false,
+		draft := false) -> PackedVector3Array:
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 	var tangents: PackedFloat32Array = arrays[Mesh.ARRAY_TANGENT] if arrays[Mesh.ARRAY_TANGENT] != null else PackedFloat32Array()
@@ -358,7 +360,7 @@ func _fit_surface(arrays: Array, reference_binds: Array[Transform3D], body_binds
 		target_normals[i] = target_normal
 		target_tangents[i] = target_tangent
 
-	if surface != null:
+	if surface != null and not draft:
 		# A push can land a point on another part of the body (between the
 		# thighs); a second pass sees where it ended up.
 		for clearance_pass in CLEARANCE_PASSES:

@@ -149,7 +149,7 @@ func _is_snowed() -> bool:
 func _prepare_merge() -> void:
 	match _light:
 		Light.NONE:
-			if _rig == null or _rig.is_dressing():
+			if _rig == null or _rig.is_dressing() or _rig.is_draft():
 				_light_wait = 0
 				return
 			_light_wait += 1
