@@ -56,7 +56,7 @@ func _ready() -> void:
 	_menu = BuildMenu.new()
 	add_child(_menu)
 	_menu.setup(_building)
-	_menu._naval_panel.piece_picked.connect(_rebuild)
+	(_menu._panels[BuildMenu.NAVAL_CATEGORY] as NavalBuildPanel).piece_picked.connect(_rebuild)
 	_camera = Camera3D.new()
 	_camera.fov = 48.0
 	add_child(_camera)

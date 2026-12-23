@@ -241,13 +241,13 @@ func _check_custom_building() -> void:
 	menu.setup(building, inventory)
 	menu.open()
 	menu._set_material(BuildMenu.NAVAL_CATEGORY)
-	var panel := menu._naval_panel
+	var panel := menu._panels[BuildMenu.NAVAL_CATEGORY] as NavalBuildPanel
 	panel._types[NavalBuildPanel.SAIL_KIND].pressed.emit()
-	panel._dimensions[0].value = 6.0
-	panel._dimensions[1].value = 4.0
-	panel._dimensions[2].value = 7.25
+	panel._fields[0].value = 6.0
+	panel._fields[1].value = 4.0
+	panel._fields[2].value = 7.25
 	await get_tree().process_frame
-	check(panel._dimensions[2].get_line_edit().text.replace(",", ".").contains("7.25"),
+	check(panel._fields[2].get_line_edit().text.replace(",", ".").contains("7.25"),
 		"los campos muestran las medidas fraccionarias completas")
 	var design := {"width": 6.0, "height": 4.0, "mast_height": 7.25}
 	check(panel._sail.visible and not panel._mesh.visible and panel._sail._design == design,
@@ -258,10 +258,10 @@ func _check_custom_building() -> void:
 		"confirmar deja la vela a medida en el martillo y cierra el menú")
 	check((ghost._prop_ghost as HideSailVisual)._design == design, "el fantasma usa el mismo diseño que la vista 3D")
 	menu.open()
-	check(panel._kind == NavalBuildPanel.SAIL_KIND and panel._dimensions[2].value == 7.25,
+	check(panel._kind == NavalBuildPanel.SAIL_KIND and panel._fields[2].value == 7.25,
 		"B reabre Naval y conserva el diseño de vela activo")
 	building.set_cell_size_index(0)
-	check(panel._dimensions[0].value == 6.0 and panel._dimensions[2].value == 7.25,
+	check(panel._fields[0].value == 6.0 and panel._fields[2].value == 7.25,
 		"cambiar la celda del casco no cambia las dimensiones de la vela")
 	menu.close()
 	var grid := _new_grid(Vector3(60, 0, 0))

@@ -12,7 +12,7 @@ extends CanvasLayer
 ## trampillas a medida), «Cercas» (postes y varas, portillos), «Pozos» (el brocal a medida: lo coloca
 ## el jugador, well_requested), «Casas» (la casa a medida: house_requested), «Calzadas» (el ancho; se
 ## trazan punto a punto: road_requested) y «Murallas» (el muro, las torres y el portón; se trazan punto a
-## punto: wall_requested), cada una con su panel en lugar de los bloques y la ficha.
+## punto: wall_requested), cada una con su panel (BuildPanel) en lugar de los bloques y la ficha.
 ## Un clic en un bloque (o «Construir con este bloque») lo deja como el que pone el martillo, en
 ## modo poner, y cierra el menú. Se abre desde la rueda del martillo o con su tecla, y se cierra con
 ## Esc, la tecla, el aspa o un clic fuera de la ventana.
@@ -74,13 +74,8 @@ var _use_button: Button
 var _material_id := ""
 var _shown: ItemData = null
 var _center: VBoxContainer
-var _naval_panel: NavalBuildPanel
-var _door_panel: DoorBuildPanel
-var _fence_panel: FenceBuildPanel
-var _well_panel: WellBuildPanel
-var _house_panel: HouseBuildPanel
-var _road_panel: RoadBuildPanel
-var _wall_panel: WallBuildPanel
+## Las categorías con panel propio (BuildPanel), en el orden en que salen en la lista: su id → su panel.
+var _panels: Dictionary[String, BuildPanel] = {}
 
 
 func _ready() -> void:
@@ -113,12 +108,8 @@ func open() -> void:
 		_material_id = DOORS_CATEGORY
 	if building_system.is_fence_mode():
 		_material_id = FENCES_CATEGORY
-	if _material_id == NAVAL_CATEGORY:
-		_naval_panel.configure(building_system, inventory)
-	elif _material_id == DOORS_CATEGORY:
-		_door_panel.configure(building_system, inventory)
-	elif _material_id == FENCES_CATEGORY:
-		_fence_panel.configure(building_system, inventory)
+	if _panels.has(_material_id):
+		_panels[_material_id].configure(building_system, inventory)
 	_apply_scale()
 	visible = true
 	_refresh()
@@ -150,58 +141,17 @@ func _refresh() -> void:
 	_rebuild_recent()
 	_rebuild_tiles()
 	_refresh_cell_buttons()
-	var naval := _material_id == NAVAL_CATEGORY
-	var doors := _material_id == DOORS_CATEGORY
-	var fences := _material_id == FENCES_CATEGORY
-	var wells := _material_id == WELLS_CATEGORY
-	var houses := _material_id == HOUSES_CATEGORY
-	var roads := _material_id == ROADS_CATEGORY
-	var walls := _material_id == WALLS_CATEGORY
-	var own_panel := naval or doors or fences or wells or houses or roads or walls
-	_center.visible = not own_panel
-	_detail_box.visible = not own_panel
-	_naval_panel.visible = naval
-	_door_panel.visible = doors
-	_fence_panel.visible = fences
-	_well_panel.visible = wells
-	_house_panel.visible = houses
-	_road_panel.visible = roads
-	_wall_panel.visible = walls
-	if walls:
-		if _wall_panel.building_system == null:
-			_wall_panel.configure(building_system, inventory)
+	_center.visible = not _panels.has(_material_id)
+	_detail_box.visible = _center.visible
+	for id in _panels:
+		var panel := _panels[id]
+		panel.visible = id == _material_id
+		if not panel.visible:
+			continue
+		if panel.building_system == null:
+			panel.configure(building_system, inventory)
 		else:
-			_wall_panel.refresh()
-	if roads:
-		if _road_panel.building_system == null:
-			_road_panel.configure(building_system, inventory)
-		else:
-			_road_panel.refresh()
-	if houses:
-		if _house_panel.building_system == null:
-			_house_panel.configure(building_system, inventory)
-		else:
-			_house_panel.refresh()
-	if wells:
-		if _well_panel.building_system == null:
-			_well_panel.configure(building_system, inventory)
-		else:
-			_well_panel.refresh()
-	if fences:
-		if _fence_panel.building_system == null:
-			_fence_panel.configure(building_system, inventory)
-		else:
-			_fence_panel.refresh()
-	if naval:
-		if _naval_panel.building_system == null:
-			_naval_panel.configure(building_system, inventory)
-		else:
-			_naval_panel.refresh()
-	elif doors:
-		if _door_panel.building_system == null:
-			_door_panel.configure(building_system, inventory)
-		else:
-			_door_panel.refresh()
+			panel.refresh()
 
 
 # --- Montaje --------------------------------------------------------------------------------------
@@ -297,47 +247,44 @@ func _build_ui() -> void:
 	_detail_box.theme_type_variation = &"Inset"
 	body.add_child(_detail_box)
 	_build_detail()
-	_naval_panel = NavalBuildPanel.new()
-	body.add_child(_naval_panel)
-	_naval_panel.visible = false
-	_naval_panel.piece_picked.connect(close)
-	_door_panel = DoorBuildPanel.new()
-	body.add_child(_door_panel)
-	_door_panel.visible = false
-	_door_panel.piece_picked.connect(close)
-	_fence_panel = FenceBuildPanel.new()
-	body.add_child(_fence_panel)
-	_fence_panel.visible = false
-	_fence_panel.piece_picked.connect(close)
-	_well_panel = WellBuildPanel.new()
-	body.add_child(_well_panel)
-	_well_panel.visible = false
-	_well_panel.well_picked.connect(func(design: Dictionary, cell: float) -> void:
-		close()
-		well_requested.emit(design, cell))
-	_house_panel = HouseBuildPanel.new()
-	body.add_child(_house_panel)
-	_house_panel.visible = false
-	_house_panel.house_picked.connect(func(design: Dictionary) -> void:
-		close()
-		house_requested.emit(design))
-	_road_panel = RoadBuildPanel.new()
-	body.add_child(_road_panel)
-	_road_panel.visible = false
-	_road_panel.road_picked.connect(func(width: float) -> void:
-		close()
-		road_requested.emit(width))
-	_wall_panel = WallBuildPanel.new()
-	body.add_child(_wall_panel)
-	_wall_panel.visible = false
-	_wall_panel.wall_picked.connect(func(design: Dictionary) -> void:
-		close()
-		wall_requested.emit(design))
+	_build_panels(body)
 
 	column.add_child(HSeparator.new())
 	var hint := _label("BUILD_MENU_HINT", &"HintLabel")
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(hint)
+
+
+func _build_panels(body: Container) -> void:
+	var naval := NavalBuildPanel.new()
+	naval.piece_picked.connect(close)
+	var doors := DoorBuildPanel.new()
+	doors.piece_picked.connect(close)
+	var fences := FenceBuildPanel.new()
+	fences.piece_picked.connect(close)
+	var wells := WellBuildPanel.new()
+	wells.well_picked.connect(func(design: Dictionary, cell: float) -> void:
+		close()
+		well_requested.emit(design, cell))
+	var houses := HouseBuildPanel.new()
+	houses.house_picked.connect(func(design: Dictionary) -> void:
+		close()
+		house_requested.emit(design))
+	var roads := RoadBuildPanel.new()
+	roads.road_picked.connect(func(width: float) -> void:
+		close()
+		road_requested.emit(width))
+	var walls := WallBuildPanel.new()
+	walls.wall_picked.connect(func(design: Dictionary) -> void:
+		close()
+		wall_requested.emit(design))
+	_panels = {
+		NAVAL_CATEGORY: naval, DOORS_CATEGORY: doors, FENCES_CATEGORY: fences, WELLS_CATEGORY: wells,
+		HOUSES_CATEGORY: houses, ROADS_CATEGORY: roads, WALLS_CATEGORY: walls,
+	}
+	for panel: BuildPanel in _panels.values():
+		body.add_child(panel)
+		panel.visible = false
 
 
 func _build_detail() -> void:
@@ -397,13 +344,8 @@ func _apply_scale() -> void:
 	_window.offset_bottom = size.y * 0.5 - 60.0 * s
 	_rail.custom_minimum_size.x = RAIL_WIDTH * s
 	_detail_box.custom_minimum_size.x = DETAIL_WIDTH * s
-	_naval_panel.apply_scale(s)
-	_door_panel.apply_scale(s)
-	_fence_panel.apply_scale(s)
-	_well_panel.apply_scale(s)
-	_house_panel.apply_scale(s)
-	_road_panel.apply_scale(s)
-	_wall_panel.apply_scale(s)
+	for panel: BuildPanel in _panels.values():
+		panel.apply_scale(s)
 	for button: Button in _tile_buttons.values():
 		button.custom_minimum_size = TILE * s
 
@@ -414,103 +356,28 @@ func _rebuild_rail() -> void:
 	_clear(_rail_detail)
 	_material_buttons.clear()
 	for mat in BlockDatabase.build_materials:
-		var button := Button.new()
-		button.theme_type_variation = &"RailButton"
-		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		button.toggle_mode = true
-		button.button_group = _rail_group
-		button.focus_mode = Control.FOCUS_NONE
-		button.text = "%s   %s" % [tr(mat.display_name), _have_text(mat.item)]
-		if mat.item and mat.item.icon:
-			button.icon = mat.item.icon
-			button.expand_icon = true
-			button.add_theme_constant_override("icon_max_width", roundi(MATERIAL_ICON * _ui_scale))
-		button.set_pressed_no_signal(mat.material_id == _material_id)
-		button.pressed.connect(_set_material.bind(mat.material_id))
-		_rail_detail.add_child(button)
-		_material_buttons[mat.material_id] = button
-	var naval := Button.new()
-	naval.theme_type_variation = &"RailButton"
-	naval.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	naval.toggle_mode = true
-	naval.button_group = _rail_group
-	naval.focus_mode = Control.FOCUS_NONE
-	naval.text = "NAVAL_TITLE"
-	naval.set_pressed_no_signal(_material_id == NAVAL_CATEGORY)
-	naval.pressed.connect(_set_material.bind(NAVAL_CATEGORY))
-	_rail_detail.add_child(naval)
-	_material_buttons[NAVAL_CATEGORY] = naval
-	var doors := Button.new()
-	doors.theme_type_variation = &"RailButton"
-	doors.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	doors.toggle_mode = true
-	doors.button_group = _rail_group
-	doors.focus_mode = Control.FOCUS_NONE
-	doors.text = "DOOR_BUILD_TITLE"
-	var door_icon := ItemCatalog.get_item(DoorDesign.DOOR).icon
-	if door_icon:
-		doors.icon = door_icon
-		doors.expand_icon = true
-		doors.add_theme_constant_override("icon_max_width", roundi(MATERIAL_ICON * _ui_scale))
-	doors.set_pressed_no_signal(_material_id == DOORS_CATEGORY)
-	doors.pressed.connect(_set_material.bind(DOORS_CATEGORY))
-	_rail_detail.add_child(doors)
-	_material_buttons[DOORS_CATEGORY] = doors
-	var fences := Button.new()
-	fences.theme_type_variation = &"RailButton"
-	fences.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	fences.toggle_mode = true
-	fences.button_group = _rail_group
-	fences.focus_mode = Control.FOCUS_NONE
-	fences.text = "FENCE_BUILD_TITLE"
-	fences.set_pressed_no_signal(_material_id == FENCES_CATEGORY)
-	fences.pressed.connect(_set_material.bind(FENCES_CATEGORY))
-	_rail_detail.add_child(fences)
-	_material_buttons[FENCES_CATEGORY] = fences
-	var wells := Button.new()
-	wells.theme_type_variation = &"RailButton"
-	wells.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	wells.toggle_mode = true
-	wells.button_group = _rail_group
-	wells.focus_mode = Control.FOCUS_NONE
-	wells.text = "WELL_BUILD_TITLE"
-	wells.set_pressed_no_signal(_material_id == WELLS_CATEGORY)
-	wells.pressed.connect(_set_material.bind(WELLS_CATEGORY))
-	_rail_detail.add_child(wells)
-	_material_buttons[WELLS_CATEGORY] = wells
-	var houses := Button.new()
-	houses.theme_type_variation = &"RailButton"
-	houses.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	houses.toggle_mode = true
-	houses.button_group = _rail_group
-	houses.focus_mode = Control.FOCUS_NONE
-	houses.text = "HOUSE_BUILD_TITLE"
-	houses.set_pressed_no_signal(_material_id == HOUSES_CATEGORY)
-	houses.pressed.connect(_set_material.bind(HOUSES_CATEGORY))
-	_rail_detail.add_child(houses)
-	_material_buttons[HOUSES_CATEGORY] = houses
-	var roads := Button.new()
-	roads.theme_type_variation = &"RailButton"
-	roads.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	roads.toggle_mode = true
-	roads.button_group = _rail_group
-	roads.focus_mode = Control.FOCUS_NONE
-	roads.text = "ROAD_BUILD_TITLE"
-	roads.set_pressed_no_signal(_material_id == ROADS_CATEGORY)
-	roads.pressed.connect(_set_material.bind(ROADS_CATEGORY))
-	_rail_detail.add_child(roads)
-	_material_buttons[ROADS_CATEGORY] = roads
-	var walls := Button.new()
-	walls.theme_type_variation = &"RailButton"
-	walls.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	walls.toggle_mode = true
-	walls.button_group = _rail_group
-	walls.focus_mode = Control.FOCUS_NONE
-	walls.text = "WALL_BUILD_TITLE"
-	walls.set_pressed_no_signal(_material_id == WALLS_CATEGORY)
-	walls.pressed.connect(_set_material.bind(WALLS_CATEGORY))
-	_rail_detail.add_child(walls)
-	_material_buttons[WALLS_CATEGORY] = walls
+		_add_rail_button(mat.material_id, "%s   %s" % [tr(mat.display_name), _have_text(mat.item)],
+			mat.item.icon if mat.item else null)
+	for id in _panels:
+		_add_rail_button(id, _panels[id].title(), _panels[id].rail_icon())
+
+
+func _add_rail_button(id: String, text: String, icon: Texture2D) -> void:
+	var button := Button.new()
+	button.theme_type_variation = &"RailButton"
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	button.toggle_mode = true
+	button.button_group = _rail_group
+	button.focus_mode = Control.FOCUS_NONE
+	button.text = text
+	if icon:
+		button.icon = icon
+		button.expand_icon = true
+		button.add_theme_constant_override("icon_max_width", roundi(MATERIAL_ICON * _ui_scale))
+	button.set_pressed_no_signal(id == _material_id)
+	button.pressed.connect(_set_material.bind(id))
+	_rail_detail.add_child(button)
+	_material_buttons[id] = button
 
 
 func _rebuild_recent() -> void:
@@ -533,20 +400,8 @@ func _rebuild_recent() -> void:
 
 func _set_material(mat_id: String) -> void:
 	_material_id = mat_id
-	if mat_id == NAVAL_CATEGORY:
-		_naval_panel.configure(building_system, inventory)
-	elif mat_id == DOORS_CATEGORY:
-		_door_panel.configure(building_system, inventory)
-	elif mat_id == FENCES_CATEGORY:
-		_fence_panel.configure(building_system, inventory)
-	elif mat_id == WELLS_CATEGORY:
-		_well_panel.configure(building_system, inventory)
-	elif mat_id == HOUSES_CATEGORY:
-		_house_panel.configure(building_system, inventory)
-	elif mat_id == ROADS_CATEGORY:
-		_road_panel.configure(building_system, inventory)
-	elif mat_id == WALLS_CATEGORY:
-		_wall_panel.configure(building_system, inventory)
+	if _panels.has(mat_id):
+		_panels[mat_id].configure(building_system, inventory)
 	_refresh()
 	for id: String in _material_buttons:
 		(_material_buttons[id] as Button).set_pressed_no_signal(id == mat_id)

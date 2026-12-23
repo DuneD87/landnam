@@ -220,21 +220,21 @@ func _check_menu() -> void:
 	menu.setup(_building, _inventory)
 	menu.open()
 	menu._set_material(BuildMenu.NAVAL_CATEGORY)
-	check(menu._naval_panel.visible and not menu._center.visible and not menu._detail_box.visible,
+	check(menu._panels[BuildMenu.NAVAL_CATEGORY].visible and not menu._center.visible and not menu._detail_box.visible,
 		"B → Naval abre el editor con vista 3D")
-	var panel := menu._naval_panel
-	panel._dimensions[0].value = 2.25
-	panel._dimensions[1].value = 1.0
-	panel._dimensions[2].value = 3.25
+	var panel := menu._panels[BuildMenu.NAVAL_CATEGORY] as NavalBuildPanel
+	panel._fields[0].value = 2.25
+	panel._fields[1].value = 1.0
+	panel._fields[2].value = 3.25
 	panel._pick()
 	check(_building.is_naval_mode() and _building.naval_size == Vector3i(9, 4, 13) and not menu.visible,
 		"las tres medidas independientes pasan al martillo al confirmar")
 	check(_ghost._ghost_mesh_instance.mesh.get_aabb().size == Vector3(9, 4, 13),
 		"el fantasma contiene la proa entera")
 	menu.open()
-	check(menu._naval_panel.visible, "B vuelve a las medidas de la pieza naval activa")
+	check(menu._panels[BuildMenu.NAVAL_CATEGORY].visible, "B vuelve a las medidas de la pieza naval activa")
 	menu._cell_buttons[1].pressed.emit()
-	check(is_equal_approx(panel._dimensions[0].value, 4.5), "el tamaño del bloque cambia medidas y grosor juntos")
+	check(is_equal_approx(panel._fields[0].value, 4.5), "el tamaño del bloque cambia medidas y grosor juntos")
 	_building.set_cell_size_index(0)
 	menu._set_material("wood")
 	var cube := BlockDatabase.get_block_material_item(0, "wood")

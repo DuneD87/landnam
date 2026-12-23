@@ -119,11 +119,11 @@ func _open_sail_editor() -> void:
 	menu.setup(building, inventory)
 	menu.open()
 	menu._set_material(BuildMenu.NAVAL_CATEGORY)
-	var panel := menu._naval_panel
+	var panel := menu._panels[BuildMenu.NAVAL_CATEGORY] as NavalBuildPanel
 	panel._types[NavalBuildPanel.SAIL_KIND].pressed.emit()
-	panel._dimensions[0].value = 3.5
-	panel._dimensions[1].value = 2.25
-	panel._dimensions[2].value = 4.75
+	panel._fields[0].value = 3.5
+	panel._fields[1].value = 2.25
+	panel._fields[2].value = 4.75
 
 
 func _process(delta: float) -> void:

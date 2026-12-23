@@ -87,6 +87,14 @@ aspa o un clic fuera.
 Los bloques ya no van en la barra rápida. Las partidas de antes que los tenían allí los descartan al
 cargar (`Hotbar.restore_save_data`).
 
+Las categorías con ficha propia (naval, puertas, cercas, pozos, casas, calzadas y murallas) son cada
+una un `BuildPanel` (`scripts/ui/menu/build_panel.gd`), que trae las piezas comunes: título, pestañas,
+medidas, desplegables, coste y botón. Las que enseñan la pieza en 3D heredan de `BuildPreviewPanel`,
+con la vista que se gira y se acerca. Para añadir una:
+
+- su panel, con `title`, `_build_controls`, `_refresh` y `_pick` (y `_model_size`, si lleva vista);
+- su id y su panel en `BuildMenu._build_panels`: la lista de la izquierda, abrirla y la escala salen solas.
+
 ## Lo que cuesta
 
 Un bloque gasta su material según el tamaño de celda: `BuildMaterial.get_cost_for_size`, como mínimo 1.

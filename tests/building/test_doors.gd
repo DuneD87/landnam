@@ -207,10 +207,10 @@ func _check_panel() -> void:
 	add_child(menu)
 	menu.setup(building)
 	menu.open()
-	check(menu._material_id == BuildMenu.DOORS_CATEGORY and menu._door_panel.visible and not menu._center.visible,
+	check(menu._material_id == BuildMenu.DOORS_CATEGORY and menu._panels[BuildMenu.DOORS_CATEGORY].visible and not menu._center.visible,
 		"con una puerta en el martillo, el menú de bloques abre en «Puertas»")
 	menu._set_material("wood")
-	check(not menu._door_panel.visible and menu._center.visible, "y en un material vuelve a los bloques")
+	check(not menu._panels[BuildMenu.DOORS_CATEGORY].visible and menu._center.visible, "y en un material vuelve a los bloques")
 	menu.queue_free()
 	holder.queue_free()
 
