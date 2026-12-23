@@ -43,7 +43,7 @@ static func clear(mesh: ArrayMesh) -> void:
 
 ## Whether read() and lods() of `mesh` need no read back.
 static func is_kept(mesh: ArrayMesh) -> bool:
-	if _own(mesh) != null:
+	if not _own(mesh).is_empty():
 		return true
 	_lock.lock()
 	var shared := _shared.has(mesh)

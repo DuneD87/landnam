@@ -268,8 +268,8 @@ var _grounded := false
 ## tapa el pelo] por pieza), con [tool] (la escena de su herramienta, o "") en la mano derecha, oculta,
 ## y con sus animaciones, fuera del árbol. Se puede llamar desde un hilo, de uno en uno
 ## (AppearanceCatalog ya cargado): el ajuste de la ropa sigue en el WorkerThreadPool y lo recoge el rig
-## al entrar en el árbol.
-static func build_model(who: Dictionary, pieces: Array, tool := "") -> Node3D:
+## al entrar en el árbol. [fits]: la ropa ya ajustada de otro modelo suyo (CharacterAppearanceRig.share_fits).
+static func build_model(who: Dictionary, pieces: Array, tool := "", fits := {}) -> Node3D:
 	var model := (load(MODEL) as PackedScene).instantiate() as Node3D
 	var rig := model.get_node("AppearanceRig") as CharacterAppearanceRig
 	var skeleton := model.get_node("Armature/Skeleton3D") as Skeleton3D
@@ -279,6 +279,7 @@ static func build_model(who: Dictionary, pieces: Array, tool := "") -> Node3D:
 	look.set_sex(StringName(who.get("sex", &"male")))
 	look.randomize_values(rng, [], &"north")
 	rig.apply(look)
+	rig.adopt_fits(fits)
 	for piece: Array in pieces:
 		var item := (load(String(piece[0])) as PackedScene).instantiate()
 		skeleton.add_child(item)

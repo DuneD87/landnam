@@ -573,6 +573,16 @@ func setup(who: Dictionary, v: int, v_name: String, trust: SettlementRelations, 
 	refresh_weapon()
 
 
+## Si aún se le está ajustando la ropa (en otros hilos).
+func is_dressing() -> bool:
+	return _rig != null and _rig.is_dressing()
+
+
+## Su ropa ya ajustada, para otro modelo suyo (Villager.build_model).
+func fitted_clothes() -> Dictionary:
+	return _rig.share_fits() if _rig != null else {}
+
+
 ## Su cuerpo, para CompanionBody.
 func _init() -> void:
 	_accel = ACCEL

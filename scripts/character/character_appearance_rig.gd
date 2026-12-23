@@ -141,6 +141,10 @@ var _hair_swing_fitted := false
 ## its view nobody sees them, and each one makes its skeleton update in full every frame: whoever
 ## owns the human turns them off there (Villager).
 var swings_enabled := true: set = set_swings_enabled
+## Task -> what it works on (detach_fits_for_disposal()), of freed models: reaped once done (_reap_orphans()).
+static var _orphans := {}
+## The game is closing: fits not started yet are skipped, nobody will wear them.
+static var _closing := false
 ## [part, sex] -> the hair's rig for that style (_hair_rig()).
 var _hair_rigs := {}
 ## The eyes' mesh and forward offset the eye point was taken with, and that
@@ -684,6 +688,25 @@ func detach_fits_for_disposal() -> Dictionary:
 	return tasks
 
 
+## The clothes already fitted to this body, for another model of the same person (adopt_fits()).
+func share_fits() -> Dictionary:
+	var fits := {}
+	for source in _fitted:
+		if _fitted[source].version == _body_version:
+			fits[source] = _fitted[source]
+	return {weights = _applied_weights, sex = _applied_sex, fits = fits}
+
+
+## Takes another model's fits (share_fits()) so dress() need not work them out again; after
+## apply() and before dressing. Nothing if the bodies differ.
+func adopt_fits(shared: Dictionary) -> void:
+	if shared.is_empty() or shared.sex != _applied_sex or shared.weights != _applied_weights:
+		return
+	for source in shared.fits:
+		var fit: Dictionary = shared.fits[source]
+		_fitted[source] = {version = _body_version, mesh = fit.mesh, points = fit.points}
+
+
 func _refit_dressed() -> void:
 	_fit_context = null
 	_update_skirt_swing()
@@ -748,6 +771,8 @@ func _fit(item: Node) -> void:
 ## so the main thread only hands it over.
 static func _fit_and_build(context: ArmorFit, surfaces: Array[Dictionary], binds: Array[Transform3D],
 		bones: PackedInt32Array, bare: PackedByteArray, rigid: bool, mesh_name: String, built: Dictionary) -> void:
+	if _closing:
+		return
 	context.fit(surfaces, binds, bones, bare, rigid)
 	if surfaces.all(func(surface: Dictionary) -> bool: return surface.has("points")):
 		built.mesh = ArmorFit.build(surfaces, mesh_name)
@@ -961,13 +986,43 @@ func _update_hand_cover() -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_PREDELETE:
-		for running in _fitting.values():
-			WorkerThreadPool.wait_for_task_completion(running.task)
-		for task in _stale_tasks:
+	if what == NOTIFICATION_PREDELETE and (not _task_contexts.is_empty() or _hair_task >= 0):
+		_leave_to_reaper(detach_fits_for_disposal())
+
+
+## Freeing a model that is still being fitted must not wait for its tasks: behind a queue of
+## other people's clothes that froze the game for seconds. They are waited for once done
+## (_reap_orphans()), and here only when the game is closing or off the main thread.
+static func _leave_to_reaper(tasks: Dictionary) -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	var main := OS.get_thread_caller_id() == OS.get_main_thread_id()
+	if not main or tree == null or tree.root == null or not tree.root.is_inside_tree():
+		_closing = _closing or main
+		for task: int in tasks:
 			WorkerThreadPool.wait_for_task_completion(task)
-		if _hair_task >= 0:
-			WorkerThreadPool.wait_for_task_completion(_hair_task)
+		return
+	_orphans.merge(tasks)
+	if not tree.process_frame.is_connected(_reap_orphans):
+		tree.process_frame.connect(_reap_orphans)
+	if not tree.root.tree_exiting.is_connected(_drain_orphans):
+		tree.root.tree_exiting.connect(_drain_orphans)
+
+
+## The game closes: what the tasks hold must go before the renderer does.
+static func _drain_orphans() -> void:
+	_closing = true
+	for task: int in _orphans:
+		WorkerThreadPool.wait_for_task_completion(task)
+	_orphans.clear()
+
+
+static func _reap_orphans() -> void:
+	for task: int in _orphans.keys():
+		if WorkerThreadPool.is_task_completed(task):
+			WorkerThreadPool.wait_for_task_completion(task)
+			_orphans.erase(task)
+	if _orphans.is_empty():
+		(Engine.get_main_loop() as SceneTree).process_frame.disconnect(_reap_orphans)
 
 
 ## The skinned meshes of an armour piece.

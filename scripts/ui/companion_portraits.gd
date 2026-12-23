@@ -5,8 +5,11 @@ extends Node
 ## humano, vestido como va (Villager.build_model, con lo de su poblado), retratado de cara fuera de
 ## pantalla en un mundo propio con las luces del estudio de la creación (CharacterPreview), como las
 ## miniaturas de ChoiceThumbnails. Cada uno se retrata una sola vez por partida (se guarda por su
-## poblado y su id) y de uno en uno: vestir a un humano son ~100 ms. request() lo pide; llega por
-## portrait_ready.
+## poblado y su id) y de uno en uno: montar a un humano son 100-300 ms, así que se hace en otro hilo.
+## request() lo pide; llega por portrait_ready.
+##
+## Espera a que el compañero esté vestido y el modelo del retrato se queda con su ropa ya ajustada
+## (CharacterAppearanceRig.share_fits): ajustarla otra vez doblaba el trabajo justo al cargar partida.
 ##
 ## Antes de la foto se espera a que el rig acabe de ajustarle la ropa (hasta entonces lo tapa entero).
 ## La cara se busca en una foto de cuerpo entero (_find_face): cada uno tiene su estatura y los huesos
@@ -16,8 +19,9 @@ extends Node
 signal portrait_ready(key: String, texture: Texture2D)
 
 const SIZE := 192
-## Lo más que se espera (s) a que el rig acabe de ajustarle la ropa (mientras, lo tapa entero).
-const DRESS_WAIT := 6.0
+## Lo más que se espera (s) a que el rig acabe de ajustarle la ropa (mientras, lo tapa entero). Si no
+## acaba, se queda sin retrato hasta que lo vuelvan a pedir.
+const DRESS_WAIT := 20.0
 ## Encuadre de cerca: distancia a la cara (m, en uno de 1,75 m), cuánto queda la cara por delante del
 ## eje del cuerpo, giro del modelo (rad) y cuánto mira a la cámara.
 const DISTANCE := 0.95
@@ -38,10 +42,13 @@ static var _cache := {}
 
 var _viewport: SubViewport
 var _camera: Camera3D
-## {key, who} por retratar, y las claves en cola.
+## {key, companion} por retratar, y las claves en cola.
 var _queue: Array[Dictionary] = []
 var _queued := {}
 var _busy := false
+## El hilo que monta el modelo (o -1) y dónde lo deja: {model}.
+var _task := -1
+var _built := {}
 
 
 ## La clave del retrato de [c]: su poblado y su id.
@@ -81,17 +88,59 @@ func request(c: Companion) -> void:
 	if _cache.has(key) or _queued.has(key):
 		return
 	_queued[key] = true
-	_queue.append({key = key, who = c.resident})
+	_queue.append({key = key, companion = c})
 	if not _busy:
 		_pump()
+
+
+func _exit_tree() -> void:
+	if _task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_task)
+		_task = -1
+	if is_instance_valid(_built.get("model")):
+		(_built.model as Node).free()
+	_built = {}
+
+
+## El primero de la cola que ya esté vestido (sacado de ella), o {}. Los que ya no están, fuera.
+func _next_job() -> Dictionary:
+	for i in range(_queue.size() - 1, -1, -1):
+		if not is_instance_valid(_queue[i].companion):
+			_queued.erase(_queue[i].key)
+			_queue.remove_at(i)
+	for i in _queue.size():
+		if not (_queue[i].companion as Companion).is_dressing():
+			return _queue.pop_at(i)
+	return {}
+
+
+static func _build(who: Dictionary, pieces: Array, fits: Dictionary, built: Dictionary) -> void:
+	built.model = Villager.build_model(who, pieces, "", fits)
 
 
 func _pump() -> void:
 	_busy = true
 	while not _queue.is_empty():
-		var job: Dictionary = _queue.pop_front()
-		var who: Dictionary = job.who
-		var model := Villager.build_model(who, SettlementVillagers.pieces_of(who))
+		var job := _next_job()
+		if job.is_empty():
+			await get_tree().process_frame
+			if not is_inside_tree():
+				return
+			continue
+		var c: Companion = job.companion
+		var who: Dictionary = c.resident
+		CharacterAppearanceRig.warm_materials()
+		_built = {}
+		_task = WorkerThreadPool.add_task(_build.bind(who, SettlementVillagers.pieces_of(who), c.fitted_clothes(), _built),
+			false, "Portrait")
+		while not WorkerThreadPool.is_task_completed(_task):
+			await get_tree().process_frame
+			if not is_inside_tree():
+				return
+		WorkerThreadPool.wait_for_task_completion(_task)
+		_task = -1
+		var model: Node3D = _built.model
+		_built = {}
 		model.rotation.y = TURN
 		model.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 		_viewport.add_child(model)
@@ -111,6 +160,11 @@ func _pump() -> void:
 			await get_tree().process_frame
 			if not is_inside_tree():
 				return
+		if rig != null and rig.is_dressing():
+			_viewport.remove_child(model)
+			model.queue_free()
+			_queued.erase(job.key)
+			continue
 		await get_tree().process_frame
 		await get_tree().process_frame
 		if not is_inside_tree():

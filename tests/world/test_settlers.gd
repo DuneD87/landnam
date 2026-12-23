@@ -157,6 +157,9 @@ func _run() -> void:
 	if _want("turns"):
 		print("SECTION _check_turns t=%.1f" % (Time.get_ticks_msec() / 1000.0))
 		await _check_turns()
+	if _want("disposal"):
+		print("--- borrar a medio vestir")
+		await _check_disposal()
 	if _want("detail"):
 		print("SECTION _check_detail t=%.1f" % (Time.get_ticks_msec() / 1000.0))
 		await _check_detail()
@@ -1638,6 +1641,42 @@ func _check_detail() -> void:
 		and skeleton.modifier_callback_mode_process == Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_IDLE, "muerto se anima solo")
 	camera.queue_free()
 	await _clear()
+
+
+## Borrar a alguien a medio vestir no espera a sus ajustes, que se recogen luego, y otro modelo suyo (el
+## del retrato) se queda con la ropa ya ajustada.
+func _check_disposal() -> void:
+	var outfit: Array[StringName] = [&"arctic_coat", &"arctic_breeches", &"arctic_boots", &"arctic_gauntlets"]
+	var who := {"id": "0:0:0", "sex": &"female", "look": 1611377665, "outfit": outfit}
+	var pieces := SettlementVillagers.pieces_of(who)
+	var worn := Villager.build_model(who, pieces)
+	_host.add_child(worn)
+	var dropped := Villager.build_model(who, pieces)
+	_host.add_child(dropped)
+	await get_tree().process_frame
+	var tasks: Array = (dropped.get_node("AppearanceRig") as CharacterAppearanceRig)._task_contexts.keys()
+	dropped.free()
+	check(not tasks.is_empty() and tasks.all(func(task: int) -> bool: return CharacterAppearanceRig._orphans.has(task)),
+			"borrarlo a medio vestir deja sus ajustes en marcha, sin esperarlos")
+	var rig: CharacterAppearanceRig = worn.get_node("AppearanceRig")
+	while rig.is_dressing():
+		await get_tree().process_frame
+	for i in 1200:
+		if CharacterAppearanceRig._orphans.is_empty():
+			break
+		await get_tree().process_frame
+	check(CharacterAppearanceRig._orphans.is_empty() and not get_tree().process_frame.is_connected(CharacterAppearanceRig._reap_orphans),
+			"y se recogen al acabar")
+	var twin := Villager.build_model(who, pieces, "", rig.share_fits())
+	_host.add_child(twin)
+	check(not (twin.get_node("AppearanceRig") as CharacterAppearanceRig).is_dressing(),
+			"otro modelo suyo se queda con la ropa ya ajustada")
+	who.look = 5
+	var other := Villager.build_model(who, pieces, "", rig.share_fits())
+	_host.add_child(other)
+	check((other.get_node("AppearanceRig") as CharacterAppearanceRig).is_dressing(), "el cuerpo de otro, no")
+	for model: Node in [worn, twin, other]:
+		model.free()
 
 
 func _frames(count: int) -> void:

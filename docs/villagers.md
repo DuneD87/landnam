@@ -800,9 +800,12 @@ grupo solo avisa. Lo hecho sale en el aviso de la barra.
 de la hotbar (en su sitio y subiendo por encima), sale el grupo en tarjetas: el retrato con su número, el
 nombre, qué hace (sigue, espera, de camino, sentado, al remo, malherido) y las barras de vida y de comida
 (`meals.fed` sobre 36 h), que se refrescan cada 0,25 s. Los retratos (`CompanionPortraits`) se hacen fuera
-de pantalla, con el humano vestido de nuevo (`Villager.build_model`) y las luces del estudio de la
-creación, uno por vez y una sola vez por partida; con la rueda cerrada se piden cada 2 s los que falten,
-así que al abrirla suelen estar ya. Mientras se hacen sale una silueta. Al abrir están elegidos todos los que
+de pantalla, con otro humano como él (`Villager.build_model`, en un hilo) y las luces del estudio de la
+creación, uno por vez y una sola vez por partida. Esperan a que el compañero esté vestido y se quedan con
+su ropa ya ajustada (`CharacterAppearanceRig.share_fits`): ajustarla otra vez atascaba la carga, y borrar
+un modelo a medio vestir paraba el juego hasta 7 s (ahora sus ajustes se recogen al acabar,
+`_reap_orphans`). Con la rueda cerrada se piden cada 2 s los que falten, así que al abrirla suelen estar
+ya. Mientras se hacen sale una silueta. Al abrir están elegidos todos los que
 no están ocupados (trabajando en campo o de camino a un sitio: si lo están todos, ninguno) o, si el
 jugador mira a uno del grupo (40 m, 6°), solo ese, aunque esté ocupado. Con la rueda abierta, **1-9** elige o quita a
 cada uno y **0** (o º) a todos o a ninguno; mientras tanto cada uno lleva su número encima, encendido
