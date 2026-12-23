@@ -1,5 +1,5 @@
 class_name Workstation
-extends Node3D
+extends PlacedStructure
 
 ## Estación de trabajo plantada en el suelo (el banco de trabajo de la Edad de piedra, la forja de la
 ## del bronce...). Quien esté cerca puede fabricar sus recetas (RecipeData.station = [item_id]), y E
@@ -13,8 +13,6 @@ const GROUP := &"workstation"
 ## este id en RecipeData.station, se ven con «Recetas» en la hoguera y se hacen a su alcance
 ## (Campfire.REACH).
 const CAMPFIRE := &"campfire"
-## Desde dónde se abre con E (m, desde los pies).
-const REACH := 2.6
 
 ## Id de su objeto: el que se planta, el que vuelve al desmontarla y el de sus recetas.
 @export var item_id: StringName
@@ -23,19 +21,9 @@ const REACH := 2.6
 ## Caja de colisión, apoyada en el suelo (m).
 @export var collision_size := Vector3(1.2, 0.75, 0.5)
 
-var entity_id := ""
-var save_category := "planet"
-var discard_on_load := true
-## El barco del que colgaba al guardar (GroundPlaceableTrait.restore_ship).
-var _ship_id := ""
-
 
 func _ready() -> void:
-	add_to_group(GROUP)
-	add_to_group(GroundPlaceableTrait.PLACED_GROUP)
-	add_to_group(GameManager.SAVEABLE_GROUP)
-	if entity_id == "":
-		entity_id = "%s_%d_%d" % [item_id, Time.get_unix_time_from_system(), randi()]
+	_enroll(GROUP, item_id)
 	if visual != null:
 		add_child(visual.instantiate())
 	var body := StaticBody3D.new()
@@ -61,37 +49,4 @@ func reach() -> float:
 
 ## La más cercana a [world_pos] a menos de [max_distance] (m), o null.
 static func nearest(tree: SceneTree, world_pos: Vector3, max_distance: float = REACH) -> Workstation:
-	var best: Workstation = null
-	var best_d := max_distance
-	for node in tree.get_nodes_in_group(GROUP):
-		var station := node as Workstation
-		if station == null or not is_instance_valid(station):
-			continue
-		var d := station.global_position.distance_to(world_pos)
-		if d <= best_d:
-			best = station
-			best_d = d
-	return best
-
-
-func get_save_data() -> Dictionary:
-	var t := transform
-	return {
-		"basis": [t.basis.x.x, t.basis.x.y, t.basis.x.z, t.basis.y.x, t.basis.y.y, t.basis.y.z,
-			t.basis.z.x, t.basis.z.y, t.basis.z.z],
-		"origin": [t.origin.x, t.origin.y, t.origin.z],
-		"ship": GroundPlaceableTrait.ship_id(self),
-	}
-
-
-func restore_save_data(data: Dictionary) -> void:
-	_ship_id = String(data.get("ship", ""))
-	var b: Array = data.get("basis", [])
-	var o: Array = data.get("origin", [])
-	if b.size() == 9 and o.size() == 3:
-		transform = Transform3D(Basis(Vector3(b[0], b[1], b[2]), Vector3(b[3], b[4], b[5]), Vector3(b[6], b[7], b[8])),
-			Vector3(o[0], o[1], o[2]))
-
-
-func post_restore() -> void:
-	GroundPlaceableTrait.restore_ship(self, _ship_id)
+	return closest(tree, GROUP, world_pos, max_distance) as Workstation

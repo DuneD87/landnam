@@ -856,18 +856,13 @@ func _vertex(st: SurfaceTool, p: Vector3, n: Vector3, uv: Vector2) -> void:
 # --- Guardado --------------------------------------------------------------------------------------
 
 func get_save_data() -> Dictionary:
-	var t := transform
-	return {"basis": [t.basis.x.x, t.basis.x.y, t.basis.x.z, t.basis.y.x, t.basis.y.y,
-		t.basis.y.z, t.basis.z.x, t.basis.z.y, t.basis.z.z], "origin": [t.origin.x, t.origin.y, t.origin.z],
-		"design": design, "grid": grid_id}
+	var data := SavedTransform.of(self)
+	data.merge({"design": design, "grid": grid_id})
+	return data
 
 
 func restore_save_data(data: Dictionary) -> void:
-	var b: Array = data.get("basis", [])
-	var o: Array = data.get("origin", [])
-	if b.size() == 9 and o.size() == 3:
-		transform = Transform3D(Basis(Vector3(b[0], b[1], b[2]), Vector3(b[3], b[4], b[5]),
-			Vector3(b[6], b[7], b[8])), Vector3(o[0], o[1], o[2]))
+	SavedTransform.restore(self, data)
 	design = HouseDesign.normalize(data.get("design", {}))
 	grid_id = str(data.get("grid", ""))
 	_fires.clear()

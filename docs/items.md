@@ -463,6 +463,20 @@ necesita:
   `collision_size`);
 - recetas que la pidan en `station`.
 
+Todo lo que se planta hereda de `PlacedStructure` (`scripts/world/placed_structure.gd`):
+grupos, id, sitio, barco del que cuelga y buscar lo más cercano. Los que arden
+(hoguera y horno) heredan de `FireStation`, que añade el combustible, encender y
+apagar, la llama, la luz y el calor. Uno nuevo solo pone lo suyo:
+
+- en `_ready`, llama a `_enroll` con su grupo y el principio de su id;
+- si guarda algo más que su sitio, amplía `get_save_data` y `restore_save_data`
+  llamando a `super`;
+- si se busca por cercanía, un `nearest` con su tipo sobre `closest`.
+
+El sitio se guarda con `SavedTransform` (`scripts/core/saved_transform.gd`), que
+usan también casas, pozos, cercas y cultivos. Cambiar su formato rompe las
+partidas guardadas.
+
 ### Azada
 
 La azada de piedra (`stone_hoe_01`) allana el terreno (`TerrainLeveling`). Se

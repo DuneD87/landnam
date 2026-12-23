@@ -1,5 +1,5 @@
 class_name WaterTrough
-extends Node3D
+extends PlacedStructure
 
 ## Bebedero: guarda agua en tragos, como los odres (SurvivalNeeds.water), hasta CAPACITY. De él beben
 ## los colonos de la base (SettlerMeals). Lo llenan el jugador (E: vierte lo que llevan sus odres y,
@@ -12,7 +12,6 @@ signal level_changed
 
 const GROUP := &"water_trough"
 const ITEM_ID := &"water_trough"
-const REACH := 2.6
 const CAPACITY := 60
 ## Lo que le echa la lluvia más fuerte (tragos por hora de juego); la nieve, la mitad. Solo a menos de
 ## RAIN_REACH m de la cámara; se mira cada RAIN_CHECK s. Con el día de una hora real (150 s la hora de
@@ -31,22 +30,13 @@ var water := 0:
 		water = clamped
 		_update_surface()
 		level_changed.emit()
-var entity_id := ""
-var save_category := "planet"
-var discard_on_load := true
-## El barco del que colgaba al guardar (GroundPlaceableTrait.restore_ship).
-var _ship_id := ""
 var _surface: MeshInstance3D
 var _rain := 0.0
 var _rain_left := RAIN_CHECK
 
 
 func _ready() -> void:
-	add_to_group(GROUP)
-	add_to_group(GroundPlaceableTrait.PLACED_GROUP)
-	add_to_group(GameManager.SAVEABLE_GROUP)
-	if entity_id == "":
-		entity_id = "water_trough_%d_%d" % [Time.get_unix_time_from_system(), randi()]
+	_enroll(GROUP, "water_trough")
 	_make_surface()
 	_update_surface()
 
@@ -102,28 +92,13 @@ func _precipitation() -> float:
 
 
 static func nearest(tree: SceneTree, position: Vector3, reach := REACH) -> WaterTrough:
-	var best: WaterTrough
-	var distance := reach
-	for node in tree.get_nodes_in_group(GROUP):
-		var trough := node as WaterTrough
-		if trough != null and trough.is_inside_tree() and not trough.is_queued_for_deletion():
-			var d := trough.global_position.distance_to(position)
-			if d <= distance:
-				best = trough
-				distance = d
-	return best
+	return closest(tree, GROUP, position, reach) as WaterTrough
 
 
 ## Los bebederos a menos de [reach] m de [at] (mundo), del más cercano a [from] al más lejano.
 static func around(tree: SceneTree, at: Vector3, reach: float, from: Vector3) -> Array[WaterTrough]:
 	var out: Array[WaterTrough] = []
-	for node in tree.get_nodes_in_group(GROUP):
-		var trough := node as WaterTrough
-		if trough != null and trough.is_inside_tree() and not trough.is_queued_for_deletion() \
-				and trough.global_position.distance_to(at) <= reach:
-			out.append(trough)
-	out.sort_custom(func(a: WaterTrough, b: WaterTrough) -> bool:
-		return a.global_position.distance_to(from) < b.global_position.distance_to(from))
+	out.assign(within(tree, GROUP, at, reach, from))
 	return out
 
 
@@ -157,21 +132,11 @@ func _update_surface() -> void:
 # --- Guardado -------------------------------------------------------------------------------------
 
 func get_save_data() -> Dictionary:
-	var t := transform
-	return {"basis": [t.basis.x.x, t.basis.x.y, t.basis.x.z, t.basis.y.x, t.basis.y.y,
-		t.basis.y.z, t.basis.z.x, t.basis.z.y, t.basis.z.z], "origin": [t.origin.x, t.origin.y, t.origin.z],
-		"ship": GroundPlaceableTrait.ship_id(self), "water": water}
+	var data := super()
+	data["water"] = water
+	return data
 
 
 func restore_save_data(data: Dictionary) -> void:
-	_ship_id = String(data.get("ship", ""))
-	var b: Array = data.get("basis", [])
-	var p: Array = data.get("origin", [])
-	if b.size() == 9 and p.size() == 3:
-		transform = Transform3D(Basis(Vector3(b[0], b[1], b[2]), Vector3(b[3], b[4], b[5]),
-			Vector3(b[6], b[7], b[8])), Vector3(p[0], p[1], p[2]))
+	super(data)
 	water = int(data.get("water", 0))
-
-
-func post_restore() -> void:
-	GroundPlaceableTrait.restore_ship(self, _ship_id)

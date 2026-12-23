@@ -739,7 +739,6 @@ func debug_text() -> String:
 # --- Guardado -------------------------------------------------------------------------------------
 
 func get_save_data() -> Dictionary:
-	var t := transform
 	var list: Array = []
 	for key: Vector2i in cells:
 		var cell: Dictionary = cells[key]
@@ -748,17 +747,13 @@ func get_save_data() -> Dictionary:
 		for h in cell.get("h", []):
 			entry.append(snappedf(float(h), 0.001))
 		list.append(entry)
-	return {"basis": [t.basis.x.x, t.basis.x.y, t.basis.x.z, t.basis.y.x, t.basis.y.y,
-		t.basis.y.z, t.basis.z.x, t.basis.z.y, t.basis.z.z], "origin": [t.origin.x, t.origin.y, t.origin.z],
-		"cells": list}
+	var data := SavedTransform.of(self)
+	data.merge({"cells": list})
+	return data
 
 
 func restore_save_data(data: Dictionary) -> void:
-	var b: Array = data.get("basis", [])
-	var p: Array = data.get("origin", [])
-	if b.size() == 9 and p.size() == 3:
-		transform = Transform3D(Basis(Vector3(b[0], b[1], b[2]), Vector3(b[3], b[4], b[5]),
-			Vector3(b[6], b[7], b[8])), Vector3(p[0], p[1], p[2]))
+	SavedTransform.restore(self, data)
 	cells.clear()
 	for raw in data.get("cells", []):
 		if not raw is Array or (raw as Array).size() < 7:

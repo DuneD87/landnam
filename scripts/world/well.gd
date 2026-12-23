@@ -581,19 +581,14 @@ func _update_box() -> void:
 # --- Guardar --------------------------------------------------------------------------------------
 
 func get_save_data() -> Dictionary:
-	var t := transform
-	return {"basis": [t.basis.x.x, t.basis.x.y, t.basis.x.z, t.basis.y.x, t.basis.y.y,
-		t.basis.y.z, t.basis.z.x, t.basis.z.y, t.basis.z.z], "origin": [t.origin.x, t.origin.y, t.origin.z],
-		"cell": cell, "inner": [inner.x, inner.y], "height": height, "grid": grid_id, "dug": dug,
-		"water_depth": water_depth, "found": found, "water": water}
+	var data := SavedTransform.of(self)
+	data.merge({"cell": cell, "inner": [inner.x, inner.y], "height": height, "grid": grid_id, "dug": dug,
+		"water_depth": water_depth, "found": found, "water": water})
+	return data
 
 
 func restore_save_data(data: Dictionary) -> void:
-	var b: Array = data.get("basis", [])
-	var o: Array = data.get("origin", [])
-	if b.size() == 9 and o.size() == 3:
-		transform = Transform3D(Basis(Vector3(b[0], b[1], b[2]), Vector3(b[3], b[4], b[5]),
-			Vector3(b[6], b[7], b[8])), Vector3(o[0], o[1], o[2]))
+	SavedTransform.restore(self, data)
 	cell = float(data.get("cell", cell))
 	var size: Array = data.get("inner", [])
 	if size.size() == 2:

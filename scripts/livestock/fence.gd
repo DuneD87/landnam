@@ -421,24 +421,19 @@ static func _frame(up: Vector3, _unused: Vector3) -> Basis:
 # --- Guardar --------------------------------------------------------------------------------------
 
 func get_save_data() -> Dictionary:
-	var t := transform
 	var list: Array = []
 	for p in posts:
 		list.append([snappedf(p.x, 0.001), snappedf(p.y, 0.001), snappedf(p.z, 0.001)])
 	var gate_list: Array = []
 	for s: int in gates:
 		gate_list.append([s, int(gates[s])])
-	return {"basis": [t.basis.x.x, t.basis.x.y, t.basis.x.z, t.basis.y.x, t.basis.y.y,
-		t.basis.y.z, t.basis.z.x, t.basis.z.y, t.basis.z.z], "origin": [t.origin.x, t.origin.y, t.origin.z],
-		"posts": list, "closed": closed, "gates": gate_list}
+	var data := SavedTransform.of(self)
+	data.merge({"posts": list, "closed": closed, "gates": gate_list})
+	return data
 
 
 func restore_save_data(data: Dictionary) -> void:
-	var b: Array = data.get("basis", [])
-	var o: Array = data.get("origin", [])
-	if b.size() == 9 and o.size() == 3:
-		transform = Transform3D(Basis(Vector3(b[0], b[1], b[2]), Vector3(b[3], b[4], b[5]),
-			Vector3(b[6], b[7], b[8])), Vector3(o[0], o[1], o[2]))
+	SavedTransform.restore(self, data)
 	posts.clear()
 	for p in data.get("posts", []):
 		if p is Array and p.size() == 3:

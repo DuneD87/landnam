@@ -1021,13 +1021,9 @@ func _consume(goal: Node3D) -> void:
 ## Los pesebres (Storage de MANGER) a menos de [reach] m de [at] (mundo), del más cercano a [from].
 static func mangers(tree: SceneTree, at: Vector3, reach: float, from: Vector3) -> Array[Storage]:
 	var out: Array[Storage] = []
-	for node in tree.get_nodes_in_group(Storage.GROUP):
-		var storage := node as Storage
-		if storage != null and storage.item_id == MANGER and storage.is_inside_tree() \
-				and not storage.is_queued_for_deletion() and storage.global_position.distance_to(at) <= reach:
+	for storage: Storage in PlacedStructure.within(tree, Storage.GROUP, at, reach, from):
+		if storage.item_id == MANGER:
 			out.append(storage)
-	out.sort_custom(func(a: Storage, b: Storage) -> bool:
-		return a.global_position.distance_to(from) < b.global_position.distance_to(from))
 	return out
 
 

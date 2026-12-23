@@ -447,14 +447,14 @@ func _update_fires() -> void:
 	var pos := _player.global_position
 	var house := House.containing(get_tree(), pos)
 	for node in get_tree().get_nodes_in_group(Campfire.GROUP) + get_tree().get_nodes_in_group(Furnace.GROUP):
-		if not node.get(&"lit"):
+		var fire := node as FireStation
+		if fire == null or not fire.lit:
 			continue
-		var fire := node as Node3D
-		var room: float = fire.call(&"heat_at", fire.global_position) * FIRE_ROOM_SHARE * shelter
+		var room := fire.heat_at(fire.global_position) * FIRE_ROOM_SHARE * shelter
 		if house == null or not house.contains(fire.global_position):
 			room *= clampf(1.0 - fire.global_position.distance_to(pos) / FIRE_ROOM_RADIUS, 0.0, 1.0)
-		_fire_heat = maxf(_fire_heat, fire.call(&"heat_at", pos) + room)
-		_fire_light = maxf(_fire_light, fire.call(&"light_at", pos))
+		_fire_heat = maxf(_fire_heat, fire.heat_at(pos) + room)
+		_fire_light = maxf(_fire_light, fire.light_at(pos))
 
 
 ## Lo cerrado que está el sitio: 0 sin techo encima y, con techo, la parte de los rayos que salen
