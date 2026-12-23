@@ -88,11 +88,9 @@ var bow_rig := BowAnimRig.new()
 var grip_right: bool = false
 ## Peso del agarre de apoyo de las armas a dos manos.
 var two_hand_grip: float = 0.0
+## Radio de su mango (m): lo que se cierran los dedos (pose_grip).
+var grip_radius: float = GRIP_RADIUS
 var right_grip_xform: Transform3D
-## 0..1 cuánto manda la pose de llevar el arma al correr (ver _apply_carry), y si el arma va
-## perpendicular al antebrazo (hojas) o con la inclinación de la lanza.
-var carry: float = 0.0
-var carry_perpendicular: bool = true
 
 ## Muleta (Cripple): 0..1 cuánto manda, en qué mano va ("Left"/"Right": la del lado de la
 ## pierna que falta, o la contraria a la pierna rota) y dónde se clava la punta (mundo; los pone
@@ -196,12 +194,12 @@ func _apply() -> void:
 	if fp_reach > 0.001:
 		_apply_fp_reach(fp_reach)
 	if grip_right:
-		if carry > 0.001:
-			_apply_carry(carry)
 		fishing.apply(self)
 		_apply_grip()
 		if two_hand_grip > 0.001:
 			_apply_two_hand_grip(two_hand_grip)
+	for side: String in _torches:
+		_apply_torch(side)
 	if crutch > 0.001:
 		_apply_crutch(crutch)
 	if shield_on:
@@ -628,79 +626,121 @@ func _apply_tuck(w: float) -> void:
 		rotate_bone(seg[0], Quaternion.IDENTITY.slerp(q, w))
 
 
-## Puño cerrado sobre un mango (dedos casi del todo doblados, el pulgar por encima).
-const FIST := {"Index": Vector3(58, 72, 42), "Middle": Vector3(66, 78, 44), "Ring": Vector3(72, 78, 42),
-	"Pinky": Vector3(78, 74, 40), "Thumb": Vector3(52, 30, 28)}
-## Mango respecto a la muñeca, en el marco de la mano (hacia los nudillos, hacia la palma), m.
-const FIST_HANDLE := Vector2(0.078, 0.026)
-## El arma sale del puño algo inclinada hacia los nudillos (grados).
+## El puño alrededor de un mango (pose_grip) se calcula con su radio: el mango se apoya en la palma,
+## cada falange se dobla hasta tocarlo y el pulgar lo rodea por el otro lado, junto al índice.
+## Radio (m) de los mangos que no se miden (ToolGrip.measure), y el de un puño cerrado.
+const GRIP_RADIUS := 0.02
+const CLOSED_RADIUS := 0.011
+## Medido sobre la piel de la mano (m): del eje de la mano a la superficie de la palma, algo hundida
+## por el mango; de la muñeca a los nudillos; y del hueso a la yema de cada falange.
+const PALM := 0.0245
+const KNUCKLES := 0.111
+const FINGER_PADS := {"Index": Vector3(0.0155, 0.0140, 0.0115), "Middle": Vector3(0.0165, 0.0145, 0.0115),
+	"Ring": Vector3(0.0150, 0.0130, 0.0110), "Pinky": Vector3(0.0120, 0.0105, 0.0085), "Thumb": Vector3(0.0185, 0.0160, 0.0110)}
+## Cerrados, los dedos van casi paralelos: lo que queda de lo que se separan en reposo.
+const FINGER_SPREAD := 0.3
+## Lo que se dobla como mucho cada falange (grados), de la base a la punta.
+const FINGER_LIMITS := Vector3(92.0, 108.0, 72.0)
+## Cuánto se dobla el nudillo del corazón: decide a qué altura de la palma va el mango.
+const GRIP_KNUCKLE := 74.0
+## A qué distancia del centro del puño, a lo largo del mango, lo cruza el pulgar (m).
+const THUMB_LANE := 0.047
+## En un puño vacío cruza más cerca, por encima de los dedos, que abultan esto (m).
+const THUMB_LANE_EMPTY := 0.026
+const THUMB_OVER := 0.019
+## Las animaciones llevan el arma inclinada hacia la muñeca (grados, respecto a la mano)...
 const FIST_TILT := 14.0
+## ...pero un puño cierra bien con el mango algo inclinado hacia los nudillos: la muñeca cede la
+## diferencia (_apply_grip), sin mover la hoja.
+const GRIP_TILT := 4.0
+## Direcciones de las falanges ya calculadas, por mano y radio (mm).
+var _grips := {}
 
 
-## Llevar el arma al correr. La animación de correr cruza el puño por delante del pecho y la
-## hoja, que sale por el lado del pulgar, atraviesa la cabeza y el torso. Aquí el brazo corre por
-## un costado, por fuera de la cadera, casi colgando y al compás del balanceo de la animación, y
-## el arma va rígida en el puño, perpendicular al antebrazo, con el filo hacia los nudillos: hacia
-## abajo. El péndulo lo hace el propio brazo: delante, la punta sube; atrás, el arma queda casi
-## horizontal (no más abajo: la rodilla de ese lado viene subiendo).
-## Mano por fuera del hombro (m): lo justo para no rozar el muslo (deja unos 4 cm). Más abre el
-## brazo hacia fuera y se nota.
-const CARRY_OUT := 0.10
-## Brazo (grados desde colgando, + hacia delante) y flexión del codo, con el brazo atrás y
-## delante.
-const CARRY_UPPER := Vector2(-20.0, 16.0)
-const CARRY_ELBOW := Vector2(25.0, 24.0)
-## Balanceo de la mano en la animación (m, atrás y adelante del hombro) que va de un extremo al
-## otro del péndulo; medido en running (-0.16, 0.34) y sprinting (-0.26, 0.26).
-const CARRY_SWING_RANGE := Vector2(-0.2, 0.3)
-## Cuánto se abre el arma hacia fuera (grados; con el filo hacia abajo va en el plano de la
-## zancada y no hace falta), y el codo (hacia fuera por cada uno hacia atrás).
-const CARRY_YAW := 0.0
-const CARRY_ELBOW_OUT := 0.2
-## La lanza no va perpendicular (quedaría de pie): su inclinación sobre la horizontal (grados)
-## con el brazo atrás y delante, y la punta algo hacia dentro para que la cola salga atrás y por
-## fuera, lejos de las piernas y del suelo.
-const CARRY_PITCH_SPEAR := Vector2(6.0, 28.0)
-const CARRY_YAW_SPEAR := -7.0
+## Eje de un mango de [radius] m respecto a la muñeca, en el marco de la mano (hacia los nudillos,
+## hacia la palma), m.
+static func fist_handle(radius: float = GRIP_RADIUS) -> Vector2:
+	var y := PALM + radius
+	var bend := deg_to_rad(GRIP_KNUCKLE)
+	var pad: float = (FINGER_PADS["Middle"] as Vector3).x
+	return Vector2(KNUCKLES - (radius + pad - y * cos(bend)) / sin(bend), y)
 
 
-func _apply_carry(w: float) -> void:
-	var m := unit()
-	var fwd := model_dir(Vector3.BACK)
-	var up := model_dir(Vector3.UP)
-	var out := model_dir(Vector3.RIGHT) * -1.0
-	var shoulder := bone_pos(R_ARM[0])
-	var elbow := bone_pos(R_ARM[1])
-	var wrist := bone_pos(R_ARM[2])
-	var phase := smoothstep(CARRY_SWING_RANGE.x, CARRY_SWING_RANGE.y, (wrist - shoulder).dot(fwd) / m)
-	# Brazo y antebrazo en el plano de la zancada, con sus largos reales.
-	var upper := deg_to_rad(lerpf(CARRY_UPPER.x, CARRY_UPPER.y, phase))
-	var fore := upper + deg_to_rad(lerpf(CARRY_ELBOW.x, CARRY_ELBOW.y, phase))
-	var target := shoulder + out * CARRY_OUT * m \
-		+ (fwd * sin(upper) - up * cos(upper)) * shoulder.distance_to(elbow) \
-		+ (fwd * sin(fore) - up * cos(fore)) * elbow.distance_to(wrist)
-	# Codo atrás y algo hacia fuera, como al correr.
-	arm_ik("Right", target, -fwd + out * CARRY_ELBOW_OUT, w)
-	var blade: Vector3
-	if carry_perpendicular:
-		# Perpendicular al antebrazo, hacia delante y arriba, abierta CARRY_YAW hacia fuera.
-		var forearm := (bone_pos(R_ARM[2]) - bone_pos(R_ARM[1])).normalized()
-		var side := (out - forearm * out.dot(forearm)).normalized()
-		blade = side.cross(forearm)
-		if blade.dot(fwd + up) < 0.0:
-			blade = -blade
-		blade = blade * cos(deg_to_rad(CARRY_YAW)) + side * sin(deg_to_rad(CARRY_YAW))
-	else:
-		var pitch := deg_to_rad(lerpf(CARRY_PITCH_SPEAR.x, CARRY_PITCH_SPEAR.y, phase))
-		var yaw := deg_to_rad(CARRY_YAW_SPEAR)
-		blade = (fwd * cos(yaw) + out * sin(yaw)) * cos(pitch) + up * sin(pitch)
-	blade = blade.normalized()
-	# Puño: la palma mira al cuerpo y el pulgar (el arma sale inclinada FIST_TILT hacia los
-	# nudillos) hacia donde toca.
-	var palm := -out
-	palm = (palm - blade * palm.dot(blade)).normalized()
-	var thumb := blade.rotated(palm, deg_to_rad(FIST_TILT))
-	orient_hand("Right", palm.cross(thumb), palm, w, 0.7, 70.0)
+## Cierra la mano [side] alrededor de un mango de [radius] m puesto en fist_handle. [empty]: un
+## puño sin nada dentro, con el pulgar cruzado sobre los dedos.
+func pose_grip(side: String, radius: float, weight: float, empty: bool = false) -> void:
+	if weight <= 0.001:
+		return
+	# Cada cuerpo tiene sus manos (BodyProportions mueve las articulaciones).
+	var size := _skel.get_bone_pose_position(bone_idx("mixamorig_%sHandMiddle2" % side)).length()
+	var key := "%s %s %d %d" % [side, empty, roundi(radius * 1000.0), roundi(size * 100.0)]
+	if not _grips.has(key):
+		_grips[key] = _solve_grip(side, radius, empty)
+	var hand := hand_frame(side)
+	for bone: int in _grips[key]:
+		var link: Array = _grips[key][bone]
+		var cur := _skel.get_bone_global_pose(link[0]).origin - _skel.get_bone_global_pose(bone).origin
+		rotate_joint(_skel, bone, Quaternion.IDENTITY.slerp(arc(cur, hand * (link[1] as Vector3)), weight))
+
+
+## Por hueso de los dedos, [hueso siguiente, hacia dónde apunta en el marco de la mano]. Las cuentas
+## van con el pulgar hacia +Z; en la izquierda es al revés.
+func _solve_grip(side: String, radius: float, empty: bool) -> Dictionary:
+	var out := {}
+	var s := Vector3(1.0, 1.0, 1.0 if side == "Right" else -1.0)
+	# Las articulaciones respecto a la muñeca, con los dedos estirados y las proporciones del cuerpo.
+	var joints := {}
+	for finger: String in FINGERS + ["Thumb"]:
+		var xform := Transform3D(_skel.get_bone_global_rest(bone_idx("mixamorig_%sHand" % side)).basis, Vector3.ZERO)
+		joints[finger] = []
+		for k in 4:
+			var bone := bone_idx("mixamorig_%sHand%s%d" % [side, finger, k + 1])
+			if bone < 0:
+				break
+			xform *= Transform3D(_skel.get_bone_rest(bone).basis, _skel.get_bone_pose_position(bone))
+			joints[finger].append(xform.origin / unit())
+	var d: Vector3 = (joints["Middle"][0] as Vector3).normalized()
+	var lat: Vector3 = (joints["Pinky"][0] - joints["Index"][0]) * s.z
+	var palm := d.cross(lat).normalized()
+	var rest := Basis(d, palm, d.cross(palm)).inverse()
+	for finger: String in joints:
+		for k in joints[finger].size():
+			joints[finger][k] = rest * (joints[finger][k] as Vector3) * s
+	var handle := fist_handle(radius)
+	var center := Vector3(handle.x, handle.y, 0.0)
+	var axis := Vector3.BACK.rotated(Vector3.UP, deg_to_rad(GRIP_TILT))
+	var across := Vector3.RIGHT.slide(axis).normalized()
+	for finger: String in joints:
+		var from: Vector3 = joints[finger][0]
+		var pads: Vector3 = FINGER_PADS[finger]
+		var before := 0.0
+		for k in 3:
+			if k + 1 >= joints[finger].size():
+				break
+			var bone := bone_idx("mixamorig_%sHand%s%d" % [side, finger, k + 1])
+			var child := bone_idx("mixamorig_%sHand%s%d" % [side, finger, k + 2])
+			var span: Vector3 = joints[finger][k + 1] - joints[finger][k]
+			var length := span.length()
+			var dir: Vector3
+			if finger == "Thumb":
+				# Por el lado de la muñeca, de la base hacia su carril y luego a lo largo de él.
+				var to := center - from
+				var along := clampf(to.dot(axis) + (THUMB_LANE_EMPTY if empty else THUMB_LANE), -length * 0.5, length * 0.5) / length
+				var flat := Vector2(to.dot(across), to.y)
+				var angle := flat.angle() + asin(minf(((radius + THUMB_OVER if empty else radius) + pads[k]) / flat.length(), 1.0))
+				dir = axis * along + (across * cos(angle) + Vector3.UP * sin(angle)) * sqrt(1.0 - along * along)
+			else:
+				# Tangente al mango, en el plano en que se dobla el dedo y a la altura por la que pasa.
+				span.z *= FINGER_SPREAD
+				span = span.normalized() * length
+				var middle := from.z + span.z * 0.5
+				var to := Vector2(center.x + axis.x / axis.z * middle - from.x, center.y - from.y)
+				var angle := rad_to_deg(to.angle() - asin(minf((radius + pads[k]) / to.length(), 1.0)))
+				before += clampf(wrapf(angle - rad_to_deg(atan2(span.y, span.x)) - before, -90.0, 270.0), 0.0, FINGER_LIMITS[k])
+				dir = Basis(Vector3.BACK, deg_to_rad(before)) * (span / length)
+			from += dir * length
+			out[bone] = [child, dir * s]
+	return out
 
 
 func _apply_grip() -> void:
@@ -711,9 +751,9 @@ func _apply_grip() -> void:
 	# Con la muleta en la izquierda, la derecha se queda sin nada que agarrar.
 	if crutch_side == "Left":
 		w *= 1.0 - clampf(crutch, 0.0, 1.0)
-	pose_fingers("Right", FIST, w)
 	var hand := hand_frame("Right")
 	var m := unit()
+	var handle := fist_handle(grip_radius)
 	# El mango cruza la palma: la punta sale por el lado del pulgar (+Z del marco de la mano en
 	# la derecha) y el filo mira hacia los nudillos, como un martillo: con el brazo colgando,
 	# hacia abajo; al golpear, por delante.
@@ -721,9 +761,54 @@ func _apply_grip() -> void:
 	var z := hand.x
 	var x := y.cross(z).normalized()
 	z = x.cross(y)
-	var origin := bone_pos(HumanRig.RIGHT_HAND) + (hand.x * FIST_HANDLE.x + hand.y * FIST_HANDLE.y) * m
+	rotate_bone(HumanRig.RIGHT_HAND, Quaternion(hand.y, deg_to_rad(-(FIST_TILT + GRIP_TILT) * w)))
+	pose_grip("Right", grip_radius, w)
+	hand = hand_frame("Right")
+	var origin := bone_pos(HumanRig.RIGHT_HAND) + (hand.x * handle.x + hand.y * handle.y) * m
 	var to_world := _skel.global_transform
 	right_grip_xform = Transform3D((to_world.basis.orthonormalized() * Basis(x, y, z)).orthonormalized(), to_world * origin)
+
+
+## Hacia dónde sube el mango de la antorcha respecto al hueso del corazón del que cuelga (en la
+## izquierda, reflejado): las animaciones la llevan con los dedos medio abiertos y la escena cuelga así.
+const TORCH_AXIS := Vector3(0.933, 0.349, -0.086)
+## Antorchas en la mano, por lado (hold_torch).
+var _torches := {}
+
+
+## La antorcha [node], que cuelga del hueso del corazón de la mano [side]: sigue apuntando a donde la
+## lleva la animación, pero cogida como un mango cualquiera, con la mano cerrada a su grosor.
+func hold_torch(side: String, node: Node3D) -> void:
+	var y := (TORCH_AXIS * Vector3(1.0 if side == "Right" else -1.0, 1.0, 1.0)).normalized()
+	var x := y.cross(Vector3.BACK).normalized()
+	# En metros, con el mango a lo largo de +Y, como el marco de agarre.
+	var frame := Basis(x, y, x.cross(y))
+	var held := Transform3D(frame.inverse().scaled(Vector3.ONE / unit()), Vector3.ZERO) * node.transform
+	var handle := ToolGrip.measure(node, held)
+	held.origin -= Vector3(handle.x, 0.0, handle.y)
+	_torches[side] = {node = node, frame = frame, held = held, radius = handle.z}
+
+
+func drop_torch(side: String) -> void:
+	_torches.erase(side)
+
+
+func _apply_torch(side: String) -> void:
+	var torch: Dictionary = _torches[side]
+	if not is_instance_valid(torch.node) or not torch.node.visible or torch.node.top_level or crutch > 0.001:
+		return
+	var finger := bone_idx("mixamorig_%sHandMiddle2" % side)
+	var aimed := (_skel.get_bone_global_pose(finger).basis * (torch.frame as Basis)).orthonormalized()
+	var hand := hand_frame(side)
+	var thumb := hand.z.rotated(hand.y, deg_to_rad(GRIP_TILT)) if side == "Right" \
+		else -hand.z.rotated(hand.y, deg_to_rad(-GRIP_TILT))
+	rotate_bone("mixamorig_%sHand" % side, arc(thumb, aimed.y))
+	pose_grip(side, torch.radius, 1.0)
+	hand = hand_frame(side)
+	var handle := fist_handle(torch.radius)
+	var fist := bone_pos("mixamorig_%sHand" % side) + (hand.x * handle.x + hand.y * handle.y) * unit()
+	torch.node.transform = _skel.get_bone_global_pose(finger).affine_inverse() \
+		* Transform3D(aimed.scaled(Vector3.ONE * unit()), fist) * (torch.held as Transform3D)
 
 
 ## La derecha conduce la hoja; la izquierda se cierra 18 cm por debajo en el
@@ -733,17 +818,18 @@ func _apply_two_hand_grip(w: float) -> void:
 	var axis := xf.basis.y.normalized()
 	var fist := xf.origin - axis * 0.18 * unit()
 	var hand := hand_frame("Left")
-	var offset := (hand.x * FIST_HANDLE.x + hand.y * FIST_HANDLE.y) * unit()
+	var handle := fist_handle(grip_radius)
+	var offset := (hand.x * handle.x + hand.y * handle.y) * unit()
 	var elbow := bone_pos(HumanRig.LEFT_FORE_ARM) - bone_pos(HumanRig.LEFT_ARM)
 	arm_ik("Left", fist - offset, elbow, w)
 	# Conservar la palma grabada y alinear el lado del pulgar con el mango.
 	hand = hand_frame("Left")
-	var thumb := -hand.z.rotated(hand.y, deg_to_rad(FIST_TILT))
+	var thumb := -hand.z.rotated(hand.y, deg_to_rad(-GRIP_TILT))
 	rotate_bone(HumanRig.LEFT_HAND, Quaternion.IDENTITY.slerp(arc(thumb, axis), w))
-	pose_fingers("Left", FIST, w)
+	pose_grip("Left", grip_radius, w)
 	# La orientación de muñeca también mueve el centro del puño: resolver otra vez.
 	hand = hand_frame("Left")
-	offset = (hand.x * FIST_HANDLE.x + hand.y * FIST_HANDLE.y) * unit()
+	offset = (hand.x * handle.x + hand.y * handle.y) * unit()
 	arm_ik("Left", fist - offset, elbow, w)
 
 
@@ -851,6 +937,7 @@ var _crutch_grip_len := CRUTCH_GRIP
 func _apply_crutch(w: float) -> void:
 	var m := unit()
 	var side := crutch_side
+	var handle := fist_handle()
 	var chain: Array = L_ARM if side == "Left" else R_ARM
 	var fwd := model_dir(Vector3.BACK)
 	var up := model_dir(Vector3.UP)
@@ -867,12 +954,12 @@ func _apply_crutch(w: float) -> void:
 	var knuckles := _around_stick(fist - shoulder, stick, fwd)
 	var palm := _crutch_palm(side, knuckles, stick)
 	var elbow := out * CRUTCH_ELBOW.x + up * CRUTCH_ELBOW.y + fwd * CRUTCH_ELBOW.z
-	arm_ik(side, fist - (knuckles * FIST_HANDLE.x + palm * FIST_HANDLE.y) * m, elbow, w)
+	arm_ik(side, fist - (knuckles * handle.x + palm * handle.y) * m, elbow, w)
 	knuckles = _around_stick(bone_pos(chain[2]) - bone_pos(chain[1]), stick, knuckles)
 	orient_hand(side, knuckles, _crutch_palm(side, knuckles, stick), w, 0.7, 70.0)
-	pose_fingers(side, FIST, w)
+	pose_grip(side, GRIP_RADIUS, w)
 	var hand := hand_frame(side)
-	var grip := bone_pos("mixamorig_%sHand" % side) + (hand.x * FIST_HANDLE.x + hand.y * FIST_HANDLE.y) * m
+	var grip := bone_pos("mixamorig_%sHand" % side) + (hand.x * handle.x + hand.y * handle.y) * m
 	var top := to_world_point(grip)
 	crutch_grip = top
 	var axis := (top - crutch_tip).normalized()
@@ -1011,8 +1098,9 @@ func _apply_fp_reach(w: float) -> void:
 	var hand := bone_pos(R_ARM[2])
 	# Lo que tiene que verse es la hoja: su mitad, por donde la deja _apply_grip.
 	var hf := hand_frame("Right")
+	var handle := fist_handle(grip_radius)
 	var blade := hf.z.rotated(hf.y, deg_to_rad(-FIST_TILT)).normalized()
-	var point := hand + (hf.x * FIST_HANDLE.x + hf.y * FIST_HANDLE.y + blade * fp_blade_mid) * m
+	var point := hand + (hf.x * handle.x + hf.y * handle.y + blade * fp_blade_mid) * m
 	var d := point - eye
 	var depth := d.dot(f)
 	if depth < 0.08 * m or (hand - eye).dot(f) < 0.0:

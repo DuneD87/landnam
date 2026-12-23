@@ -61,6 +61,7 @@ func _run() -> void:
 	var gloves: Array[MeshInstance3D] = [pieces["lionheart_gauntlets"], pieces["bearpaw_gauntlet"],
 		pieces["wolfeater_gauntlet"], pieces["stonecutter_gauntlet"]]
 	check(skin_material.get_shader_parameter(&"covers_hands") == true, "closed gloves cover the skin")
+	check(skin_material.get_shader_parameter(&"use_shirt") == true, "a cuirass dresses the skin under it")
 	for glove in gloves:
 		rig.undress(glove)
 	check(skin_material.get_shader_parameter(&"covers_hands") == false, "taking off closed gloves shows the skin")

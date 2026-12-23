@@ -75,3 +75,52 @@ static func _center_between(points: PackedVector3Array, from: float, to: float) 
 			else:
 				box = box.expand(p)
 	return box.get_center()
+
+
+## Alturas del mango (m, desde el agarre) donde se mide su grosor.
+const SLICES := [-0.031, -0.003, 0.023]
+static var _measured := {}
+
+
+## El mango de [node] (dentro del marco de agarre) por donde lo coge la mano: el centro (x, z) y el
+## radio, en metros. Se mide una vez por escena. [placed]: su colocación en ese marco.
+static func measure(node: Node3D, placed: Transform3D) -> Vector3:
+	var key := node.scene_file_path
+	if key != "" and _measured.has(key):
+		return _measured[key]
+	var centers := Vector2.ZERO
+	var radii: Array[float] = []
+	var faces: Array[PackedVector3Array] = []
+	_collect_faces(node, placed, faces)
+	for y: float in SLICES:
+		var low := Vector2(INF, INF)
+		var high := Vector2(-INF, -INF)
+		for mesh in faces:
+			for i in range(0, mesh.size(), 3):
+				for e in 3:
+					var a := mesh[i + e]
+					var b := mesh[i + (e + 1) % 3]
+					if (a.y - y) * (b.y - y) < 0.0:
+						var p := a.lerp(b, (y - a.y) / (b.y - a.y))
+						low = low.min(Vector2(p.x, p.z))
+						high = high.max(Vector2(p.x, p.z))
+		if low.x <= high.x:
+			centers += (low + high) * 0.5
+			radii.append((high.x - low.x + high.y - low.y) * 0.25)
+	var out := Vector3(0.0, 0.0, CombatPose.GRIP_RADIUS)
+	if not radii.is_empty():
+		centers /= radii.size()
+		radii.sort()
+		out = Vector3(centers.x, centers.y, clampf(radii[radii.size() / 2], 0.011, 0.028))
+	if key != "":
+		_measured[key] = out
+	return out
+
+
+static func _collect_faces(node: Node, xf: Transform3D, faces: Array[PackedVector3Array]) -> void:
+	var mesh_node := node as MeshInstance3D
+	if mesh_node != null and mesh_node.mesh != null:
+		faces.append(xf * mesh_node.mesh.get_faces())
+	for child in node.get_children():
+		if child is Node3D:
+			_collect_faces(child, xf * (child as Node3D).transform, faces)

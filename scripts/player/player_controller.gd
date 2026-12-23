@@ -1452,11 +1452,8 @@ func _activate_player(flying := false) -> void:
 ## cuerpo va a la velocidad que le toca a ese ritmo, así los pies no patinan.
 const WALK_CLIP_SPEED := 0.50
 @export var walk_anim_rate: float = 1.2
-## Correr va a RUN_SPEED y esprintar a SPRINT_SPEED. Sus animaciones (running y running-torch;
-## sprinting) avanzan RUN_CLIP_SPEED y SPRINT_CLIP_SPEED m/s a ritmo 1 y, como la de andar, se
-## reproducen al ritmo de su velocidad. Trepar va a la velocidad de andar (ClimbController).
-const RUN_CLIP_SPEED := 4.3
-const SPRINT_CLIP_SPEED := 4.4
+## Correr va a RUN_SPEED y esprintar a SPRINT_SPEED; sus animaciones, como la de andar, se reproducen
+## al ritmo de su velocidad (RunCarry.rate). Trepar va a la velocidad de andar (ClimbController).
 const RUN_SPEED := 4.0
 const SPRINT_SPEED := 6.0
 ## Ir por un camino (_update_path_pace): cada cuánto se mira (s) y lo que tarda en cambiar el ritmo (s).
@@ -1474,16 +1471,12 @@ func _setup_gaits() -> void:
 	_set_gait_rates()
 
 
-## Las animaciones de andar, correr y esprintar al ritmo de su velocidad, con lo que se va más deprisa
-## por un camino (Movement.path_scale): los pies no patinan.
+## La animación de andar al ritmo de su velocidad, con lo que se va más deprisa por un camino
+## (Movement.path_scale): los pies no patinan. La de correr la lleva Locomotion.
 func _set_gait_rates() -> void:
 	var tree := animation_controller.animation_tree
 	if tree:
-		var pace := movement.path_scale
-		tree.set("parameters/walk_scale/scale", walk_anim_rate * pace)
-		tree.set("parameters/run_scale/scale", movement.speed / RUN_CLIP_SPEED * pace)
-		tree.set("parameters/run_torch_scale/scale", movement.speed / RUN_CLIP_SPEED * pace)
-		tree.set("parameters/sprint_scale/scale", SPRINT_SPEED / SPRINT_CLIP_SPEED * pace)
+		tree.set("parameters/walk_scale/scale", walk_anim_rate * movement.path_scale)
 
 
 ## Por una calzada, una calle o una senda (Road.on_path) se va Road.PATH_PACE veces más deprisa. Se

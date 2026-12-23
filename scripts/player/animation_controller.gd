@@ -81,7 +81,9 @@ var animation_states = {
 	Anim.RUN: {
 		"bRun": 1.0,
 	},
+	# Esprintar es otra forma de correr: bSprint la elige y bRun la saca.
 	Anim.SPRINT: {
+		"bRun": 1.0,
 		"bSprint": 1.0,
 	},
 	Anim.JUMP_START: {
@@ -119,9 +121,11 @@ var animation_states = {
 		"bHit": 1.0
 	},
 	# Los de la antorcha solo ponen el brazo derecho (Locomotion.build): el resto del cuerpo, el
-	# de debajo.
+	# de debajo. bRunningTorch solo se ve corriendo (va dentro de bRun); quieto y andando ya está
+	# puesta para que al arrancar el brazo no baje a medio camino.
 	Anim.IDLE_TORCH: {
-		"bIdleTorch": 1.0
+		"bIdleTorch": 1.0,
+		"bRunningTorch": 1.0
 	},
 	Anim.RUNNING_TORCH: {
 		"bRun": 1.0,
@@ -129,9 +133,11 @@ var animation_states = {
 	},
 	Anim.WALK_TORCH: {
 		"bWalk": 1.0,
-		"bIdleTorch": 1.0
+		"bIdleTorch": 1.0,
+		"bRunningTorch": 1.0
 	},
 	Anim.SPRINT_TORCH: {
+		"bRun": 1.0,
 		"bSprint": 1.0,
 		"bRunningTorch": 1.0
 	},

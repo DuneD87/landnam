@@ -102,6 +102,9 @@ enum ArmorSlot {NONE, HEAD, CHEST, HANDS, LEGS, FEET, RIGHT_HAND, LEFT_HAND, OFF
 
 ## Oculta la piel de las manos al vestir un guante cerrado.
 @export var covers_hands: bool = false
+## Camisa bajo una coraza: el color con que se viste la piel del torso y del arranque del brazo, que
+## asoma por la axila al moverse. Transparente = sin camisa.
+@export var undershirt := Color.TRANSPARENT
 
 @export_group("Durability")
 @export var has_durability: bool = false
@@ -178,6 +181,7 @@ func copy_from(source: ItemData) -> void:
 	armor_pierce = source.armor_pierce
 	coverage = source.coverage
 	covers_hands = source.covers_hands
+	undershirt = source.undershirt
 	has_durability = source.has_durability
 	max_durability = source.max_durability
 	surface_material = source.surface_material

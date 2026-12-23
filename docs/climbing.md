@@ -75,15 +75,15 @@ nadando. El fantasma del martillo ya enseña lo que colgará.
 | --- | --- | --- | --- |
 | Andar | 0,6 m/s | `walk_relaxed` (0,50 m/s a ritmo 1) | 1,2 |
 | Andar a paso normal (andando, Shift hacia delante) | 1,7 m/s | `village/walk_normal`, «Walking» de Mixamo (1,7 m/s) | 1,0 |
-| Correr | 4,0 m/s | `running`, `running-torch` (4,3 m/s) | 0,93 |
-| Esprintar | 6,0 m/s | `sprinting` (4,4 m/s) | 1,36 |
+| Correr | 4,0 m/s | `run/run` y los brazos de `RunCarry` (4,0 m/s) | 1,0 |
+| Esprintar | 6,0 m/s | `run/sprint` (5,2 m/s) | 1,16 |
 | Trepar | 0,6 m/s (la de andar) | `climb_up`, `climb_down` (0,76 m/s) | 0,8 |
 | Trepar de lado | 0,6 m/s | `climb_left`, `climb_right` (0,46 m/s) | 1,3 |
 
 Cada animación se reproduce al ritmo que hace coincidir sus pies con la velocidad (la velocidad del
 clip a ritmo 1 es lo que retrocede el pie apoyado, o lo que avanza la mano que agarra al trepar,
-medido sobre el esqueleto del jugador). Lo fija `PlayerController._setup_gaits` con los TimeScale
-`walk_scale`, `run_scale`, `run_torch_scale` y `sprint_scale` del árbol. Los NPCs no cambian: usan
+medido sobre el esqueleto del jugador). El del andar lo fija `PlayerController` en `walk_scale`; el de
+correr y esprintar, `Locomotion` en `run_scale`, uno solo para los dos y para los brazos. Los NPCs no cambian: usan
 `Movement.speed` y no esprintan.
 
 Con el modo andar, Shift no esprinta: hacia delante (como mucho un 30 % de lado) anda a paso normal

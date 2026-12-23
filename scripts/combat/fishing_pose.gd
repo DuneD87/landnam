@@ -32,4 +32,4 @@ func apply(p: CombatPose) -> void:
 	# _apply_grip coloca +Y por el pulgar; orientar la palma alinea la caña con rod_axis.
 	var palm := forward * cos(deg_to_rad(angle)) - up * sin(deg_to_rad(angle))
 	p.orient_hand("Right", palm.cross(rod_axis).normalized(), palm, weight)
-	p.pose_fingers("Left", CombatPose.FIST, weight)
+	p.pose_grip("Left", p.grip_radius, weight)

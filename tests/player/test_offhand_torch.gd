@@ -61,7 +61,7 @@ func _check_mirror(player: PlayerController) -> void:
 	check(tree.get("parameters/bLeftTorch/blend_amount") != null, "el árbol tiene la capa de la izquierda")
 	var skeleton: Skeleton3D = player.player_model.get_node("Armature/Skeleton3D")
 	var hips_x := skeleton.get_bone_global_rest(skeleton.find_bone(HumanRig.HIPS)).origin.x
-	for clip in [[&"idle_torch", &"idle"], [&"running-torch", &"run"]]:
+	for clip in [[&"idle_torch", &"idle"], [&"calm/torch", &"calm"], [&"run/torch_run", &"run"]]:
 		var source := animator.get_animation(clip[0])
 		var mirrored := animator.get_animation(StringName(Locomotion.LEFT_TORCH_LIBRARY + "/" + clip[1]))
 		var only_left := mirrored.get_track_count() > 0

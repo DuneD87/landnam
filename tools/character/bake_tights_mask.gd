@@ -9,10 +9,14 @@ extends SceneTree
 ## (a leg piece's hem and waist), so whatever shows through or between the
 ## plates is cloth, never skin, and can never come through them in a pose.
 ##
+## Also the undershirt's mask (shirt_mask.png, ItemData.undershirt): how far inside its hems each
+## point is, 0.5 at the hem, over the torso and the top of the arms, 0 past the neckline and sleeves.
+##
 ##   godot --headless --path . --script res://tools/character/bake_tights_mask.gd
 
 const MODEL := "res://scenes/character/character_model.tscn"
 const OUT := "res://textures/character/human/skin/tights_mask.png"
+const SHIRT_OUT := "res://textures/character/human/skin/shirt_mask.png"
 const PLAYER_SKIN := "res://models/player/xavivar/firstage_human_male_player_skin.tres"
 const SIZE := 1024
 ## Texels the islands are grown past their UV edges, so filtering at a seam
@@ -20,6 +24,11 @@ const SIZE := 1024
 const GROW := 6
 ## Bones whose skin is never in tights.
 const BARE := ["Shoulder", "Arm", "Hand", "Neck", "Head"]
+## The undershirt: how far down the arm from its joint the sleeves reach, how far from the neck's
+## joint the collar stays, and the distance to a hem the mask spans on each side (metres).
+const SLEEVE := 0.10
+const COLLAR := 0.10
+const SHIRT_SPAN := 0.2
 
 
 func _initialize() -> void:
@@ -46,9 +55,13 @@ func _initialize() -> void:
 	for b in player.get_bind_count():
 		if player.get_bind_name(b) == SkirtBones.HIPS:
 			to_skin = (BodyMeasurements.rest_globals(skeleton)[hips] * player.get_bind_pose(b)).affine_inverse()
+	var joints := {}
+	for joint in ["Neck", "LeftArm", "LeftForeArm", "RightArm", "RightForeArm"]:
+		joints[joint] = to_skin * globals[skeleton.find_bone(HumanRig.PREFIX + joint)].origin
 	var values := PackedFloat32Array()
 	values.resize(SIZE * SIZE)
 	values.fill(-1.0)
+	var shirt := values.duplicate()
 	var low := INF
 	var high := -INF
 	for s in mesh.get_surface_count():
@@ -60,6 +73,7 @@ func _initialize() -> void:
 		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 		var per := bones.size() / positions.size()
 		var value := PackedFloat32Array()
+		var inside := PackedFloat32Array()
 		for i in positions.size():
 			var on_bare := 0.0
 			var rest := Vector3.ZERO
@@ -67,14 +81,38 @@ func _initialize() -> void:
 				on_bare += weights[k] * bare[bones[k]]
 				if weights[k] > 0.0:
 					rest += binds[bones[k]] * positions[i] * weights[k]
-			var height := (to_skin * rest).y
+			rest = to_skin * rest
+			var height := rest.y
+			inside.append(clampf(0.5 + _shirt_depth(rest, joints) / (2.0 * SHIRT_SPAN), 0.0, 0.99))
 			value.append(1.0 if on_bare > 0.5 else CharacterAppearanceRig.tights_value(height))
 			low = minf(low, height)
 			high = maxf(high, height)
 		for t in range(0, indices.size(), 3):
-			_triangle(values, [uvs[indices[t]] * SIZE, uvs[indices[t + 1]] * SIZE, uvs[indices[t + 2]] * SIZE],
-					[value[indices[t]], value[indices[t + 1]], value[indices[t + 2]]])
+			var corners := [uvs[indices[t]] * SIZE, uvs[indices[t + 1]] * SIZE, uvs[indices[t + 2]] * SIZE]
+			_triangle(values, corners, [value[indices[t]], value[indices[t + 1]], value[indices[t + 2]]])
+			_triangle(shirt, corners, [inside[indices[t]], inside[indices[t + 1]], inside[indices[t + 2]]])
 	print("Body heights %.3f .. %.3f m" % [low, high])
+	_write(values, OUT)
+	_write(shirt, SHIRT_OUT)
+	model.free()
+	quit()
+
+
+## Metres inside the undershirt's nearest hem (negative outside).
+static func _shirt_depth(point: Vector3, joints: Dictionary) -> float:
+	var depth := point.distance_to(joints.Neck) - COLLAR
+	if point.y > joints.Neck.y:
+		depth = minf(depth, joints.Neck.y - point.y)
+	for side in ["Left", "Right"]:
+		var shoulder: Vector3 = joints[side + "Arm"]
+		var along := (joints[side + "ForeArm"] - shoulder as Vector3).normalized()
+		if (point - shoulder).dot(along) > 0.0 and absf(point.x) > absf(shoulder.x) and point.x * shoulder.x > 0.0:
+			depth = minf(depth, SLEEVE - (point - shoulder).dot(along))
+	return depth
+
+
+## Grows the islands and saves the mask.
+static func _write(values: PackedFloat32Array, path: String) -> void:
 	for pass_index in GROW:
 		var grown := values.duplicate()
 		for y in SIZE:
@@ -98,10 +136,8 @@ func _initialize() -> void:
 	for i in values.size():
 		bytes[i] = clampi(roundi(maxf(values[i], 0.0) * 255.0), 0, 255)
 	var image := Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_L8, bytes)
-	image.save_png(ProjectSettings.globalize_path(OUT))
-	print("Tights mask written to ", OUT)
-	model.free()
-	quit()
+	image.save_png(ProjectSettings.globalize_path(path))
+	print("Mask written to ", path)
 
 
 ## Fills a triangle (texel corners `c`, values `v`), interpolated, at texel centres.

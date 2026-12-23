@@ -5,18 +5,11 @@ extends RefCounted
 ## tronco: las piernas conservan su locomoción direccional, el salto y el agachado.
 ## El arquero lleva sus ciclos completos en las cuatro direcciones; el canal de
 ## apuntar pone encima el tensado, de modo que puede desplazarse con la flecha lista.
-## Corriendo con armas cuerpo a cuerpo, solo se superponen los brazos: el tronco
-## conserva el contrabalanceo del mismo ciclo que mueve la cadera y las piernas.
+## Son guardias: sin peligro cerca no ponen nada (CalmStance).
+## Corriendo no pone nada: los brazos los pone RunCarry, dentro de la carrera y a su
+## paso. Solo el arquero que apunta corriendo conserva sus ciclos.
 const STYLES := [&"greatsword", &"shield", &"archer"]
 const BLEND_RATE := 7.0
-## La carrera del escudo lleva un braceo ancho pensado para el cuerpo entero del
-## actor original. Al superponer brazos se conserva solo un movimiento pequeño
-## alrededor de su postura media de transporte, sin tocar los clips de ataque.
-const SHIELD_RUN_MOTION := 0.15
-## A dos manos se conserva más movimiento que con escudo, con la hoja más estable.
-const GREATSWORD_RUN_MOTION := 0.45
-const CARRY_LIBRARY := &"combat_carry"
-static var _carry_library: AnimationLibrary
 ## Velocidad del pie en apoyo y fase del izquierdo, medidas en el rig destino.
 const ARCHER_WALK := [
 	[Vector2(0, 1), &"styles/archer_walk_forward", 1.08, 1, 0.267],
@@ -32,10 +25,12 @@ const ARCHER_RUN := [
 ]
 var _weights := {&"greatsword": 0.0, &"shield": 0.0, &"archer": 0.0}
 var _run_weight := 0.0
+## El arquero apunta corriendo: su postura lleva la carrera del pack. Se sostiene mientras
+## se funde de vuelta con la carrera normal, para no cambiar de ciclo a mitad de fundido.
+var _aim_run := false
 
 
 static func build(tree: AnimationNodeBlendTree, skeleton: Skeleton3D, animator: AnimationPlayer) -> void:
-	_attach_carry(animator)
 	var below := AnimGraph.input_of(tree, &"bJumpStart", 0)
 	tree.disconnect_node(&"bJumpStart", 0)
 	for style in STYLES:
@@ -63,56 +58,11 @@ static func build(tree: AnimationNodeBlendTree, skeleton: Skeleton3D, animator: 
 		var blend := AnimationNodeBlend2.new()
 		if style != &"archer":
 			AnimGraph.filter_branch(blend, skeleton, HumanRig.SPINE)
-			var arms := AnimationNodeBlend2.new()
-			AnimGraph.filter_branch(arms, skeleton, HumanRig.LEFT_SHOULDER)
-			AnimGraph.filter_branch(arms, skeleton, HumanRig.RIGHT_SHOULDER)
-			var run := AnimationNodeAnimation.new()
-			run.animation = StringName("combat_carry/" + String(style) + "_run")
-			var run_clip := AnimGraph.add_clip(tree, prefix + "_run_arms", run, false)
-			tree.add_node(StringName(prefix + "_run_arms"), arms)
-			tree.connect_node(StringName(prefix + "_run_arms"), 0, below)
-			tree.connect_node(StringName(prefix + "_run_arms"), 1, run_clip)
-			below = StringName(prefix + "_run_arms")
 		tree.add_node(StringName(prefix), blend)
 		tree.connect_node(StringName(prefix), 0, below)
 		tree.connect_node(StringName(prefix), 1, StringName(prefix + "_move"))
 		below = StringName(prefix)
 	tree.connect_node(&"bJumpStart", 0, below)
-
-
-static func _attach_carry(animator: AnimationPlayer) -> void:
-	if animator.has_animation_library(CARRY_LIBRARY):
-		return
-	if _carry_library == null:
-		_carry_library = AnimationLibrary.new()
-		_carry_library.add_animation(&"shield_run", _steady_carry(animator.get_animation(&"styles/shield_run"), SHIELD_RUN_MOTION))
-		_carry_library.add_animation(&"greatsword_run", _steady_carry(animator.get_animation(&"styles/greatsword_run"), GREATSWORD_RUN_MOTION))
-	animator.add_animation_library(CARRY_LIBRARY, _carry_library)
-
-
-## Reducir la oscilación alrededor de la media del ciclo conserva el movimiento
-## continuo y el cierre del bucle; no congela los brazos en un fotograma arbitrario.
-static func _steady_carry(source: Animation, motion: float) -> Animation:
-	var result := source.duplicate(true) as Animation
-	for track in result.get_track_count():
-		if result.track_get_type(track) != Animation.TYPE_ROTATION_3D:
-			continue
-		var count := result.track_get_key_count(track)
-		if count == 0:
-			continue
-		var reference: Quaternion = result.track_get_key_value(track, 0)
-		var sum := Vector4.ZERO
-		# El último fotograma cierra el ciclo: no se cuenta dos veces la misma pose.
-		for key in maxi(count - 1, 1):
-			var rotation: Quaternion = result.track_get_key_value(track, key)
-			if reference.dot(rotation) < 0.0:
-				rotation = -rotation
-			sum += Vector4(rotation.x, rotation.y, rotation.z, rotation.w)
-		var mean := Quaternion(sum.x, sum.y, sum.z, sum.w).normalized()
-		for key in count:
-			var rotation: Quaternion = result.track_get_key_value(track, key)
-			result.track_set_key_value(track, key, mean.slerp(rotation, motion).normalized())
-	return result
 
 
 func update(combat: PlayerCombat, delta: float) -> void:
@@ -122,7 +72,7 @@ func update(combat: PlayerCombat, delta: float) -> void:
 		return
 	var data := combat.weapon()
 	var chosen: StringName = &""
-	if data != null and not combat.cripple.active():
+	if data != null and not combat.calm.on and not combat.cripple.active():
 		if data.weapon_type == ItemData.WeaponType.BOW:
 			chosen = &"archer"
 		elif data.weapon_type in [ItemData.WeaponType.SWORD, ItemData.WeaponType.AXE, ItemData.WeaponType.MACE]:
@@ -143,25 +93,26 @@ func update(combat: PlayerCombat, delta: float) -> void:
 	var direction_weight := absf(dir.x) + absf(dir.y)
 	if direction_weight > 0.001:
 		dir /= direction_weight
-	var running := not movement.walking or movement.is_brisk
-	_run_weight = move_toward(_run_weight, 1.0 if not movement.walking and speed > 0.1 else 0.0,
+	var aiming := combat.state == PlayerCombat.State.AIM
+	_run_weight = move_toward(_run_weight, 1.0 if not movement.walking and speed > 0.1 and not aiming else 0.0,
 		delta * BLEND_RATE)
+	if aiming:
+		_aim_run = not movement.walking
+	elif _run_weight <= 0.0 or _run_weight >= 1.0:
+		_aim_run = false
+	var archer_runs := _aim_run or (movement.walking and movement.is_brisk)
 	var run_blend := smoothstep(0.0, 1.0, _run_weight)
 	for style in STYLES:
 		var prefix := "parameters/stance_" + String(style)
 		_weights[style] = move_toward(_weights[style], 1.0 if chosen == style else 0.0, delta * BLEND_RATE)
 		var weight := smoothstep(0.0, 1.0, _weights[style])
-		tree.set(prefix + "/blend_amount", weight if style == &"archer" else weight * (1.0 - run_blend))
-		if style != &"archer":
-			tree.set(prefix + "_run_arms/blend_amount", weight * run_blend)
+		tree.set(prefix + "/blend_amount", weight * (1.0 - run_blend))
 		tree.set(prefix + "_move/blend_amount", smoothstep(0.05, 0.6, speed))
-		tree.set(prefix + "_pace/blend_amount", 1.0 if style == &"archer" and running else 0.0)
+		tree.set(prefix + "_pace/blend_amount", 1.0 if style == &"archer" and archer_runs else 0.0)
 		var walk_speed := _archer_speed(ARCHER_WALK, dir, player.animation_controller.animator) if style == &"archer" else 1.4
 		var run_speed := _archer_speed(ARCHER_RUN, dir, player.animation_controller.animator) if style == &"archer" else 4.3
 		tree.set(prefix + "_walk_speed/scale", clampf(speed / walk_speed, 0.4, 3.0))
 		tree.set(prefix + "_run_speed/scale", clampf(speed / run_speed, 0.4, 3.0))
-		if style != &"archer":
-			tree.set(prefix + "_run_arms_speed/scale", clampf(speed / run_speed, 0.4, 3.0))
 		if style == &"archer" and direction_weight > 0.001:
 			tree.set(prefix + "_walk/blend_position", dir)
 			tree.set(prefix + "_run/blend_position", dir)

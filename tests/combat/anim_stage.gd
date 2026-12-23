@@ -16,10 +16,9 @@ extends SceneTree
 ## sin cabeza y el pecho al frente (FirstPersonSquare). En los golpes (melee_h, melee_v, combo,
 ## heavy) mete la hoja en la vista como en el juego (--no-reach no, --two-handed con las dos
 ## manos); --eye-log imprime dónde quedan el pecho, los hombros y el cuello respecto al ojo.
-## --scene=run|sprint --item=<arma> corre con el arma en la mano (CombatPose.carry; --no-carry la
-## quita) e imprime la holgura mínima entre el arma y cada parte del cuerpo.
-## --scene=armed_run|armed_sprint --item=greatsword|iron_sword usa el árbol de posturas
-## del juego; --legacy reproduce la mezcla anterior para comparar el balanceo.
+## --scene=run|sprint --item=<arma> [--shield] corre con el árbol de animación del juego y lo que se
+## lleve en las manos (RunCarry; sin --item, con las manos vacías) e imprime la holgura mínima
+## entre el arma y cada parte del cuerpo.
 
 const MODEL := "res://scenes/character/character_model.tscn"
 const OUT := "res://build/combat/stage"
@@ -72,8 +71,6 @@ var _look_full := false
 ## Imprime la altura y el cabeceo de la cabeza en cada fotograma del arco (--head-log).
 var _head_log := false
 var look_ik: LookAtIK
-## Corrección de llevar el arma al correr (CombatPose.carry); --no-carry la apaga para comparar.
-var _carry := true
 
 var model: Node3D
 var skel: Skeleton3D
@@ -118,8 +115,6 @@ func _initialize() -> void:
 			# La mirada sin apagar al apuntar (como antes), para comparar.
 			_look = true
 			_look_full = true
-		elif arg == "--no-carry":
-			_carry = false
 		elif arg == "--twist":
 			_twist_log = true
 		elif arg == "--frames":
@@ -368,59 +363,49 @@ func _run() -> void:
 			duration = anim.get_animation(base_anim).length
 			driver = _drive_fp_melee
 		"run", "sprint":
-			# Correr con un arma en la mano (--item=): la hoja no debe meterse en el cuerpo.
-			var item := "iron_sword"
-			for arg in OS.get_cmdline_user_args():
-				if arg.begins_with("--item="):
-					item = arg.substr(7)
-			_add_right_item(item)
-			if item == "spear":
-				pose.carry_perpendicular = false
-			base_anim = "running" if _scene == "run" else "sprinting"
-			duration = anim.get_animation(base_anim).length
-			driver = func(_t: float) -> void:
-				pose.carry = 1.0 if _carry else 0.0
-			_placer = _measure_clearance
-		"armed_run", "armed_sprint":
-			var item := "greatsword"
+			var item := ""
 			for arg in OS.get_cmdline_user_args():
 				if arg.begins_with("--item="):
 					item = arg.trim_prefix("--item=")
-			_add_right_item(item)
-			var style := "greatsword" if item != "iron_sword" else "shield"
-			pose.two_hand_grip = 1.0 if style == "greatsword" else 0.0
-			if style == "shield":
+			var kinds: Array[StringName] = []
+			if item == "hunting_bow":
+				_add_bow()
+				kinds.append(&"bow")
+			elif item != "":
+				_add_right_item(item)
+				var two_handed := item in ["greatsword", "stone_maul", "great_axe", "war_hammer"]
+				pose.two_hand_grip = 1.0 if two_handed else 0.0
+				kinds.append(&"twohand" if two_handed else (&"spear" if item.ends_with("spear") else &"onehand"))
+			if OS.get_cmdline_user_args().has("--shield"):
 				shield_item = load("res://scenes/items/weapons/combat/heater_shield.tscn").instantiate()
 				shield_item.top_level = true
 				model.add_child(shield_item)
 				pose.shield_on = true
+				kinds.append(&"shield")
 			anim.add_animation_library(&"combat", load("res://models/player/mixamo/combat_anims.tres"))
 			anim.add_animation_library(&"styles", load("res://models/player/mixamo/combat_styles.tres"))
 			var graph: AnimationNodeBlendTree = load("res://data/resources/third_person_player._animation_treetres.tres").duplicate(true)
-			# Se carga al ejecutar para que sus dependencias de autoload ya existan.
+			# Se cargan al ejecutar para que sus dependencias de autoload ya existan.
 			load("res://scripts/player/locomotion.gd").build(graph, anim, skel)
+			var carry: GDScript = load("res://scripts/player/run_carry.gd")
 			var tree := AnimationTree.new()
 			model.add_child(tree)
 			tree.anim_player = tree.get_path_to(anim)
 			tree.tree_root = graph
 			tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 			tree.active = true
-			var sprint := _scene == "armed_sprint"
-			var legacy := OS.get_cmdline_user_args().has("--legacy")
+			var sprint := 1.0 if _scene == "sprint" else 0.0
 			tree.set("parameters/bRun/blend_amount", 1.0)
-			tree.set("parameters/run_scale/scale", 4.0 / 4.3)
+			tree.set("parameters/bSprint/blend_amount", sprint)
+			tree.set("parameters/run_scale/scale", carry.rate(sprint, 4.0, 6.0))
 			tree.set("parameters/loco_run/blend_position", Vector2(0, 1))
-			tree.set("parameters/bSprint/blend_amount", 1.0 if sprint else 0.0)
-			tree.set("parameters/sprint_scale/scale", 6.0 / 4.4)
-			var prefix := "parameters/stance_" + style
-			tree.set(prefix + "/blend_amount", 1.0 if legacy else 0.0)
-			tree.set(prefix + "_run_arms/blend_amount", 0.0 if legacy else 1.0)
-			tree.set(prefix + "_move/blend_amount", 1.0)
-			tree.set(prefix + "_pace/blend_amount", 1.0 if legacy else 0.0)
-			tree.set(prefix + "_run_speed/scale", (6.0 if sprint else 4.0) / 4.3)
-			tree.set(prefix + "_run_arms_speed/scale", (6.0 if sprint else 4.0) / 4.3)
-			duration = 2.0
+			for kind in kinds:
+				tree.set("parameters/%s/blend_amount" % carry.layer_node(kind), 1.0)
+				tree.set("parameters/%s/blend_amount" % carry.gait_node(kind), sprint)
+			duration = 1.5
 			driver = func(_t: float) -> void: tree.advance(1.0 / FPS)
+			if item != "" and item != "hunting_bow":
+				_placer = _measure_clearance
 		"death":
 			duration = 3.0
 			driver = _drive_death
@@ -437,7 +422,7 @@ func _run() -> void:
 			push_error("escena desconocida " + _scene)
 			quit(1)
 			return
-	if _scene not in ["armed_run", "armed_sprint"]:
+	if _scene not in ["run", "sprint"]:
 		anim.play(base_anim)
 	DirAccess.make_dir_recursive_absolute(OUT + "/frames")
 	var frames := int(ceil(duration * FPS))

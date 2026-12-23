@@ -63,8 +63,9 @@ func face_clearance_weight() -> float:
 ## El anclaje genérico de la falange gira al cerrar el puño en las posturas de arquero.
 static func _hand_skel(p: CombatPose) -> Transform3D:
 	var hand := p.hand_frame("Left")
+	var handle := CombatPose.fist_handle()
 	var grip := p.bone_pos(HumanRig.LEFT_HAND) \
-		+ (hand.x * CombatPose.FIST_HANDLE.x + hand.y * CombatPose.FIST_HANDLE.y) * p.unit()
+		+ (hand.x * handle.x + hand.y * handle.y) * p.unit()
 	return Transform3D((hand * BOW_IN_HAND * Basis(Vector3.BACK, deg_to_rad(-CANT))).orthonormalized(), grip)
 
 

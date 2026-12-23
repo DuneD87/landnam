@@ -70,8 +70,9 @@ func _apply() -> void:
 		var palm := knuckles.cross(axis * along).normalized()
 		if palm.dot(-up) < 0.0:
 			palm = -palm
-		var wrist := target - (knuckles * FIST_HANDLE.x + palm * FIST_HANDLE.y) * m
+		var handle := fist_handle()
+		var wrist := target - (knuckles * handle.x + palm * handle.y) * m
 		# Los codos se abren por delante de las costillas, también al terminar el tirón.
 		arm_ik(side, wrist, left * sign_side + forward * 0.6 - up * 0.25, 1.0)
 		orient_hand(side, knuckles, palm, 1.0)
-		pose_fingers(side, FIST, 1.0)
+		pose_grip(side, GRIP_RADIUS, 1.0)

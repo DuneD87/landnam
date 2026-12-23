@@ -322,9 +322,8 @@ var _quiver: QuiverVisual = null
 var _stance_yaw: float = 0.0
 ## Posturas de los packs debajo de los canales de acción.
 var stance := CombatStance.new()
-## 0..1 llevar el arma al correr (CombatPose.carry), y a qué ritmo entra y sale (1/s).
-var _carry: float = 0.0
-const CARRY_BLEND_SPEED := 5.0
+## La de sin peligro (de pie, las armas bajas).
+var calm := CalmStance.new()
 
 ## Punto de reaparición cuando no queda un lecho válido: donde empezó la partida (canónico).
 var _spawn_canonical: Variant = null
@@ -642,7 +641,8 @@ func weapon() -> ItemData:
 
 ## Cuelga la escena del arma de la mano que toca. Las armas de combate van en metros sobre el
 ## marco de agarre, incluidas el hacha y el pico de piedra: el puño los cierra perpendiculares
-## al antebrazo. Las herramientas importadas se enderezan con ToolGrip; la antorcha cuelga del hueso.
+## al antebrazo. Las herramientas importadas se enderezan con ToolGrip; la antorcha cuelga del hueso
+## y CombatPose la lleva al puño.
 func attach_weapon(node: Node3D, data: ItemData) -> void:
 	detach_weapon()
 	_weapon_node = node
@@ -664,6 +664,13 @@ func attach_weapon(node: Node3D, data: ItemData) -> void:
 		pose.grip_right = true
 	else:
 		_right_attachment.add_child(node)
+		if data.tool_type == ItemData.ToolType.TORCH:
+			pose.hold_torch("Right", node)
+	if pose.grip_right:
+		# El mango, centrado en el puño y con los dedos a su grosor.
+		var handle := ToolGrip.measure(node, node.transform)
+		pose.grip_radius = handle.z
+		node.position -= Vector3(handle.x, 0.0, handle.y)
 	if state == State.AIM and _release_t < 0.0:
 		_end_aim(true)
 	if state == State.GUARD and _guard_item() == null:
@@ -686,6 +693,7 @@ func detach_weapon() -> Node3D:
 	_weapon_node = null
 	_ranged_visual = null
 	pose.grip_right = false
+	pose.drop_torch("Right")
 	_arrow_visual.visible = false
 	_bow_nocked = false
 	if _quiver != null:
@@ -919,8 +927,8 @@ func physics_update(delta: float, input_dir: Vector3) -> void:
 	cripple.update(delta, input_dir)
 	_update_aim_blend(delta)
 	_update_guard_blend()
+	calm.update(self, delta)
 	stance.update(self, delta)
-	_update_carry(delta)
 	_update_recovery(input_dir)
 
 
@@ -1070,8 +1078,6 @@ func on_climb_start() -> void:
 	_press_pending = false
 	if state == State.GUARD:
 		_set_state(State.IDLE)
-	_carry = 0.0
-	pose.carry = 0.0
 
 
 func is_dead() -> bool:
@@ -1323,12 +1329,14 @@ func attach_offhand_torch(node: Node3D) -> void:
 	_offhand_torch = node
 	node.transform = Transform3D.FLIP_X * node.transform * Transform3D.FLIP_X
 	_left_attachment.add_child(node)
+	pose.hold_torch("Left", node)
 	_update_shield_visibility()
 
 
 func detach_offhand_torch() -> Node3D:
 	var node := _offhand_torch
 	_offhand_torch = null
+	pose.drop_torch("Left")
 	if node != null and is_instance_valid(node) and node.get_parent() != null:
 		# Un arranque diferido del loop no debe sonar después de sacar la antorcha del árbol.
 		for audio in node.find_children("*", "", true, false):
@@ -2443,6 +2451,7 @@ func _place_bow(p: CombatPose, _data: ItemData) -> void:
 	var a: Object = p.bow_rig if animated else p.archery
 	var visual := _weapon_node as RangedWeaponVisual
 	_weapon_node.top_level = true
+	p.pose_grip("Left", CombatPose.GRIP_RADIUS, 1.0)
 	if p.aim_weight <= 0.001:
 		_weapon_node.global_transform = BowAnimRig.hand_world(p)
 		_arrow_visual.visible = false
@@ -2458,24 +2467,6 @@ func _place_bow(p: CombatPose, _data: ItemData) -> void:
 	_arrow_visual.visible = a.arrow_mode != &"" and state == State.AIM and ammo_count() > 0 and k > 0.5
 	if _arrow_visual.visible:
 		_arrow_visual.global_transform = a.arrow_xform
-
-
-## Al correr con un arma de combate en la derecha, el brazo la lleva a un costado (ver
-## CombatPose._apply_carry): la animación de correr cruza la hoja por el cuerpo.
-func _update_carry(delta: float) -> void:
-	var m := player.movement
-	var data := weapon()
-	# Andando el brazo va como en la animación de andar, que no lo cruza por delante; cojeando,
-	# como en la de cojear (la pose de correr lo pegaría al costado).
-	var target := 1.0 if pose.grip_right and data != null and not data.two_handed and state == State.IDLE \
-		and (m.is_sprinting or (m.is_running and not m.walking)) and not m.is_swimming \
-		and not cripple.active() and not stance.active(&"shield") else 0.0
-	# Al golpear, esquivar o apuntar se suelta enseguida para no arrastrarla sobre la acción.
-	var rate := CARRY_BLEND_SPEED if state == State.IDLE else CARRY_BLEND_SPEED * 3.0
-	_carry = move_toward(_carry, target, delta * rate)
-	pose.carry = smoothstep(0.0, 1.0, _carry)
-	if data != null:
-		pose.carry_perpendicular = data.weapon_type != ItemData.WeaponType.SPEAR
 
 
 func _update_aim_blend(delta: float) -> void:
@@ -2509,7 +2500,7 @@ func _update_aim_blend(delta: float) -> void:
 		pose.fp_blade_mid = (data.blade_start + data.reach) * 0.5 if data.reach > 0.0 else 0.3
 	var support := data != null and data.two_handed and pose.grip_right and not cripple.active() \
 		and state in [State.IDLE, State.ATTACK, State.GUARD] and _shield_arm() \
-		and not player.movement.is_swimming and not player.climb.is_active()
+		and not calm.one_handed and not player.movement.is_swimming and not player.climb.is_active()
 	pose.two_hand_grip = move_toward(pose.two_hand_grip, 1.0 if support else 0.0, delta * 12.0)
 	pose.draw = _draw
 	pose.release = clampf(_release_t, 0.0, 1.0) if _release_t >= 0.0 else 0.0
@@ -2540,6 +2531,7 @@ func _update_aim_blend(delta: float) -> void:
 func _on_hit_received(info: DamageInfo, applied: float) -> void:
 	if state == State.DEAD:
 		return
+	calm.alarm()
 	if info.source is NPCController:
 		_last_attacker = info.source
 		_last_attacker_time = Time.get_ticks_msec() / 1000.0

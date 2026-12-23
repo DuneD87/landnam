@@ -20,6 +20,7 @@ scene_path = "res://scenes/items/armor/iron_age/wolfeater_chest_equipable.tscn"
 stackable = false
 max_stack = 1
 armor_slot = 2
+undershirt = Color(0.27, 0.24, 0.22, 1)
 armor_slash = 28.0
 armor_blunt = 15.0
 armor_pierce = 24.0

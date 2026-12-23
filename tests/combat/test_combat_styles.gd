@@ -78,7 +78,7 @@ func _run() -> void:
 					if data.two_handed:
 						var hand := pose.hand_frame("Left")
 						var center := skeleton.global_transform * (pose.bone_pos(HumanRig.LEFT_HAND)
-							+ (hand.x * CombatPose.FIST_HANDLE.x + hand.y * CombatPose.FIST_HANDLE.y) * pose.unit())
+							+ (hand.x * CombatPose.fist_handle(pose.grip_radius).x + hand.y * CombatPose.fist_handle(pose.grip_radius).y) * pose.unit())
 						max_grip_error = maxf(max_grip_error, center.distance_to(grip * Vector3(0, -0.18, 0)))
 					if time >= hit.x and time <= hit.y:
 						var hits := sweep.sweep(space, grip * Vector3(0, data.blade_start, 0), grip * Vector3(0, data.reach, 0))
@@ -141,6 +141,7 @@ func _check_runtime() -> void:
 		combat.attach_weapon(load(data.scene_path).instantiate(), data)
 		if index == 0:
 			combat.attach_shield(load(shield.scene_path).instantiate(), shield)
+		combat.calm.on = false
 		combat.stance.update(combat, 1.0)
 		var style: StringName = [&"shield", &"greatsword", &"archer"][index]
 		check(combat.stance.active(style), "%s: postura al empuñar" % style)
@@ -164,6 +165,7 @@ func _check_runtime() -> void:
 	combat.detach_weapon().free()
 	player.equiped_weapon = null
 	player.right_hand_equipped = false
+	combat.calm.on = false
 	combat.stance.update(combat, 1.0)
 	check(not combat.stance.active(&"archer"), "retirar el arco de la mano retira la postura")
 	player.queue_free()
@@ -197,23 +199,27 @@ func _check_running_posture(combat: PlayerCombat, style: StringName) -> void:
 	var prefix := "parameters/stance_" + String(style)
 	player.movement.walking = false
 	player.velocity = player.global_basis.z * 4.0
+	combat.calm.on = false
 	combat.stance.update(combat, 0.05)
-	var transition: float = tree.get(prefix + "_run_arms/blend_amount")
-	check(transition > 0.0 and transition < 1.0, "%s: la postura de carrera entra con fundido" % style)
+	var transition: float = tree.get(prefix + "/blend_amount")
+	check(transition > 0.0 and transition < 1.0, "%s: la postura de reposo se retira con fundido" % style)
+	combat.calm.on = false
 	combat.stance.update(combat, 1.0)
-	check(is_zero_approx(tree.get(prefix + "/blend_amount"))
-		and is_equal_approx(tree.get(prefix + "_run_arms/blend_amount"), 1.0),
-		"%s: corriendo el pack mueve brazos, la locomoción mueve el tronco" % style)
+	var layer := &"twohand" if style == &"greatsword" else (&"bow" if style == &"archer" else StringName(style))
+	check(is_zero_approx(tree.get(prefix + "/blend_amount")) and layer in RunCarry.held(combat),
+		"%s: corriendo los brazos los pone RunCarry" % style)
 	player.velocity = player.global_basis.z * 6.0
 	player.movement.is_sprinting = true
+	combat.calm.on = false
 	combat.stance.update(combat, 1.0)
 	check(is_zero_approx(tree.get(prefix + "/blend_amount")), "%s: esprintar conserva el tronco de la carrera" % style)
 	player.movement.is_sprinting = false
 	player.movement.walking = true
 	player.velocity = player.global_basis.z * 0.6
+	combat.calm.on = false
 	combat.stance.update(combat, 1.0)
-	check(is_equal_approx(tree.get(prefix + "/blend_amount"), 1.0)
-		and is_zero_approx(tree.get(prefix + "_run_arms/blend_amount")), "%s: andar recupera la postura completa" % style)
+	check(is_equal_approx(tree.get(prefix + "/blend_amount"), 1.0), "%s: andar recupera la postura completa" % style)
 	player.velocity = Vector3.ZERO
+	combat.calm.on = false
 	combat.stance.update(combat, 1.0)
 	player.movement.walking = false

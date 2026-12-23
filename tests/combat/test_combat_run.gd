@@ -1,13 +1,56 @@
 extends Node3D
 
-## Carrera armada en el árbol real: el tronco debe conservar la locomoción base.
+## La carrera del árbol real con cada cosa en las manos (RunCarry): los brazos van al paso de las
+## piernas, el resto del cuerpo no se entera y lo que se lleva no barre de lado a lado.
 ## godot --headless --path . res://tests/combat/test_combat_run.tscn
+const GAITS := ["run", "sprint"]
+const DIRECTIONS := [Vector2(0, 1), Vector2(1, 0), Vector2(0, -1)]
+const TRUNK := [HumanRig.HIPS, HumanRig.SPINE, HumanRig.SPINE1, HumanRig.SPINE2, HumanRig.NECK, HumanRig.HEAD,
+	HumanRig.LEFT_UP_LEG, HumanRig.RIGHT_UP_LEG, HumanRig.LEFT_FOOT, HumanRig.RIGHT_FOOT]
+## Lo que se mueve la mano de lado (m) y lo que gira (grados), como mucho, corriendo hacia delante.
+## Respecto al personaje y no al pecho, que gira con cada zancada: lo que se lleva quieto lo compensa.
+const MAX_SWAY := {&"onehand": 0.10, &"spear": 0.07, &"shield": 0.09, &"bow": 0.09, &"twohand": 0.07, &"torch": 0.05}
+const MAX_TURN := {&"onehand": 45.0, &"spear": 15.0, &"shield": 12.0, &"bow": 25.0, &"twohand": 15.0, &"torch": 10.0}
+## De lado y hacia atrás el tronco es el de los clips de Mixamo, con su propio balanceo: ahí se mide
+## respecto al pecho, que el brazo no añada más.
+const MAX_CHEST_SWAY := 0.16
+const MAX_CHEST_TURN := 60.0
+const STEP := 1.0 / 60.0
+var checks := 0
 var failures := 0
+
 
 func _ready() -> void:
 	_run.call_deferred()
 
-func _actor(style: StringName, gait: String, legacy: bool = false, unsteady_arms: bool = false) -> Dictionary:
+
+func check(ok: bool, message: String) -> void:
+	checks += 1
+	if ok:
+		print("PASS: ", message)
+	else:
+		failures += 1
+		push_error("FAIL: " + message)
+
+
+func _run() -> void:
+	var base := _actor(&"", "run")
+	var armed := _actor(&"", "run")
+	for kind: StringName in RunCarry.LAYERS:
+		for gait in GAITS:
+			# Esprintando solo se va hacia delante.
+			for direction in DIRECTIONS if gait == "run" else [DIRECTIONS[0]]:
+				_check_carry(base, armed, kind, gait, direction)
+	base.model.free()
+	armed.model.free()
+	_check_two_hand_grip()
+	_check_clock()
+	_check_ground()
+	print("COMBAT RUN: %d checks, %d failures" % [checks, failures])
+	get_tree().quit(1 if failures else 0)
+
+
+func _actor(kind: StringName, gait: String, direction := Vector2(0, 1)) -> Dictionary:
 	var model: Node3D = load("res://scenes/character/character_model.tscn").instantiate()
 	add_child(model)
 	var skeleton: Skeleton3D = model.get_node("Armature/Skeleton3D")
@@ -16,8 +59,6 @@ func _actor(style: StringName, gait: String, legacy: bool = false, unsteady_arms
 	animator.add_animation_library(&"styles", load(PlayerCombat.STYLE_LIBRARY))
 	var graph: AnimationNodeBlendTree = load("res://data/resources/third_person_player._animation_treetres.tres").duplicate(true)
 	Locomotion.build(graph, animator, skeleton)
-	if unsteady_arms:
-		(graph.get_node(StringName("stance_" + String(style) + "_run_arms_anim")) as AnimationNodeAnimation).animation = StringName("styles/" + String(style) + "_run")
 	var tree := AnimationTree.new()
 	model.add_child(tree)
 	tree.anim_player = tree.get_path_to(animator)
@@ -25,136 +66,145 @@ func _actor(style: StringName, gait: String, legacy: bool = false, unsteady_arms
 	tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	tree.active = true
 	tree.set("parameters/bRun/blend_amount", 1.0)
-	tree.set("parameters/run_scale/scale", 4.0 / 4.3)
-	tree.set("parameters/bSprint/blend_amount", 1.0 if gait == "sprint" else 0.0)
-	tree.set("parameters/sprint_scale/scale", 6.0 / 4.4)
-	if style != &"":
-		var prefix := "parameters/stance_" + String(style)
-		tree.set(prefix + "/blend_amount", 1.0 if legacy else 0.0)
-		tree.set(prefix + "_run_arms/blend_amount", 0.0 if legacy else 1.0)
-		tree.set(prefix + "_move/blend_amount", 1.0)
-		tree.set(prefix + "_pace/blend_amount", 1.0 if legacy else 0.0)
-		tree.set(prefix + "_run_speed/scale", (6.0 if gait == "sprint" else 4.0) / 4.3)
-		tree.set(prefix + "_run_arms_speed/scale", (6.0 if gait == "sprint" else 4.0) / 4.3)
-	var pose: CombatPose
-	if style == &"greatsword":
-		pose = CombatPose.new()
-		pose.frame_node = model
+	tree.set("parameters/loco_run/blend_position", direction)
+	if kind != &"":
+		tree.set("parameters/%s/blend_amount" % RunCarry.layer_node(kind), 1.0)
+	_set_gait(tree, 1.0 if gait == "sprint" else 0.0)
+	return {"model": model, "skeleton": skeleton, "tree": tree}
+
+
+func _set_gait(tree: AnimationTree, sprint: float) -> void:
+	tree.set("parameters/bSprint/blend_amount", sprint)
+	tree.set("parameters/run_scale/scale", RunCarry.rate(sprint, 4.0, 6.0))
+	for kind: StringName in RunCarry.LAYERS:
+		tree.set("parameters/%s/blend_amount" % RunCarry.gait_node(kind), sprint)
+
+
+func _advance(actor: Dictionary) -> void:
+	actor.tree.advance(STEP)
+	actor.skeleton.force_update_all_bone_transforms()
+
+
+func _check_carry(base: Dictionary, armed: Dictionary, kind: StringName, gait: String, direction: Vector2) -> void:
+	for actor in [base, armed]:
+		actor.tree.set("parameters/loco_run/blend_position", direction)
+		_set_gait(actor.tree, 1.0 if gait == "sprint" else 0.0)
+	for other: StringName in RunCarry.LAYERS:
+		armed.tree.set("parameters/%s/blend_amount" % RunCarry.layer_node(other), 1.0 if other == kind else 0.0)
+	var hand: String = HumanRig.LEFT_HAND if RunCarry.LAYERS[kind][0] == HumanRig.LEFT_SHOULDER else HumanRig.RIGHT_HAND
+	var forward := direction == DIRECTIONS[0]
+	var max_sway: float = MAX_SWAY[kind] if forward else MAX_CHEST_SWAY
+	var max_turn: float = MAX_TURN[kind] if forward else MAX_CHEST_TURN
+	var trunk := 0.0
+	var arm := 0.0
+	var side := Vector2(INF, -INF)
+	var turn := 0.0
+	var first := Quaternion.IDENTITY
+	for frame in 48:
+		_advance(base)
+		_advance(armed)
+		for bone in TRUNK:
+			var index: int = base.skeleton.find_bone(bone)
+			trunk = maxf(trunk, base.skeleton.get_bone_pose_rotation(index).angle_to(armed.skeleton.get_bone_pose_rotation(index)))
+		arm = maxf(arm, _held(base.skeleton, hand).origin.distance_to(_held(armed.skeleton, hand).origin))
+		var held := _held(armed.skeleton, hand, not forward)
+		side = Vector2(minf(side.x, held.origin.x), maxf(side.y, held.origin.x))
+		var rotation := held.basis.get_rotation_quaternion()
+		if frame == 0:
+			first = rotation
+		turn = maxf(turn, rad_to_deg(first.angle_to(rotation)))
+	var label := "%s %s %s" % [kind, gait, direction]
+	check(trunk < 0.002, "%s: el tronco y las piernas son los de la carrera (%.3f°)" % [label, rad_to_deg(trunk)])
+	check(arm > 0.03, "%s: el brazo toma su postura (%.2f m)" % [label, arm])
+	var sway := side.y - side.x
+	check(sway > 0.001 and sway < max_sway and turn < max_turn,
+		"%s: la mano no barre de lado (%.1f cm, gira %.0f°)" % [label, sway * 100.0, turn])
+
+
+## [bone] en metros, en el marco del personaje o en uno puesto en el pecho (X, a su izquierda).
+func _held(skeleton: Skeleton3D, bone: String, from_chest := false) -> Transform3D:
+	var world := skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone(bone))
+	world.basis = world.basis.orthonormalized()
+	if not from_chest:
+		return world
+	var at := func(other: String) -> Vector3:
+		return skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone(other)).origin
+	var chest: Vector3 = at.call(HumanRig.SPINE2)
+	var across: Vector3 = (at.call(HumanRig.LEFT_ARM) - at.call(HumanRig.RIGHT_ARM)).normalized()
+	var up: Vector3 = at.call(HumanRig.NECK) - chest
+	up = (up - across * up.dot(across)).normalized()
+	return Transform3D(Basis(across, up, across.cross(up)), chest).affine_inverse() * world
+
+
+## A dos manos, la izquierda llega al mango en todo el ciclo.
+func _check_two_hand_grip() -> void:
+	for gait in GAITS:
+		var actor := _actor(&"twohand", gait)
+		var pose := CombatPose.new()
+		pose.frame_node = actor.model
 		pose.grip_right = true
 		pose.two_hand_grip = 1.0
 		pose.active = false
-		skeleton.add_child(pose)
-	return {"model": model, "skeleton": skeleton, "tree": tree, "pose": pose, "grip_error": 0.0}
-
-func _run() -> void:
-	for gait in ["run", "sprint"]:
-		for direction in [Vector2(0, 1), Vector2(1, 0), Vector2(0, -1)]:
-			for style in [&"greatsword", &"shield"]:
-				var base := _actor(&"", gait)
-				var armed := _actor(style, gait)
-				var previous := _actor(style, gait, true)
-				for actor in [base, armed, previous]:
-					actor.tree.set("parameters/loco_run/blend_position", direction)
-				var worst := 0.0
-				var old_lean := Vector2(INF, -INF)
-				var new_lean := Vector2(INF, -INF)
-				for frame in 180:
-					for actor in [base, armed, previous]:
-						actor.tree.advance(1.0 / 60.0)
-						actor.skeleton.force_update_all_bone_transforms()
-					for bone in [HumanRig.HIPS, HumanRig.SPINE, HumanRig.SPINE1, HumanRig.SPINE2, HumanRig.NECK, HumanRig.HEAD]:
-						var index: int = base.skeleton.find_bone(bone)
-						worst = maxf(worst, base.skeleton.get_bone_pose_rotation(index).angle_to(armed.skeleton.get_bone_pose_rotation(index)))
-					var before := _lean(previous.skeleton)
-					var after := _lean(armed.skeleton)
-					old_lean = Vector2(minf(old_lean.x, before), maxf(old_lean.y, before))
-					new_lean = Vector2(minf(new_lean.x, after), maxf(new_lean.y, after))
-				# También comprobar que el árbol está animando: una gráfica sin conectar
-				# devolvería dos poses quietas idénticas y ocultaría el fallo.
-				var ok := worst < 0.002 and new_lean.y - new_lean.x > 1.0
-				if not ok:
-					failures += 1
-					push_error("FAIL: %s %s %s: tronco distinto de la locomoción (%.3f°)" % [style, gait, direction, rad_to_deg(worst)])
-				else:
-					print("PASS: %s %s %s: tronco acompasado; balanceo anterior %.1f°, actual %.1f°" %
-						[style, gait, direction, old_lean.y - old_lean.x, new_lean.y - new_lean.x])
-				for actor in [base, armed, previous]:
-					actor.model.free()
-	_check_arm_sway(&"shield")
-	_check_arm_sway(&"greatsword")
-	print("COMBAT RUN: 24 checks, %d failures" % failures)
-	get_tree().quit(1 if failures else 0)
-
-func _lean(skeleton: Skeleton3D) -> float:
-	var up := skeleton.get_bone_global_pose(skeleton.find_bone(HumanRig.NECK)).origin \
-		- skeleton.get_bone_global_pose(skeleton.find_bone(HumanRig.HIPS)).origin
-	var model_up := skeleton.global_basis * up
-	return rad_to_deg(atan2(model_up.x, model_up.y))
+		actor.skeleton.add_child(pose)
+		var worst := 0.0
+		for frame in 60:
+			_advance(actor)
+			pose._apply()
+			var hand := pose.hand_frame("Left")
+			var center := pose.skeleton().global_transform * (pose.bone_pos(HumanRig.LEFT_HAND)
+				+ (hand.x * CombatPose.fist_handle(pose.grip_radius).x + hand.y * CombatPose.fist_handle(pose.grip_radius).y) * pose.unit())
+			worst = maxf(worst, center.distance_to(pose.right_grip_xform * Vector3(0, -0.18, 0)))
+		check(worst < 0.06, "%s: la mano izquierda va en el mango (%.3f m)" % [gait, worst])
+		actor.model.free()
 
 
-func _check_arm_sway(style: StringName) -> void:
-	for gait in ["run", "sprint"]:
-		for direction in [Vector2(0, 1), Vector2(1, 0), Vector2(0, -1)]:
-			var stable := _actor(style, gait)
-			var previous := _actor(style, gait, false, true)
-			var spans := [[Vector2(INF, -INF), Vector2(INF, -INF)], [Vector2(INF, -INF), Vector2(INF, -INF)]]
-			var reference_rotations := [[Quaternion.IDENTITY, Quaternion.IDENTITY], [Quaternion.IDENTITY, Quaternion.IDENTITY]]
-			var angles := [[0.0, 0.0], [0.0, 0.0]]
-			for actor in [stable, previous]:
-				actor.tree.set("parameters/loco_run/blend_position", direction)
-			for frame in 120:
-				for actor_index in 2:
-					var actor: Dictionary = [stable, previous][actor_index]
-					actor.tree.advance(1.0 / 60.0)
-					actor.skeleton.force_update_all_bone_transforms()
-					if actor.pose != null:
-						var pose: CombatPose = actor.pose
-						pose._apply()
-						var hand := pose.hand_frame("Left")
-						var center := pose.skeleton().global_transform * (pose.bone_pos(HumanRig.LEFT_HAND)
-							+ (hand.x * CombatPose.FIST_HANDLE.x + hand.y * CombatPose.FIST_HANDLE.y) * pose.unit())
-						actor.grip_error = maxf(actor.grip_error, center.distance_to(pose.right_grip_xform * Vector3(0, -0.18, 0)))
-					for side in 2:
-						var value := _hand_sideways(actor.skeleton, HumanRig.LEFT_HAND if side == 0 else HumanRig.RIGHT_HAND)
-						var span: Vector2 = spans[actor_index][side]
-						spans[actor_index][side] = Vector2(minf(span.x, value), maxf(span.y, value))
-						# La muñeca podría agitar la hoja sin desplazar la mano: medir
-						# también la orientación de la mano de espada y del antebrazo
-						# que lleva el escudo, siempre respecto al pecho.
-						var skeleton: Skeleton3D = actor.skeleton
-						var chest := skeleton.get_bone_global_pose(skeleton.find_bone(HumanRig.SPINE2)).basis.orthonormalized()
-						var bone := HumanRig.LEFT_FORE_ARM if side == 0 else HumanRig.RIGHT_HAND
-						var basis := skeleton.get_bone_global_pose(skeleton.find_bone(bone)).basis.orthonormalized()
-						var rotation := (chest.inverse() * basis).get_rotation_quaternion()
-						if frame == 0:
-							reference_rotations[actor_index][side] = rotation
-						angles[actor_index][side] = maxf(angles[actor_index][side], rotation.angle_to(reference_rotations[actor_index][side]))
-			var ok := float(stable.grip_error) < 0.06
-			var sway_ratio := 0.7 if style == &"greatsword" else 0.35
-			var angle_limit := deg_to_rad(35.0 if style == &"greatsword" else 20.0)
-			var ranges: Array[float] = []
-			for side in 2:
-				var after: float = spans[0][side].y - spans[0][side].x
-				var before: float = spans[1][side].y - spans[1][side].x
-				ranges.append(after)
-				# Limitar ambas manos respecto al pecho detecta el braceo horizontal
-				# aunque la prueba del tronco dé bien. Exigir algo de movimiento evita
-				# aceptar una animación detenida como solución.
-				ok = ok and after < 0.12 and after < before * sway_ratio and after > 0.001
-				ok = ok and angles[0][side] < angle_limit and angles[0][side] < angles[1][side] * sway_ratio
-			if not ok:
-				failures += 1
-				push_error("FAIL: %s %s %s: braceo lateral %s; giros %s; agarre %.3f m" % [style, gait, direction, spans, angles, stable.grip_error])
-			else:
-				print("PASS: %s %s %s: desplazamiento lateral de manos %.1f / %.1f cm; agarre %.3f m" % [style, gait, direction, ranges[0] * 100.0, ranges[1] * 100.0, stable.grip_error])
-			stable.model.free()
-			previous.model.free()
+## Correr, esprintar y todos los brazos llevan el mismo reloj, también tras cambiar de paso y de
+## arma: si no, el brazo se descompasa de las piernas y los pies se cruzan al mezclar.
+func _check_clock() -> void:
+	var actor := _actor(&"onehand", "run")
+	var tree: AnimationTree = actor.tree
+	for frame in 200:
+		_set_gait(tree, clampf(sin(frame * 0.05) * 1.5, 0.0, 1.0))
+		tree.set("parameters/carry_onehand/blend_amount", 0.0 if frame > 90 and frame < 150 else 1.0)
+		tree.set("parameters/bRun/blend_amount", 0.0 if frame > 30 and frame < 60 else 1.0)
+		_advance(actor)
+	var reference: float = tree.get("parameters/Sprint/current_position")
+	var worst := 0.0
+	for kind: StringName in RunCarry.LAYERS:
+		for gait in GAITS:
+			var clip := animation(tree, "run/%s_%s" % [kind, gait])
+			var position: float = tree.get("parameters/carry_%s_%s/current_position" % [kind, gait])
+			var apart := absf(fposmod(position - reference + clip.length * 0.5, clip.length) - clip.length * 0.5)
+			worst = maxf(worst, apart)
+	check(worst < 0.002, "todos los brazos van al reloj de la zancada (%.4f s)" % worst)
+	actor.model.free()
 
 
-func _hand_sideways(skeleton: Skeleton3D, hand: String) -> float:
-	var left := skeleton.get_bone_global_pose(skeleton.find_bone(HumanRig.LEFT_ARM)).origin
-	var right := skeleton.get_bone_global_pose(skeleton.find_bone(HumanRig.RIGHT_ARM)).origin
-	var across := (skeleton.global_basis * (left - right)).normalized()
-	var offset := skeleton.get_bone_global_pose(skeleton.find_bone(hand)).origin \
-		- skeleton.get_bone_global_pose(skeleton.find_bone(HumanRig.SPINE2)).origin
-	return (skeleton.global_basis * offset).dot(across)
+func animation(tree: AnimationTree, clip: StringName) -> Animation:
+	return tree.get_animation(clip)
+
+
+## Los pies pisan el suelo sin hundirse ni quedarse en el aire, y el apoyado retrocede a lo que
+## avanza el cuerpo: es lo que evita que patine.
+func _check_ground() -> void:
+	for gait in GAITS:
+		var actor := _actor(&"", gait)
+		var skeleton: Skeleton3D = actor.skeleton
+		var speed := 6.0 if gait == "sprint" else 4.0
+		var lowest := INF
+		var slip := 0.0
+		var planted := 0
+		var last := {}
+		for frame in 90:
+			_advance(actor)
+			for bone in [HumanRig.LEFT_TOE_BASE, HumanRig.RIGHT_TOE_BASE]:
+				var toe := skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone(bone)).origin
+				lowest = minf(lowest, toe.y)
+				if last.has(bone) and toe.y < 0.015 and (last[bone] as Vector3).y < 0.015:
+					slip += absf(toe.z - (last[bone] as Vector3).z + speed * STEP)
+					planted += 1
+				last[bone] = toe
+		check(absf(lowest) < 0.02, "%s: la planta toca el suelo (%.3f m)" % [gait, lowest])
+		check(planted > 10 and slip / planted < 0.25 * speed * STEP,
+			"%s: el pie apoyado va a la velocidad del suelo (se desvía %.1f mm por tick)" % [gait, slip / maxi(planted, 1) * 1000.0])
+		actor.model.free()

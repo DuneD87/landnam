@@ -413,7 +413,7 @@ func dress(item: Node, covers_hair := false) -> void:
 	_update_cloak_swing()
 	_update_hair_swing(false)
 	_fit(item)
-	_update_hand_cover()
+	_update_skin_cover()
 	_update_tights()
 
 
@@ -428,7 +428,7 @@ func undress(item: Node) -> void:
 	_update_pelt_swing()
 	_update_cloak_swing()
 	_update_hair_swing(false)
-	_update_hand_cover()
+	_update_skin_cover()
 	_update_tights()
 
 
@@ -783,7 +783,7 @@ func _refit_dressed() -> void:
 			_covering.erase(item)
 	for item in _dressed:
 		_fit(item)
-	_update_hand_cover()
+	_update_skin_cover()
 	_update_tights()
 
 
@@ -849,7 +849,7 @@ static func _fit_and_build(context: ArmorFit, surfaces: Array[Dictionary], binds
 
 ## The bones whose skin a piece is not pushed off (ArmorFit.fit()'s `bare`):
 ## a cloak's arms, which move under it, and a closed glove's hand, whose
-## skin it hides (_update_hand_cover()); empty for the rest.
+## skin it hides (_update_skin_cover()); empty for the rest.
 func _bare_bones(item: Node, instance: MeshInstance3D) -> PackedByteArray:
 	var parts: Array[String] = []
 	if CloakBones.uses(instance.skin):
@@ -1011,7 +1011,7 @@ func _reveal() -> void:
 			if instance.get_meta(&"armor_hidden", false):
 				instance.visible = true
 				instance.remove_meta(&"armor_hidden")
-	_update_hand_cover()
+	_update_skin_cover()
 
 
 ## A height on the skin (player skin space, metres) in the tights mask's units.
@@ -1045,17 +1045,23 @@ func _update_tights() -> void:
 	genitals.material_overlay = cloth
 
 
-## Closed gloves replace the skin inside their fingers once the mesh is shown.
-func _update_hand_cover() -> void:
+## Once their mesh is shown, closed gloves replace the skin inside their fingers and a cuirass dresses
+## the skin under it in its undershirt.
+func _update_skin_cover() -> void:
 	var covered := false
+	var shirt := Color.TRANSPARENT
 	for item in _dressed:
 		if not is_instance_valid(item) or not _skeleton.is_ancestor_of(item) or not ("item_data" in item):
 			continue
 		var data: ItemData = item.item_data
-		if data != null and data.covers_hands and item is MeshInstance3D and item.visible:
-			covered = true
-			break
+		if data == null or not item is MeshInstance3D or not item.visible:
+			continue
+		covered = covered or data.covers_hands
+		if data.undershirt.a > 0.0:
+			shirt = data.undershirt
 	_skin_material.set_shader_parameter(&"covers_hands", covered)
+	_skin_material.set_shader_parameter(&"use_shirt", shirt.a > 0.0)
+	_skin_material.set_shader_parameter(&"shirt_color", shirt)
 
 
 func _notification(what: int) -> void:

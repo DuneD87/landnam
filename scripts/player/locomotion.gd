@@ -16,11 +16,14 @@ extends Node
 ## gratuita de MoCap Online): agachado, el cuerpo mira hacia donde va. Saltar o esprintar lo
 ## levantan, si cabe de pie.
 ##
-## La antorcha (bIdleTorch, bRunningTorch, bTorchFocus) solo pone el brazo derecho, que es en lo
-## único que sus clips se apartan de quieto y correr: lo demás sale de aquí, en todas direcciones
-## y agachado. En la mano izquierda (con un arma o el martillo en la derecha) suenan esos mismos
-## clips reflejados, solo en el brazo izquierdo y encima de lo que haga la derecha (add_left_torch):
-## bLeftTorch la saca y bLeftTorchRun pasa al de correr.
+## Correr y esprintar (run_anims.tres, tools/player/build_run_anims.gd) comparten un reloj, run_scale:
+## bSprint mezcla los dos cuerpos y RunCarry pone encima los brazos según lo que se lleve.
+##
+## La antorcha (bIdleTorch, bRunningTorch, bTorchFocus) solo pone el brazo derecho: lo demás sale de
+## aquí, en todas direcciones y agachado. En la mano izquierda (con un arma o el martillo en la
+## derecha) suenan esos mismos clips reflejados, solo en el brazo izquierdo y encima de lo que haga
+## la derecha (add_left_torch): bLeftTorch la saca y bLeftTorchRun pasa al de correr, que va al paso
+## de las piernas (update lo arrastra a su fase).
 
 const LIBRARY := "res://models/player/locomotion_anims.tres"
 ## Librería del AnimationPlayer con los clips de la antorcha reflejados a la mano izquierda.
@@ -36,7 +39,7 @@ const WALK_CLIPS := [
 	[Vector2(1, 0), &"loco/walk_right", 1.70, 1, 0.733],
 ]
 const RUN_CLIPS := [
-	[Vector2(0, 1), &"running", 4.3, 1, 0.233],
+	[Vector2(0, 1), &"run/run", RunCarry.RUN_CLIP_SPEED, 1, 0.677],
 	[Vector2(0, -1), &"loco/run_back", 2.91, 1, 0.167],
 	[Vector2(-1, 0), &"loco/run_left", 4.13, 1, 0.200],
 	[Vector2(1, 0), &"loco/run_right", 4.13, 1, 0.500],
@@ -72,6 +75,7 @@ var _toggle_requested := false
 ## Velocidad de cada dirección respecto a la de delante: [delante, atrás, lado], andando y corriendo.
 var _walk_gait := Vector3.ONE
 var _run_gait := Vector3.ONE
+var _carry := RunCarry.new()
 var _crouch := 0.0
 var _crouch_move := 0.0
 var _brisk := 0.0
@@ -89,7 +93,8 @@ static func build(tree_root: AnimationNodeBlendTree, animator: AnimationPlayer, 
 		animator.add_animation_library(&"loco", load(LIBRARY))
 	_replace(tree_root, &"WALK", &"walk_scale", &"loco_walk", _space(WALK_CLIPS, animator))
 	_add_brisk(tree_root, animator)
-	_replace(tree_root, &"Animation", &"run_scale", &"loco_run", _space(RUN_CLIPS, animator))
+	_build_run(tree_root, animator, skeleton)
+	CalmStance.build(tree_root, skeleton, animator)
 	CombatStance.build(tree_root, skeleton, animator)
 	var idle := AnimationNodeAnimation.new()
 	idle.animation = &"loco/crouch_idle"
@@ -109,8 +114,33 @@ static func build(tree_root: AnimationNodeBlendTree, animator: AnimationPlayer, 
 	tree_root.connect_node(&"crouch", 0, below)
 	tree_root.connect_node(&"crouch", 1, &"crouch_move")
 	tree_root.connect_node(&"bJumpStart", 0, &"crouch")
-	for node in [&"bIdleTorch", &"bRunningTorch", &"bTorchFocus"]:
+	for node in [&"bIdleTorch", &"bTorchFocus"]:
 		AnimGraph.filter_branch(tree_root.get_node(node), skeleton, HumanRig.RIGHT_SHOULDER)
+
+
+## La carrera en todas direcciones, el esprint encima y los brazos de lo que se lleve (RunCarry),
+## todo debajo de run_scale: un solo reloj, y nada pierde el paso aunque no pese (sync).
+static func _build_run(tree_root: AnimationNodeBlendTree, animator: AnimationPlayer, skeleton: Skeleton3D) -> void:
+	if not animator.has_animation_library(&"run"):
+		animator.add_animation_library(&"run", load(RunCarry.LIBRARY))
+	# Los nodos de la escena que esto sustituye: el esprint y la antorcha con sus propios ritmos.
+	var above_run := &"bJumpStart"
+	tree_root.disconnect_node(above_run, 0)
+	tree_root.disconnect_node(&"bIdleTorch", 0)
+	for node in [&"Animation", &"Sprint", &"sprint_scale", &"bSprint", &"Animation 4", &"run_torch_scale", &"bRunningTorch"]:
+		tree_root.remove_node(node)
+	tree_root.connect_node(&"bIdleTorch", 0, &"bSwimIdle")
+	tree_root.add_node(&"loco_run", _space(RUN_CLIPS, animator))
+	var sprint := AnimationNodeAnimation.new()
+	sprint.animation = &"run/sprint"
+	tree_root.add_node(&"Sprint", sprint)
+	var blend := AnimationNodeBlend2.new()
+	blend.sync = true
+	tree_root.add_node(&"bSprint", blend)
+	tree_root.connect_node(&"bSprint", 0, &"loco_run")
+	tree_root.connect_node(&"bSprint", 1, &"Sprint")
+	tree_root.connect_node(&"run_scale", 0, RunCarry.build(tree_root, skeleton, &"bSprint"))
+	tree_root.connect_node(above_run, 0, &"bRun")
 
 
 ## Pone la antorcha de la izquierda encima de [below] y devuelve el nodo que la mezcla, para
@@ -120,7 +150,8 @@ static func add_left_torch(tree_root: AnimationNodeBlendTree, animator: Animatio
 	if not animator.has_animation_library(LEFT_TORCH_LIBRARY):
 		var library := AnimationLibrary.new()
 		library.add_animation(&"idle", mirror_arm(animator.get_animation(&"idle_torch"), skeleton))
-		library.add_animation(&"run", mirror_arm(animator.get_animation(&"running-torch"), skeleton))
+		library.add_animation(&"calm", mirror_arm(animator.get_animation(&"calm/torch"), skeleton))
+		library.add_animation(&"run", mirror_arm(animator.get_animation(&"run/torch_run"), skeleton))
 		animator.add_animation_library(LEFT_TORCH_LIBRARY, library)
 	var idle := AnimationNodeAnimation.new()
 	idle.animation = StringName(LEFT_TORCH_LIBRARY + "/idle")
@@ -128,9 +159,12 @@ static func add_left_torch(tree_root: AnimationNodeBlendTree, animator: Animatio
 	run.animation = StringName(LEFT_TORCH_LIBRARY + "/run")
 	tree_root.add_node(&"left_torch_idle", idle)
 	tree_root.add_node(&"left_torch_run", run)
+	tree_root.add_node(&"left_torch_seek", AnimationNodeTimeSeek.new())
+	tree_root.connect_node(&"left_torch_seek", 0, &"left_torch_run")
 	tree_root.add_node(&"bLeftTorchRun", AnimationNodeBlend2.new())
 	tree_root.connect_node(&"bLeftTorchRun", 0, &"left_torch_idle")
-	tree_root.connect_node(&"bLeftTorchRun", 1, &"left_torch_run")
+	tree_root.connect_node(&"bLeftTorchRun", 1, &"left_torch_seek")
+	CalmStance.insert(tree_root, &"bLeftTorchRun", 0, CalmStance.LEFT_TORCH, StringName(LEFT_TORCH_LIBRARY + "/calm"), "", skeleton)
 	var layer := AnimationNodeBlend2.new()
 	AnimGraph.filter_branch(layer, skeleton, HumanRig.LEFT_SHOULDER)
 	tree_root.add_node(&"bLeftTorch", layer)
@@ -343,6 +377,7 @@ func update(delta: float) -> void:
 		tree.set(&"parameters/loco_walk/blend_position", dir / weight)
 		tree.set(&"parameters/loco_run/blend_position", dir / weight)
 	var movement := player.movement
+	_update_run(tree, delta)
 	_brisk = move_toward(_brisk, 1.0 if movement.walking and movement.is_brisk else 0.0, delta * BRISK_BLEND)
 	tree.set(&"parameters/bBrisk/blend_amount", _brisk)
 	tree.set(&"parameters/brisk_scale/scale", movement.brisk_speed / BRISK_CLIP_SPEED * movement.path_scale)
@@ -356,6 +391,22 @@ func update(delta: float) -> void:
 	tree.set(&"parameters/crouch_move/blend_amount", smoothstep(0.0, 1.0, _crouch_move))
 	tree.set(&"parameters/crouch_walk_scale/scale", CROUCH_RATE * maxf(moving, 0.3))
 	player.camera_controller.crouch_drop = CROUCH_CAMERA_DROP * smoothstep(0.0, 1.0, _crouch)
+
+
+## El ritmo de la carrera, entre el de correr y el de esprintar según cuánto pesa cada uno, y los
+## brazos. La antorcha de la izquierda, que va fuera de la carrera para seguir en alto al golpear,
+## se arrastra a la fase de las piernas (medio ciclo después: es el clip de la derecha reflejado).
+func _update_run(tree: AnimationTree, delta: float) -> void:
+	var movement := player.movement
+	var sprint := float(player.animation_controller.current_values["bSprint"])
+	tree.set(&"parameters/run_scale/scale",
+		RunCarry.rate(sprint, movement.speed, movement.sprint_speed) * movement.path_scale)
+	_carry.update(player.combat, tree, sprint, delta)
+	if float(player.animation_controller.current_values["bLeftTorchRun"]) > 0.001:
+		var length := float(tree.get(&"parameters/Sprint/current_length"))
+		if length > 0.0:
+			tree.set(&"parameters/left_torch_seek/seek_request",
+				fposmod(float(tree.get(&"parameters/Sprint/current_position")) + length * 0.5, length))
 
 
 ## Lo agacha o lo levanta desde fuera (al despellejar: Butchering). Levantarse, solo si cabe.

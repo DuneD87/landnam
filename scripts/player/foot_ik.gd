@@ -165,7 +165,11 @@ func _physics_step(delta: float) -> void:
 		var plant := _plant_weight(i, up) if step_enabled else 0.0
 		var hit := _probe(_anim_foot_world[i], up) if step_enabled else {}
 		if enabled and plant > 0.0 and not hit.is_empty():
-			var contact: Vector3 = hit["position"] + up * foot_height
+			# Un tobillo que la animación levanta por encima de foot_height (el talón que despega al
+			# empujar) se queda así: se corrige solo lo que el suelo está por encima o por debajo del
+			# cuerpo. Llevarlo siempre a foot_height aplastaba el impulso y hundía la cadera a cada paso.
+			var lift := (_anim_foot_world[i] - _body.global_position).dot(up)
+			var contact: Vector3 = hit["position"] + up * maxf(foot_height, lift)
 			target_offset = clampf((contact - _anim_foot_world[i]).dot(up), -max_drop, max_rise) * plant
 			target_normal = up.lerp(hit["normal"], plant).normalized()
 		_update_step_edge(i, plant, hit, up, step_enabled, rearm)

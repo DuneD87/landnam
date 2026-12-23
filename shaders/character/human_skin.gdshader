@@ -31,6 +31,12 @@ uniform bool use_tights = false;
 uniform vec2 tights_range = vec2(0.0, 0.0);
 uniform vec3 tights_color : source_color = vec3(0.035, 0.032, 0.03);
 uniform float tights_edge = 0.004;
+// An undershirt (ItemData.undershirt): under a cuirass the skin of the torso
+// and the top of the arms is cloth where the mask, from the same tool, is
+// over 0.5.
+uniform sampler2D shirt_mask : hint_default_black, filter_linear;
+uniform bool use_shirt = false;
+uniform vec3 shirt_color : source_color = vec3(0.035, 0.032, 0.03);
 uniform sampler2D lips_mask : hint_default_black, filter_linear_mipmap;
 uniform sampler2D eyelids_mask : hint_default_black, filter_linear_mipmap;
 uniform vec3 texture_tone : source_color = vec3(0.88, 0.66, 0.54);
@@ -142,8 +148,11 @@ void fragment() {
 		tights = smoothstep(tights_range.x - tights_edge, tights_range.x, height)
 				* (1.0 - smoothstep(tights_range.y, tights_range.y + tights_edge, height));
 	}
+	float shirt = use_shirt ? smoothstep(0.49, 0.5, texture(shirt_mask, UV).r) : 0.0;
+	vec3 cloth = mix(tights_color, shirt_color, shirt);
+	tights = max(tights, shirt);
 	// Cloth keeps the skin's shading (its relief, darker in the creases).
-	ALBEDO = mix(col, tights_color * clamp(relative, 0.6, 1.2), tights);
+	ALBEDO = mix(col, cloth * clamp(relative, 0.6, 1.2), tights);
 	NORMAL_MAP = texture(normal_texture, UV).rgb;
 	NORMAL_MAP_DEPTH = definition * (1.0 - tights * 0.6);
 	ROUGHNESS = mix(mix(mix(roughness, 0.42, lips * 0.6 + texture(lips_mask, UV).r * 0.3), 0.85, shade), 0.9, tights);

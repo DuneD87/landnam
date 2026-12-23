@@ -140,7 +140,7 @@ func _check_grip(body: DynamicGridBody, benches: Array[RowingBench], sex: String
 						errors["clearance"] = minf(errors["clearance"], unit_point.length())
 				var hand := p.hand_frame(side)
 				var actual := p.to_world_point(p.bone_pos("mixamorig_%sHand" % side)
-					+ (hand.x * CombatPose.FIST_HANDLE.x + hand.y * CombatPose.FIST_HANDLE.y) * p.unit())
+					+ (hand.x * CombatPose.fist_handle().x + hand.y * CombatPose.fist_handle().y) * p.unit())
 				var along := signf(axis.dot(c.global_basis.x)) * (1.0 if side == "Left" else -1.0)
 				var target := center + axis * along * BoatOars.HAND_SPACING * 0.5
 				errors["max"] = maxf(errors["max"], actual.distance_to(target))

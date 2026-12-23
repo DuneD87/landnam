@@ -922,6 +922,9 @@ Meshy en `~/Descargas/bearpaw_*`) trajo más opciones al ajuste:
   nunca atraviesan las placas. `bake_meshy_armor.gd` guarda en la malla
   (`"tights"`) el color, el bajo y la cintura, por debajo de lo más bajo de
   esta alrededor del cuerpo.
+- Camisa bajo la coraza (`ItemData.undershirt`, un color en el `.tres` del peto): como las mallas, la
+  propia piel del torso y del arranque del brazo se pinta de tela, con `shirt_mask.png` del mismo
+  `bake_tights_mask.gd`. Así, por la axila asoma camisa y no piel, y nada atraviesa la coraza.
 - Capa: `"follow": [ids]` le da, donde va encima de esas prendas (y aún no
   cuelga), sus pesos: se mueve con la coraza en vez de separarse de ella y
   dejarla asomar.

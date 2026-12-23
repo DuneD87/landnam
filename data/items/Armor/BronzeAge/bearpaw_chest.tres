@@ -14,6 +14,7 @@ scene_path = "res://scenes/items/armor/bronze_age/bearpaw_chest_equipable.tscn"
 stackable = false
 max_stack = 1
 armor_slot = 2
+undershirt = Color(0.3, 0.22, 0.16, 1)
 armor_slash = 24.0
 armor_blunt = 12.0
 armor_pierce = 20.0

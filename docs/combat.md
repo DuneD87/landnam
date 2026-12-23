@@ -304,15 +304,9 @@ sus gestos de trabajo y la lanza conserva sus estocadas.
 
 `CombatStance` mezcla las posturas de reposo y marcha de cada estilo debajo de los ataques
 y la guardia. En cuerpo a cuerpo solo afecta al tronco y brazos; las piernas conservan la
-locomoción. Al correr y esprintar, los packs solo ponen los brazos: el tronco conserva el
-contrabalanceo del ciclo que mueve las piernas. Esto evita sumar balanceos de capturas con
-distinta cadencia; el cambio entre la postura de andar y la de correr se funde suavemente.
-En la carrera con escudo, `combat_carry/shield_run` mantiene la postura media de transporte
-y un 15 % del movimiento original de brazos. Así el escudo queda recogido y la espada no
-barre de lado a lado; la animación original y los ataques conservan todo su movimiento.
-El espadón usa `combat_carry/greatsword_run`, con un 45 % del movimiento original de
-brazos para moderar el balanceo de la hoja. La mano izquierda sigue el mango mediante IK.
-El **Longbow Locomotion Pack** aporta reposo, marcha y carrera en cuatro direcciones,
+locomoción. Al correr y esprintar las posturas se retiran con un fundido: los brazos los pone
+`RunCarry` (ver [Correr con cosas en las manos](#correr-con-cosas-en-las-manos)).
+El **Longbow Locomotion Pack** aporta reposo y marcha en cuatro direcciones, y la carrera al apuntar,
 con las fases de los pasos sincronizadas y el ritmo ajustado a la velocidad real. El tensado
 y la suelta existentes se reproducen encima, así que se puede seguir apuntando al desplazarse.
 Al guardar el arma, agacharse, nadar, saltar o trepar se retiran las posturas de combate.
@@ -331,12 +325,78 @@ godot --path . --audio-driver Dummy --fixed-fps 30 --script res://tests/combat/a
 El escenario también acepta `--clip=shield_slash_1 --item=iron_sword` (muestra el escudo) y
 `--clip=greatsword_heavy`. Los tiempos de daño, carga, avance y recuperación están en
 `MeleeMoveset`; el mazo solo hiere con la cabeza y necesita más separación al entrar o saltar.
-`--scene=armed_run` o `--scene=armed_sprint`, con `--item=greatsword` o `--item=iron_sword`,
-captura la carrera con el árbol de posturas del juego. Añadir `--legacy` permite comparar la
-mezcla anterior. La prueba de carrera verifica el tronco al avanzar, de lado y hacia atrás,
-con ambos estilos y también esprintando. Además mide el desplazamiento de ambas manos y
-los giros de las armas respecto al pecho para detectar un braceo horizontal excesivo,
-incluido el espadón con el agarre a dos manos resuelto.
+
+## En calma
+
+Sin peligro cerca el jugador no está en guardia (`CalmStance`): erguido, con el peso en una pierna, los
+brazos cayendo a plomo y las manos junto al muslo, respira, cambia el peso de pierna y recoge de vez en cuando una mano.
+
+| Capa | Qué se lleva | Postura | Andando |
+| --- | --- | --- | --- |
+| `calm_onehand` | espada, hacha, maza, herramientas | bajada al costado, la punta hacia fuera | bracea con el paso |
+| `calm_spear` | lanza | plantada a su lado | bracea con el paso |
+| `calm_shoulder` | espadón, gran hacha, mazo, caña | cruzado tras el cuello, con una mano | igual |
+| `calm_shield` | escudo en el brazo | bajo, al flanco | igual |
+| `calm_bow` | arco | colgando de la izquierda | igual |
+| `calm_torch` | antorcha, en cualquier mano | en alto, delante | igual |
+
+Vuelven la postura agazapada y las guardias de los packs (`CombatStance`) con el blanco fijado, con
+una criatura que va a por él a menos de `THREAT_RANGE`, y hasta `COOL_DOWN` segundos después de
+golpear, apuntar, esquivar o ser herido. Agachado, lisiado y en primera persona no hay calma.
+
+El brazo se separa lo justo (unos 18°) y el codo mira hacia atrás: más abierto parece que busca pelea,
+y con el codo hacia dentro la hombrera se retuerce. Las corazas están hechas con los brazos abiertos, así
+que la piel que asomaría por la axila se viste de camisa (`ItemData.undershirt`, en
+[character_creation.md](character_creation.md)). Las posturas se juzgan con armadura completa y capa.
+
+Los clips (`models/player/calm_anims.tres`) son hechos a medida; las posturas son las tablas del
+generador, que comparte utilidades con el de la carrera (`tools/player/pose_builder.gd`):
+
+```sh
+godot --headless --path . --script res://tools/player/build_calm_anims.gd
+godot --headless --path . res://tests/player/test_calm_stance.tscn
+```
+
+## Correr con cosas en las manos
+
+Correr, esprintar y los brazos de cada cosa que se lleva (`RunCarry`) son clips hechos a medida en
+`models/player/run_anims.tres`, no capturas:
+
+| Capa | Qué se lleva | Postura |
+| --- | --- | --- |
+| `carry_onehand` | espada, hacha, maza, cuchillo, herramientas | bracea al costado, con la hoja adelante y arriba |
+| `carry_spear` | lanza | al costado con el codo doblado, la punta adelante y arriba |
+| `carry_twohand` | espadón, gran hacha, mazo, caña | al hombro derecho, con las dos manos en el mango |
+| `carry_shield` | escudo en el brazo | recogido en el flanco; la derecha sigue con su arma |
+| `carry_bow` | arco | tumbado al costado izquierdo |
+| `bRunningTorch` | antorcha | en alto y quieta; en la izquierda, el mismo clip reflejado |
+
+Todos duran lo mismo, empiezan con el pie izquierdo tocando el suelo y van bajo un solo `run_scale`
+con `sync`: brazos y piernas llevan el mismo reloj, y se pasa de correr a esprintar o se cambia de
+arma sin perder el paso. De lado y hacia atrás las piernas siguen siendo las de Mixamo, con los
+mismos brazos encima.
+
+### El puño
+
+Los dedos no salen de las animaciones: `CombatPose.pose_grip` los calcula para cada mango.
+`ToolGrip.measure` mide en la malla su centro y su radio por donde se coge, el mango se apoya en la
+palma, cada falange queda tangente a él y el pulgar lo rodea por el otro lado. Vale para la derecha,
+la izquierda de las armas a dos manos, el arco, la caña, el remo, la muleta y la antorcha en cualquier
+mano (`hold_torch`), en todas las animaciones. Un arma nueva solo tiene que llevar el origen en el
+agarre y el mango a lo largo de +Y.
+
+Las posturas y las zancadas (inclinación, braceo, bote, codo) son las tablas `GAITS` y `CARRIES` del
+generador. Tras cambiarlas hay que regenerar los clips, y se pueden ver con el árbol del juego:
+
+```sh
+godot --headless --path . --script res://tools/player/build_run_anims.gd
+godot --path . --audio-driver Dummy --fixed-fps 30 --script res://tests/combat/anim_stage.gd -- --scene=run --item=iron_sword --shield --tag=carrera --views=side,front --background
+godot --headless --path . res://tests/combat/test_combat_run.tscn
+```
+
+`--scene=sprint` esprinta. La prueba comprueba que los brazos no tocan el tronco ni las piernas, que
+no barren de lado, que van al reloj de la zancada, que la izquierda llega al mango y que los pies
+pisan el suelo sin patinar.
 
 ## Cómo funciona
 
