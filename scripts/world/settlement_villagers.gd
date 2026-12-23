@@ -459,6 +459,7 @@ func _pick_stand_ins() -> void:
 func _arrive(v: int) -> void:
 	var village := SettlementVillage.new(v, _villages[v], _prefabs, _terrain)
 	village.door_of = _manager.door_of.bind(v)
+	village.nav = _manager.nav_of(v)
 	village.player = _player
 	village.name = SettlementPopulation.village_name(v, _seed)
 	village.relations = _manager.relations
@@ -514,6 +515,8 @@ func _spawn_dog() -> void:
 	var dog := SettlementAnimal.create(job.kind, job.at, _terrain, job.seed, Transform3D.IDENTITY,
 		Vector2.ZERO, job.spots)
 	if dog != null:
+		if _active.has(job.v):
+			dog.nav = (_active[job.v] as SettlementVillage).nav
 		_host.add_child(dog)
 		_dogs[job.v].append(dog)
 
@@ -684,6 +687,16 @@ func get_villagers() -> Array[Villager]:
 			if is_instance_valid(villager):
 				out.append(villager)
 	return out
+
+
+## El plano del poblado [v] se ha rehecho (SettlementManager.nav_of): sus vecinos y sus perros siguen por él.
+func nav_changed(v: int) -> void:
+	if not _active.has(v):
+		return
+	(_active[v] as SettlementVillage).nav = _manager.nav_of(v)
+	for dog: SettlementAnimal in _dogs.get(v, []):
+		if is_instance_valid(dog):
+			dog.nav = (_active[v] as SettlementVillage).nav
 
 
 ## El poblado [v] si tiene gente ahora, o null.

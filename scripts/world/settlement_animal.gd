@@ -58,6 +58,9 @@ var _model: Node3D
 var _pos := Vector3.ZERO
 var _forward := Vector3.FORWARD
 var _target := Vector3.ZERO
+## El plano de su poblado (SettlementNav), o null si vive en un cercado; y por dónde va.
+var nav: SettlementNav
+var _way: SettlementNav.Walk
 var _state := State.REST
 var _left := 0.0
 var _probe_left := 0.0
@@ -232,6 +235,7 @@ func _next() -> void:
 		_play(String(_info.lie))
 	elif roll < 0.55:
 		_target = _pick_spot()
+		_way = SettlementNav.Walk.new(nav, _pos, _target) if nav != null else null
 		_state = State.WALK
 		_play(String(_info.walk), float(_info.clip))
 	else:
@@ -257,8 +261,11 @@ func _pick_spot() -> Vector3:
 
 func _walk(delta: float) -> void:
 	var up := _pos.normalized()
-	var to := (_target - _pos).slide(up)
+	var to := ((_target if _way == null else _way.way) - _pos).slide(up)
 	var distance := to.length()
+	if distance < ARRIVE * 2.0 and _way != null and not _way.last:
+		_way.advance(_pos)
+		return
 	if distance < ARRIVE:
 		_rest()
 		return
@@ -289,6 +296,11 @@ func _follow_ground() -> void:
 		return
 	var frame := terrain.global_transform
 	var up := _pos.normalized()
+	if nav != null:
+		var at := nav.ground_at(get_world_3d().direct_space_state, frame, _pos, PROBE_UP, PROBE_DOWN)
+		if at.is_finite():
+			_pos = at
+		return
 	var query := PhysicsRayQueryParameters3D.create(frame * (_pos + up * PROBE_UP), frame * (_pos - up * PROBE_DOWN), 1)
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if not hit.is_empty():

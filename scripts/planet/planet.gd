@@ -1945,7 +1945,29 @@ func _use_settlements(field: Dictionary, cfg: Dictionary) -> void:
 	if (field.villages as Array).is_empty():
 		return
 	field.clear = SettlementField.clearance_image(field, float(cfg.clear_margin))
+	if float(cfg.villager_distance) > 0.0:
+		field.navs = _settlement_navs(field)
 	_settlement_field = field
+
+
+## Los planos de paso de los poblados de [field] (SettlementNav), de su caché o hechos ahora. Van aparte de
+## los poblados: así se pueden rehacer sin trazarlos otra vez.
+func _settlement_navs(field: Dictionary) -> Array:
+	var path := _settlements_path().replace("_settlements.bin", "_settlement_navs.bin")
+	var key := "%s|nav%d" % [_settlements_key(), SettlementNav.VERSION]
+	var navs := SettlementNav.load_from(path, key)
+	if navs.size() == (field.villages as Array).size():
+		return navs
+	var started := Time.get_ticks_msec()
+	var prefabs := {}
+	for t in SettlementField.load_templates():
+		for p: SettlementPrefab in t.all_prefabs():
+			if p != null:
+				prefabs[p.id] = p
+	navs = SettlementNav.build_all(field, prefabs)
+	SettlementNav.save_to(navs, path, key)
+	print("[settlements] planos de paso de %d poblados en %.1f s" % [navs.size(), (Time.get_ticks_msec() - started) / 1000.0])
+	return navs
 
 
 ## Mete en el grafo de [generator] el aplanado de los poblados de [field] (SettlementFlatten). true si

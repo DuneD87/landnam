@@ -22,6 +22,8 @@ class_name SettlementManager extends Node
 const CHECK_INTERVAL := 0.5
 ## Límite blando para colocar bloques. Un nodo o un lote de colisiones se termina entero.
 const BUILD_USEC := 1800
+## Hasta dónde (m más allá de lo más lejano del poblado) cuenta para su plano de paso lo que levanta el jugador.
+const NAV_REACH := 40.0
 const PREFETCH_MARGIN := 300.0
 ## Lo que tiene que medir una casa a lo largo de X o de Z (celdas) para centrarla en su grid (_centering).
 const CENTER_ABOVE := 12
@@ -75,6 +77,15 @@ var _walls := {}
 var _people: SettlementVillagers
 ## Los que se han ido con el jugador: se guardan aparte, en la categoría "npc".
 var _companions: SettlementCompanions
+## Por dónde se anda en cada poblado (SettlementNav): los de todas las partidas, comprimidos y como salen de
+## la caché; y los rehechos con lo que el jugador ha tocado o levantado en ellos.
+var _navs: Array = []
+var _own_navs := {}
+## Poblado -> lo del jugador con que se hizo el suyo (_own_marks); los que hay que rehacer, y el que se hace
+## ahora: {"v", "marks", "task", "result"}.
+var _nav_marks := {}
+var _nav_stale: Array[int] = []
+var _nav_job := {}
 ## Lo que es el jugador para cada poblado (la confianza): se guarda con la partida.
 var relations := SettlementRelations.new()
 ## Lo que tiene cada vecino para cambiar y lo que se ha llevado el jugador hoy: se guarda con la partida.
@@ -127,6 +138,7 @@ func setup(planet: Node3D, terrain: Node3D, player: Node3D, field: Dictionary, c
 	_terrain = terrain
 	_player = player
 	_villages = field.get("villages", [])
+	_navs = field.get("navs", [])
 	_sites = []
 	cfg = SettlementField.settings(cfg)
 	trade = SettlementTrade.new(relations, int(cfg.seed))
@@ -207,6 +219,9 @@ func _exit_tree() -> void:
 	for task in _discarded:
 		WorkerThreadPool.wait_for_task_completion(task)
 	_discarded.clear()
+	if _nav_job.has("task"):
+		WorkerThreadPool.wait_for_task_completion(_nav_job.task)
+		_nav_job = {}
 	for path: String in _loading:
 		ResourceLoader.load_threaded_get(path)
 	_loading.clear()
@@ -227,6 +242,7 @@ func _process(delta: float) -> void:
 			if WorkerThreadPool.is_task_completed(task):
 				WorkerThreadPool.wait_for_task_completion(task)
 				_discarded.erase(task)
+	_update_navs()
 	_timer -= delta
 	if _timer <= 0.0:
 		_timer = CHECK_INTERVAL
@@ -307,6 +323,7 @@ func _update() -> void:
 					_queued[job] = true
 		elif d > _unload_distance and _walls.has(v):
 			_free_wall(v)
+			_check_navs([v])
 			if _pending.get("v", -1) == v:
 				_discard_task()
 				_built[_pending.key] = _pending.grids
@@ -677,6 +694,90 @@ func stash_taken(stash: SettlementStash, items: Dictionary, value: float) -> voi
 		village.robbed(value, _player.global_position)
 
 
+## El plano de paso del poblado [v] (SettlementNav), o null si no hay.
+func nav_of(v: int) -> SettlementNav:
+	if _own_navs.has(v):
+		return _own_navs[v]
+	return SettlementNav.unpack(_villages[v], _navs[v]) if v < _navs.size() else null
+
+
+## Mira si el jugador ha tocado o levantado algo en los poblados [which] desde que se hizo su plano de paso, y
+## apunta los que hay que rehacer. Al cargar la partida (todos) y al alejarse de uno.
+func _check_navs(which: Array) -> void:
+	if _navs.is_empty():
+		return
+	var marks := _own_marks(which)
+	for v: int in which:
+		var now: Dictionary = marks.get(v, {})
+		if now.hash() == (_nav_marks.get(v, {}) as Dictionary).hash():
+			continue
+		if v not in _nav_stale:
+			_nav_stale.append(v)
+
+
+## Lo del jugador en los poblados [which]: poblado -> {casa suya o id de una grid suya -> sus bloques}.
+func _own_marks(which: Array) -> Dictionary:
+	var out := {}
+	for key: String in _claimed:
+		var v := int(key.get_slice(":", 0))
+		if v in which:
+			(out.get_or_add(v, {}) as Dictionary)[key] = 0
+	var to_local := _terrain.global_transform.affine_inverse()
+	for grid: GridBase in GridManager.get_all_grids():
+		if grid.settlement != "" or not grid is PlanetGrid:
+			continue
+		var at := to_local * grid.get_grid_world_transform().origin
+		for v: int in which:
+			var plan: Dictionary = _villages[v]
+			if at.distance_to((plan.center as Vector3) * float(plan.ground)) < float(plan.extent) + NAV_REACH:
+				(out.get_or_add(v, {}) as Dictionary)[grid.grid_id] = [grid.get_block_count(), grid.edit_version]
+				break
+	return out
+
+
+## Rehace los planos apuntados, de uno en uno y en un hilo. Mientras tanto vale el que hubiera.
+func _update_navs() -> void:
+	if _nav_job.has("task"):
+		if not WorkerThreadPool.is_task_completed(_nav_job.task):
+			return
+		WorkerThreadPool.wait_for_task_completion(_nav_job.task)
+		var done := _nav_job
+		_nav_job = {}
+		# Se cargó otra partida mientras se hacía.
+		if not done.has("dropped"):
+			_own_navs[done.v] = done.result[0]
+			_nav_marks[done.v] = done.marks
+			if _people != null:
+				_people.nav_changed(done.v)
+	if _nav_stale.is_empty():
+		return
+	var v: int = _nav_stale.pop_front()
+	var marks: Dictionary = _own_marks([v]).get(v, {})
+	if marks.is_empty():
+		_own_navs.erase(v)
+		_nav_marks.erase(v)
+		if _people != null:
+			_people.nav_changed(v)
+		return
+	var own := {"claimed": {}, "grids": []}
+	for key: String in marks:
+		if _claimed.has(key):
+			own.claimed[int(key.get_slice(":", 1))] = true
+		elif GridManager.get_grid(key) != null:
+			own.grids.append(SettlementNav.own_grid(GridManager.get_grid(key), _terrain))
+	var plan: Dictionary = _villages[v]
+	var prefabs := _prefabs.duplicate()
+	var result: Array[SettlementNav] = [null]
+	var task := WorkerThreadPool.add_task(func() -> void: result[0] = SettlementNav.build(plan, prefabs, own),
+		false, "SettlementNav")
+	_nav_job = {"v": v, "marks": marks, "task": task, "result": result}
+
+
+## Con todas las construcciones de la partida ya en su sitio (GameManager).
+func post_restore() -> void:
+	_check_navs(range(_villages.size()))
+
+
 ## El SettlementManager de [loader] (un PlanetLoader), o null.
 static func of(loader: Object) -> SettlementManager:
 	return (loader as Node).get_node_or_null(^"Settlements") as SettlementManager if loader is Node else null
@@ -825,6 +926,11 @@ func prepare_restore() -> void:
 		director.reset()
 	_queue.clear()
 	_queued.clear()
+	_nav_stale.clear()
+	_own_navs.clear()
+	_nav_marks.clear()
+	if not _nav_job.is_empty():
+		_nav_job.dropped = true
 
 
 func restore_save_data(data: Dictionary) -> void:

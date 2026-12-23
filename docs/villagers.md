@@ -260,9 +260,44 @@ con lluvia se apaga. El tiempo cambia la rutina de día (ver Reacciones).
 
 ## Cómo se mueve
 
-En línea recta por los sitios del poblado (`SettlementVillage`): de la plaza a su puerta por fuera
-(1,6 m), a la puerta por dentro (1 m) y a los pies de su lecho. Las casas miran a la plaza, así que
-el camino queda libre.
+Por el **plano de paso** del poblado (`SettlementNav`), que dice qué se pisa, a qué altura y por dónde se va de
+un sitio a otro. En el juego nadie busca camino: el plano ya lo trae resuelto y andar es leerlo.
+
+- **Las casillas**, de medio metro: calle y plaza, campo abierto, huerto, suelo de una casa, o cerrado (paredes,
+  muralla, empalizada, cercados, leñeras, barriles), con el ancho del cuerpo ya quitado. Las de lo construido
+  llevan la altura de su suelo.
+- **Los puntos**: puertas, puestos, calles, plaza, la ronda y los que faltan para que toda casilla vea uno en
+  línea recta (1.284 en la ciudad del castillo, 358 en la aldea mayor). Los que no se ven y se tocan se unen
+  con otro en medio.
+- **La tabla**: de cada punto a cada otro, cuál es el siguiente. La calle cuesta 1, el campo abierto 1,8 y el
+  huerto 6: van por la calle si no da mucho rodeo.
+- **Andar** (`SettlementNav.Walk`): al llegar a un punto se lee el siguiente, saltándose los que sobran si se
+  ve el de después. Cada uno se aparta hasta 0,8 m de los puntos, siempre lo mismo, para no ir todos por la
+  misma raya. ~17 µs por punto; la alarma con 52 vecinos corriendo a la vez, 1,5 ms.
+- **Las puertas** cuentan como pared: el tramo de por fuera (1,6 m) a por dentro (1 m) lo lleva `Villager`.
+- **Nadie sube a un tejado** (`SettlementNav.ground_at`): donde el plano dice terreno, un bloque a más de 0,55 m
+  por encima no es suelo; en lo construido, el rayo sale de la altura del plano.
+- **Pasear, charlar, sentarse**: solo en sitios libres a los que se llega desde la plaza. **Pelear**: persiguen por
+  el plano (`Walk.follow`), salen de casa por la puerta, y a quien no se llega (en un tejado) lo esperan abajo.
+- **Los perros** sueltos van por el mismo plano. Los animales de un cercado, no: no salen de él.
+
+**Cuándo se hace.** Una vez, al trazar los poblados: los 200, repartidos en hilos, en unos 6 s sin nada
+más cargando y 27 s en la primera carga del juego real. Se guarda en
+`user://maps/<planeta>_settlement_navs.bin` (4 MB, se lee en unos ms), aparte de los poblados; se rehace solo si
+cambian ellos, sus prefabs o `SettlementNav.VERSION`. En memoria va comprimido hasta que el poblado tiene gente.
+
+**Lo que toca el jugador** va en su partida, no en ese archivo. Al cargarla y al alejarse de un poblado,
+`SettlementManager` mira si hay en él casas que ya son del jugador o construcciones suyas (`_own_marks`: qué
+grids y con cuántos cambios) y, si no son las del último plano, lo rehace en un hilo con los bloques de verdad (la
+ciudad del castillo, ~2,5 s). Mientras tanto vale el que hubiera: un muro recién puesto en una calle se
+atraviesa hasta entonces.
+
+Fuera queda: las plantas altas y el adarve (se anda a ras de suelo), y los postigos y portones de la muralla no se
+abren al pasar. Sin plano (pruebas, `SettlementVillage.nav` null) van en línea recta.
+
+Medido con el gestor de verdad en la ciudad del castillo, los mismos 52 vecinos a cinco horas del día: en línea
+recta, 374 de 18.142 muestras andando en alto y 1.657 dentro de una pared; por el plano, ninguna en alto y 30
+de 20.223 en una pared (rozando una esquina).
 
 - **Sin física.** Su sitio va en el marco del terreno, así que el origen flotante no lo mueve. Un
   rayo a la capa del mundo lo pega al suelo y a los suelos de las casas. Sin nada debajo (la colisión

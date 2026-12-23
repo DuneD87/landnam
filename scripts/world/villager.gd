@@ -131,6 +131,11 @@ const MARK_RANGE := 45.0
 const LOOK_INTERVAL := 0.5
 ## Al andar se aparta de quien tenga a menos de esto (m) por delante.
 const AVOID := 1.3
+## Con el plano del poblado (SettlementNav): lo cerca (m) que da por pisado un punto de paso, lo que se aparta
+## como mucho de ellos, siempre hacia el mismo lado, y cada cuánto mira por dónde seguir a quien persigue (s).
+const ARRIVE_WAY := 0.35
+const LANE := 0.8
+const CHASE_INTERVAL := 0.3
 ## Los aldeanos de ahora, para que el jugador encuentre con quién hablar (find).
 const GROUP := &"villager"
 ## A más de esto de la cámara (m), o fuera de ella, el pelo y la ropa no se mecen: no se ve, y cada
@@ -198,6 +203,13 @@ var _doors := PackedInt32Array()
 var _after := PackedInt32Array()
 var _step := 0
 var _speed := WALK_SPEED
+## Por dónde va en este tramo (SettlementNav.Walk), o null si derecho; y a dónde corre ahora peleando.
+var _walk_plan: SettlementNav.Walk
+var _lane := 0.0
+var _chase: SettlementNav.Walk
+var _chase_left := 0.0
+## Sale de casa a pelear.
+var _sallying := false
 ## Lo que hace al acabar el camino.
 var _arrive := Callable()
 ## La casa en la que está (índice en el plano), o -1 fuera.
@@ -368,6 +380,7 @@ func setup(who: Dictionary, home_village: SettlementVillage, model: Node3D = nul
 	_hurtbox = Hurtbox.attach(self, self, capsule, shape.transform, &"body")
 	_hurtbox.health = health
 	_frame = _rng.randi() % 8
+	_lane = remap(hash(who.get("id", "")) % 1000, 0, 999, -LANE, LANE)
 	_greet_left = _rng.randf() * GREET_COOLDOWN * 0.3
 	var h := village.hour()
 	if _is_night(h):
@@ -700,7 +713,7 @@ func alarm() -> void:
 ## una si ahora le toca (_should_fight): la guardia, en cuanto hay a quién ir (también si acabó con la suya y
 ## se fue a casa); quien tiene herramienta, si se le ha acercado o va a por uno de los suyos.
 func rally() -> void:
-	if act in [Act.FIGHT, Act.FLINCH, Act.DEAD, Act.SLEEP, Act.CHAT]:
+	if act in [Act.FIGHT, Act.FLINCH, Act.DEAD, Act.SLEEP, Act.CHAT] or (_sallying and act == Act.WALK):
 		return
 	if _should_fight():
 		_decide()
@@ -1283,6 +1296,13 @@ func _foe() -> Node3D:
 ## Una fiera ataca el poblado, o el jugador con el poblado hostil (SettlementVillage.target): el guardia va
 ## a por él con la lanza en la mano (_fight), y quien tiene herramienta, a por la fiera si la tiene cerca.
 func _defend() -> void:
+	_chase = null
+	if village.nav != null and _inside >= 0:
+		# Primero, por la puerta.
+		_go_to(village.homes[_inside].outside, -1, _decide, RUN_SPEED)
+		_sallying = true
+		_show_tool(true)
+		return
 	act = Act.FIGHT
 	_show_tool(true)
 	_fight_cool = _rng.randf_range(0.2, 0.6)
@@ -1301,7 +1321,8 @@ func _fight(delta: float) -> void:
 	var to := _tangent_raw(at - _pos, _pos)
 	var distance := to.length()
 	var reach := FIGHT_REACH + _target_radius(target)
-	_face(to, delta)
+	if village.nav == null or distance <= reach:
+		_face(to, delta)
 	if _hit_left != INF:
 		_hit_left -= delta
 		if _hit_left <= 0.0:
@@ -1311,7 +1332,16 @@ func _fight(delta: float) -> void:
 	if distance > reach:
 		if _fight_cool <= -0.2 or _anim != ANIM_STRIKE:
 			_play(ANIM_RUN, RUN_SPEED / RUN_CLIP_SPEED)
-			var move := to / maxf(distance, 0.001) * minf(RUN_SPEED * delta, distance - reach * 0.8)
+			var heading := to / maxf(distance, 0.001)
+			if village.nav != null:
+				heading = _chase_heading(at, delta, heading)
+				_face(heading, delta)
+			var move := heading * minf(RUN_SPEED * delta, distance - reach * 0.8)
+			if village.nav != null and _chase.last and not village.nav.is_open(at) \
+					and village.nav.kind_at(_pos + move) == SettlementNav.Ground.BLOCKED:
+				# Está donde no se llega (en un tejado, dentro de una casa): lo espera abajo.
+				_play(ANIM_IDLE)
+				return
 			var radius := _pos.length()
 			_pos = (_pos + move).normalized() * radius
 			_probe_left -= delta
@@ -1439,6 +1469,18 @@ func _strike(delta: float) -> void:
 		_strike_left = _clip_length(ANIM_STRIKE) / speed
 
 
+## Hacia dónde correr para llegar a quien está en [at] por el plano del poblado; [straight], si ya está al lado.
+func _chase_heading(at: Vector3, delta: float, straight: Vector3) -> Vector3:
+	_chase_left -= delta
+	if _chase == null or _chase.nav != village.nav:
+		_chase = SettlementNav.Walk.new(village.nav, _pos, at)
+	elif _chase_left <= 0.0 or _tangent_raw(_chase.way - _pos, _pos).length() < ARRIVE_WAY:
+		_chase_left = CHASE_INTERVAL
+		_chase.follow(_pos, at)
+	var heading := _tangent(_chase.way - _pos, _pos)
+	return heading if heading != Vector3.ZERO else straight
+
+
 ## Busca pareja y van los dos a encontrarse a medio camino. Falso si no hay nadie libre.
 func _start_talk() -> bool:
 	var other := village.partner_for(self)
@@ -1448,6 +1490,11 @@ func _start_talk() -> bool:
 	var apart := _tangent(_pos - other._pos, mid)
 	if apart == Vector3.ZERO:
 		apart = _tangent(_forward, mid)
+	if village.nav != null and not (village.nav.is_open(mid - apart * TALK_GAP * 0.5) and village.nav.is_open(mid + apart * TALK_GAP * 0.5)):
+		# A medio camino hay una casa: se queda donde está el otro, si ahí caben los dos.
+		mid = other._pos + apart * TALK_GAP * 0.5
+		if not village.nav.is_open(mid + apart * TALK_GAP * 0.5):
+			return false
 	_partner = other
 	other._partner = self
 	other._go_meet(mid - apart * TALK_GAP * 0.5)
@@ -1650,6 +1697,7 @@ func _go_to(to: Vector3, building: int, then: Callable, speed := WALK_SPEED) -> 
 
 func _go(points: Array, doors: Array, after: Array, then: Callable, speed: float) -> void:
 	act = Act.WALK
+	_sallying = false
 	_path = PackedVector3Array(points)
 	_doors = PackedInt32Array(doors)
 	_after = PackedInt32Array(after)
@@ -1666,8 +1714,11 @@ func _go(points: Array, doors: Array, after: Array, then: Callable, speed: float
 
 
 func _begin_leg() -> void:
+	_walk_plan = null
 	if _doors[_step] >= 0:
 		village.open_door(_doors[_step], self, _pos)
+	elif village.nav != null:
+		_walk_plan = SettlementNav.Walk.new(village.nav, _pos, _path[_step], _lane)
 
 
 ## Si lo cortan a medio cruzar una puerta, la suelta (que se cierre si nadie más la cruza).
@@ -1676,12 +1727,16 @@ func _abort_leg() -> void:
 		village.release_door(_doors[_step], self)
 	_doors = PackedInt32Array()
 	_arrive = Callable()
+	_walk_plan = null
 
 
 func _walk(delta: float) -> void:
-	var target := _path[_step]
+	var target := _path[_step] if _walk_plan == null else _walk_plan.way
 	var to := _tangent_raw(target - _pos, _pos)
 	var distance := to.length()
+	if _walk_plan != null and not _walk_plan.last and distance <= ARRIVE_WAY:
+		_walk_plan.advance(_pos)
+		return
 	if distance <= ARRIVE:
 		if _doors[_step] >= 0:
 			village.release_door(_doors[_step], self)
@@ -1705,6 +1760,9 @@ func _walk(delta: float) -> void:
 	# Fuera y sin cruzar una puerta, se aparta de quien tenga delante.
 	if _inside < 0 and _doors[_step] < 0 and distance > AVOID:
 		heading = _avoid(heading)
+		# Sin meterse en una pared por esquivar.
+		if village.nav != null and village.nav.kind_at(_pos + heading * AVOID * 0.5) == SettlementNav.Ground.BLOCKED:
+			heading = to / distance
 	_face(heading, delta)
 	var move := heading * minf(_speed * delta, distance)
 	var radius := _pos.length()
@@ -1797,6 +1855,13 @@ func _follow_ground(above := PROBE_UP) -> bool:
 	var frame := village.frame()
 	var up := _pos.normalized()
 	var space := get_world_3d().direct_space_state
+	if village.nav != null:
+		var at := village.nav.ground_at(space, frame, _pos, above, PROBE_DOWN)
+		if not at.is_finite():
+			at = village.nav.ground_at(space, frame, _pos, maxf(above, GROUND_SEARCH), FALL_SEARCH)
+		if at.is_finite():
+			_pos = at
+		return at.is_finite()
 	var query := PhysicsRayQueryParameters3D.create(frame * (_pos + up * above),
 		frame * (_pos - up * PROBE_DOWN), 1)
 	var hit := space.intersect_ray(query)

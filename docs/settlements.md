@@ -248,7 +248,8 @@ detrás del granero, cabras junto a la casa de tepe, caballos y un burro detrás
 `AnimationTree`, que mandaría en el esqueleto, y sin IA, física ni salud): está quieto, pasea a otro sitio de su zona y, el que puede, se tumba; se pega al suelo con un rayo
 como los aldeanos (también parado, cada segundo, por si apareció antes que la colisión del terreno). No se caza ni se guarda. A más de 140 m del jugador se oculta y no se anima. Los perros
 (labrador o sabueso, uno por cada tres casas con gente, hasta seis) los suelta `SettlementVillagers` cuando
-el poblado cobra vida, y van de la plaza a las puertas de las casas.
+el poblado cobra vida, y van de la plaza a las puertas de las casas por el plano de paso del poblado
+(`SettlementNav`, ver «Cómo se mueve» en `docs/villagers.md`).
 
 ## La cerca
 

@@ -39,7 +39,7 @@ func _run() -> void:
 	east = Vector3(-sin(lon), 0.0, -cos(lon))
 	north = origin.cross(east).normalized()
 
-	# -- --only=prefabs,sites,layout,fields,rampart,walled,clearance,flatten,manager,retirement,villagers,borrowed,crowd corre solo esas secciones.
+	# -- --only=prefabs,sites,layout,fields,rampart,walled,nav,clearance,flatten,manager,retirement,villagers,borrowed,crowd corre solo esas secciones.
 	var only := PackedStringArray()
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -57,6 +57,8 @@ func _run() -> void:
 		_check_rampart()
 	if run.call("walled"):
 		await _check_walled()
+	if run.call("nav"):
+		await _check_nav()
 	if run.call("clearance"):
 		_check_clearance()
 	if run.call("flatten"):
@@ -1235,6 +1237,7 @@ func _check_villagers() -> void:
 	var road := func(_d: Vector3) -> float: return 100.0
 	var plan := SettlementLayout.plan(template, center, north, _measures(), _ground, road, cfg, rng)
 	var field := {"radius": RADIUS, "villages": [plan]}
+	field.navs = SettlementNav.build_all(field, _all_prefabs())
 	var planet := Node3D.new()
 	add_child(planet)
 	var terrain := Node3D.new()
@@ -1381,7 +1384,8 @@ func _check_villagers() -> void:
 	a._go_to(to_a, -1, func() -> void: a._stand(30.0))
 	b._go_to(from_a, -1, func() -> void: b._stand(30.0))
 	var closest := INF
-	for i in 300:
+	# Con la hoguera en medio, que se rodea.
+	for i in 400:
 		a._physics_process(1.0 / 30.0)
 		b._physics_process(1.0 / 30.0)
 		closest = minf(closest, Villager._tangent_raw(a._pos - b._pos, a._pos).length())
@@ -1435,6 +1439,171 @@ func _check_villagers() -> void:
 	manager.queue_free()
 	planet.queue_free()
 	player.queue_free()
+
+
+func _all_prefabs() -> Dictionary:
+	var out := {}
+	for t in SettlementField.load_templates():
+		for p: SettlementPrefab in t.all_prefabs():
+			if p != null:
+				out[p.id] = p
+	return out
+
+
+## El plano de paso (SettlementNav) de una villa amurallada: todos llegan a todo sin atravesar nada, se guarda
+## y se lee igual, tiene en cuenta lo del jugador y nadie se sube a un tejado.
+func _check_nav() -> void:
+	slope = 0.0
+	var cfg := {"radius": RADIUS, "sea_radius": RADIUS - 50.0, "max_slope": 0.25, "max_step": 3.0, "max_grade": 0.25}
+	var center := SettlementLayout.find_center({"dir": _dir(Vector2.ZERO), "into": north}, _ground, cfg)
+	var road := func(_d: Vector3) -> float: return 100.0
+	var plan := {}
+	for seed in range(3, 12):
+		var rng := RandomNumberGenerator.new()
+		rng.seed = seed
+		plan = SettlementLayout.plan(SettlementField.template(&"villa"), center, north, _measures(), _ground, road, cfg, rng, road)
+		if not plan.is_empty():
+			break
+	check(not plan.is_empty(), "hay una villa que recorrer")
+	if plan.is_empty():
+		return
+	var prefabs := _all_prefabs()
+	var nav := SettlementNav.build(plan, prefabs)
+	var village := SettlementVillage.new(0, plan, prefabs, null)
+	village.nav = nav
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4
+	var trips: Array = []
+	for who in SettlementPopulation.residents(plan, 0, prefabs, 9):
+		var home: Dictionary = village.homes[who.home]
+		var spot := village.plaza_spot(rng)
+		trips.append([home.outside, spot])
+		var job: Dictionary = who.get("job", {})
+		if not job.is_empty() and not bool(village.workplace(job).get("indoor", false)):
+			var stand: Vector3 = village.workplace(job).stands[job.stand]
+			trips.append([home.outside, stand])
+			trips.append([stand, spot])
+	var arrive := 0
+	var clean := 0
+	var straight := 0
+	for trip: Array in trips:
+		var walk := SettlementNav.Walk.new(nav, trip[0], trip[1], rng.randf_range(-0.8, 0.8))
+		var line := _walked(nav, walk, trip[0])
+		arrive += 1 if walk.found and line[-1] == trip[1] else 0
+		clean += 1 if _crosses(nav, line) == 0 else 0
+		straight += 1 if _crosses(nav, PackedVector3Array([trip[0], trip[1]])) > 0 else 0
+	check(trips.size() > 40 and arrive == trips.size(), "todos los viajes tienen camino (%d de %d)" % [arrive, trips.size()])
+	check(clean == trips.size() and straight > trips.size() / 2,
+		"y ninguno atraviesa una casa ni la muralla (%d de %d; en línea recta, %d)" % [clean, trips.size(), straight])
+	# Persiguiendo a alguien se mira cada poco por dónde seguir.
+	var caught := 0
+	for trip: Array in trips:
+		var at: Vector3 = trip[0]
+		var hunt := SettlementNav.Walk.new(nav, at, trip[1])
+		for i in 1500:
+			hunt.follow(at, trip[1])
+			var to := Villager._tangent_raw(hunt.way - at, at)
+			if Villager._tangent_raw(trip[1] - at, at).length() < 1.0:
+				caught += 1
+				break
+			at = (at + to.limit_length(0.35)).normalized() * at.length()
+	check(caught == trips.size(), "persiguiendo a alguien se llega hasta él (%d de %d)" % [caught, trips.size()])
+	var free := 0
+	for i in 200:
+		free += 1 if nav.is_open(village.plaza_spot(rng)) else 0
+	check(free == 200, "nadie va a un sitio de la plaza ocupado por un puesto (%d de 200)" % free)
+
+	var back := SettlementNav.unpack(plan, nav.pack())
+	check(back.cells == nav.cells and back._floors == nav._floors and back._near == nav._near and back._next == nav._next
+		and back.nodes == nav.nodes and back.hub == nav.hub, "guardado y leído es el mismo")
+	var path := "user://test_nav.bin"
+	SettlementNav.save_to([nav.pack()], path, "clave")
+	check(SettlementNav.load_from(path, "clave").size() == 1 and SettlementNav.load_from(path, "otra").is_empty(),
+		"y con otra clave se rehace")
+	DirAccess.remove_absolute(path)
+
+	# Lo del jugador: una pared de 3 m de alto de lado a lado de una calle, y una casa que ya es suya.
+	var street: PackedVector3Array = plan.streets[0].points
+	var k := street.size() / 2
+	var up := street[k].normalized()
+	var along := (street[k + 1] - street[k]).slide(up).normalized()
+	var blocks: Array[Vector3i] = []
+	for x in range(-6, 6):
+		for y in 3:
+			blocks.append(Vector3i(x, y, 0))
+	var pose := Transform3D(Basis(up.cross(along), up, along), street[k])
+	var gone := -1
+	for b in (plan.buildings as Array).size():
+		if StringName(plan.buildings[b].kind) == &"house":
+			gone = b
+			break
+	var own := SettlementNav.build(plan, prefabs, {"claimed": {gone: true},
+		"grids": [{"pose": pose, "cell": 1.0, "blocks": blocks, "doors": []}]})
+	var before := street[k] - along * 5.0
+	var after := street[k] + along * 5.0
+	var round_trip := SettlementNav.Walk.new(own, before, after)
+	var detour := _walked(own, round_trip, before)
+	check(_crosses(nav, PackedVector3Array([before, after])) == 0 and _crosses(own, PackedVector3Array([before, after])) > 0
+		and round_trip.found and _crosses(own, detour) == 0, "una pared del jugador en la calle se rodea")
+	var inside: Vector3 = plan.buildings[gone].door
+	check(nav.kind_at(inside) == SettlementNav.Ground.BLOCKED and own.kind_at(inside) != SettlementNav.Ground.BLOCKED,
+		"y una casa que ya no es del poblado no estorba")
+
+	# Un alero a 3,3 m sobre uno que está en la calle: el suelo sigue siendo el de abajo.
+	var terrain := Node3D.new()
+	add_child(terrain)
+	terrain.position = -street[k]
+	for piece: Array in [[Vector3.ZERO, -0.5, false], [up, 3.3, true]]:
+		var body := StaticBody3D.new()
+		var shape := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(6.0, 1.0 if not piece[2] else 0.3, 6.0)
+		shape.shape = box
+		body.add_child(shape)
+		if piece[2]:
+			body.set_meta("grid_id", "tejado")
+		body.basis = pose.basis
+		body.position = up * float(piece[1])
+		add_child(body)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var space := get_viewport().world_3d.direct_space_state
+	var feet := nav.ground_at(space, terrain.global_transform, street[k] - up * 0.2, 4.0, 60.0)
+	check(feet.is_finite() and absf((feet - street[k]).dot(up)) < 0.05, "bajo un alero se pisa el suelo, no el tejado (%.2f m)" % (
+		(feet - street[k]).dot(up) if feet.is_finite() else NAN))
+	for child in get_children():
+		if child is StaticBody3D or child == terrain:
+			child.queue_free()
+
+
+## Los puntos por los que pasa [walk] desde [from] hasta el final.
+func _walked(_nav: SettlementNav, walk: SettlementNav.Walk, from: Vector3) -> PackedVector3Array:
+	var out := PackedVector3Array([from, walk.way])
+	for i in 300:
+		if walk.last:
+			break
+		walk.advance(out[-1])
+		out.append(walk.way)
+	return out
+
+
+## Las casillas cerradas de verdad (con otra cerrada a cada lado: rozar una esquina no cuenta) que pisa [line].
+## Las puntas no cuentan: el puesto de un leñador está pegado a su leñera.
+func _crosses(nav: SettlementNav, line: PackedVector3Array) -> int:
+	var hits := 0
+	var ends := [nav.plane_of(line[0]), nav.plane_of(line[-1])]
+	for i in line.size() - 1:
+		var a := nav.plane_of(line[i])
+		var b := nav.plane_of(line[i + 1])
+		var steps := maxi(1, ceili(a.distance_to(b) / 0.25))
+		var run := 0
+		for s in steps + 1:
+			var q := a.lerp(b, float(s) / steps)
+			var shut := nav.cells[nav._index(q)] == SettlementNav.Ground.BLOCKED \
+				and q.distance_to(ends[0]) > 1.6 and q.distance_to(ends[1]) > 1.6
+			run = run + 1 if shut else 0
+			hits += 1 if run >= 3 else 0
+	return hits
 
 
 func _freeze_villager(node: Node) -> void:

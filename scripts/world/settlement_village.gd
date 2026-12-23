@@ -3,8 +3,8 @@ class_name SettlementVillage extends RefCounted
 ## Un poblado con gente (SettlementVillagers): su plaza con su hoguera y, de cada casa con lechos o
 ## sitios de trabajo, la puerta, los lechos y los sitios, todo en el marco del terreno (el del plano);
 ## quién anda por él, dónde está el jugador y si ataca una fiera. Es lo que los aldeanos (Villager)
-## consultan: van de un sitio a la puerta por dentro, a la puerta por fuera y a la plaza, en línea recta
-## (las casas miran a la plaza).
+## consultan: van de un sitio a la puerta por dentro, a la puerta por fuera y a la plaza, por el plano de
+## paso del poblado (nav, SettlementNav).
 ##
 ## Lleva también lo que el jugador les hace (SettlementRelations.offend): pegar a uno de los suyos (struck) o
 ## robarles con alguien mirando (robbed, witness). Con el poblado hostil y el jugador cerca, cunde la alarma
@@ -20,6 +20,8 @@ const PLAZA_USE := 0.75
 const RING := Vector2(2.2, 3.4)
 ## Los paseos no llegan a menos de esto del centro (la hoguera).
 const PLAZA_HOLE := 2.0
+## Los sitios que se prueban hasta dar con uno libre.
+const SPOT_TRIES := 12
 ## Las fieras que asustan cuando atacan (están en pelea, CreatureCombatState, contra el jugador, su
 ## compañero u otra bestia) a menos de esto (m) más allá de lo más lejano del poblado: una que solo ronda
 ## no asusta. Y el rato (s) sin ver ninguna atacando que tarda en volver la calma.
@@ -55,6 +57,8 @@ var index := -1
 ## Su nombre (SettlementPopulation.village_name).
 var name := ""
 var plan: Dictionary
+## Por dónde se anda (SettlementManager.nav_of), o null: entonces se va en línea recta.
+var nav: SettlementNav
 ## La confianza del jugador en cada poblado, el trueque y los encargos (los de SettlementManager).
 var relations: SettlementRelations
 var trade: SettlementTrade
@@ -431,20 +435,35 @@ func front_spot(b: int, rng: RandomNumberGenerator) -> Vector3:
 	var out: Vector3 = home.out
 	var outside: Vector3 = home.outside
 	var side := out.cross(outside.normalized())
-	return (outside + out * rng.randf_range(0.6, 1.6) + side * rng.randf_range(-1.5, 1.5)).normalized() \
+	var spot := (outside + out * rng.randf_range(0.6, 1.6) + side * rng.randf_range(-1.5, 1.5)).normalized() \
 		* outside.length()
+	var free := nav.open_near(spot) if nav != null else spot
+	return free if free.is_finite() else spot
 
 
 ## Un sitio al azar de la plaza, a la altura de su centro (el aldeano baja o sube al suelo andando),
-## apartado de la hoguera.
+## apartado de la hoguera y de los puestos.
 func plaza_spot(rng: RandomNumberGenerator) -> Vector3:
-	var r := lerpf(PLAZA_HOLE, plaza_radius * PLAZA_USE, sqrt(rng.randf()))
-	return _around(rng.randf() * TAU, r)
+	return _free_spot(func() -> Vector3:
+		var r := lerpf(PLAZA_HOLE, plaza_radius * PLAZA_USE, sqrt(rng.randf()))
+		return _around(rng.randf() * TAU, r))
 
 
 ## Un sitio del corro de la tarde alrededor del centro de la plaza.
 func ring_spot(rng: RandomNumberGenerator) -> Vector3:
-	return _around(rng.randf() * TAU, rng.randf_range(RING.x, RING.y))
+	return _free_spot(func() -> Vector3: return _around(rng.randf() * TAU, rng.randf_range(RING.x, RING.y)))
+
+
+## El primero de los sitios que da [draw] en el que se puede estar (nav).
+func _free_spot(draw: Callable) -> Vector3:
+	var spot: Vector3 = draw.call()
+	if nav == null:
+		return spot
+	for attempt in SPOT_TRIES:
+		if nav.is_open(spot):
+			break
+		spot = draw.call()
+	return spot
 
 
 func _around(angle: float, r: float) -> Vector3:
