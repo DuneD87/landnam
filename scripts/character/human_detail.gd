@@ -214,7 +214,9 @@ static func cut_shadows(model: Node3D, skip: Node, shadows: Dictionary) -> void:
 
 ## Se la devuelve a las de [shadows] como la tenían.
 static func restore_shadows(shadows: Dictionary) -> void:
-	for mesh: Variant in shadows:
+	# keys(), no el diccionario: Godot avanza buscando la clave por la que va, y dos mallas ya borradas que
+	# ocuparon la misma dirección de memoria son para él la misma. Vuelve a la primera y no acaba nunca.
+	for mesh: Variant in shadows.keys():
 		if not is_instance_valid(mesh):
 			continue
 		var instance := mesh as GeometryInstance3D

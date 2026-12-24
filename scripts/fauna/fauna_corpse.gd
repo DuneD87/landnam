@@ -324,7 +324,7 @@ func _shrink(factor: float) -> void:
 		for node in remains:
 			if is_instance_valid(node) and node is Node3D:
 				_shrunk[node] = (node as Node3D).scale
-	for node in _shrunk:
+	for node in _shrunk.keys():
 		if is_instance_valid(node):
 			(node as Node3D).scale = (_shrunk[node] as Vector3) * factor
 	if factor >= 1.0:

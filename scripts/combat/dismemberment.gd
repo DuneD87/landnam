@@ -185,7 +185,7 @@ func carve(region: Dictionary) -> void:
 		return
 	_carves.append(region)
 	# Solo las mallas que llevan el hueso mordido: un bocado en el muslo no rehace la camisa.
-	for inst in _entries:
+	for inst in _entries.keys():
 		if is_instance_valid(inst) and not _carve_spec((inst as MeshInstance3D).skin, region).is_empty():
 			_entries[inst].stale = true
 	_dirty = true
@@ -256,7 +256,7 @@ func stump(c: Dictionary) -> Array:
 ## Vuelve a poner cada malla entera y quita los cortes y las tapas.
 func restore() -> void:
 	_generation += 1
-	for inst in _entries:
+	for inst in _entries.keys():
 		var entry: Dictionary = _entries[inst]
 		if is_instance_valid(inst) and entry.source != null and inst.mesh == entry.result:
 			inst.mesh = entry.source
@@ -312,7 +312,7 @@ func _step(_delta: float) -> void:
 	for inst in _entries.keys():
 		if not is_instance_valid(inst) or not skeleton.is_ancestor_of(inst):
 			_forget(inst)
-	for inst in _caps:
+	for inst in _caps.keys():
 		if is_instance_valid(inst):
 			for cap in _caps[inst]:
 				if is_instance_valid(cap):

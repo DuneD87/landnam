@@ -612,7 +612,7 @@ func set_first_person(enabled: bool) -> void:
 	_shadow_only(_body, enabled)
 	for slot in HEAD_SLOTS:
 		_shadow_only(_slots[slot].instance, enabled)
-	for item in _covering:
+	for item in _covering.keys():
 		if is_instance_valid(item):
 			for instance in _armour_meshes(item):
 				_shadow_only(instance, enabled)
@@ -935,7 +935,7 @@ func _pick_up_fits() -> void:
 func _tuck_hair() -> void:
 	_hair_dirty = false
 	var cover := PackedVector3Array()
-	for item in _covering:
+	for item in _covering.keys():
 		if not is_instance_valid(item) or not _skeleton.is_ancestor_of(item):
 			continue
 		for instance in _armour_meshes(item):

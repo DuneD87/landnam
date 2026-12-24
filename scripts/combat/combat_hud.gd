@@ -504,7 +504,7 @@ func _draw_enemy_bars() -> void:
 	if cam == null:
 		return
 	var up := -combat.player.gravity_direction.normalized()
-	for npc in _enemy_trail:
+	for npc in _enemy_trail.keys():
 		if not is_instance_valid(npc):
 			continue
 		var body := npc as NPCController

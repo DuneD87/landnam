@@ -91,7 +91,7 @@ func is_settled() -> bool:
 ## sin los cuerpos que ya se habían quedado quietos. Los cinemáticos (los que lleva alguien) siguen.
 func wake() -> void:
 	_time = 0.0
-	for body in _bone_of:
+	for body in _bone_of.keys():
 		var rb := body as RigidBody3D
 		if is_instance_valid(rb) and rb.freeze and rb.freeze_mode == RigidBody3D.FREEZE_MODE_STATIC:
 			rb.freeze = false
@@ -186,7 +186,7 @@ func body_for(bone_name: StringName) -> RigidBody3D:
 
 ## Dónde está el muñeco (la pelvis), en mundo.
 func center() -> Vector3:
-	for body in _bone_of:
+	for body in _bone_of.keys():
 		if _bone_of[body] == _skel.find_bone(HumanRig.HIPS) and is_instance_valid(body):
 			return (body as Node3D).global_position
 	return _skel.global_position
@@ -306,7 +306,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_time += delta
 	var settle := smoothstep(SETTLE.x, SETTLE.y, _time)
-	for body in _bone_of:
+	for body in _bone_of.keys():
 		var rb := body as RigidBody3D
 		if rb.freeze:
 			continue

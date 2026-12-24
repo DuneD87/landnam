@@ -231,7 +231,7 @@ func _refresh() -> void:
 		_label.modulate = LABEL_RED
 	_label.text = title + "\n" + line if title != "" else line
 	# Lo que no se puede quitar no se tiñe: el rojo es que se va a borrar.
-	for mesh: GeometryInstance3D in _tinted:
+	for mesh: GeometryInstance3D in _tinted.keys():
 		if is_instance_valid(mesh):
 			mesh.material_overlay = _overlay if _problem == "" else _tinted[mesh]
 	var box := UseTarget._local_box(target)
@@ -254,7 +254,7 @@ func _tint(node: Node3D) -> void:
 
 
 func _untint() -> void:
-	for mesh: GeometryInstance3D in _tinted:
+	for mesh: GeometryInstance3D in _tinted.keys():
 		if is_instance_valid(mesh):
 			mesh.material_overlay = _tinted[mesh]
 	_tinted.clear()

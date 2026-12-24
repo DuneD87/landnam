@@ -1390,7 +1390,7 @@ func hide_body_in_first_person(hidden: bool) -> void:
 					_fp_hidden[piece] = piece.cast_shadow
 					piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		return
-	for piece in _fp_hidden:
+	for piece in _fp_hidden.keys():
 		if not is_instance_valid(piece):
 			continue
 		var mode: int = _fp_hidden[piece]
