@@ -13,8 +13,8 @@ class_name SettlerFish extends SettlerTask
 ##
 ## Si no ve agua porque su zona está
 ## lejos de la cámara (sin cargar), va hacia ella (toward_zone). Lejos del jugador, si ya había
-## encontrado su orilla o el mapa dice que en su zona hay mar (map_water), saca uno cada AWAY_CATCH s. En campo (SettlerWork.field) sin cofre cerca, lo
-## pescado se queda en el morral hasta llenarlo. Ver docs/villagers.md.
+## encontrado su orilla o el mapa dice que en su zona hay un río o mar (map_water), saca uno cada
+## AWAY_CATCH s. En campo (SettlerWork.field) sin cofre cerca, lo pescado se queda en el morral hasta llenarlo. Ver docs/villagers.md.
 
 enum Phase {SEEK, FISH, DEPOSIT}
 
@@ -264,7 +264,10 @@ func _reeling(delta: float, rod_trait: FishingRodTrait) -> bool:
 		_hooked = false
 	var to_world := c._terrain.global_transform
 	var here := _float.global_position
-	var next := _surface(here.move_toward(_surface(c.global_position), rod_trait.reel_speed * (1.0 if _hooked else 2.0) * delta))
+	# Hacia él, a la altura de la boya: en la orilla ya no hay río y _surface daría la del mar, muy abajo.
+	var origin := c._terrain.global_position
+	var shore := origin + (c.global_position - origin).normalized() * here.distance_to(origin)
+	var next := _surface(here.move_toward(shore, rod_trait.reel_speed * (1.0 if _hooked else 2.0) * delta))
 	var close := next.distance_to(c.global_position) <= PlayerFishing.CATCH_DISTANCE
 	if close or not _wet_at(next):
 		var landed := _hooked
@@ -340,10 +343,10 @@ func _tip() -> Vector3:
 	return c.global_position + c.up_direction * 1.6 + c.facing() * 0.8
 
 
-## [point] a la altura del agua (el mar, los ríos y los lagos están a la del mar).
+## [point] a la altura del agua: la del río que pase por ahí o la del mar.
 func _surface(point: Vector3) -> Vector3:
 	var origin := c._terrain.global_position
-	return origin + (point - origin).normalized() * _sea_radius()
+	return origin + (point - origin).normalized() * _water_radius(point)
 
 
 func _float_frame(point: Vector3) -> Basis:
@@ -354,16 +357,7 @@ func _float_frame(point: Vector3) -> Basis:
 
 ## Si en [point] hay agua para el anzuelo (FishingFloat.HOOK_DEPTH m).
 func _wet_at(point: Vector3) -> bool:
-	var terrain := c._terrain as VoxelLodTerrain
-	var sea := _sea_radius()
-	if terrain == null or sea <= 0.0:
-		return false
-	var tool := terrain.get_voxel_tool() as VoxelToolLodTerrain
-	tool.channel = VoxelBuffer.CHANNEL_SDF
-	var origin := terrain.global_position
-	var dir := (point - origin).normalized()
-	return WaterAccess._has_water(terrain, tool, origin + dir * sea) \
-		and WaterAccess._has_water(terrain, tool, origin + dir * (sea - FishingFloat.HOOK_DEPTH))
+	return _wet(point, FishingFloat.HOOK_DEPTH)
 
 
 func get_delta() -> float:
@@ -431,7 +425,7 @@ func away(delta: float, _hour: float) -> void:
 	if not _has_chest(fish):
 		return
 	w.status = SettlerWork.Status.AWAY
-	# Sin haber visto la orilla, le vale con que el mapa diga que en su zona hay mar.
+	# Sin haber visto la orilla, le vale con que el mapa diga que en su zona hay un río o mar.
 	if not _spot.is_finite():
 		if _map_wet < 0:
 			_map_wet = int(map_water())

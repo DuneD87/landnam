@@ -1129,7 +1129,9 @@ en el morral*). Lejos del jugador cada uno sigue a su manera, sin moverse.
   fuera de su zona, va a ella antes de darla por vacía. Lejos: 4 de carne y 1 de piel cada 8 minutos.
 - **Pescador** (`SettlerFish`, **Ponte a pescar**): necesita una **caña** (sin gastar anzuelos ni cebo).
   Busca la orilla más cercana de su zona (tantea el agua en anillos cada 3 m y vuelve hacia tierra hasta
-  pisar seco), va y pesca como el jugador: lanza la boya (`FishingFloat`, sin el aro ni el aviso del jugador) unos
+  pisar seco; si hacia el centro no lo hay, porque la zona está marcada encima del río, hacia el otro
+  lado). El mar y los lagos, a la altura del mar; los ríos, a la suya (`RiverField.surface_at`), que puede
+  ser de muchos metros más. Va y pesca como el jugador: lanza la boya (`FishingFloat`, sin el aro ni el aviso del jugador) unos
   metros más allá de la orilla, espera a que un pez de los que hay (`AmbientFish`) vaya a por el
   anzuelo, lo engancha o se le escapa (`hook_chance` de su caña) y recoge hasta tenerlo en la orilla;
   los brazos son los de `FishingPose`, en una `CombatPose` colgada de su esqueleto. Sin picada en 40-70 s
@@ -1137,7 +1139,7 @@ en el morral*). Lejos del jugador cada uno sigue a su manera, sin moverse.
   no se ve cada 1,5-3 minutos. Con 5 los lleva al cofre (sin cocinero, al comedero). Sin agua en su zona se queda parado. El terreno solo está cargado cerca del
   jugador: si su zona queda lejos de la cámara (`SettlerWork._zone_loaded`), no ve el agua y va hacia
   ella (`SettlerTask.toward_zone`; antes se quedaba en la base diciendo que pescaba). Lejos, si ya
-  había encontrado su orilla (se guarda) o el mapa del mundo dice que en su zona hay mar
+  había encontrado su orilla (se guarda) o el mapa del mundo dice que en su zona hay un río o mar
   (`SettlerTask.map_water`), uno cada 90 s.
 - **Cocinero** (`SettlerCook`, **Cocina**): asa en la hoguera de la base lo crudo que haya en los cofres
   (y en los comederos) y guarda lo asado en el comedero o, si no hay o está lleno, en el cofre que acepte
