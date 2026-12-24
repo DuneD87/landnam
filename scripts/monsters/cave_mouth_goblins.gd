@@ -362,9 +362,11 @@ func _tidy() -> void:
 	var kept: Array[Dictionary] = []
 	for group in _groups:
 		var alive: Array[Wraith] = []
-		for goblin: Wraith in group.goblins:
-			if not is_instance_valid(goblin) or goblin.is_queued_for_deletion() or goblin.is_dead:
+		# Sin tipo: un trasgo ya liberado no se puede asignar a un Wraith.
+		for member in group.goblins:
+			if not is_instance_valid(member) or member.is_queued_for_deletion() or member.is_dead:
 				continue
+			var goblin := member as Wraith
 			var distance := goblin.global_position.distance_to(_player.global_position)
 			var idle := goblin.ai_controller.target == null
 			if distance > KEEP or (idle and distance > FORGET and not _in_view(goblin.global_position)):
