@@ -37,7 +37,7 @@ const RINGS: Array[float] = [1.5, 2.3, 3.1]
 const SPOTS := 12
 const SPACING := 0.9
 const SEAT_REACH := 0.45
-## Un fuego bajo techo vale como uno al raso esto (m) más cerca.
+## Un fuego bajo techo vale como uno al raso esto (m) más cerca; el de la casa donde duerme, otro tanto.
 const INDOORS := 30.0
 const CHAT_REACH := 25.0
 const CHAT_GAP := 1.3
@@ -278,20 +278,24 @@ func _begin_on(s: RowingBench) -> void:
 	s.occupant = _c
 
 
-## A sentarse: al fuego y, sin ninguno (y sin [fire_only]), en un banco o a la mesa.
+## A sentarse: al fuego (el de la casa donde duerme; si no, los demás de la base, del más cercano a su
+## petate al más lejano) y, sin ninguno (y sin [fire_only]), en un banco o a la mesa.
 func _plan_seat(fire_only := false) -> bool:
 	var home := _c.base_position()
 	if not home.is_finite():
 		return false
+	var living := _c.living_position()
+	var lodging := House.containing(_c.get_tree(), living + _c.up_direction * 0.3)
 	var fires: Array = []
 	for node in _c.get_tree().get_nodes_in_group(Campfire.GROUP):
 		var at := node as Campfire
 		if at == null or not at.lit or not at.is_inside_tree() or not _c.work.can_visit(at):
 			continue
-		var d := at.global_position.distance_to(home)
-		if d < Companion.BASE_RADIUS:
+		if at.global_position.distance_to(home) < Companion.BASE_RADIUS:
+			var d := at.global_position.distance_to(living)
 			var house := House.containing(_c.get_tree(), at.global_position + _c.up_direction * 0.3)
-			fires.append([d + (0.0 if house != null else INDOORS), at, house])
+			var far := INDOORS if house == null else (-INDOORS if house == lodging else 0.0)
+			fires.append([d + far, at, house])
 	fires.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	var seats := _seats(home)
 	for entry: Array in fires:

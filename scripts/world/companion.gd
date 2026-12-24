@@ -128,7 +128,7 @@ const EAT_EVERY := 6.0
 const HEAL_FOOD := 25.0
 const HEAL_REMEDY := 40.0
 ## Viviendo en la base: sus petates y hogueras son los que hay a menos de BASE_RADIUS m del sitio que se
-## le dio; de día pasea a menos de ROAM m de él y al atardecer se sienta alrededor de la hoguera (a
+## le dio; de día pasea a menos de ROAM m de donde duerme (living_position) y al atardecer se sienta alrededor de la hoguera (a
 ## FIRE_RING m). Llega a un sitio a menos de ARRIVE m. Pelea con lo que ataca a menos de DEFEND m de la
 ## base.
 const BASE_RADIUS := 40.0
@@ -3046,6 +3046,16 @@ func _free_bed() -> Bedroll:
 	return best
 
 
+## Donde hace su vida (mundo): su petate (el suyo o el que le tocaría esta noche) o, sin ninguno, la base.
+## INF si no vive en ninguna.
+func living_position() -> Vector3:
+	var home := base_position()
+	if not home.is_finite():
+		return home
+	var bed := _bed if _bed != null and is_instance_valid(_bed) and _bed.is_inside_tree() else _free_bed()
+	return bed.global_position if bed != null else home
+
+
 ## Su petate de siempre: el que hizo suyo o, si ya no está, otro de los que no son de nadie (y lo hace suyo).
 func _own_bed() -> Bedroll:
 	var bed := _free_bed()
@@ -3083,9 +3093,11 @@ func _ring_spot(fire: Campfire) -> Vector3:
 
 ## Un sitio de la base para pasear (marco del terreno).
 func _roam_spot() -> Vector3:
-	var up := base.normalized()
+	var home := living_position()
+	var center := _terrain.global_transform.affine_inverse() * home if home.is_finite() else base
+	var up := center.normalized()
 	var side := up.cross(Vector3.UP if absf(up.y) < 0.99 else Vector3.RIGHT).normalized()
-	return base + side.rotated(up, _rng.randf() * TAU) * ROAM * sqrt(_rng.randf())
+	return center + side.rotated(up, _rng.randf() * TAU) * ROAM * sqrt(_rng.randf())
 
 
 ## La herramienta de su oficio (SettlementPopulation: "job"), o null.

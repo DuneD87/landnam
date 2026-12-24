@@ -925,7 +925,8 @@ que se guardan con él) para volver con **A la base**.
 
 **Su día** (`Companion._decide`, a la hora solar de la base, con las horas de los aldeanos):
 
-- de día pasea a algún sitio a menos de 10 m de la base, se queda de pie o se sienta en el suelo;
+- de día pasea a algún sitio a menos de 10 m de donde duerme (`Companion.living_position`: su petate o, si
+  aún no tiene, el que le tocaría; sin ninguno, la base), se queda de pie o se sienta en el suelo;
 - desde las 18:30, si hay una hoguera (`Campfire`) encendida a menos de 40 m de la base, se sienta a
   su alrededor (a 1,6-2,4 m) mirándola;
 - de noche duerme en el petate (`Bedroll`) más cercano a la base, a menos de 40 m, que no use otro
@@ -1240,7 +1241,10 @@ a qué hora empieza. Yendo a por una herramienta lo dice también.
 **Los muebles** (`Furniture`; se hacen en el banco de piedra y se plantan como el lecho): el **banco largo**
 (`long_bench`, dos sitios) y la **mesa larga** (`long_table`, seis). Se sientan en los del fuego antes que en
 el suelo, mejor de cara a él y junto a un amigo; comiendo, a la mesa. Sin fuego se sientan igual. Mientras hay
-alguien sentado no se recogen. **El petate es de cada uno**: el primero en el que duerme pasa a ser suyo
+alguien sentado no se recogen. **A qué fuego van** (`SettlerLeisure._plan_seat`): de los que hay a menos de
+40 m de la base, primero el de la casa donde tienen el petate, luego los de otras casas y al final los del
+raso, del más cercano al petate al más lejano. Con los petates en una casa nueva se van a ella desde el primer
+descanso, sin tener que dormir allí antes. Sin petates, cuenta la distancia a la base. **El petate es de cada uno**: el primero en el que duerme pasa a ser suyo
 (`Companion.bed_id`, se guarda) y nadie más lo usa; el panel del trono dice quién no tiene.
 
 ### Las veladas

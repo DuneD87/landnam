@@ -208,6 +208,9 @@ func _run() -> void:
 	if _want("rest"):
 		print("SECTION _check_rest t=%.1f" % (Time.get_ticks_msec() / 1000.0))
 		await _check_rest()
+	if _want("lodging"):
+		print("SECTION _check_lodging t=%.1f" % (Time.get_ticks_msec() / 1000.0))
+		await _check_lodging()
 	if _want("evening"):
 		print("SECTION _check_evening t=%.1f" % (Time.get_ticks_msec() / 1000.0))
 		await _check_evening()
@@ -1441,6 +1444,68 @@ func _check_rest() -> void:
 
 
 ## Pone un mueble (Furniture, AleBarrel) por su escena.
+## Dos casas con hogar, una junto a la base y otra más allá con los petates: sin petates van a la de la base; con
+## ellos, a la suya desde el primer rato libre, sin tener que haber dormido allí, y pasean a su alrededor.
+func _check_lodging() -> void:
+	_player.global_position = Vector3(0.0, 0.05, 12.0)
+	var planet := Node3D.new()
+	_host.add_child(planet)
+	var design := HouseDesign.normalize({"shape": "long", "length": 10, "width": 7, "floors": 1, "chimneys": 1})
+	var houses: Array[House] = []
+	for x: float in [-5.0, 19.0]:
+		var placement := Transform3D(Basis.IDENTITY, Vector3(x, -HouseDesign.CELL, -14.0))
+		var grids := GridBlueprint.instantiate(HouseDesign.blueprint(design), planet, placement.origin, placement.basis, true)
+		houses.append(House.create(planet, placement, design, grids[0].grid_id))
+	var store := _chest(Vector3(6.0, 0.0, 4.0))
+	store.inventory.add_item(_item(SettlerWork.WOOD_ID), BaseFires.RESERVE + 40)
+	var crew: Array[TestCompanion] = []
+	for i in 3:
+		var c := _spawn(Vector3(-3.0 + 2.0 * i, 0.05, 0.0), Companion.Mode.SETTLE) as TestCompanion
+		c.settle_here(_local(c.global_position))
+		c.hour = 10.0
+		c.meals.fed = 20.0
+		c.meals.watered = 20.0
+		crew.append(c)
+	await _wait(12.0)
+	var near := houses[0].fire(0)
+	var far := houses[1].fire(0)
+	check(near != null and near.lit and far != null and far.lit, "los hogares de las dos casas, encendidos")
+	var one := crew[0]
+	one.leisure.clear()
+	check(one.leisure._plan_seat() and one.leisure.fire == near, "sin petates, al fuego más cercano a la base")
+	one.leisure.clear()
+	var beds: Array[Bedroll] = []
+	for i in crew.size():
+		var bed := Bedroll.new()
+		_host.add_child(bed)
+		bed.global_position = far.global_position + Vector3(-1.0 + i, 0.0, 2.0)
+		beds.append(bed)
+	check(houses[1].contains(beds[0].global_position + Vector3.UP * 0.3) and one.bed_id == "", "los petates, en la otra casa y sin dueño")
+	for c in crew:
+		c.leisure.clear()
+		c.hour = 19.0
+	var seated := {}
+	var left := 150.0
+	while left > 0.0 and seated.size() < crew.size():
+		await _wait(0.4)
+		left -= 0.4
+		for c in crew:
+			if c.leisure.act == SettlerLeisure.Act.SEAT and c.leisure.there and c.leisure.fire == far \
+					and houses[1].contains(c.global_position + Vector3.UP * 0.3):
+				seated[c] = true
+	check(seated.size() == crew.size(), "con petates, al fuego de la casa donde están (%d de %d, %.0f s)" % [seated.size(), crew.size(), 150.0 - left])
+	var stray := 0.0
+	for i in 20:
+		stray = maxf(stray, (_terrain.to_global(one._roam_spot()) - one.living_position()).slide(Vector3.UP).length())
+	check(stray <= Companion.ROAM + 0.1 and one.living_position().distance_to(far.global_position) < 4.0,
+		"y pasean alrededor de ella (hasta %.1f m)" % stray)
+	for bed in beds:
+		bed.queue_free()
+	planet.queue_free()
+	store.queue_free()
+	await _clear()
+
+
 func _furniture(id: StringName, at: Vector3, yaw := 0.0) -> Node3D:
 	var node := (load("res://scenes/world/%s.tscn" % id) as PackedScene).instantiate() as Node3D
 	_host.add_child(node)
