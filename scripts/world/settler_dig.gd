@@ -144,7 +144,7 @@ func _swing(pick: ItemData) -> void:
 	var speed := maxf(pick.attack_speed, 0.3) * float(move.get("speed", 1.0))
 	var hit: Vector2 = move.hit
 	c.play_work(move.anim, speed)
-	_impact_at = lerpf(hit.x, hit.y, PlayerCombat.CHOP_IMPACT) / speed
+	_impact_at = lerpf(hit.x, hit.y, PlayerStrikes.CHOP_IMPACT) / speed
 	_swing_left = float(move.end) / speed
 	c.set_busy(_swing_left)
 	_pause_left = c._rng.randf_range(HIT_PAUSE.x, HIT_PAUSE.y) / w.pace()

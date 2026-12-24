@@ -199,7 +199,7 @@ romperla. El escudo va atado al antebrazo izquierdo (`CombatPose.shield_xform`, 
 `WeaponMeshes.plank_shield`/`round_shield`/`heater_shield`): sigue el giro del antebrazo y no el
 de la mano, como con correas, así que doblar la muñeca no lo mueve. Las escenas de escudo llevan el origen en el
 centro de la cara interior de la tabla, y `SHIELD_ON_FOREARM` la separa del brazo. La guardia
-es de Mixamo, en el canal de tronco y brazos (`PlayerCombat.GUARD_ANIMS`): con escudo, alzarlo
+es de Mixamo, en el canal de tronco y brazos (`PlayerGuard.ANIMS`): con escudo, alzarlo
 (`shield_block`, a ×1,4: arriba a los ~0,25 s, lo que dura la parada), sostenerlo
 (`shield_block_idle`, en bucle) y encajar (`shield_block_hit`); con un arma a dos manos,
 sostenerla (`greatsword_block_idle`) y encajar un golpe (`styles/greatsword_block_hit`),
@@ -435,7 +435,7 @@ pisan el suelo sin patinar.
   atrás, reacción al golpe, muerte y lanzamiento, pero esas acciones se ven mejor con las
   versiones procedurales, y del arquero andar apuntando, reposo, sacar y guardar el arco, que
   aún no se usan. Qué acción usa cuál se elige en
-  `PlayerCombat.USE_MIXAMO`. Para añadir o cambiar una animación: dejar el FBX en esa
+  `ActionChannels.USE_MIXAMO`. Para añadir o cambiar una animación: dejar el FBX en esa
   carpeta, añadirla a `CLIPS` (con el tramo a usar) y ejecutar
   `godot --headless --path . --script res://tools/combat/retarget_mixamo.gd`.
 - **Canales de acción**: `PlayerCombat` pone dos canales encima del árbol de

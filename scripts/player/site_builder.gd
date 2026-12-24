@@ -4,7 +4,7 @@ extends Node
 ## Las obras (BlueprintSite) desde el jugador. Se apunta a una con el rayo de construcción, antes que a
 ## lo que haya detrás, y a tiro de él. Apuntándola:
 ## - la E le aporta lo que le falta y se lleva encima (con cualquier cosa en la mano);
-## - con el martillo en modo poner, el clic izquierdo es un martillazo (PlayerCombat.work_strike):
+## - con el martillo en modo poner, el clic izquierdo es un martillazo (PlayerStrikes.work_strike):
 ##   sube lo construido. Mantenido, se sigue martilleando. Sin material para lo que queda no se
 ##   golpea y avisa;
 ## - con el martillo en modo quitar, dos clics seguidos la desmontan: devuelve lo aportado y lo
@@ -171,7 +171,7 @@ func _strike() -> void:
 		return
 	if _player.combat.is_busy():
 		return
-	if not _player.combat.work_strike(_on_impact.bind(site)):
+	if not _player.combat.strikes.work_strike(_on_impact.bind(site)):
 		_holding = false
 
 

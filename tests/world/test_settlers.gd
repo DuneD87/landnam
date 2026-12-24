@@ -1843,7 +1843,7 @@ func _check_gear() -> void:
 		safe = safe or not c._hurtbox.is_enabled()
 		if c._dodge_t < 0.0:
 			break
-	check(c._dodge_t < 0.0 and absf(went - PlayerCombat.BACKSTEP_DISTANCE) < 0.4,
+	check(c._dodge_t < 0.0 and absf(went - PlayerDodge.BACKSTEP_DISTANCE) < 0.4,
 		"el paso atrás recorre lo del jugador (%.2f m)" % went)
 	check(safe and c._hurtbox.is_enabled(), "sin que le den al principio, y luego otra vez sí")
 	await _clear()

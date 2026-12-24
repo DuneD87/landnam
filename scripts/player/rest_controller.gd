@@ -79,7 +79,7 @@ func start_sleep() -> bool:
 	_nightmare_at = randf_range(NIGHTMARE_HOURS.x, NIGHTMARE_HOURS.y) \
 		if _player.needs.sanity < SanityEffects.BREAKING else -1.0
 	if _player.combat != null:
-		_player.combat.respawn_bed_id = _bed.entity_id
+		_player.combat.respawn.bed_id = _bed.entity_id
 	_hours = 0.0
 	_player.needs.sleeping = true
 	_player.velocity = Vector3.ZERO

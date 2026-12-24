@@ -50,11 +50,11 @@ func _process(_delta: float) -> void:
 	if till:
 		_show_cell(_player.farming.aim_cell() if _active() else {})
 		return
-	var aim := TerrainLeveling.aim(_player, _player.camera, _player.combat.is_heavy_swing()) if _active() else {}
+	var aim := TerrainLeveling.aim(_player, _player.camera, _player.combat.strikes.is_heavy()) if _active() else {}
 	visible = not aim.is_empty()
 	if not visible:
 		return
-	var color := ROCK_COLOR if aim.rock else (FEET_COLOR if _player.combat.is_heavy_swing() else LEVEL_COLOR)
+	var color := ROCK_COLOR if aim.rock else (FEET_COLOR if _player.combat.strikes.is_heavy() else LEVEL_COLOR)
 	global_transform = Transform3D(TerrainLeveling.frame(aim.up), aim.center + aim.up * LIFT)
 	_paint(color, 1.0, false)
 

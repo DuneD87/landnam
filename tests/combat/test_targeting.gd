@@ -40,15 +40,15 @@ func _run() -> void:
 	var combat := player.combat
 	combat.lock_on()
 	check(combat.lock_target == middle, "Se prefiere la criatura centrada en la cámara")
-	combat._targeting.update(0.1)
-	check(combat._lock_point(combat.lock_target) == middle.lock_point(), "La marca apunta al centro del cuerpo")
+	combat.targeting.update(0.1)
+	check(combat.targeting.point_for(combat.lock_target) == middle.lock_point(), "La marca apunta al centro del cuerpo")
 	middle.active = false
-	combat._targeting.update(0.1)
+	combat.targeting.update(0.1)
 	check(combat.lock_target == null, "Una criatura reciclada deja de ser objetivo")
 	combat.lock_on()
 	check(combat.lock_target == side, "Se puede elegir otra criatura activa")
 	side.position.z = -50
-	combat._targeting.update(0.1)
+	combat.targeting.update(0.1)
 	check(combat.lock_target == null, "El objetivo se pierde al salir de alcance")
 	side.position.z = -10
 	middle.active = true
@@ -64,7 +64,7 @@ func _run() -> void:
 	combat.lock_on()
 	check(combat.lock_target == side, "Una pared impide fijar la criatura centrada")
 	side.free()
-	combat._targeting.update(0.1)
+	combat.targeting.update(0.1)
 	check(combat.lock_target == null, "Liberar el objetivo limpia la marca")
 	GameManager.player = null
 	print("COMBAT TARGETING: %d failures" % failures)

@@ -4,7 +4,7 @@ extends Node
 ## El campo a mano (CropField): el jugador labra como el labrador (SettlerFarm).
 ## - La azada tiene dos modos: allanar (TerrainLeveling, como siempre) y arar. Con la azada en la mano,
 ##   B (cruceta arriba en el mando) cambia de uno a otro (toggle_mode). Arando, cada golpe
-##   (PlayerCombat._harvest → till_ahead) labra la celda de 1 m que se mira: la allana un poco, la
+##   (PlayerHarvest.strike → till_ahead) labra la celda de 1 m que se mira: la allana un poco, la
 ##   suma al campo que toque o empieza otro con los surcos hacia donde se mira. No en roca, ni con un
 ##   árbol, una roca o algo plantado encima.
 ## - Sembrar: con semillas (SeedTrait) en la barra, el clic siembra la celda arada que se mira
@@ -85,7 +85,7 @@ func aim_cell() -> Dictionary:
 	return out
 
 
-## El golpe de azada arando (PlayerCombat._harvest), con la fuerza [strength] de la azada.
+## El golpe de azada arando (PlayerHarvest.strike), con la fuerza [strength] de la azada.
 func till_ahead(strength: float) -> void:
 	var aim := aim_cell()
 	if aim.is_empty():

@@ -256,13 +256,13 @@ func _test_lock_api() -> void:
 	empty.setup(ground, observer)
 	bird.activate(Vector3(0, 1006, 0), empty, rng)
 	var combat := PlayerCombat.new()
-	check(bird.lockable() and combat._lockable(bird), "Birds are valid lock-on targets while alive")
-	check(combat._lock_point(bird).distance_to(bird.global_position + Vector3.UP * 0.18) < 0.01,
+	check(bird.lockable() and combat.targeting.is_lockable(bird), "Birds are valid lock-on targets while alive")
+	check(combat.targeting.point_for(bird).distance_to(bird.global_position + Vector3.UP * 0.18) < 0.01,
 		"The lock point is the bird's body, not its feet")
 	bird.velocity = Vector3(10, 0, 0)
-	check(combat._lock_velocity(bird).is_equal_approx(Vector3(10, 0, 0)), "Lock-on reads the target's velocity to lead the shot")
+	check(combat.targeting.velocity_of(bird).is_equal_approx(Vector3(10, 0, 0)), "Lock-on reads the target's velocity to lead the shot")
 	bird.deactivate()
-	check(not combat._lockable(bird), "A recycled bird is no longer a lock target")
-	check(not combat._lockable(null), "No target is not lockable")
+	check(not combat.targeting.is_lockable(bird), "A recycled bird is no longer a lock target")
+	check(not combat.targeting.is_lockable(null), "No target is not lockable")
 	combat.free()
 	bird.queue_free()

@@ -248,7 +248,7 @@ func bone_idx(bone_name: String) -> int:
 
 
 ## Giro de la cadera en el marco del modelo, en grados (mismo criterio que
-## PlayerCombat._anim_hips_yaw: el +Z de su base proyectado en el suelo).
+## ActionChannels.hips_yaw: el +Z de su base proyectado en el suelo).
 func hips_yaw() -> float:
 	var hips := bone_idx(B_HIPS)
 	if hips < 0:

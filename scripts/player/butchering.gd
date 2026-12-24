@@ -3,7 +3,7 @@ extends Node
 
 ## Despellejar un animal muerto (E con un cuchillo en la mano: SurvivalActions.open_corpse) lleva un
 ## rato, más cuanto más grande. El jugador se agacha de cara al cadáver y trabaja con el cuchillo
-## (el clip ANIM en bucle, en tronco y brazos: PlayerCombat.play_task). Va por fases, y del animal
+## (el clip ANIM en bucle, en tronco y brazos: ActionChannels.play_task). Va por fases, y del animal
 ## queda la canal (Carcass):
 ##   - Desmembrar (hasta DISMEMBER_END): a cada tajo se le corta un miembro de los que le queden,
 ##     del más cercano al más lejano (AnimalGore.butcher_cuts: cada pata por arriba, el cuello y la
@@ -115,7 +115,7 @@ func start(body: Node3D) -> void:
 	_strokes = 0
 	_was_crouching = _player.locomotion.crouching
 	_player.locomotion.set_crouching(true)
-	_player.combat.play_task(ANIM, ANIM_SPEED)
+	_player.combat.channels.play_task(ANIM, ANIM_SPEED)
 	_anim_time = -1.0
 	_plan_cuts()
 	set_process(true)
@@ -157,7 +157,7 @@ func _process(delta: float) -> void:
 
 ## Los tajos al ritmo del clip: cuando pasa por CUT o por BACKCUT. Sin clip, a su aire.
 func _cut_strokes(delta: float) -> void:
-	var time := _player.combat.task_time(ANIM)
+	var time := _player.combat.channels.task_time(ANIM)
 	if time < 0.0:
 		_stroke_timer -= delta
 		if _stroke_timer <= 0.0:
@@ -232,7 +232,7 @@ func _finish() -> void:
 
 func _stop() -> void:
 	set_process(false)
-	_player.combat.stop_task(ANIM)
+	_player.combat.channels.stop_task(ANIM)
 	if not _was_crouching:
 		_player.locomotion.set_crouching(false)
 	_body = null

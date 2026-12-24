@@ -86,7 +86,7 @@ func _can_fish() -> bool:
 		and not p.world_map_ui.visible and not p.build_menu.visible and not p.grid_manipulator_menu.visible \
 		and not p.is_placing() and not p.resting.is_open() \
 		and not p.climb.is_active() and not p.movement.is_swimming and not p.movement.is_falling \
-		and p.combat.state == PlayerCombat.State.IDLE and not p.combat.upper_busy()
+		and p.combat.state == PlayerCombat.State.IDLE and not p.combat.channels.upper_busy()
 
 
 ## Se llama antes del combate: la caña es dueña de ambos botones del ratón.

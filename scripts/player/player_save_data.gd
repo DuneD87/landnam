@@ -78,7 +78,7 @@ func capture() -> Dictionary:
 			"stamina": _player.combat.stamina.stamina if _player.combat != null and _player.combat.stamina != null else -1.0,
 		},
 		"progression": _player.progression.save_data() if _player.progression != null else {},
-		"respawn": _player.combat.get_respawn_data() if _player.combat != null else {},
+		"respawn": _player.combat.respawn.get_data() if _player.combat != null else {},
 		"map_markers": _player.world_map_ui.markers.save_data(),
 	}
 
@@ -149,7 +149,7 @@ func restore(save: Dictionary) -> void:
 	if _player.progression != null:
 		_player.progression.load_data(save.get("progression", {}))
 	_player.combat.on_restored()
-	_player.combat.restore_respawn_data(save.get("respawn", {}))
+	_player.combat.respawn.restore_data(save.get("respawn", {}))
 	# Después de on_restored, que deja el cuerpo entero: los miembros perdidos siguen perdidos.
 	if save.has("severed") and _player.combat.body_damage != null:
 		_player.combat.body_damage.load_data(save.severed)

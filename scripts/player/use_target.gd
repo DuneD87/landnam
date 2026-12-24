@@ -168,7 +168,7 @@ static func use(player: PlayerController, target: Node) -> bool:
 	elif target is DroppedItem:
 		return (target as DroppedItem).pick_into(player.inventory)
 	elif target is CombatProjectile:
-		return player.combat.try_pickup(target)
+		return player.combat.ranged.try_pickup(target)
 	elif target is VoxelInstancerRigidBody:
 		return GroundPickup.pick_body(player, player.inventory, target)
 	elif target is ItemPhysics:

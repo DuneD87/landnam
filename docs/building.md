@@ -214,7 +214,7 @@ de verdad en las grids de la obra, que se crean vacías al colocarla. `SiteBuild
 | Clic izquierdo con el martillo en modo poner | Un martillazo; mantenido, se sigue martilleando |
 | Clic izquierdo con el martillo en modo quitar | Dos clics en 4 s la desmontan |
 
-- **El martillazo** es el golpe vertical del pico, en el sitio (`PlayerCombat.work_strike`), y gasta
+- **El martillazo** es el golpe vertical del pico, en el sitio (`PlayerStrikes.work_strike`), y gasta
   aguante. En el impacto pone los siguientes bloques y suena como poner un bloque de su material.
   Sin material para nada de lo que queda no golpea y avisa.
 - **El orden:** de abajo arriba por la base del bloque, y en cada altura por grid y por filas (x, z).

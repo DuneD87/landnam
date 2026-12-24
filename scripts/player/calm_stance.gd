@@ -69,7 +69,7 @@ static func insert(tree: AnimationNodeBlendTree, above: StringName, port: int, b
 
 
 func update(combat: PlayerCombat, delta: float) -> void:
-	if not combat._anims_ready:
+	if not combat.channels.ready:
 		return
 	var player := combat.player
 	_watch(combat, delta)
@@ -108,7 +108,7 @@ func _watch(combat: PlayerCombat, delta: float) -> void:
 	_cool = maxf(_cool - delta, 0.0)
 	# Talar, picar o pescar no es pelear, pero mientras tanto manda su animación.
 	if combat.state != PlayerCombat.State.IDLE:
-		_cool = maxf(_cool, 1.0 if combat._working else COOL_DOWN)
+		_cool = maxf(_cool, 1.0 if combat.strikes.working else COOL_DOWN)
 	elif combat.player.fishing != null and combat.player.fishing.is_active():
 		_cool = maxf(_cool, 0.3)
 	_threat_left -= delta

@@ -55,7 +55,7 @@ func set_active(slot: int) -> void:
 		return
 	if active_slot == slot:
 		return
-	player.combat.detach_weapon()
+	player.combat.held.detach()
 	if active_slot >= 0 and visuals.has(active_slot):
 		var old: Node3D = visuals[active_slot]
 		if active_slot == ItemData.ArmorSlot.PRIMARY and primary_carry != null:
@@ -80,9 +80,9 @@ func set_active(slot: int) -> void:
 		visual.top_level = false
 		visual.transform = _original[slot]
 		visual.visible = true
-		player.combat.attach_weapon(visual, items[slot])
+		player.combat.held.attach(visual, items[slot])
 		_set_audio_active(visual, true)
-	player.combat._update_shield_visibility()
+	player.combat.offhand.refresh()
 	player.equipment.sync_build_mode()
 
 
@@ -97,7 +97,7 @@ func toggle_weapon() -> void:
 		set_active(ItemData.ArmorSlot.RIGHT_HAND)
 	else:
 		hands_ready = not hands_ready
-		player.combat._update_shield_visibility()
+		player.combat.offhand.refresh()
 	# La selección es un acceso. Sacar/guardar no debe simular otra transferencia de objetos.
 	_sync_selection()
 	player.building_system.select_placeable(null)
@@ -126,7 +126,7 @@ func refit() -> void:
 	if primary_carry != null:
 		primary_carry.fit_to_body(player.appearance_rig)
 	if player.combat != null:
-		player.combat.refit_shield_carry()
+		player.combat.offhand.refit_shield_carry()
 
 
 func save_data() -> Dictionary:
@@ -137,7 +137,7 @@ func restore(data: Dictionary) -> void:
 	var slot := int(data.get("active_slot", active_slot))
 	set_active(slot if visuals.has(slot) else -1)
 	hands_ready = bool(data.get("hands_ready", hands_ready))
-	player.combat._update_shield_visibility()
+	player.combat.offhand.refresh()
 	refit()
 
 

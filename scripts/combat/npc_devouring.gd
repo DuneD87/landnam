@@ -50,10 +50,10 @@ static func begin(victim: Node3D, skeleton: Skeleton3D, frame: Node3D, killer: N
 	return feast
 
 
-## Si [killer] puede comérselo: come carne, sigue vivo y está a menos de PlayerCombat.KILLER_RANGE de [at].
+## Si [killer] puede comérselo: come carne, sigue vivo y está a menos de PlayerDeath.KILLER_RANGE de [at].
 static func eats(killer: NPCController, at: Vector3) -> bool:
 	return killer != null and is_instance_valid(killer) and killer.active and not killer.is_dead \
-		and killer.feed_profile() != null and killer.global_position.distance_to(at) <= PlayerCombat.KILLER_RANGE
+		and killer.feed_profile() != null and killer.global_position.distance_to(at) <= PlayerDeath.KILLER_RANGE
 
 
 func start(killer: NPCController) -> void:

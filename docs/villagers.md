@@ -718,7 +718,7 @@ gasta una del morral. No da al jugador ni a otro compañero. Si la fiera se le e
 solo se ve fuera; con él fuera, lo de la mano no. Mientras tensa y suelta, una `CombatPose` colgada de su
 esqueleto (`Companion.combat_pose`, la del jugador) lleva el tronco hacia la fiera y coloca con `BowAnimRig`
 el arco en el puño, la cuerda en los dedos y la flecha (en la mano al sacarla de la aljaba, luego en la
-cuerda), que pone `CompanionGear.place_bow` como `PlayerCombat._place_bow`.
+cuerda), que pone `CompanionGear.place_bow` como `HeldWeapon.place_bow`.
 
 **Con escudo** (el mejor escudo del morral, `CompanionGear.shield`): lo lleva en el antebrazo izquierdo,
 colocado como el del jugador, y para con la misma `Guard` (lo que para el escudo, su ventana de parada y

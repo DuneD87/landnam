@@ -132,37 +132,37 @@ func _check_runtime() -> void:
 	player.movement.is_jumping = false
 	player.movement.is_swimming = false
 	for index in 3:
-		var previous := combat.detach_weapon()
+		var previous := combat.held.detach()
 		if previous != null:
 			previous.free()
 		var data := ItemCatalog.get_item([&"iron_sword", &"greatsword", &"hunting_bow"][index])
 		player.equiped_weapon = data
 		player.right_hand_equipped = true
-		combat.attach_weapon(load(data.scene_path).instantiate(), data)
+		combat.held.attach(load(data.scene_path).instantiate(), data)
 		if index == 0:
-			combat.attach_shield(load(shield.scene_path).instantiate(), shield)
+			combat.offhand.attach_shield(load(shield.scene_path).instantiate(), shield)
 		combat.calm.on = false
 		combat.stance.update(combat, 1.0)
 		var style: StringName = [&"shield", &"greatsword", &"archer"][index]
 		check(combat.stance.active(style), "%s: postura al empuñar" % style)
 		if index < 2:
 			_check_running_posture(combat, style)
-			combat._since_dodge = 999.0
-			combat._start_attack(false)
-			check(combat._move_family == style and combat._act[combat._attack_slot].active,
+			combat.dodge.since = 999.0
+			combat.strikes.start(false)
+			check(combat.strikes.move_family == style and combat.channels.clips[combat.strikes.slot].active,
 				"%s: ataque en el canal real del jugador" % style)
-			combat._abort_attack()
-			combat._set_state(PlayerCombat.State.IDLE)
-			combat._since_dodge = 0.0
-			combat._start_attack(false)
-			check(combat._move_kind == "dash" and combat._move.anim == MeleeMoveset.move(style, "dash", 0).anim,
+			combat.strikes.abort()
+			combat.set_state(PlayerCombat.State.IDLE)
+			combat.dodge.since = 0.0
+			combat.strikes.start(false)
+			check(combat.strikes.move_kind == "dash" and combat.strikes.move.anim == MeleeMoveset.move(style, "dash", 0).anim,
 				"%s: ataque propio tras esquivar" % style)
-			combat._abort_attack()
-			combat._set_state(PlayerCombat.State.IDLE)
+			combat.strikes.abort()
+			combat.set_state(PlayerCombat.State.IDLE)
 			combat.stamina.stamina = combat.stamina.max_stamina
 			combat.stamina.exhausted = false
 	_check_bow_grip(combat)
-	combat.detach_weapon().free()
+	combat.held.detach().free()
 	player.equiped_weapon = null
 	player.right_hand_equipped = false
 	combat.calm.on = false
@@ -187,7 +187,7 @@ func _check_bow_grip(combat: PlayerCombat) -> void:
 		pose.bow_rig.apply(pose)
 		for weight in [0.0, 0.35, 1.0]:
 			pose.aim_weight = weight
-			combat._place_bow(pose, combat.weapon())
+			combat.held.place_bow(pose)
 			check(bow.global_transform.is_equal_approx(pose.bow_rig.bow_xform),
 				"%s: el arco sigue la palma al levantarlo (%.2f)" % [clip, weight])
 	pose.aim_weight = 0.0

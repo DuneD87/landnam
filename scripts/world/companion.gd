@@ -2189,14 +2189,14 @@ func _start_dodge() -> void:
 		away = -_forward
 	_dodge_dir = away.rotated(up_direction, deg_to_rad(_rng.randf_range(-DODGE_SIDE, DODGE_SIDE))).normalized()
 	_dodge_t = 0.0
-	_attack_left = PlayerCombat.BACKSTEP_TIME
+	_attack_left = PlayerDodge.BACKSTEP_TIME
 	_hit_at = -1.0
 	_play(Villager.ANIM_IDLE, 0.08)
 	var p := combat_pose()
 	p.motion = BodyMotion.BACKSTEP
 	p.motion_travel = BodyMotion.backstep_travel
 	p.motion_push = (_model.global_basis.inverse() * _dodge_dir).normalized()
-	p.motion_distance = PlayerCombat.BACKSTEP_DISTANCE
+	p.motion_distance = PlayerDodge.BACKSTEP_DISTANCE
 	p.motion_power = 1.0
 	p.motion_left_first = not p.motion_left_first
 	p.motion_x = 0.0
@@ -2207,15 +2207,15 @@ func _start_dodge() -> void:
 ## distancia), sin que le den en sus primeras décimas. [hacia dónde, a qué velocidad].
 func _dodging(delta: float) -> Array:
 	_dodge_t += delta
-	var x := clampf(_dodge_t / PlayerCombat.BACKSTEP_TIME, 0.0, 1.0)
-	var frames := PlayerCombat.BACKSTEP_IFRAMES
+	var x := clampf(_dodge_t / PlayerDodge.BACKSTEP_TIME, 0.0, 1.0)
+	var frames := PlayerDodge.BACKSTEP_IFRAMES
 	_hurtbox.set_enabled(not (_dodge_t >= frames.x and _dodge_t <= frames.y))
 	if pose != null:
 		pose.motion_x = x
 	if x >= 1.0:
 		_end_dodge()
 		return [Vector3.ZERO, 0.0]
-	var speed := PlayerCombat.BACKSTEP_DISTANCE / PlayerCombat.BACKSTEP_TIME * 1.3333 * (1.0 - x * x * x)
+	var speed := PlayerDodge.BACKSTEP_DISTANCE / PlayerDodge.BACKSTEP_TIME * 1.3333 * (1.0 - x * x * x)
 	return [_dodge_dir, speed]
 
 

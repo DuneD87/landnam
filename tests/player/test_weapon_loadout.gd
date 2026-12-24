@@ -66,7 +66,7 @@ func _run() -> void:
 	var sword_node: Node3D = player.combat.weapon_node()
 	check(primary.has_item() and player.equipment.held_item() == sword, "el arma tiene su hueco propio y se empuña")
 	player.equipment.toggle_offhand(shield)
-	check(player.combat.pose.shield_on and player.combat._guard_item() == shield, "con espada el escudo va al brazo y bloquea")
+	check(player.combat.pose.shield_on and player.combat.guarding.item() == shield, "con espada el escudo va al brazo y bloquea")
 	player.hotbar.select_slot(1)
 	check(primary.equipped_item.data == sword and tool.equipped_item.data == pick \
 		and player.equipment.held_item() == pick, "usar el pico conserva equipada la espada")
@@ -80,21 +80,21 @@ func _run() -> void:
 	check(_count(sword) == 1 and _count(pick) == 1, "sacar y guardar repetidamente conserva las unidades")
 	player.loadout.toggle_weapon()
 	check(not player.right_hand_equipped and sword_node.visible and not player.combat.pose.shield_on \
-		and player.combat._shield_node.visible and player.combat._guard_item() == null,
+		and player.combat.offhand.shield.visible and player.combat.guarding.item() == null,
 		"guardados, espada y escudo se ven pero no atacan ni bloquean")
 	player.hotbar.select_slot(2)
-	check(player.combat._shield_node.get_parent() == player.combat._shield_carry \
-		and not player.combat.pose.shield_on and player.combat._guard_item() == greatsword,
+	check(player.combat.offhand.shield.get_parent() == player.combat.offhand.shield_carry \
+		and not player.combat.pose.shield_on and player.combat.guarding.item() == greatsword,
 		"el espadón deja el escudo a la espalda y usa su propia guardia")
 	player.loadout.toggle_weapon()
 	check(player.loadout.primary_carry.bone_name == HumanRig.SPINE2, "el espadón guardado sigue el torso")
 	_check_back_carry()
 	await _check_hip_clearance()
 	player.hotbar.select_slot(3)
-	check(not player.combat.pose.shield_on and player.combat._guard_item() == null, "con arco el escudo transportado no bloquea")
+	check(not player.combat.pose.shield_on and player.combat.guarding.item() == null, "con arco el escudo transportado no bloquea")
 	player.loadout.toggle_weapon()
 	check(player.loadout.primary_carry.get_child_count() == 1 \
-		and player.combat._quiver == null, "guardar el arco retira la flecha activa y deja su modelo en la espalda")
+		and player.combat.held.quiver == null, "guardar el arco retira la flecha activa y deja su modelo en la espalda")
 	player.hotbar.select_slot(4)
 	check(player.building_system.build_mode and primary.equipped_item.data == bow, "el martillo permite construir manteniendo el arco equipado")
 	player.character_window.refresh()
@@ -110,7 +110,7 @@ func _run() -> void:
 	saved = player.get_save_data()
 	player.restore_save_data(saved)
 	check(not player.right_hand_equipped and player.loadout.primary_carry.get_child_count() == 1 \
-		and player.combat._guard_item() == null, "cargar con las armas guardadas conserva ese estado")
+		and player.combat.guarding.item() == null, "cargar con las armas guardadas conserva ese estado")
 	# La mochila llena no afecta a sacar/guardar ni a volver a una herramienta ya equipada.
 	player.inventory.clear()
 	var stone := ItemCatalog.get_item(&"stone_01")
@@ -204,7 +204,7 @@ func _check_back_carry() -> void:
 			"%s: la punta cruza hacia abajo desde el hombro al lado opuesto" % id)
 		anchor.queue_free()
 	var before := player.loadout.primary_carry.mount
-	var shield_before := player.combat._shield_carry.mount
+	var shield_before := player.combat.offhand.shield_carry.mount
 	var back_slot := player.character_window.get_slot(ItemData.ArmorSlot.BACK)
 	for id in [&"hide_backpack", &"skin_backpack", &"bearpaw_backpack"]:
 		var pack := ItemCatalog.get_item(id)
@@ -213,8 +213,8 @@ func _check_back_carry() -> void:
 		player.character_window.equip_item(back_slot, InventoryItem.new(pack))
 		check(player.loadout.primary_carry.mount.is_equal_approx(before),
 			"%s: poner la mochila mantiene el arma contra el cuerpo" % id)
-		check(player.combat._shield_carry.mount.is_equal_approx(shield_before) \
-			and player.combat._shield_node.get_parent() == player.combat._shield_carry \
+		check(player.combat.offhand.shield_carry.mount.is_equal_approx(shield_before) \
+			and player.combat.offhand.shield.get_parent() == player.combat.offhand.shield_carry \
 			and not player.combat.pose.shield_on,
 			"%s: el escudo sigue contra el cuerpo y transportado al poner la mochila" % id)
 		player.character_window.refresh()
@@ -226,7 +226,7 @@ func _check_back_carry() -> void:
 		player.inventory.insert(removed)
 		check(player.loadout.primary_carry.mount.is_equal_approx(before),
 			"%s: quitar la mochila conserva la posición y el ángulo del arma" % id)
-		check(player.combat._shield_carry.mount.is_equal_approx(shield_before),
+		check(player.combat.offhand.shield_carry.mount.is_equal_approx(shield_before),
 			"%s: quitar la mochila conserva la posición y el ángulo del escudo" % id)
 		check(doll.mount.is_equal_approx(doll_with_pack) \
 			and doll_shield.mount.is_equal_approx(doll_shield_with_pack),

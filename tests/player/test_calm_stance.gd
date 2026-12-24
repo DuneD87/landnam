@@ -101,11 +101,11 @@ func _weight(player: PlayerController, node: String) -> float:
 
 
 func _hold(player: PlayerController, id: StringName) -> void:
-	player.combat.detach_weapon()
+	player.combat.held.detach()
 	var data := ItemCatalog.get_item(id)
 	player.equiped_weapon = data
 	player.right_hand_equipped = true
-	player.combat.attach_weapon(load(data.scene_path).instantiate(), data)
+	player.combat.held.attach(load(data.scene_path).instantiate(), data)
 
 
 func _check_layers(player: PlayerController) -> void:

@@ -129,7 +129,7 @@ personaje de Character Creator que las de combate) a la librería `combat`:
   siguiendo la cadera, así que la cámara sube con el personaje.
 
 Van en un canal encima de todo el árbol (`ClimbController.build`, llamado desde
-`PlayerCombat._setup_action_channels`).
+`ActionChannels._build`).
 
 Trepando, la física es la normal: sin gravedad y en modo flotante, `move_and_slide` sube o baja la
 cápsula por la pared mientras la aprieta contra ella, y lo que toca dice dónde está la pared (y si

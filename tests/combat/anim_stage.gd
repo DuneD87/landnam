@@ -826,7 +826,7 @@ func _add_slingshot() -> void:
 
 
 ## Tirachinas: lo alza, tensa, sostiene, suelta a los 1,9 s y lo baja. Lo coloca como
-## PlayerCombat._place_ranged_visuals.
+## HeldWeapon.place.
 func _drive_sling(t: float) -> void:
 	pose.aim_style = &"sling"
 	pose.aim_arms_ik = true

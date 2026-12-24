@@ -17,7 +17,7 @@ cambiar desde el inspector sin tocar código.
 | Despellejar | 10 (un ave, 4) | `SurvivalActions._on_butchered` |
 | Pescar | 12 | `PlayerFishing._land_catch` |
 | Construir | 1 por material gastado | `BuildingSystem` al cobrar un bloque; `SiteBuilder` por pieza puesta de un plano |
-| Parar un golpe | 3 | `PlayerCombat._on_guard_parried` |
+| Parar un golpe | 3 | `PlayerGuard.on_parried` |
 | Arar | 1 por celda | `PlayerFarming.till_ahead` |
 | Cosechar | 3 por celda | `PlayerFarming.use_ahead` |
 

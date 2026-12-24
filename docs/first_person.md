@@ -62,7 +62,7 @@ animación.
 
 La voltereta da una vuelta entera y, rodando hacia atrás o de lado, el cuerpo se gira de golpe hacia
 donde rueda: con la cámara en la cabeza se vería la espalda y el cuerpo dando vueltas alrededor.
-Mientras rueda (`PlayerCombat.roll_progress`, interpolado entre ticks como el cuerpo que se dibuja),
+Mientras rueda (`PlayerDodge.roll_progress`, interpolado entre ticks como el cuerpo que se dibuja),
 `CameraController._follow_roll`:
 
 - Separa la cámara de la cabeza: va por el eje del cuerpo, baja hasta `fp_roll_dip` (0,6 m del suelo) a
@@ -73,7 +73,7 @@ Mientras rueda (`PlayerCombat.roll_progress`, interpolado entre ticks como el cu
 - Quita de la vista el cuerpo, la ropa y lo que lleva en las manos (`FirstPersonBody.hide_body`):
   lo que da sombra pasa a solo sombra y lo que no, se esconde. La sombra sigue entera.
 
-Acabada la voltereta, el cuerpo se pone de cara a la vista (`PlayerCombat._set_state`) antes de volver
+Acabada la voltereta, el cuerpo se pone de cara a la vista (`PlayerCombat.set_state`) antes de volver
 a enseñarse. El paso atrás (quieto) sigue con la cámara en la cabeza: no gira el cuerpo.
 
 ## Golpes
@@ -88,7 +88,7 @@ pantalla. Dos correcciones, solo en primera persona:
   aparta más de `FP_REACH_VIEW` del centro de la vista (30° a los lados, 20° hacia abajo), el brazo
   entero gira sobre el hombro lo justo para meterla, sin doblar el codo, y la mano gira al revés: la
   hoja conserva su giro y su recorrido. Con un arma a dos manos la izquierda la sigue. Entra y sale en
-  `PlayerCombat.FP_REACH_BLEND` (0,12 s). La hoja que hiere es la que se ve, así que los golpes van
+  `PoseFeed.FP_REACH_BLEND` (0,12 s). La hoja que hiere es la que se ve, así que los golpes van
   hacia donde se mira: mirando abajo, a un lobo, también bajan (con `LookAtIK`).
 - **La cámara por delante de los hombros** (`CombatPose.shoulder_clearance`, en `CameraController`):
   se adelanta en horizontal lo justo para quedar `FP_SHOULDER_CLEAR` (5 cm) por delante del cuello y

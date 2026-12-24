@@ -447,7 +447,7 @@ func _place_on_head() -> void:
 ## enseña el cuerpo a la cámara. Devuelve false si ni rueda ni vuelve aún a la cabeza.
 func _follow_roll(player: PlayerController) -> bool:
 	var delta := get_process_delta_time()
-	var x := player.combat.roll_progress() if player.combat != null else -1.0
+	var x := player.combat.dodge.roll_progress() if player.combat != null else -1.0
 	var tilt := Vector2.ZERO
 	if x >= 0.0:
 		if _roll_weight < 1.0 or x < _roll_x:
@@ -466,7 +466,7 @@ func _follow_roll(player: PlayerController) -> bool:
 		view -= up * view.dot(up)
 		if view.length_squared() > 1e-6:
 			view = view.normalized()
-			var dir := player.combat.roll_direction()
+			var dir := player.combat.dodge.dir
 			var ahead := dir.dot(view)
 			tilt = Vector2(-FP_ROLL_PITCH * (ahead if ahead > 0.0 else 0.6 * ahead),
 					FP_ROLL_BANK * dir.dot(view.cross(up).normalized())) * sin(PI * x)

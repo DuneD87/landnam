@@ -43,7 +43,7 @@ func _init(player: PlayerController) -> void:
 ## Lo de la mano derecha sigue con su estado, y al golpear con ella la antorcha sigue en alto; en
 ## una tarea con las manos (despellejar), apuntando o lanzando, el brazo va con la animación.
 func hold_left() -> void:
-	var held := _player.combat.holds_offhand_torch() and not _player.combat.upper_busy() \
+	var held := _player.combat.offhand.holds_torch() and not _player.combat.channels.upper_busy() \
 		and _player.current_animation not in LEFT_LOOSE
 	var running: bool = _player.current_animation in LEFT_RUNNING and not _player.locomotion.crouching
 	_player.animation_controller.overlay["bLeftTorch"] = 1.0 if held else 0.0

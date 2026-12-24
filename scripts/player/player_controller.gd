@@ -554,7 +554,7 @@ func _can_toggle_weapon() -> bool:
 		and not climb.is_active() and not hammer.radial.is_open() \
 		and not ship_spawn_menu.visible and not grid_manipulator_menu.visible \
 		and not build_menu.visible and not world_map_ui.visible \
-		and not combat.upper_busy() and combat.state == PlayerCombat.State.IDLE \
+		and not combat.channels.upper_busy() and combat.state == PlayerCombat.State.IDLE \
 		and not (platform.is_aboard() and platform.body.movement_type == DynamicGridBody.MovementType.BOAT)
 
 
@@ -773,7 +773,7 @@ func _act(event: InputEvent) -> void:
 
 	# Golpes (también talar y picar), esquivas, apuntar y fijar objetivo. Lo que el combate no
 	# consume (el cañón, las herramientas que no golpean) sigue abajo.
-	if combat.handle_input(event):
+	if combat.input.handle(event):
 		return
 	# Lo que se come, se bebe o se planta desde la barra.
 	if event.is_action_pressed("attack_1") and can_perform_action() and not building_system.build_mode \

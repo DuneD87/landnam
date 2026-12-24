@@ -393,7 +393,7 @@ func handle_attack(camera: Camera3D, origin: Vector3) -> Node3D:
 		timer.start(MELEE_COOLDOWN)
 		return target_node
 
-	# El terreno solo lo excava el pico, con su golpe (PlayerCombat._harvest).
+	# El terreno solo lo excava el pico, con su golpe (PlayerHarvest.strike).
 	is_attacking = true
 	timer.start(MELEE_COOLDOWN)
 

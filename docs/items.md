@@ -127,7 +127,7 @@ Despellejar lleva un rato (`Butchering`): 20 s por metro de radio del cuerpo,
 entre 6 y 22 (un lobo, unos 7 s; un ciervo, 11; un mamut, 22; los pequeños, desde 3: ver
 [Animales pequeños](#animales-pequeños)). El jugador se agacha de cara
 al cadáver y corta por el lado que le da. Trabaja con el clip `butcher` en bucle
-en el canal de tronco y brazos (`PlayerCombat.play_task`), sobre las piernas
+en el canal de tronco y brazos (`ActionChannels.play_task`), sobre las piernas
 agachadas. De momento es provisional: un tajo de espada en guardia baja
 (Mixamo, *Sword And Shield Slash*, en `models/player/mixamo/tools/`), a ×0,9.
 

@@ -87,16 +87,16 @@ func _run() -> void:
 	player.velocity = Vector3.DOWN
 	player.move_and_slide()
 	check(player.is_on_floor(), "el jugador real está sobre suelo seco")
-	player.combat.restore_respawn_data({})
+	player.combat.respawn.restore_data({})
 	var initial := player.global_transform
 
 	bed = load("res://scenes/world/bedroll.tscn").instantiate()
 	bed.position.x = 1.5
 	world.add_child(bed)
 	player.resting.open(bed)
-	check(player.combat.respawn_bed_id == "", "abrir el panel no fija un lecho sin usarlo")
+	check(player.combat.respawn.bed_id == "", "abrir el panel no fija un lecho sin usarlo")
 	check(player.resting.start_sleep(), "se puede dormir en el primer lecho")
-	check(player.combat.respawn_bed_id == bed.entity_id, "dormir fija el lecho antes de completar la noche")
+	check(player.combat.respawn.bed_id == bed.entity_id, "dormir fija el lecho antes de completar la noche")
 	player.resting.close(false)
 	var second: Bedroll = load("res://scenes/world/bedroll.tscn").instantiate()
 	second.position.x = -1.5
@@ -104,9 +104,9 @@ func _run() -> void:
 	player.resting.open(second)
 	check(player.resting.start_sleep(), "se puede usar otro lecho")
 	player.resting.close(false)
-	check(player.combat.respawn_bed_id == second.entity_id, "prevalece el último lecho usado")
+	check(player.combat.respawn.bed_id == second.entity_id, "prevalece el último lecho usado")
 	second.queue_free()
-	check(player.combat._respawn_transform().is_equal_approx(initial),
+	check(player.combat.respawn.destination().is_equal_approx(initial),
 		"retirar el último lecho vuelve al inicio aunque quede otro lecho")
 	await get_tree().process_frame
 	player.resting.open(bed)
@@ -149,9 +149,9 @@ func _run() -> void:
 		and player.inventory.max_slots == slots.inventory_capacity.base_slots \
 		and slots.get_equipped_item(ItemData.ArmorSlot.BACK) == null,
 		"el personaje queda vacío y vuelve a la capacidad sin mochila")
-	player.combat._on_died()
+	player.combat.death.on_died()
 	check(_bags().size() == 1, "notificar otra vez la misma muerte no duplica el botín")
-	await player.combat._respawn()
+	await player.combat.respawn.run()
 	check(player.global_transform.is_equal_approx(bed.respawn_transform()) \
 		and not player.health_component.is_dead and player.input_enabled,
 		"el respawn real devuelve al lecho con vida y controles")
@@ -185,7 +185,7 @@ func _run() -> void:
 		and latest.inventory.get_item_count(axe) == 0 and latest.inventory.get_item_count(torch) == 0 \
 		and latest.inventory.get_item_count(armor) == 0,
 		"la nueva tumba conserva solo lo recuperado y pierde definitivamente el resto del equipo")
-	await player.combat._respawn()
+	await player.combat.respawn.run()
 	var bag_ids: Array[String] = []
 	var saved_items := {}
 	for node: DeathLoot in _bags():
@@ -201,7 +201,7 @@ func _run() -> void:
 	check(GameManager.load_game(slot_name), "se restaura la partida con otro origen flotante")
 	await get_tree().create_timer(0.4).timeout
 	bed = Bedroll.find_by_id(get_tree(), bed_id)
-	check(bed != null and player.combat.respawn_bed_id == bed_id \
+	check(bed != null and player.combat.respawn.bed_id == bed_id \
 		and origin.to_canonical(bed.global_position).is_equal_approx(canonical_bed),
 		"el lecho recreado conserva su identidad y posición canónica")
 	check(_bags().size() == 1, "cargar recupera solo la última tumba y no resucita la anterior")
@@ -211,10 +211,10 @@ func _run() -> void:
 	for node: DeathLoot in _bags():
 		check(node.entity_id in bag_ids and node.inventory.get_save_data() == saved_items[node.entity_id],
 			"el contenido se restaura sin pérdida ni duplicación")
-	check(player.combat._respawn_transform().is_equal_approx(bed.respawn_transform()),
+	check(player.combat.respawn.destination().is_equal_approx(bed.respawn_transform()),
 		"el respawn reconoce el lecho recreado después de un rebase")
 	bed.queue_free()
-	check(origin.to_canonical(player.combat._respawn_transform().origin).is_equal_approx(initial.origin),
+	check(origin.to_canonical(player.combat.respawn.destination().origin).is_equal_approx(initial.origin),
 		"el punto inicial también sobrevive al guardado y al cambio de origen")
 
 	# Recuperar toda una bolsa, con capacidad suficiente, la retira de forma diferida.
@@ -232,7 +232,7 @@ func _run() -> void:
 		"recuperar tras cargar conserva lo salvado sin devolver los objetos perdidos por el castigo")
 	# Sin recuperar nada: una muerte con inventario vacío también debe perder la tumba guardada.
 	player.health_component.take_damage(10000.0)
-	await player.combat._respawn()
+	await player.combat.respawn.run()
 	check(_bags().size() == 1 and await GameManager.save_game(slot_name),
 		"se guarda una tumba pendiente mientras el jugador vuelve a por ella sin objetos")
 	check(GameManager.load_game(slot_name), "se carga la tumba pendiente antes de aplicar el castigo")
@@ -252,14 +252,14 @@ func _run() -> void:
 	var loaded_position := player.global_position
 	check(await GameManager.save_game(slot_name), "se guarda equipo y posición antes de probar una carga durante el respawn")
 	player.health_component.take_damage(10000.0)
-	player.combat._respawn()
+	player.combat.respawn.run()
 	await get_tree().create_timer(0.2).timeout
 	check(GameManager.load_game(slot_name), "se carga una partida durante el fundido a negro")
 	await get_tree().create_timer(2.6).timeout
 	check(player.global_position.is_equal_approx(loaded_position),
 		"cargar tras un rebase conserva la posición y cancela el teletransporte del respawn anterior")
 	check(player.combat.weapon() == axe \
-		and player.combat.weapon_node() != null and not player.combat._respawning,
+		and player.combat.weapon_node() != null and not player.combat.respawn.running,
 		"el respawn cancelado conserva el arma recién restaurada")
 	check(not player.combat.hud._fade.visible, "cargar durante el respawn no deja la pantalla negra")
 	GameManager.delete_save(slot_name)

@@ -68,7 +68,7 @@ static func build(tree: AnimationNodeBlendTree, skeleton: Skeleton3D, animator: 
 func update(combat: PlayerCombat, delta: float) -> void:
 	var player := combat.player
 	var tree := player.animation_controller.animation_tree
-	if not combat._anims_ready:
+	if not combat.channels.ready:
 		return
 	var data := combat.weapon()
 	var chosen: StringName = &""
@@ -78,7 +78,7 @@ func update(combat: PlayerCombat, delta: float) -> void:
 		elif data.weapon_type in [ItemData.WeaponType.SWORD, ItemData.WeaponType.AXE, ItemData.WeaponType.MACE]:
 			if data.two_handed:
 				chosen = &"greatsword"
-			elif combat._shield_data != null and combat._guard_item() == combat._shield_data:
+			elif combat.offhand.shield_data != null and combat.guarding.item() == combat.offhand.shield_data:
 				chosen = &"shield"
 	var movement := player.movement
 	if movement.is_swimming or movement.is_jumping or movement.is_falling or player.locomotion.crouching \

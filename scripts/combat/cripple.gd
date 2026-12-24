@@ -140,14 +140,14 @@ func update(delta: float, input_dir: Vector3) -> void:
 	_weight = move_toward(_weight, 1.0 if active() else 0.0, delta * BLEND_SPEED)
 	_crawl = move_toward(_crawl, 1.0 if mode == Mode.CRAWL else 0.0, delta * BLEND_SPEED)
 	_update_clips()
-	var fwd := combat._body_forward()
-	var flat_v := combat._flat(player.velocity) * combat._flat(player.velocity).dot(player.velocity)
+	var fwd := combat.body_forward()
+	var flat_v := combat.flat(player.velocity) * combat.flat(player.velocity).dot(player.velocity)
 	var forward_speed := player.velocity.dot(fwd)
 	var limp_rate := UNAIDED_LIMP_RATE if mode == Mode.LIMP else LIMP_RATE
 	var limp_speed := LIMP_CLIP_SPEED * limp_rate
 	_move = move_toward(_move, clampf(forward_speed / limp_speed, -1.0, 1.0), delta * 4.0)
-	var tree := combat._tree
-	if tree != null and combat._anims_ready:
+	var tree := combat.channels.tree
+	if tree != null and combat.channels.ready:
 		tree.set("parameters/cripple/blend_amount", smoothstep(0.0, 1.0, _weight))
 		tree.set("parameters/cr_mode/blend_amount", smoothstep(0.0, 1.0, _crawl))
 		tree.set("parameters/cr_limp/blend_amount", _move)
@@ -165,8 +165,8 @@ func update(delta: float, input_dir: Vector3) -> void:
 		var base := movement.walk_speed if movement.walking else movement.speed
 		movement.speed_scale = target / maxf(base, 0.01)
 	# Arrastrándose los pies no se clavan al suelo y la cámara va a ras de él.
-	if combat._foot_ik != null and _crawl > 0.0:
-		combat._foot_ik.influence = minf(combat._foot_ik.influence, 1.0 - _crawl)
+	if combat.body.foot_ik != null and _crawl > 0.0:
+		combat.body.foot_ik.influence = minf(combat.body.foot_ik.influence, 1.0 - _crawl)
 	var cam = player.camera_controller
 	if cam != null:
 		if _camera_height < 0.0:
@@ -177,11 +177,11 @@ func update(delta: float, input_dir: Vector3) -> void:
 
 ## Cojera de la pierna izquierda tal cual, o su espejo para la derecha.
 func _update_clips() -> void:
-	if side == _clip_side or not combat._anims_ready:
+	if side == _clip_side or not combat.channels.ready:
 		return
 	_clip_side = side
 	var suffix := "" if side == "Left" else "_mirror"
-	var tree_root := combat._tree.tree_root as AnimationNodeBlendTree
+	var tree_root := combat.channels.tree.tree_root as AnimationNodeBlendTree
 	for entry in [["idle", "injured_idle"], ["walk", "injured_walk"], ["back", "injured_walk_back"]]:
 		(tree_root.get_node(StringName("cr_%s_anim" % entry[0])) as AnimationNodeAnimation).animation = \
 			StringName("combat/%s%s" % [entry[1], suffix])
@@ -205,7 +205,7 @@ func _update_crutch(delta: float, velocity: Vector3) -> void:
 		return
 	var model: Node3D = combat.player.player_model
 	var up := -combat.player.gravity_direction.normalized()
-	var fwd := combat._body_forward()
+	var fwd := combat.body_forward()
 	var out := up.cross(fwd).normalized() * (1.0 if crutch_side == "Left" else -1.0)
 	var base := model.global_position
 	var rest := base + out * CRUTCH_OUT + fwd * CRUTCH_AHEAD
@@ -251,8 +251,8 @@ func _start_swing(target: Vector3, duration: float, base: Vector3, up: Vector3) 
 ## Si el pie de la pierna mala acaba de despegar en la cojera que suena: (lo que irá por el aire,
 ## lo que dura un ciclo), en segundos. Si no, cero.
 func _gait_step() -> Vector2:
-	var tree := combat._tree
-	if tree == null or not combat._anims_ready or absf(_move) < 0.3:
+	var tree := combat.channels.tree
+	if tree == null or not combat.channels.ready or absf(_move) < 0.3:
 		_gait_phase = -1.0
 		return Vector2.ZERO
 	var back := _move < 0.0

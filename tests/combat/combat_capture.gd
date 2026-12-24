@@ -87,7 +87,7 @@ func _run() -> void:
 			continue
 		_run_name = run
 		_frame = 0
-		while _pc.combat.is_dead() or _pc.combat._respawning:
+		while _pc.combat.is_dead() or _pc.combat.respawn.running:
 			await get_tree().create_timer(0.25).timeout
 		_pc.health_component.revive()
 		_pc.combat.stamina.refill()
@@ -226,8 +226,8 @@ func _tick() -> void:
 		var lt := _pc.combat.lock_target
 		if lt != null and is_instance_valid(lt) and _frame % 10 == 0:
 			var cam := _pc.camera
-			print("LOCK %s lock_pt=%s screen=%s bear=%s bear_screen=%s cam=%s current=%s" % [lt.name, _pc.combat._lock_point(lt),
-				cam.unproject_position(_pc.combat._lock_point(lt)), _bear.global_position if is_instance_valid(_bear) else Vector3.ZERO,
+			print("LOCK %s lock_pt=%s screen=%s bear=%s bear_screen=%s cam=%s current=%s" % [lt.name, _pc.combat.targeting.point_for(lt),
+				cam.unproject_position(_pc.combat.targeting.point_for(lt)), _bear.global_position if is_instance_valid(_bear) else Vector3.ZERO,
 				cam.unproject_position(_bear.global_position) if is_instance_valid(_bear) else Vector2.ZERO, cam.global_position, cam.current])
 		var path := "%s/%s_%s_%03d.png" % [OUT, _tag, _run_name, _frame]
 		get_viewport().get_texture().get_image().save_png(path)
@@ -386,7 +386,7 @@ func _atomic() -> void:
 	var on_state := func(st: PlayerCombat.State) -> void:
 		var extra := ""
 		if st == PlayerCombat.State.ATTACK:
-			extra = " %s#%d (%s, hasta %.2f s)" % [combat._move_kind, combat._combo, combat._move.anim, float(combat._move.commit)]
+			extra = " %s#%d (%s, hasta %.2f s)" % [combat.strikes.move_kind, combat.strikes.combo, combat.strikes.move.anim, float(combat.strikes.move.commit)]
 		_note("  estado %s%s" % [PlayerCombat.State.keys()[st], extra])
 	combat.state_changed.connect(on_state)
 	for w in weapons:
@@ -411,7 +411,7 @@ func _atomic() -> void:
 		_press(&"attack_2", true)
 		await _run_for(1.3, Callable())
 		_press(&"attack_2", false)
-		_note("  carga %.2f" % combat._charge)
+		_note("  carga %.2f" % combat.strikes.charge)
 		await _run_for(1.8, Callable())
 		combat.stamina.refill()
 		_note("%s — golpe a la carrera" % w)
@@ -452,7 +452,7 @@ func _bow() -> void:
 		for i in 30:
 			await _tick()
 		_press(&"attack_2", false)
-		_note("flecha %d: oso %.0f → %.0f, flechas quedan %d" % [shot, before, _bear.health_component.health, _pc.combat.ammo_count()])
+		_note("flecha %d: oso %.0f → %.0f, flechas quedan %d" % [shot, before, _bear.health_component.health, _pc.combat.ranged.ammo_count()])
 		if _bear.is_dead:
 			break
 		for i in 10:
@@ -506,7 +506,7 @@ func _death() -> void:
 	var died_at := _pc.global_position
 	elapsed = 0.0
 	var next_log := 0.0
-	while (_pc.combat.is_dead() or _pc.combat._respawning) and elapsed < 30.0:
+	while (_pc.combat.is_dead() or _pc.combat.respawn.running) and elapsed < 30.0:
 		await _tick()
 		elapsed += 1.0 / 60.0
 		var rag := _pc.combat.ragdoll
@@ -541,15 +541,15 @@ func _bow_still() -> void:
 			"lhand": base.affine_inverse() * p.bone_world("mixamorig_LeftHand"),
 			"rhand": base.affine_inverse() * p.bone_world("mixamorig_RightHand"),
 			"hips": base.affine_inverse() * p.bone_world("mixamorig_Hips"),
-			"pos": _pc.global_position, "yaw": combat._stance_yaw,
-			"aim": combat._aim_dir, "state": combat.state, "draw": combat._draw, "phase": combat._bow_phase})
+			"pos": _pc.global_position, "yaw": combat.body.stance_yaw,
+			"aim": combat.ranged.aim_dir, "state": combat.state, "draw": combat.ranged.draw, "phase": combat.bow.phase})
 	FRAME_EVERY_OVERRIDE = 1.0 / 30.0
 	_press(&"attack_2", true)
 	await _run_for(1.5, Callable())
 	var up := -_pc.gravity_direction.normalized()
 	var hv := _pc.velocity - up * _pc.velocity.dot(up)
 	_note("postura: en suelo=%s pendiente=%.1f° vel horizontal=%.2f m/s giro=%.1f" % [_pc.is_on_floor(),
-		rad_to_deg(_pc.get_floor_normal().angle_to(up)), hv.length(), combat._stance_yaw])
+		rad_to_deg(_pc.get_floor_normal().angle_to(up)), hv.length(), combat.body.stance_yaw])
 	_press(&"attack_1", true)
 	await _run_for(3.0, Callable())
 	_press(&"attack_1", false)
@@ -586,7 +586,7 @@ func _bow_still() -> void:
 			print("  f t=%.3f cabeza %s  mano_izq %s  mano_der %s  cadera %s" % [a.t - t0, (a.head as Vector3).snapped(Vector3.ONE * 0.001), (a.lhand as Vector3).snapped(Vector3.ONE * 0.001), (a.rhand as Vector3).snapped(Vector3.ONE * 0.001), (a.hips as Vector3).snapped(Vector3.ONE * 0.001)])
 		if da > 2.0 or dp > 5.0:
 			var cam := _pc.camera
-			print("  salto t=%.3f dir %.1f° cuerpo %.1f mm fase %s aim=%s punto=%s" % [a.t - t0, da, dp, a.phase, a.aim, combat._aim_point])
+			print("  salto t=%.3f dir %.1f° cuerpo %.1f mm fase %s aim=%s punto=%s" % [a.t - t0, da, dp, a.phase, a.aim, combat.ranged.aim_point])
 	var moved := 0.0
 	var aim_jit := 0.0
 	for i in range(1, samples.size()):
@@ -604,7 +604,7 @@ func _bow_terrain() -> void:
 	_pc.inventory.add_item(ItemCatalog.get_item(&"arrow"), 200)
 	await _run_for(0.5, Callable())
 	var combat := _pc.combat
-	var foot_ik: Node = combat._foot_ik
+	var foot_ik: Node = combat.body.foot_ik
 	var cam: Node = _pc.get_node("CameraController")
 	var original: Callable = combat.pose.after_pose
 	var worst := {"d": INF, "bad": 0, "total": 0, "last_print": -10.0, "jumps": 0, "prev": null}
@@ -624,7 +624,7 @@ func _bow_terrain() -> void:
 		if worst.prev != null and ticks <= 1 and (worst.prev as Vector3).distance_to(rh_local) > 0.09:
 			worst.jumps += 1
 			print("SALTO mano der %.2f m t=%.2f fase=%s clip=%s %.2f" % [(worst.prev as Vector3).distance_to(rh_local), _clock,
-				combat._bow_phase, p.bow_rig.clip, p.bow_rig.time])
+				combat.bow.phase, p.bow_rig.clip, p.bow_rig.time])
 		worst.prev = rh_local
 		var hips := p.bone_world("mixamorig_Hips")
 		var neck := p.bone_world("mixamorig_Neck")
@@ -637,11 +637,11 @@ func _bow_terrain() -> void:
 		var d := minf(elbow, hand)
 		var up := -_pc.gravity_direction.normalized()
 		var info := "t=%.2f fase=%s clip=%s %.2f tensión=%.2f codo-tronco %.2f mano-tronco %.2f | pies: influencia %.2f pelvis %.3f pies %s | pendiente %.1f° giro %.1f° tiro %.0f°" % [
-			_clock, combat._bow_phase, p.bow_rig.clip, p.bow_rig.time, combat._draw, elbow, hand,
+			_clock, combat.bow.phase, p.bow_rig.clip, p.bow_rig.time, combat.ranged.draw, elbow, hand,
 			foot_ik.influence if foot_ik else -1.0, foot_ik._pelvis_offset if foot_ik else 0.0,
 			foot_ik._foot_offset if foot_ik else PackedFloat32Array(),
-			rad_to_deg(_pc.get_floor_normal().angle_to(up)), combat._stance_yaw,
-			rad_to_deg(asin(clampf(combat._aim_dir.dot(up), -1.0, 1.0)))]
+			rad_to_deg(_pc.get_floor_normal().angle_to(up)), combat.body.stance_yaw,
+			rad_to_deg(asin(clampf(combat.ranged.aim_dir.dot(up), -1.0, 1.0)))]
 		if d < worst.d:
 			worst.d = d
 			worst.info = info
@@ -671,7 +671,7 @@ func _bow_terrain() -> void:
 		_press(m, false)
 	combat.pose.after_pose = original
 	_note("arco en terreno: %d disparos (%d flechas quedan), %d de %d fotogramas con el brazo dentro del tronco, %d tirones; peor %.2f m: %s" % [
-		shot, combat.ammo_count(), worst.bad, worst.total, worst.jumps, worst.d, worst.get("info", "")])
+		shot, combat.ranged.ammo_count(), worst.bad, worst.total, worst.jumps, worst.d, worst.get("info", "")])
 
 
 ## Pierna rota y la rama de muleta, con cada pierna: anda 4 s, se para, anda hacia atrás 2 s.

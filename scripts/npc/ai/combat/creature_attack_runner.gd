@@ -207,7 +207,7 @@ func _update_cue() -> void:
 		var slow := maxf(0.0, attack.first_hit() - WINDUP_LEAD - time)
 		var left := maxf(_tell, 0.0) + slow / maxf(attack.windup_speed, 0.01) \
 			+ (hit.from - time - slow) / maxf(attack.speed, 0.01)
-		var guard := player.combat._guard_item() if player.combat != null else null
+		var guard := player.combat.guarding.item() if player.combat != null else null
 		var dodge := not hit.parryable or guard == null or guard.parry_window <= 0.0
 		var lead := 0.46 if dodge else 0.30
 		if left > lead:

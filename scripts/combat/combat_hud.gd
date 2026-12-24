@@ -327,7 +327,7 @@ func _update_ammo() -> void:
 	if data == null or not data.is_ranged() or not aiming:
 		_ammo_label.visible = false
 		return
-	var count := combat.ammo_count()
+	var count := combat.ranged.ammo_count()
 	var kind := "ARROWS" if data.weapon_type == ItemData.WeaponType.BOW else \
 		("STONES" if data.weapon_type == ItemData.WeaponType.SLINGSHOT else "SPEARS")
 	_ammo_label.text = "%s  %d" % [tr("HUD_AMMO_" + kind), count] if count > 0 else tr("HUD_NO_" + kind)
@@ -512,7 +512,7 @@ func _draw_enemy_bars() -> void:
 			continue
 		# La cápsula del ogro es vertical y la del lobo horizontal. Su centro ya está
 		# situado a media altura, incluso al cambiar de variante.
-		var center := combat._lock_point(body)
+		var center := combat.targeting.point_for(body)
 		var height := maxf((center - body.global_position).dot(up), 0.6)
 		var head := center + up * (height + 0.27)
 		if cam.is_position_behind(head):
@@ -531,13 +531,13 @@ func _draw_enemy_bars() -> void:
 		if body.health_component.is_dead:
 			continue
 		var enemy := body.ai_controller.combat_state()
-		var opening := combat.counter_fraction(body)
-		var color := EVADE if opening > 0.0 and combat._dodge_counter else OPENING
+		var opening := combat.counter.fraction(body)
+		var color := EVADE if opening > 0.0 and combat.counter.after_dodge else OPENING
 		if enemy != null:
 			_draw_posture(screen + Vector2.DOWN * 15.0 * _scale, width, enemy.posture_ratio())
 			opening = maxf(opening, enemy.opening_fraction())
 		var mark := screen - Vector2.DOWN * 26.0 * _scale
-		if combat.can_finish(body, combat.weapon()):
+		if combat.finisher.can_finish(body, combat.weapon()):
 			_draw_finisher(mark, opening)
 		elif opening > 0.0:
 			_draw_opening(mark, opening, color)
@@ -586,7 +586,7 @@ func _draw_lock() -> void:
 	if target == null or not is_instance_valid(target):
 		return
 	var cam := combat.player.camera
-	var point := combat._lock_point(target)
+	var point := combat.targeting.point_for(target)
 	if cam.is_position_behind(point):
 		return
 	var screen := cam.unproject_position(point)
@@ -613,7 +613,7 @@ func _draw_crosshair() -> void:
 	if combat.lock_target != null:
 		return
 	var center := get_viewport().get_visible_rect().size * 0.5
-	var draw := combat._draw
+	var draw := combat.ranged.draw
 	var gap := lerpf(26.0, 6.0, draw) * _scale
 	var len := 9.0 * _scale
 	# Hueso; a tensión completa, bronce. El centro es un rombo y la tensión un arco de bronce.

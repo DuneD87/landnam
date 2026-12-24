@@ -92,7 +92,7 @@ func _on_finished() -> void:
 	_advance(1.0)
 	_player.world_map_ui.restore_markers([])
 	# Una partida nueva tiene su propio punto inicial, aunque hubiera otra cargada antes.
-	_player.combat.restore_respawn_data({})
+	_player.combat.respawn.restore_data({})
 	if _player.start_first_person:
 		_player.camera_controller.camera_distance = _player.camera_controller.min_distance
 		_player.camera_controller.target_distance = _player.camera_controller.min_distance

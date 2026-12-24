@@ -2,7 +2,7 @@ class_name AnimSplice extends RefCounted
 
 ## Clips de cuerpo entero hechos de dos, para quien no tiene AnimationTree (los aldeanos y compañeros
 ## van con un AnimationPlayer solo): la cadera y las piernas de uno y, del tronco para arriba, otro.
-## Es lo que el jugador hace con su canal de tronco y brazos (PlayerCombat.play_task, filtrado desde
+## Es lo que el jugador hace con su canal de tronco y brazos (ActionChannels.play_task, filtrado desde
 ## HumanRig.SPINE) sobre la locomoción, horneado en un clip. Ver docs/villagers.md (Colonos).
 
 ## La librería de AnimationPlayer con los clips empalmados ("work/..."): se hace una vez, con el

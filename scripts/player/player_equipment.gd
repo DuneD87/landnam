@@ -77,7 +77,7 @@ func _mount(slot: ItemData.ArmorSlot, scene: PackedScene, data: ItemData, catego
 		ItemData.Category.TOOL when slot == ItemData.ArmorSlot.OFFHAND:
 			# La antorcha en la izquierda: la derecha sigue con lo que lleve.
 			var torch := scene.instantiate() as Node3D
-			_player.combat.attach_offhand_torch(torch)
+			_player.combat.offhand.attach_torch(torch)
 			_put_on(torch)
 		ItemData.Category.TOOL, ItemData.Category.WEAPON:
 			var item = scene.instantiate()
@@ -86,7 +86,7 @@ func _mount(slot: ItemData.ArmorSlot, scene: PackedScene, data: ItemData, catego
 		ItemData.Category.ARMOR when data.is_shield():
 			# El escudo no se viste: va en el antebrazo izquierdo (PlayerCombat).
 			var shield := scene.instantiate() as Node3D
-			_player.combat.attach_shield(shield, data)
+			_player.combat.offhand.attach_shield(shield, data)
 			_put_on(shield)
 		ItemData.Category.ARMOR:
 			var item = scene.instantiate()
@@ -100,11 +100,11 @@ func _mount(slot: ItemData.ArmorSlot, scene: PackedScene, data: ItemData, catego
 func _unmount(slot: ItemData.ArmorSlot, data: ItemData, category: ItemData.Category) -> void:
 	match category:
 		ItemData.Category.TOOL when slot == ItemData.ArmorSlot.OFFHAND:
-			_discard(_player.combat.detach_offhand_torch())
+			_discard(_player.combat.offhand.detach_torch())
 		ItemData.Category.TOOL, ItemData.Category.WEAPON:
 			_discard(_player.loadout.unequip(slot))
 		ItemData.Category.ARMOR when data.is_shield():
-			_discard(_player.combat.detach_shield())
+			_discard(_player.combat.offhand.detach_shield())
 		ItemData.Category.ARMOR when data.armor_slot in CLOTHES:
 			for child in _skeleton().get_children():
 				if "item_data" in child and child.item_data and child.item_data.armor_slot == data.armor_slot:
@@ -314,8 +314,8 @@ func clear_visuals() -> void:
 	_player.loadout.clear()
 	_player.equiped_weapon = null
 	_player.right_hand_equipped = false
-	_discard(_player.combat.detach_shield())
-	_discard(_player.combat.detach_offhand_torch())
+	_discard(_player.combat.offhand.detach_shield())
+	_discard(_player.combat.offhand.detach_torch())
 	for child in _skeleton().get_children():
 		if "item_data" in child and child.item_data:
 			_strip(child)

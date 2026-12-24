@@ -36,9 +36,9 @@ func _enemy(path: String, at: Vector3) -> NPCController:
 func _hit(npc: NPCController, poise: float) -> DamageInfo:
 	var info := DamageInfo.create(8.0, player, npc.get_lock_point(), Vector3.FORWARD, poise)
 	info.blade_motion = Vector3.RIGHT
-	combat._apply_counter(info, npc)
+	combat.counter.apply(info, npc)
 	npc.hurtboxes[0].receive(info)
-	combat._on_blade_hit(npc.hurtboxes[0], info.point, info)
+	combat.blade.on_hit(npc.hurtboxes[0], info.point, info)
 	return info
 
 
@@ -86,7 +86,7 @@ func _run() -> void:
 	view.delta_yaw = 0.65
 	view.delta_pitch = 0.1
 	for i in 60:
-		combat._targeting.update(1.0 / 60.0)
+		combat.targeting.update(1.0 / 60.0)
 		view.update_camera_rotation()
 	check(combat.lock_target == goblin and is_equal_approx(view.yaw, 0.65) and is_equal_approx(view.pitch, -0.1),
 		"el objetivo marcado deja girar la cámara en los dos ejes")
@@ -126,9 +126,9 @@ func _run() -> void:
 	claw.hits[0].to = 0.5
 	claw.hits[0].radius = 1.1
 	claw.hits[0].bones = [&"Head"]
-	combat._set_state(PlayerCombat.State.DODGE)
-	combat._dodge_roll = true
-	combat._update_dodge(0.09, Vector3.ZERO)
+	combat.set_state(PlayerCombat.State.DODGE)
+	combat.dodge.rolling = true
+	combat.dodge.update(0.09)
 	await get_tree().physics_frame
 	var hp := player.health_component.health
 	var space := get_world_3d().direct_space_state
@@ -137,25 +137,25 @@ func _run() -> void:
 	goblin.position.x = -6.0
 	small.force_attack(claw)
 	small.update(0.02)
-	check(combat.counter_fraction(goblin) == 0.0, "rodar lejos no premia")
+	check(combat.counter.fraction(goblin) == 0.0, "rodar lejos no premia")
 	goblin.position.x = 0.0
 	small.force_attack(claw)
 	small.update(0.02)
-	check(combat.counter_fraction(goblin) == 1.0 and combat.counter_fraction(ogre) == 0.0 and hp == player.health_component.health,
+	check(combat.counter.fraction(goblin) == 1.0 and combat.counter.fraction(ogre) == 0.0 and hp == player.health_component.health,
 		"contacto preciso sin daño y premio solo contra el atacante")
 	var t := small.runner.time
 	small.update(0.05)
 	check(small.runner.time - t < 0.02 and Engine.time_scale == 1.0, "solo se ralentiza el golpe esquivado")
 	hit = _hit(goblin, 2.0)
 	check(hit.amount == 10.0 and hit.poise == 3.0, "el contraataque de esquiva potencia daño y desgaste")
-	check(combat.counter_fraction(goblin) == 0.0, "la esquiva se consume al acertar")
-	combat._perfect_dodge = false
-	combat._update_dodge(0.19, Vector3.ZERO)
+	check(combat.counter.fraction(goblin) == 0.0, "la esquiva se consume al acertar")
+	combat.dodge.perfect = false
+	combat.dodge.update(0.19)
 	await get_tree().physics_frame
 	small.force_attack(claw)
 	small.update(0.02)
-	check(combat.counter_fraction(goblin) == 0.0 and hp == player.health_component.health, "esquivar pronto protege sin premio")
-	combat._update_dodge(1.0, Vector3.ZERO)
+	check(combat.counter.fraction(goblin) == 0.0 and hp == player.health_component.health, "esquivar pronto protege sin premio")
+	combat.dodge.update(1.0)
 	await get_tree().physics_frame
 	player.movement.is_falling = false
 	for id in [&"greatsword", &"iron_shield"]:
@@ -166,9 +166,9 @@ func _run() -> void:
 		if not defense.two_handed:
 			player.inventory.add_item(defense, 1)
 			player.equipment.toggle_offhand(defense)
-		var gear := combat.weapon_node() if defense.two_handed else combat._shield_node
-		combat._guard_held = true
-		combat._request(&"guard")
+		var gear := combat.weapon_node() if defense.two_handed else combat.offhand.shield
+		combat.guarding.held = true
+		combat.input.request(&"guard")
 		combat.guard.update(defense.parry_window + 0.02)
 		var late := DamageInfo.create(8.0, goblin, player.position + Vector3.UP, Vector3.BACK, 8.0)
 		combat.guard.intercept(late)
@@ -176,9 +176,9 @@ func _run() -> void:
 			and not combat.hit_react._lit.is_empty()
 			and combat.hit_react._flash.get_shader_parameter(&"tint") == CombatFx.HIT_STEEL,
 			"bloqueo de acero sin arco dorado con " + id)
-		combat._set_state(PlayerCombat.State.IDLE)
+		combat.set_state(PlayerCombat.State.IDLE)
 		combat.guard.update(Guard.PARRY_LOCKOUT + 0.01)
-		combat._request(&"guard")
+		combat.input.request(&"guard")
 		combat.guard.update(0.08)
 		check(combat.guard.item == defense and combat.guard.in_parry_window(), "ventana real de " + id)
 		small.force_attack(claw)
@@ -190,21 +190,21 @@ func _run() -> void:
 			and combat.hit_react._flash.get_shader_parameter(&"tint") == CombatFx.HIT_GOLD,
 			"se ilumina el equipo que hizo la parada con " + id)
 		var clip := &"greatsword_block_hit" if defense.two_handed else &"shield_block_hit"
-		check(combat._act.upper.anim == clip and has_node("ParryBurst"), "gesto y arco dorado con " + id)
+		check(combat.channels.clips.upper.anim == clip and has_node("ParryBurst"), "gesto y arco dorado con " + id)
 		if defense.two_handed:
-			combat._set_state(PlayerCombat.State.IDLE)
-			combat._clear_counter()
+			combat.set_state(PlayerCombat.State.IDLE)
+			combat.counter.clear()
 			small.update(1.5)
 			await get_tree().create_timer(0.45).timeout
 			check(not has_node("ParryBurst") and lit.is_empty(), "se retiran el arco y el brillo del arma")
-	check(combat._can_attack_now() and combat.guard.raised, "se puede responder sin soltar el escudo")
-	combat._request(&"light")
-	combat._try_buffered()
+	check(combat.input.can_attack() and combat.guard.raised, "se puede responder sin soltar el escudo")
+	combat.input.request(&"light")
+	combat.input.try_buffered()
 	check(combat.state == PlayerCombat.State.ATTACK and not combat.guard.raised, "atacar baja la guardia tras la parada")
 	hit = _hit(goblin, 2.0)
 	check(is_equal_approx(hit.amount, 12.8) and hit.poise == 4.0, "la parada conserva su contraataque superior")
-	check(combat.counter_fraction(goblin) == 0.0, "la parada se consume al acertar")
-	check(combat._hitstop > 0.08 and player.camera_controller._impact_fov > 0.0, "el crítico acentúa la pausa y el encuadre")
+	check(combat.counter.fraction(goblin) == 0.0, "la parada se consume al acertar")
+	check(combat.blade.hitstop > 0.08 and player.camera_controller._impact_fov > 0.0, "el crítico acentúa la pausa y el encuadre")
 	small.update(1.5)
 	_hit(goblin, 50.0)
 	small.update(1.5)
@@ -225,10 +225,10 @@ func _run() -> void:
 
 
 func _test_finish() -> void:
-	combat._end_attack()
-	combat._guard_held = false
-	combat._clear_counter()
-	combat._since_dodge = 10.0
+	combat.strikes.end()
+	combat.guarding.held = false
+	combat.counter.clear()
+	combat.dodge.since = 10.0
 	combat.stamina.refill()
 	goblin.position.x = -6.0
 	var npc := _enemy(Goblin.GOBLIN_SCENE, player.position + Vector3.RIGHT * 1.25)
@@ -257,36 +257,36 @@ func _test_finish() -> void:
 	check(runner._cue == null, "interrumpir el ataque retira el aviso")
 	var data := combat.weapon()
 	var hp := npc.health_component
-	check(not combat.can_finish(npc, data), "sin remate a plena vida")
+	check(not combat.finisher.can_finish(npc, data), "sin remate a plena vida")
 	hp.health = 0.5 * hp.max_health
-	check(not combat.can_finish(npc, data), "a media vida hace falta una apertura")
+	check(not combat.finisher.can_finish(npc, data), "a media vida hace falta una apertura")
 	_hit(npc, 50.0)
-	check(combat.can_finish(npc, data), "la rotura permite rematar a un enemigo herido")
+	check(combat.finisher.can_finish(npc, data), "la rotura permite rematar a un enemigo herido")
 	var armor := hp.armor_slash
 	hp.armor_slash = 10000.0
-	check(not combat.can_finish(npc, data), "no se promete un remate que la armadura impediría")
+	check(not combat.finisher.can_finish(npc, data), "no se promete un remate que la armadura impediría")
 	hp.armor_slash = armor
 	enemy.update(0.75)
 	var yaw := player.camera_controller.yaw
-	combat._start_attack(false)
-	check(combat._finisher == npc and combat._move.anim == &"shield_slash_4",
+	combat.strikes.start(false)
+	check(combat.finisher.victim == npc and combat.strikes.move.anim == &"shield_slash_4",
 		"el ligero con escudo elige el remate de su familia")
 	check(MeleeMoveset.finisher(&"greatsword").anim == &"greatsword_heavy" and
 		MeleeMoveset.finisher(&"sword").anim == &"sword_combo", "espadón y espada tienen remates distintos")
 	enemy.update(0.3)
-	check(enemy.exposed and combat._finisher == npc and player.camera_controller.yaw == yaw,
+	check(enemy.exposed and combat.finisher.victim == npc and player.camera_controller.yaw == yaw,
 		"el tambaleo llega al contacto sin girar la cámara")
-	combat._end_attack()
-	check(combat._finisher == null and hp.health > 0.0, "cancelar antes de tocar al rival no le hace daño")
+	combat.strikes.end()
+	check(combat.finisher.victim == null and hp.health > 0.0, "cancelar antes de tocar al rival no le hace daño")
 	enemy.update(2.0)
 	hp.health = hp.max_health * 0.2
-	check(combat.can_finish(npc, data), "con poca vida se puede rematar sin rotura")
+	check(combat.finisher.can_finish(npc, data), "con poca vida se puede rematar sin rotura")
 	combat.release_lock()
 	player.camera.global_position = player.position + Vector3.UP * 1.35
 	player.camera.look_at(npc.get_lock_point())
-	check(combat._finish_target(data) == npc, "se puede rematar sin marcar al enemigo")
+	check(combat.finisher.find(data) == npc, "se puede rematar sin marcar al enemigo")
 	npc.position.x += 3.0
-	check(not combat.can_finish(npc, data), "fuera del alcance se conserva el ligero")
+	check(not combat.finisher.can_finish(npc, data), "fuera del alcance se conserva el ligero")
 	npc.position.x -= 3.0
 	var wall := StaticBody3D.new()
 	var shape := CollisionShape3D.new()
@@ -296,21 +296,21 @@ func _test_finish() -> void:
 	add_child(wall)
 	wall.position = player.position + Vector3.RIGHT * 0.6
 	await get_tree().physics_frame
-	check(combat._finish_target(data) == null, "una pared corta el remate")
+	check(combat.finisher.find(data) == null, "una pared corta el remate")
 	wall.queue_free()
 	await get_tree().physics_frame
 	combat.stamina.refill()
-	combat._start_attack(false)
+	combat.strikes.start(false)
 	var received: Array[DamageInfo] = []
 	hp.hit_received.connect(func(info: DamageInfo, _damage: float): received.append(info))
-	var grip := combat._right_grip.global_transform
-	combat._right_grip.global_transform = Transform3D(Basis.IDENTITY, npc.get_lock_point() - Vector3.UP * 0.4)
-	combat._sweep_blade(data)
-	combat._sweep_blade(data)
-	combat._right_grip.global_transform = grip
+	var grip := combat.held.right_grip.global_transform
+	combat.held.right_grip.global_transform = Transform3D(Basis.IDENTITY, npc.get_lock_point() - Vector3.UP * 0.4)
+	combat.blade.sweep(data)
+	combat.blade.sweep(data)
+	combat.held.right_grip.global_transform = grip
 	check(hp.is_dead and received.size() == 1 and received[0].execution and received[0].amount == data.damage * 2.0,
 		"el barrido del remate aplica un único impacto letal")
-	combat._end_attack()
+	combat.strikes.end()
 
 
 func _test_gore() -> void:

@@ -395,12 +395,12 @@ func _catch_fall() -> void:
 ## IK de pies y mirada: fuera en la pared (los pies buscarían el suelo y la cabeza, la cámara).
 ## Al volver, el combate sube el de pies poco a poco.
 func _set_body_ik(on: bool) -> void:
-	var foot: SkeletonModifier3D = player.combat._foot_ik
+	var foot: SkeletonModifier3D = player.combat.body.foot_ik
 	if foot != null:
 		foot.active = on
 		if not on:
 			foot.influence = 0.0
-	var look: SkeletonModifier3D = player.combat._look_ik
+	var look: SkeletonModifier3D = player.combat.body.look_ik
 	if look != null:
 		look.active = on
 
@@ -478,7 +478,7 @@ func _update_climb(delta: float) -> void:
 		if move.x != 0.0:
 			_side_w = move_toward(_side_w, 1.0 if move.x > 0.0 else 0.0, to)
 	var tree := player.animation_controller.animation_tree
-	if tree != null and combat._anims_ready:
+	if tree != null and combat.channels.ready:
 		tree.set(&"parameters/cl_up_speed/scale", speed / UP_CLIP_SPEED if move.y > 0.0 else 0.0)
 		tree.set(&"parameters/cl_down_speed/scale", speed / DOWN_CLIP_SPEED if move.y < 0.0 else 0.0)
 		tree.set(&"parameters/cl_left_speed/scale", speed / SIDE_CLIP_SPEED if move.x < 0.0 else 0.0)
@@ -647,7 +647,7 @@ func _start_descent() -> bool:
 	_top_ahead = warp - _top_rise
 	_top_offset = stand - _top_body(_top_t)
 	var tree := player.animation_controller.animation_tree
-	if tree != null and player.combat._anims_ready:
+	if tree != null and player.combat.channels.ready:
 		tree.set(&"parameters/cl_top_seek/seek_request", _top_t)
 		tree.set(&"parameters/cl_top_speed/scale", 0.0)
 		for clip in ["up", "down", "left", "right"]:
@@ -717,7 +717,7 @@ func _update_ladder(delta: float) -> void:
 	if climb != 0.0:
 		_dir_w = move_toward(_dir_w, 1.0 if climb < 0.0 else 0.0, to)
 	var tree := player.animation_controller.animation_tree
-	if tree != null and combat._anims_ready:
+	if tree != null and combat.channels.ready:
 		tree.set(&"parameters/cl_up_speed/scale", speed / UP_CLIP_SPEED if climb > 0.0 else 0.0)
 		tree.set(&"parameters/cl_down_speed/scale", speed / DOWN_CLIP_SPEED if climb < 0.0 else 0.0)
 		tree.set(&"parameters/cl_left_speed/scale", 0.0)
@@ -779,7 +779,7 @@ func _start_top(up: Vector3) -> bool:
 	_top_ahead = warp - _top_rise
 	_top_offset = player.global_position - _top_body(_top_t)
 	var tree := player.animation_controller.animation_tree
-	if tree != null and player.combat._anims_ready:
+	if tree != null and player.combat.channels.ready:
 		tree.set(&"parameters/cl_top_seek/seek_request", _top_t)
 		tree.set(&"parameters/cl_top_speed/scale", 1.0)
 		for clip in ["up", "down", "left", "right"]:
@@ -860,7 +860,7 @@ func _update_top(delta: float) -> void:
 	_set_frame(_frame_at(_top_t))
 	if _top_down:
 		var tree := player.animation_controller.animation_tree
-		if tree != null and player.combat._anims_ready:
+		if tree != null and player.combat.channels.ready:
 			tree.set(&"parameters/cl_top_seek/seek_request", _top_t)
 		if _top_t <= 0.0:
 			_hang_ladder()
@@ -956,7 +956,7 @@ func _fade_out(delta: float) -> void:
 
 func _apply_tree() -> void:
 	var tree := player.animation_controller.animation_tree
-	if tree == null or not player.combat._anims_ready:
+	if tree == null or not player.combat.channels.ready:
 		return
 	tree.set(&"parameters/climb/blend_amount", smoothstep(0.0, 1.0, _w))
 	tree.set(&"parameters/cl_mode/blend_amount", smoothstep(0.0, 1.0, _top_w))
