@@ -206,12 +206,18 @@ func is_in_water(pos: Vector3) -> bool:
 	var p := _get_planet()
 	if not p or not p.has_water:
 		return false
+	var local := pos - p.global_position
+	# Los ríos, a su altura, que suele ser de muchos metros sobre el mar (0 si no pasa ninguno por ahí).
+	if local.length() <= RiverField.surface_at(p.get_river_network(), local):
+		return true
 	# En una cueva bajo tierra firme el mar no llega (Planet.is_sea_blocked).
-	return pos.distance_to(p.global_position) <= (p.radius - p.water_radius) and not p.is_sea_blocked(pos)
+	return local.length() <= (p.radius - p.water_radius) and not p.is_sea_blocked(pos)
 
 
 ## Margen de elevación sobre el nivel del agua por debajo del cual se activan los raycasts de agua.
 @export var water_check_margin: float = 20.0
+## Y a qué distancia del cauce de un río (m): lo más lejos que mira steer_clear_of_water, con margen.
+const RIVER_NEAR := 40.0
 ## Nada (los esbirros de Cthulhu): el agua no es un sitio que esquivar.
 @export var amphibious: bool = false
 
@@ -227,7 +233,7 @@ func _get_planet() -> Planet:
 		return null
 	return loader.planet
 
-## Devuelve true si el NPC está cerca del nivel del agua (chequeo geométrico, sin raycast).
+## Devuelve true si el NPC está cerca del nivel del mar o de un río (chequeo geométrico, sin raycast).
 func _near_water_zone() -> bool:
 	var p := _get_planet()
 	if not _planet_water_checked:
@@ -235,15 +241,21 @@ func _near_water_zone() -> bool:
 		_planet_water_checked = true
 	if not _planet_has_water or not p:
 		return false
-	var npc_height := npc.global_position.distance_to(p.global_position)
+	var local := npc.global_position - p.global_position
 	var water_surface := p.radius - p.water_radius
-	return npc_height <= water_surface + water_check_margin
+	return local.length() <= water_surface + water_check_margin \
+		or RiverField.distance_at(p.get_river_network(), local.normalized()) <= RIVER_NEAR
 
 
 ## Raycast vertical desde surface_pos para comprobar si estaría sumergido (tras _near_water_zone()).
 func _probe_in_water(surface_pos: Vector3) -> bool:
 	var p := _get_planet()
-	if not p or p.is_sea_blocked(surface_pos):
+	if not p:
+		return false
+	# Sin río en esa vertical y muy por encima del mar, no hay agua que buscar con el rayo.
+	var local := surface_pos - p.global_position
+	if RiverField.surface_at(p.get_river_network(), local) <= 0.0 \
+			and (local.length() > p.radius - p.water_radius + water_check_margin or p.is_sea_blocked(surface_pos)):
 		return false
 	var up := -gravity_direction.normalized()
 	var space_state := npc.get_world_3d().direct_space_state
@@ -255,8 +267,7 @@ func _probe_in_water(surface_pos: Vector3) -> bool:
 	var hit := space_state.intersect_ray(query)
 	if hit.is_empty():
 		return false
-	return hit.position.distance_to(p.global_position) <= (p.radius - p.water_radius) \
-		and not p.is_sea_blocked(hit.position)
+	return is_in_water(hit.position)
 
 
 ## Escanea 8 direcciones con radios crecientes para hallar la tierra más cercana; ZERO si no hay salida.

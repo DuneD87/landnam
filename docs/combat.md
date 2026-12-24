@@ -776,13 +776,13 @@ tono es realista y letal: avisan poco, castigan los errores y no se las deja atr
   el marco del planeta para que sobreviva a los rebases del origen flotante).
 - **Cuerpo**: `AIController.desired_facing` y `turn_rate` separan hacia dónde mira de hacia dónde
   anda y limitan el giro; `AIController.target_velocity` mide cómo se mueve el objetivo.
+  `NPCController.sprint_anim_speed` pasa al clip de esprintar por encima de esa velocidad, y
+  `run_clip_speed`/`sprint_clip_speed` (la velocidad de suelo de cada clip, medida en él) aceleran
+  o frenan esos clips a la velocidad del cuerpo para que las patas no patinen.
 - **Agua**: no se meten en el mar, en los lagos ni en los ríos, tampoco en los de montaña, que van muy por
   encima del mar (`AIController.steer_clear_of_water`, `RiverField.surface_at`): los bordean, y un río
   sirve de barrera. Si están dentro, salen por la orilla más cercana. Prueba:
   `tests/fauna/test_creature_rivers.tscn`.
-  `NPCController.sprint_anim_speed` pasa al clip de esprintar por encima de esa velocidad, y
-  `run_clip_speed`/`sprint_clip_speed` (la velocidad de suelo de cada clip, medida en él) aceleran
-  o frenan esos clips a la velocidad del cuerpo para que las patas no patinen.
 - **Percepción** (`Perception`): un cono hacia donde mira el cuerpo (+Z) y una esfera de oído.
   La línea de visión va de los ojos (`eye_height`) al pecho del objetivo, así que un murete no lo
   tapa y una pared sí. Al objetivo que ya tiene no lo pierde por girarse: mientras lo tenga a tiro
