@@ -57,7 +57,8 @@ Cada golpe:
 - dice cuánto lleva cavado.
 
 Primero se cava desde fuera, por encima del brocal; pasados unos 2 m hay que bajar al hueco. Para salir
-se trepa por las paredes o se cuelga una [escala de cuerda](climbing.md#escalas-de-cuerda) del brocal.
+se trepa por las paredes, también nadando (empujar contra ella y E; sin empujar, la E bebe), o se cuelga
+una [escala de cuerda](climbing.md#escalas-de-cuerda) del brocal.
 Con agua, en el hueco **se nada** como en el mar (`Well.swim_surface`, `PlayerWater._swim_in_well`):
 la lámina hace de superficie, se flota, se bucea y uno se ahoga si se queda abajo; si el agua sube
 estando en el fondo, se sube con ella. Sin olas ni corriente.

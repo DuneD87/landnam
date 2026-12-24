@@ -277,7 +277,7 @@ static func aimed(tree: SceneTree, origin: Vector3, direction: Vector3, reach: f
 		var well := node as Well
 		if well == null or not well.is_inside_tree() or well.is_queued_for_deletion():
 			continue
-		var distance := 0.0 if well._in_shaft(feet) else well._ray_entry(origin, direction)
+		var distance := 0.0 if well.in_shaft(feet) else well._ray_entry(origin, direction)
 		if distance <= reach and distance < best_distance:
 			best = well
 			best_distance = distance
@@ -285,7 +285,7 @@ static func aimed(tree: SceneTree, origin: Vector3, direction: Vector3, reach: f
 
 
 ## Si [feet] (mundo) está en el hueco: dentro de la boca y por debajo del borde del brocal.
-func _in_shaft(feet: Vector3) -> bool:
+func in_shaft(feet: Vector3) -> bool:
 	var p := global_transform.affine_inverse() * feet
 	var size := inner_size()
 	return p.x >= cell and p.x <= cell + size.x and p.z >= cell and p.z <= cell + size.y \

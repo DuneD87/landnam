@@ -16,6 +16,8 @@ var surface_radius: float = 0.0
 var surface_center: Vector3 = Vector3.ZERO
 ## Corriente del agua en la posición del jugador, muestreada en update_swimming.
 var flow: Vector3 = Vector3.ZERO
+## Está en el hueco de un pozo con agua: nadando en él también se trepa por sus paredes (ClimbController).
+var in_well: bool = false
 ## Si los pies estaban dentro del agua en la ultima comprobacion. El chapoteo va en el CRUCE de
 ## la lamina, no en el estado de nado, que empieza metro y medio mas abajo.
 var _feet_in_water: bool = false
@@ -77,6 +79,7 @@ func advance_time(delta: float) -> void:
 
 ## Dónde está la lámina, si el cuerpo nada en ella y si los oídos están debajo.
 func update_swimming() -> void:
+	in_well = false
 	if _player.planet and _player.is_inside_tree():
 		# En el hueco de un pozo con agua se nada en su lámina, que está por encima del mar.
 		var well_surface := Well.swim_surface(_player.get_tree(), _player.global_position, _player.planet.global_position)
@@ -156,6 +159,7 @@ func _wet_feet(wet: bool, up: Vector3) -> void:
 ## radio de su lámina (que es horizontal: perpendicular a la radial), sin olas ni corriente. Flotar,
 ## bucear, ahogarse, mojarse y el chapoteo van como en el mar.
 func _swim_in_well(well_radius: float) -> void:
+	in_well = true
 	var center := _player.planet.global_position
 	var distance := _player.global_position.distance_to(center)
 	flow = Vector3.ZERO

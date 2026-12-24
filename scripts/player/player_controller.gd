@@ -804,6 +804,10 @@ func _use_ahead() -> void:
 	# Trepando también se puede abrir una trampilla desde la escala.
 	if climb.is_active() and not target is WoodenDoor:
 		return
+	# Dentro de un pozo siempre se apunta a él: empujando contra la pared o mirando una escala, la E
+	# agarra para salir; si no, bebe.
+	if target is Well and (water.in_well or (target as Well).in_shaft(global_position)) and climb.request_grab():
+		return
 	if target != null:
 		# Si no se puede usar (por ejemplo, inventario lleno), no se usa otra cosa.
 		UseTarget.use(self, target)

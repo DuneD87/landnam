@@ -63,6 +63,15 @@ const REGRAB_COOLDOWN := 0.5
 const STICK_SPEED := 1.0
 ## Ticks seguidos sin tocar pared que se aguantan antes de soltarse (un saliente, un hueco).
 const LOST_WALL_TICKS := 4
+## Un saliente en el que da la cabeza al subir (el brocal de un pozo, más estrecho que su hueco) se
+## pasa si no asoma de la pared más que esto (m); a qué velocidad (m/s) se aparta el cuerpo para ello.
+const LIP_MAX := 0.6
+const LIP_SPEED := 1.0
+## Lo que se mira por encima de la cabeza para verlo (m): puede haber dado en él con la coronilla.
+const LIP_ABOVE := 0.1
+## Nadando en un pozo, hasta dónde (m) de la cápsula se alcanza la pared: flotando bajo el brocal el
+## cuerpo da en su canto y no llega a tocarla.
+const WELL_GRAB_REACH := 0.6
 ## Rapidez (1/s) con la que la normal de la pared sigue a la que se toca y el cuerpo se gira a ella.
 const WALL_SMOOTH := 10.0
 const TURN_SPEED := 12.0
@@ -107,6 +116,10 @@ var _local := Transform3D.IDENTITY
 var _normal := Vector3.UP
 var _contact := Vector3.ZERO
 var _lost := 0
+## Pasando un saliente (_contact está ya en su cara y el cuerpo aún se aparta hasta ella) y lo que le
+## queda por seguir a lo que se ve, que no salte de una cara a otra (m).
+var _on_lip := false
+var _lip_shift := 0.0
 var _cooldown := 0.0
 ## USAR ha pedido agarrarse (request_grab): se agarra en el próximo tick.
 var _grab_requested := false
@@ -267,14 +280,25 @@ func request_grab() -> bool:
 func _grab_wall(up: Vector3) -> Dictionary:
 	var movement := player.movement
 	var combat := player.combat
-	if _cooldown > 0.0 or combat.is_busy() or combat.cripple.active() or movement.is_swimming \
+	if _cooldown > 0.0 or combat.is_busy() or combat.cripple.active() or _in_open_water() \
 			or player.locomotion.crouching or combat.stamina.exhausted or combat.stamina.stamina <= 0.0 or combat.status.blocks(&"climb"):
 		return {}
 	var input := movement.get_input_direction(player.camera, player.gravity_direction, true)
+	# Nadando el input lleva la inclinación de la cámara: contra la pared cuenta en plano, que del pozo
+	# se sale mirando arriba.
+	if movement.is_swimming:
+		input = _flat(input, up) * input.length()
 	var wall := _wall_contact(up)
+	if wall.is_empty() and movement.is_swimming:
+		wall = _wall_ahead(input, up)
 	if wall.is_empty() or input.dot(-_flat(wall.normal, up)) < PUSH_DOT:
 		return {}
 	return wall
+
+
+## Nadando en el mar o en un río no se trepa por una pared; en un pozo sí: no hay otra salida.
+func _in_open_water() -> bool:
+	return player.movement.is_swimming and not player.water.in_well
 
 
 ## Si USAR lo ha pedido: a una pared que sigue por encima de la cabeza se agarra y empieza a
@@ -295,7 +319,9 @@ func _try_start(delta: float) -> bool:
 	if wall.is_empty() or (not requested and player.movement.is_falling):
 		_push_time = 0.0
 		return false
-	var tall := _wall_at(wall.normal, wall.point, _along_up(wall.normal, up) * _head_height())
+	# Nadando en un pozo se cuelga siempre: bajo el brocal la pared parece acabarse a la altura de la cabeza.
+	var tall := player.movement.is_swimming \
+		or _wall_at(wall.normal, wall.point, _along_up(wall.normal, up) * _head_height())
 	if not requested:
 		if tall or _is_structure(wall.collider):
 			_push_time = 0.0
@@ -318,6 +344,8 @@ func _try_start(delta: float) -> bool:
 	_begin()
 	mode = Mode.CLIMB
 	_lost = 0
+	_on_lip = false
+	_lip_shift = 0.0
 	_top_w = 0.0
 	_axis_w = 0.0
 	_dir_w = 0.0
@@ -411,7 +439,7 @@ func _set_body_ik(on: bool) -> void:
 
 func _update_climb(delta: float) -> void:
 	var combat := player.combat
-	if combat.is_busy() or combat.cripple.active() or player.movement.is_swimming \
+	if combat.is_busy() or combat.cripple.active() or _in_open_water() \
 			or Input.is_action_just_pressed(&"jump"):
 		_let_go()
 		return
@@ -428,7 +456,8 @@ func _update_climb(delta: float) -> void:
 		signf(vertical) if absf(vertical) > 0.2 else 0.0)
 	# Por encima de la cabeza se acaba la pared: a coronar, si arriba hay dónde ponerse de pie (si
 	# no, no se sube más).
-	if move.y > 0.0 and not _wall_at(_normal, _contact, t_up * _head_height()):
+	if move.y > 0.0 and not _wall_at(_normal, _contact, t_up * _head_height()) \
+			and not (_lip_overhead(t_up) if _on_lip else _reach_lip(t_up)):
 		if _start_top(up):
 			_update_top(0.0)
 			return
@@ -444,7 +473,11 @@ func _update_climb(delta: float) -> void:
 
 	var speed := player.movement.walk_speed
 	var dir := (t_up * move.y + t_right * move.x).normalized()
-	player.velocity = dir * speed - _normal * STICK_SPEED
+	var toward := -STICK_SPEED
+	if _on_lip and _lip_overhead(t_up):
+		var off := _radius() - (player.global_position - _contact).dot(_normal)
+		toward = clampf(off / maxf(delta, 0.001), -STICK_SPEED, LIP_SPEED)
+	player.velocity = dir * speed + _normal * toward
 	player.move_and_slide()
 	# Subiendo o bajando, tocar algo que se puede andar es haber llegado (abajo, o arriba si la
 	# pared se tumba). Al agarrarse desde el suelo aún lo roza: no cuenta hasta acabar el fundido.
@@ -452,20 +485,31 @@ func _update_climb(delta: float) -> void:
 		_end()
 		return
 	var wall := _wall_contact(up)
-	if wall.is_empty():
+	if move.y > 0.0 and not _on_lip and _touches_ceiling(up):
+		_reach_lip(t_up)
+	# Pasando un saliente, la pared de debajo aún se puede rozar: subiendo ya no cuenta.
+	if _on_lip and move.y >= 0.0 and not wall.is_empty() \
+			and ((wall.point as Vector3) - _contact).dot(_normal) < -0.03:
+		wall = {}
+	if _on_lip and wall.is_empty() and (_lip_overhead(t_up)
+			or _wall_at(_normal, _contact, t_up * _head_height() * 0.5)):
+		_lost = 0
+	elif wall.is_empty():
 		_lost += 1
 		if _lost > LOST_WALL_TICKS:
 			_let_go()
 			return
 	else:
 		_lost = 0
+		_on_lip = false
 		_normal = _normal.slerp(wall.normal, 1.0 - exp(-WALL_SMOOTH * delta)).normalized()
 		_contact = wall.point
 
 	t_up = _along_up(_normal, up)
 	_face(-_flat(_normal, up), up, delta)
 	# PlayerModel inclinado con la pared y a CLIMB_WALL de ella (la cápsula se queda a su radio).
-	var gap := (player.global_position - _contact).dot(_normal)
+	var gap := (player.global_position - _contact).dot(_normal) + _lip_shift
+	_lip_shift = move_toward(_lip_shift, 0.0, LIP_SPEED * delta)
 	_set_frame(Transform3D(Basis(t_up.cross(-_normal).normalized(), t_up, -_normal),
 		player.global_position + _normal * (CLIMB_WALL - gap)))
 
@@ -504,6 +548,51 @@ func _wall_contact(up: Vector3) -> Dictionary:
 	if count == 0:
 		return {}
 	return {"normal": normal.normalized(), "point": point / count, "collider": collider}
+
+
+## La pared que hay a WELL_GRAB_REACH de la cápsula hacia [toward], a media altura, como _wall_contact.
+func _wall_ahead(toward: Vector3, up: Vector3) -> Dictionary:
+	var f := _flat(toward, up)
+	if f == Vector3.ZERO:
+		return {}
+	var from := player.global_position + up * _head_height() * 0.5
+	var hit := _ray(from, from + f * (_radius() + WELL_GRAB_REACH))
+	if hit.is_empty() or not _grabbable(hit.collider, hit.normal, up):
+		return {}
+	return {"normal": hit.normal, "point": hit.position, "collider": hit.collider}
+
+
+## Si justo sobre la cabeza sigue una pared que asoma como mucho LIP_MAX de la que se trepa, se pasa a
+## ella y devuelve true.
+func _reach_lip(t_up: Vector3) -> bool:
+	var feet := player.global_position - _normal * (player.global_position - _contact).dot(_normal)
+	var head := feet + t_up * (_head_height() + LIP_ABOVE)
+	var hit := _ray(head + _normal * (LIP_MAX + 0.05), head)
+	if hit.is_empty() or (hit.normal as Vector3).dot(_normal) < PUSH_DOT:
+		return false
+	var out := ((hit.position as Vector3) - _contact).dot(_normal)
+	if out < 0.02 or out > LIP_MAX:
+		return false
+	_contact = hit.position
+	_on_lip = true
+	_lip_shift = out
+	return true
+
+
+## El saliente al que se está pasando sigue a la altura de la cabeza o justo encima.
+func _lip_overhead(t_up: Vector3) -> bool:
+	return _wall_at(_normal, _contact, t_up * _head_height()) \
+		or _wall_at(_normal, _contact, t_up * (_head_height() + LIP_ABOVE))
+
+
+## El último move_and_slide ha dado en un techo.
+func _touches_ceiling(up: Vector3) -> bool:
+	for i in player.get_slide_collision_count():
+		var collision := player.get_slide_collision(i)
+		for j in collision.get_collision_count():
+			if rad_to_deg(collision.get_normal(j).angle_to(up)) >= MAX_WALL_ANGLE:
+				return true
+	return false
 
 
 ## El último move_and_slide ha tocado algo que se puede andar.

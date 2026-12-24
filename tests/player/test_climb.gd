@@ -8,6 +8,8 @@ extends Node3D
 
 ## La cara de las paredes, mirando a -Z; el jugador delante, a su radio.
 const FACE_Z := 1.0
+## Lo hondo que es el pozo de _leave_well (m).
+const WELL_GROUND := 6.0
 
 var failures := 0
 var _boxes: Array[Node] = []
@@ -33,6 +35,8 @@ func _run() -> void:
 	menu.add_child(save_button)
 	save_button.owner = menu
 	var player: PlayerController = load("res://scenes/player/third_person_player.tscn").instantiate()
+	# Quieto, pero en la física: _leave_well lo mueve a mano.
+	player.disable_mode = CollisionObject3D.DISABLE_MODE_KEEP_ACTIVE
 	player.process_mode = Node.PROCESS_MODE_DISABLED
 	player.main_menu = menu
 	add_child(player)
@@ -102,7 +106,62 @@ func _run() -> void:
 	loose.free()
 	built.free()
 	ground.free()
+	# De un pozo se sale trepando, esté el agua alta, a medias o baja, y con el brocal más o menos alto.
+	# Con `-- --level=4.0` solo ese nivel (para repartirlos en procesos).
+	var levels: Array = [5.92, 4.0, 2.0]
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--level="):
+			levels = [float(arg.trim_prefix("--level="))]
+	for level: float in levels:
+		for rim: float in [0.75, 1.0, 2.0]:
+			await _leave_well(player, level, rim, Well.CARVE_MARGIN)
+		# El hueco de vóxeles sale a veces más ancho.
+		await _leave_well(player, level, 1.0, 0.45)
 	_finish()
+
+
+## Nadando en un pozo de boca 1,5 m con el suelo a WELL_GROUND m sobre el fondo, el agua a [level] y el
+## brocal de [rim] m: mirando arriba y empujando contra la pared, la E agarra, y subiendo se acaba de pie
+## en el brocal. En el mar (la misma pared) no se agarra. El hueco se mete [lip] m bajo el brocal.
+func _leave_well(player: PlayerController, level: float, rim: float, lip: float) -> void:
+	var what := "agua a %.1f m del suelo, brocal de %.2f m, hueco %.2f m más ancho" % [WELL_GROUND - level, rim, lip]
+	var climb := player.climb
+	climb.cancel()
+	var boxes: Array = []
+	for side: float in [1.0, -1.0]:
+		var face := (FACE_Z - 0.75) + 0.75 * side
+		boxes.append([Vector3(0.0, WELL_GROUND * 0.5, face + side * (lip + 1.5)), Vector3(4.0, WELL_GROUND, 3.0)])
+		boxes.append([Vector3(0.0, WELL_GROUND + rim * 0.5, face + side * 0.25), Vector3(4.0, rim, 0.5)])
+	await _build(boxes)
+	player.up_direction = Vector3.UP
+	player.collision_shape.disabled = false
+	player.combat.stamina.stamina = player.combat.stamina.max_stamina
+	player.combat.stamina.exhausted = false
+	var surface := level - player.swimming_offset
+	player.global_position = Vector3(0.0, maxf(surface - 0.1, 0.05), FACE_Z - 0.75)
+	player.camera.global_basis = Basis.looking_at(Vector3(0.0, sin(deg_to_rad(65.0)), cos(deg_to_rad(65.0))))
+	player.movement.is_swimming = true
+	Input.action_press(&"move_forward")
+	for i in 45:
+		await get_tree().physics_frame
+		player.velocity = Vector3(0.0, 0.0, 2.0)
+		player.move_and_slide()
+	player.water.in_well = false
+	check(not climb.request_grab(), "%s: en el mar no se agarra" % what)
+	player.water.in_well = true
+	check(climb.request_grab(), "%s: la E agarra nadando" % what)
+	var delta := 1.0 / Engine.physics_ticks_per_second
+	var ticks := 0
+	while ticks < 60 * 15:
+		await get_tree().physics_frame
+		player.movement.is_swimming = player.global_position.y <= surface
+		if not climb.physics_update(delta):
+			break
+		ticks += 1
+	Input.action_release(&"move_forward")
+	var at := player.global_position
+	check(absf(at.y - WELL_GROUND - rim) < 0.1 and at.z > FACE_Z,
+		"%s: acaba de pie en el brocal (%s, %.1f s)" % [what, at, ticks * delta])
 
 
 ## Corona desde [feet_y], colgado o desde el suelo, contra la pared de cara FACE_Z. Devuelve dónde

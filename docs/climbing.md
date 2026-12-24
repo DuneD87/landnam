@@ -17,8 +17,9 @@ del jugador como `PlayerCombat`).
 | De lado | A / D (según la cámara) |
 | Soltarse | Espacio |
 
-- Empujando contra una pared a la que se puede agarrar, la E agarra antes que recoger o usar lo que
-  haya cerca (`ClimbController.request_grab`). Quieto, o sin pared delante, es USAR de siempre.
+- La E usa primero lo que se mira; si no se mira nada, agarra la pared contra la que se empuja
+  (`ClimbController.request_grab`). Dentro de un pozo es al revés, porque allí siempre se mira al pozo:
+  empujando contra la pared (o mirando una escala) agarra, y si no, bebe.
 - Se agarra a lo que sea más empinado que `floor_max_angle` (50°) y menos que un techo (110°): terreno,
   rocas, árboles, construcciones fijas y barcos (lo que se trepa va con el casco mientras se mueve).
   No a criaturas ni a otros cuerpos sueltos.
@@ -33,6 +34,8 @@ del jugador como `PlayerCombat`).
   el clip (1,1 m por dentro del borde) o, si el suelo de arriba se acaba antes (un muro fino), en
   medio de lo que hay. Si arriba no hay suelo que se pueda andar con sitio para ponerse de pie, no
   sube más (sigue colgado).
+- Un saliente que asome hasta `LIP_MAX` (0,6 m) de la pared, como el brocal de un pozo sobre su hueco,
+  se pasa subiendo: el cuerpo se aparta hasta su cara y sigue por ella.
 - De lado solo se mueve si la pared sigue por ese lado: en una esquina se para con el costado en
   ella. En diagonal se mezclan las animaciones.
 - Al llegar abajo bajando, se pone de pie. Si la pared se tumba hasta poder andarla, también.
@@ -175,8 +178,8 @@ escalón, de `StepUpSystem`.
 
 - De lado se usa un desplazamiento colgado de un borde (shimmy): en pared lisa las manos van a la
   misma altura, algo despegadas de presas que no existen.
-- No se trepa una pared desde el agua (para subir a un barco nadando: una escala de cuerda colgada de
-  la borda, o salir del agua con Espacio).
+- No se trepa una pared desde el mar o un río, solo desde el agua de un [pozo](wells.md). Para subir a
+  un barco nadando: una escala de cuerda colgada de la borda, o salir del agua con Espacio.
 - La escala no se mece ni cuelga con la gravedad: va rígida con el bloque, también cuando el barco
   escora. Se trepa con las animaciones de pared.
 - De lado no se doblan esquinas: se para en ellas y hay que soltarse.
@@ -194,7 +197,8 @@ godot --path . --script res://tools/items/bake_rope_ladder.gd -- --background
 
 Contra cajas estáticas como las de una construcción: corona un muro fino y acaba encima; en una cima
 ancha, donde lleva el clip; se sube a una cornisa de 1,3 m con el clip empezado a su altura y a un
-muro bajo y fino sin pasar al otro lado; no trepa un escalón ni una cornisa con un techo encima; y el
+muro bajo y fino sin pasar al otro lado; sale nadando de un pozo, con el agua a tres alturas, hasta
+quedar de pie en el brocal; no trepa un escalón ni una cornisa con un techo encima; y el
 marco del clip sale de la cadera del personaje y acaba donde se pone de pie.
 
 `test_rope_ladder`, con una plataforma en el aire: lo que cuelga la escala (hasta el suelo, hasta
