@@ -6,13 +6,12 @@ extends Node
 ## en modo quitar, lo apuntado se tiñe de rojo y un letrero encima dice qué es y que el clic lo quita;
 ## el primer clic lo arma (rojo más vivo, «clic otra vez») y el segundo, antes de DISMANTLE_WINDOW s,
 ## lo quita y devuelve su objeto al inventario (lo que no cabe cae al suelo), como las obras
-## (SiteBuilder). Lo que no se puede quitar se dice en el letrero, sin teñirlo: lo que guarda cosas
-## (cofres, barriles de comida, hogueras, hornos) tiene que estar vacío y apagado, el hogar de una casa es
-## parte de ella y una bancada con alguien sentado espera a que se levante.
+## (SiteBuilder). Lo que no se puede quitar (PlacedStructure.removal_problem) se dice en el letrero, sin
+## teñirlo: lo que guarda cosas (cofres, barriles de comida, hogueras, hornos) tiene que estar vacío y
+## apagado, el hogar de una casa es parte de ella y una bancada con alguien sentado espera a que se levante.
 ## Se apunta como lo que usa la E (UseTarget): el rayo de la cámara contra la caja de cada cosa,
 ## porque muchas no tienen colisión; gana a un bloque si está delante de él.
 
-const Furniture := preload("res://scripts/world/furniture.gd")
 ## Tiempo para el segundo clic que quita (s).
 const DISMANTLE_WINDOW := 4.0
 const TINT := Color(0.9, 0.1, 0.06, 0.32)
@@ -26,10 +25,10 @@ const LABEL_BLOCKED := Color(0.95, 0.75, 0.35)
 const LABEL_LIFT := 0.3
 
 ## Lo apuntado (null si nada).
-var target: Node3D = null
+var target: PlacedStructure = null
 
 var _player: PlayerController
-var _armed: Node3D = null
+var _armed: PlacedStructure = null
 var _armed_left := 0.0
 var _problem := ""
 var _overlay: StandardMaterial3D
@@ -66,7 +65,7 @@ func setup(player: PlayerController) -> void:
 ## física (vacío si nada). A tiro: el punto a menos de [reach] de [from]. Sin [active] no apunta nada.
 func update_aim(origin: Vector3, direction: Vector3, hit: Dictionary, from: Vector3, reach: float,
 		active: bool) -> void:
-	var best: Node3D = null
+	var best: PlacedStructure = null
 	if active and _can_aim():
 		best = _aimed(origin, direction, hit, from, reach)
 	if best != target:
@@ -79,7 +78,7 @@ func update_aim(origin: Vector3, direction: Vector3, hit: Dictionary, from: Vect
 	if target == null:
 		_label.visible = false
 		return
-	_problem = _blocker(target)
+	_problem = target.removal_problem()
 	_refresh()
 
 
@@ -91,7 +90,7 @@ func is_aiming() -> bool:
 func primary_pressed() -> bool:
 	if not is_aiming():
 		return false
-	_problem = _blocker(target)
+	_problem = target.removal_problem()
 	if _problem != "":
 		_notify(_problem)
 		return true
@@ -130,65 +129,31 @@ func _can_aim() -> bool:
 		and p.building_system.current_action_mode == BuildingSystem.ActionMode.DESTROY
 
 
-func _aimed(origin: Vector3, dir: Vector3, hit: Dictionary, from: Vector3, reach: float) -> Node3D:
-	var wall: Node = null
-	var wall_t := INF
-	if not hit.is_empty():
-		wall = hit.get("collider") as Node
-		wall_t = (hit["position"] - origin).dot(dir)
-		# En un barco muchas piezas comparten cuerpo: la forma golpeada dice de quién es.
-		if wall is CollisionObject3D and hit.has("shape"):
-			var body := wall as CollisionObject3D
-			var shape_node := body.shape_owner_get_owner(body.shape_find_owner(int(hit["shape"]))) as Node
-			if shape_node != null:
-				wall = shape_node
-	var best: Node3D = null
+func _aimed(origin: Vector3, dir: Vector3, hit: Dictionary, from: Vector3, reach: float) -> PlacedStructure:
+	var wall := UseTarget.struck(hit)
+	var wall_t: float = (hit["position"] - origin).dot(dir) if not hit.is_empty() else INF
+	var best: PlacedStructure = null
 	var best_t := INF
 	for node in get_tree().get_nodes_in_group(GroundPlaceableTrait.PLACED_GROUP):
-		var placed := node as Node3D
+		var placed := node as PlacedStructure
 		if placed == null or not placed.is_inside_tree() or placed.is_queued_for_deletion() \
 				or placed.global_position.distance_to(from) > reach + 4.0:
 			continue
-		var box := UseTarget._local_box(placed)
+		var box := UseTarget.box_of(placed)
 		var xf := placed.global_transform
-		var t := UseTarget._ray_box(xf.affine_inverse() * origin, xf.basis.inverse() * dir, box)
+		var t := UseTarget.ray_box(xf.affine_inverse() * origin, xf.basis.inverse() * dir, box)
 		if t < 0.0 or t >= best_t or from.distance_to(origin + dir * t) > reach:
 			continue
-		if UseTarget._blocked(t, wall_t, wall, placed):
+		if UseTarget.blocked(t, wall_t, wall, placed):
 			continue
 		best = placed
 		best_t = t
 	return best
 
 
-## Por qué no se puede quitar [node] ahora (texto para el letrero), o "" si se puede.
-func _blocker(node: Node3D) -> String:
-	if node is Campfire:
-		var fire := node as Campfire
-		if fire.hearth:
-			return tr("REMOVE_PLACED_HEARTH")
-		if fire.lit or not fire.is_empty():
-			return tr("REMOVE_PLACED_PUT_OUT")
-	elif node is Furnace:
-		var furnace := node as Furnace
-		if furnace.lit or not furnace.is_empty():
-			return tr("REMOVE_PLACED_PUT_OUT")
-	elif node is Storage:
-		var inv := (node as Storage).inventory
-		if inv.get_free_slots() != inv.max_slots:
-			return tr("REMOVE_PLACED_EMPTY_FIRST")
-	elif node is RowingBench:
-		if is_instance_valid((node as RowingBench).occupant):
-			return tr("REMOVE_PLACED_OCCUPIED")
-	elif node is Furniture:
-		if (node as Furniture).occupied():
-			return tr("REMOVE_PLACED_OCCUPIED")
-	return ""
-
-
 ## El objeto que se plantó para dejar [node]: su item_id o, si no lo lleva, la constante ITEM_ID de
 ## su script.
-static func item_of(node: Node) -> ItemData:
+static func item_of(node: PlacedStructure) -> ItemData:
 	var id = node.get("item_id")
 	if not (id is StringName or id is String) or String(id) == "":
 		var script := node.get_script() as Script
@@ -196,20 +161,13 @@ static func item_of(node: Node) -> ItemData:
 	return ItemCatalog.get_item(StringName(id)) if String(id) != "" else null
 
 
-func _remove(node: Node3D) -> void:
+func _remove(node: PlacedStructure) -> void:
 	var data := item_of(node)
 	_untint()
 	target = null
 	_armed = null
 	_label.visible = false
-	# Fuera de los grupos ya: se libera al acabar el cuadro y antes se volvería a contar (o guardar).
-	var script := node.get_script() as Script
-	var group = script.get_script_constant_map().get("GROUP") if script != null else null
-	if group != null:
-		node.remove_from_group(group)
-	node.remove_from_group(GroundPlaceableTrait.PLACED_GROUP)
-	node.remove_from_group(GameManager.SAVEABLE_GROUP)
-	node.queue_free()
+	node.retire()
 	AudioManager.play_material_flat(&"block_remove", &"wood")
 	if data == null or BuildingSystem.free_build:
 		return
@@ -238,7 +196,7 @@ func _refresh() -> void:
 	for mesh: GeometryInstance3D in _tinted.keys():
 		if is_instance_valid(mesh):
 			mesh.material_overlay = _overlay if _problem == "" else _tinted[mesh]
-	var box := UseTarget._local_box(target)
+	var box := UseTarget.box_of(target)
 	var xf := target.global_transform
 	var top := xf * (box.get_center() + Vector3(0.0, box.size.y * 0.5, 0.0))
 	_label.global_position = top - _player.gravity_direction.normalized() * LABEL_LIFT

@@ -49,6 +49,11 @@ func _ready() -> void:
 	_update_surface()
 
 
+func use(player: PlayerController) -> bool:
+	player.survival.use_trough(self)
+	return true
+
+
 func _process(delta: float) -> void:
 	_rain_left -= delta
 	if _rain_left > 0.0:

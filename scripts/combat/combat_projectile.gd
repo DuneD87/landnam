@@ -70,6 +70,7 @@ func set_exclude(rids: Array[RID]) -> void:
 
 
 func _ready() -> void:
+	add_to_group(UseTarget.GROUP)
 	add_to_group("floating_origin")
 	add_to_group(GameManager.RESET_ON_LOAD_GROUP)
 
@@ -228,6 +229,19 @@ func _stick(point: Vector3, holder: Node) -> void:
 
 func is_pickable() -> bool:
 	return not is_queued_for_deletion() and _stuck and kind == Kind.SPEAR and is_in_group(PICKUP_GROUP)
+
+
+func can_use() -> bool:
+	return is_pickable()
+
+
+func use(player: PlayerController) -> bool:
+	return player.combat.ranged.try_pickup(self)
+
+
+## Se mide cada vez: su malla puede cambiar de sitio.
+func use_box() -> AABB:
+	return UseTarget.measure(self)
 
 
 ## Reserva la lanza antes de notificar al inventario; dos acciones en un fotograma no la duplican.

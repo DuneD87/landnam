@@ -618,7 +618,7 @@ delante de esa cara:
 Es un colocable: va anclada al bloque apuntado, la quita el martillo en modo quitar (devolviendo sus
 materiales) y conservan sus medidas el guardado, los blueprints y la conversión en dinámica.
 
-**Abrir y cerrar.** E apuntándola a menos de 3 m del pecho (`UseTarget.use`) la
+**Abrir y cerrar.** E apuntándola a menos de 3 m del pecho (`WoodenDoor.use`) la
 abre hacia el lado contrario de quien la empuja, así que no le da, y la vuelve a cerrar. Va antes que
 agarrarse a una pared, para que E junto a una puerta cerrada no la trepe, y vale también trepando (una
 trampilla del techo desde la escala de cuerda, una contraventana desde la pared). Gira 90° en 0,45 s por el

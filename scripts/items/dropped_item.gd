@@ -133,7 +133,21 @@ func pick_into(inventory: Inventory) -> bool:
 
 func _ready() -> void:
 	add_to_group(GROUP)
+	add_to_group(UseTarget.GROUP)
 	add_to_group("floating_origin")
+
+
+func use(player: PlayerController) -> bool:
+	return pick_into(player.inventory)
+
+
+func can_use() -> bool:
+	return item_data != null and quantity > 0
+
+
+## Se mide cada vez: su malla puede cambiar de sitio.
+func use_box() -> AABB:
+	return UseTarget.measure(self)
 
 
 ## El suelo participa en la misma instantánea que mochilas y contenedores. Las lanzas clavadas

@@ -94,6 +94,7 @@ static func spawn(host: Node, model: Node3D, velocity: Vector3, gravity: Vector3
 	corpse.continuous_cd = true
 	host.add_child(corpse, true)
 	corpse.add_to_group(&"floating_origin")
+	corpse.add_to_group(UseTarget.GROUP)
 	corpse.add_to_group(GameManager.RESET_ON_LOAD_GROUP)
 	corpse.global_transform = Transform3D(model.global_basis.orthonormalized(), box.get_center())
 	corpse._visual = Node3D.new()
@@ -217,6 +218,25 @@ func get_lock_point() -> Vector3:
 		if child is CollisionShape3D:
 			return (child as CollisionShape3D).global_position
 	return global_position
+
+
+func can_use() -> bool:
+	return butcherable()
+
+
+func use(player: PlayerController) -> bool:
+	player.survival.open_corpse(self)
+	return true
+
+
+## Se apunta como una bola alrededor del centro del cuerpo (UseTarget).
+func use_segment() -> PackedVector3Array:
+	var center := get_lock_point()
+	return PackedVector3Array([center, center])
+
+
+func use_radius() -> float:
+	return maxf(UseTarget.CORPSE_RADIUS, _shape.y * 0.5)
 
 
 ## El grueso (radio) y el largo del cuerpo (m), para el despiece (Butchering, Carcass).

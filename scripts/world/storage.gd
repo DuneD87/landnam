@@ -30,6 +30,15 @@ func _ready() -> void:
 	_enroll(GROUP, item_id)
 
 
+func use(player: PlayerController) -> bool:
+	player.survival.open_storage(self)
+	return true
+
+
+func removal_problem() -> String:
+	return "" if inventory.get_free_slots() == inventory.max_slots else tr("REMOVE_PLACED_EMPTY_FIRST")
+
+
 ## Si el colono de oficio [id] deja aquí lo que saca. En el barril de comida, nadie (el cocinero lo deja
 ## aparte: SettlerTask.feeders).
 func accepts_job(id: StringName) -> bool:

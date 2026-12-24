@@ -44,6 +44,7 @@ func setup(owner_house: Node3D, rope_drop: float) -> void:
 	house = owner_house
 	name = "Bell"
 	add_to_group(GROUP)
+	add_to_group(UseTarget.GROUP)
 	_swing = Node3D.new()
 	_swing.name = "Swing"
 	add_child(_swing)
@@ -62,6 +63,10 @@ func setup(owner_house: Node3D, rope_drop: float) -> void:
 ## Si está sonando.
 func is_ringing() -> bool:
 	return _tolls_left > 0
+
+
+func use(player: PlayerController) -> bool:
+	return ring(player)
 
 
 ## La tañe [player]: se balancea, suena y llama a los colonos. Siempre true (sonando, no hace nada más).

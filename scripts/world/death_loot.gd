@@ -22,6 +22,7 @@ var discard_on_load := true
 
 func _ready() -> void:
 	add_to_group(GROUP)
+	add_to_group(UseTarget.GROUP)
 	add_to_group(&"floating_origin")
 	add_to_group(GameManager.SAVEABLE_GROUP)
 	if entity_id == "":
@@ -100,6 +101,15 @@ static func nearest(tree: SceneTree, position: Vector3) -> DeathLoot:
 	return best
 
 
+func use(player: PlayerController) -> bool:
+	player.survival.open_death_loot(self)
+	return true
+
+
+func can_use() -> bool:
+	return not is_empty()
+
+
 ## Sin objetos ni XP que recuperar.
 func is_empty() -> bool:
 	return xp <= 0.0 and inventory.get_free_slots() == inventory.max_slots
@@ -126,6 +136,7 @@ func _discard_if_empty() -> void:
 func _discard() -> void:
 	# No se puede saquear ni guardar de nuevo en el fotograma anterior a queue_free.
 	remove_from_group(GROUP)
+	remove_from_group(UseTarget.GROUP)
 	remove_from_group(GameManager.SAVEABLE_GROUP)
 	hide()
 	queue_free()

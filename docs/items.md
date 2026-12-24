@@ -385,8 +385,8 @@ en la ventana: funde con el tiempo en su panel (ver [Horno de fundición](#horno
   menos de su alcance (3,5 m desde los pies): si uno se aleja con su menú abierto,
   se apagan. Se desmontan desde su menú, con ella cerca, y se guardan con la
   partida.
-- **Qué abre la E:** de la hoguera, el horno y las estaciones que haya cerca, la
-  más cercana (`SurvivalActions.open_nearby_workplace`).
+- **Qué abre la E:** lo que se mira, sea lo que sea (`UseTarget`; ver
+  **Lo que se usa con la E**).
 
 | Sale | Con | Dónde |
 |---|---|---|
@@ -474,11 +474,29 @@ apagar, la llama, la luz y el calor. Uno nuevo solo pone lo suyo:
 - en `_ready`, llama a `_enroll` con su grupo y el principio de su id;
 - si guarda algo más que su sitio, amplía `get_save_data` y `restore_save_data`
   llamando a `super`;
+- si se usa con la E, un `use(player)` (con eso `_enroll` lo mete en el grupo de
+  lo usable);
+- si a veces no se puede quitar con el martillo, un `removal_problem` que diga por
+  qué. Para quitarlo, `retire`;
 - si se busca por cercanía, un `nearest` con su tipo sobre `closest`.
 
 El sitio se guarda con `SavedTransform` (`scripts/core/saved_transform.gd`), que
 usan también casas, pozos, cercas y cultivos. Cambiar su formato rompe las
 partidas guardadas.
+
+#### Lo que se usa con la E
+
+`UseTarget` (`scripts/player/use_target.gd`) busca lo que cruza el centro de la
+pantalla entre lo que está en el grupo `UseTarget.GROUP`, y llama a su `use`. No
+hay ninguna lista que ampliar; lo nuevo entra en el grupo y tiene:
+
+| Método | Qué es |
+|---|---|
+| `use(player) -> bool` | Lo que hace; falso si no ha podido |
+| `can_use() -> bool` | Si ahora se puede apuntar (sin él, siempre) |
+| `use_box() -> AABB` | Su caja, si no vale la que ocupan sus mallas |
+| `use_segment()` y `use_radius()` | En vez de una caja, una cápsula: los cuerpos |
+| `use_reach() -> float` | Desde cuánto se alcanza (sin él, 2,6 m) |
 
 ### Azada
 

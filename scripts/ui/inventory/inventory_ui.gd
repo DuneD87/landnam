@@ -1273,10 +1273,7 @@ func _dismantle_storage() -> void:
 	var data := ItemCatalog.get_item(storage.item_id)
 	close_loot()
 	# Retirarlo antes de notificar al inventario: una señal puede guardar o intentar recogerlo.
-	storage.remove_from_group(Storage.GROUP)
-	storage.remove_from_group(GroundPlaceableTrait.PLACED_GROUP)
-	storage.remove_from_group(GameManager.SAVEABLE_GROUP)
-	storage.queue_free()
+	storage.retire()
 	var left := inventory.add_item(data, 1)
 	if left > 0:
 		drop_requested.emit(data, left)
@@ -1408,10 +1405,7 @@ func _dismantle_campfire() -> void:
 		return
 	var fire := _campfire
 	close_campfire()
-	fire.remove_from_group(Campfire.GROUP)
-	fire.remove_from_group(GroundPlaceableTrait.PLACED_GROUP)
-	fire.remove_from_group(GameManager.SAVEABLE_GROUP)
-	fire.queue_free()
+	fire.retire()
 	var left := inventory.add_item(ItemCatalog.get_item(Campfire.ITEM_ID), 1)
 	if left > 0:
 		drop_requested.emit(ItemCatalog.get_item(Campfire.ITEM_ID), left)
@@ -1527,10 +1521,7 @@ func _dismantle_furnace() -> void:
 		return
 	var furnace := _furnace
 	close_furnace()
-	furnace.remove_from_group(Furnace.GROUP)
-	furnace.remove_from_group(GroundPlaceableTrait.PLACED_GROUP)
-	furnace.remove_from_group(GameManager.SAVEABLE_GROUP)
-	furnace.queue_free()
+	furnace.retire()
 	var data := ItemCatalog.get_item(Furnace.ITEM_ID)
 	var left := inventory.add_item(data, 1)
 	if left > 0:

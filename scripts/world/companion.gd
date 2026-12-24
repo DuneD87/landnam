@@ -195,6 +195,7 @@ func setup(who: Dictionary, v: int, v_name: String, trust: SettlementRelations, 
 	_home = home
 	name = "Companion_%s" % String(who.get("id", "")).replace(":", "_")
 	add_to_group(GROUP)
+	add_to_group(UseTarget.GROUP)
 	_add_capsule()
 	_add_human(human)
 	_add_health()
@@ -789,6 +790,18 @@ func release_transfix(source: Node3D) -> void:
 ## Su árbol ha caído (TreeFelling._fell).
 func on_felled(falling: FallingTree) -> void:
 	work.on_felled(falling)
+
+
+func use(player: PlayerController) -> bool:
+	return player.villager_chat.try_talk(self)
+
+
+func use_segment() -> PackedVector3Array:
+	return UseTarget.person(self)
+
+
+func use_radius() -> float:
+	return UseTarget.PERSON_RADIUS
 
 
 ## Se le puede hablar si no se va, no pelea, no está malherido y no duerme.

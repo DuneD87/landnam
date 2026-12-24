@@ -19,6 +19,10 @@ func _ready() -> void:
 	_enroll(GROUP, "throne")
 
 
+func use(player: PlayerController) -> bool:
+	return player.throne_view.try_sit(self)
+
+
 ## El trono más cercano a [position] a menos de [reach] m (sin dar: al alcance de la mano), o null.
 static func nearest(tree: SceneTree, position: Vector3, reach := REACH) -> Throne:
 	return closest(tree, GROUP, position, reach) as Throne

@@ -45,6 +45,7 @@ func _ready() -> void:
 	# El fantasma del martillo no cuelga de un colocable: no se abre.
 	if _key() != "":
 		add_to_group(GROUP)
+		add_to_group(UseTarget.GROUP)
 	set_process(false)
 
 
@@ -69,6 +70,15 @@ func restore_prop_state(state: Dictionary) -> void:
 	if open_side != 0 and _key() != "":
 		# Recién puesta, la grid aún no la tiene apuntada.
 		_pose.call_deferred()
+
+
+func use(player: PlayerController) -> bool:
+	toggle(player.global_position - player.gravity_direction)
+	return true
+
+
+func use_reach() -> float:
+	return REACH
 
 
 ## Abierta, la cierra; cerrada, la abre hacia el lado contrario de [from] (en mundo: quien la empuja).

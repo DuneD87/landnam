@@ -513,7 +513,7 @@ func _check_bell_and_round() -> void:
 	var bell := tower.bell()
 	check(bell != null and bell.is_in_group(TowerBell.GROUP), "el campanario acabado cuelga su campana")
 	if bell != null:
-		var box := UseTarget._local_box(bell)
+		var box := UseTarget.box_of(bell)
 		var low := (tower.global_transform.affine_inverse() * (bell.global_transform * box.position)).y
 		check(low < 1.0 + HouseDesign.ROPE_LOW + 0.2 and box.size.y > 3.0,
 			"la soga baja hasta la planta baja (E la tañe desde abajo)")

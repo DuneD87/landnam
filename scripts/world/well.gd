@@ -132,18 +132,17 @@ static func create(planet: Node3D, placement: Transform3D, design: Dictionary, c
 	well.global_transform = placement
 	well.grid_id = brocal_grid
 	well.water_depth = water_depth_at(planet, well.mouth_center(0.0))
-	well._update_box()
 	return well
 
 
 func _ready() -> void:
 	add_to_group(GROUP)
+	add_to_group(UseTarget.GROUP)
 	add_to_group(GameManager.SAVEABLE_GROUP)
 	if entity_id == "":
 		entity_id = "well_%d_%d" % [Time.get_unix_time_from_system(), randi()]
 	_make_surface()
 	_update_surface()
-	_update_box()
 
 
 func _enter_tree() -> void:
@@ -443,7 +442,6 @@ func dig(strength: float) -> Dictionary:
 	if reached:
 		found = true
 		water = 0.0
-	_update_box()
 	_update_surface()
 	GridManager.mark_collapse_checks_near(out.point, maxf(size.x, size.y))
 	return out
@@ -573,9 +571,14 @@ func _update_ripple() -> void:
 
 
 ## La caja que apunta la E (UseTarget): la boca, del fondo al borde del brocal.
-func _update_box() -> void:
+func use_box() -> AABB:
 	var size := inner_size()
-	set_meta(UseTarget.BOX_META, AABB(Vector3(cell, -dug, cell), Vector3(size.x, dug + top() + 0.2, size.y)))
+	return AABB(Vector3(cell, -dug, cell), Vector3(size.x, dug + top() + 0.2, size.y))
+
+
+func use(player: PlayerController) -> bool:
+	player.survival.use_well(self)
+	return true
 
 
 # --- Guardar --------------------------------------------------------------------------------------
@@ -601,4 +604,3 @@ func restore_save_data(data: Dictionary) -> void:
 	water = float(data.get("water", 0.0))
 	_orphan_left = ORPHAN_GRACE
 	_update_surface()
-	_update_box()

@@ -51,6 +51,10 @@ func _ready() -> void:
 	_apply_lit()
 
 
+func removal_problem() -> String:
+	return tr("REMOVE_PLACED_HEARTH") if hearth else super()
+
+
 func _burn(seconds: float) -> void:
 	var burn_rate := 1.0
 	var weather := get_tree().get_first_node_in_group("weather")

@@ -43,6 +43,14 @@ func _process(delta: float) -> void:
 		changed.emit()
 
 
+func use(player: PlayerController) -> bool:
+	return player.survival.open_workplace(self)
+
+
+func removal_problem() -> String:
+	return tr("REMOVE_PLACED_PUT_OUT") if lit or not is_empty() else ""
+
+
 ## Pasan [_seconds] segundos (de juego) con el fuego encendido.
 func _burn(_seconds: float) -> void:
 	pass

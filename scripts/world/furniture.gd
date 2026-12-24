@@ -73,3 +73,7 @@ static func plaza_benches(center: Vector3) -> Array[Transform3D]:
 ## Si alguien está sentado o va a sentarse.
 func occupied() -> bool:
 	return seats.any(func(s: RowingBench) -> bool: return is_instance_valid(s.occupant))
+
+
+func removal_problem() -> String:
+	return tr("REMOVE_PLACED_OCCUPIED") if occupied() else ""

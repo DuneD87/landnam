@@ -1,6 +1,23 @@
 extends Node3D
 
 ## godot --headless --path . res://tests/player/test_use_target.tscn
+
+## Algo que se usa con la E, con lo mínimo.
+class Usable extends Node3D:
+	var used := 0
+	var ready_to_use := true
+
+	func _ready() -> void:
+		add_to_group(UseTarget.GROUP)
+
+	func can_use() -> bool:
+		return ready_to_use
+
+	func use(_player: PlayerController) -> bool:
+		used += 1
+		return true
+
+
 var failures := 0
 var checks := 0
 var player: PlayerController
@@ -88,7 +105,7 @@ func _run() -> void:
 	add_child(fire)
 	fire.inventory.add_item(ItemCatalog.get_item(&"wood_01"), 1)
 	check(fire.ignite(), "la prueba incluye una hoguera encendida")
-	var fire_box := UseTarget._local_box(fire)
+	var fire_box := UseTarget.box_of(fire)
 	print("Campfire interaction bounds: ", fire_box)
 	check(fire_box.size.length() < 4.0, "el volumen de interacción no incluye el alcance de la luz")
 	var throne: Throne = load("res://scenes/world/throne.tscn").instantiate()
@@ -212,6 +229,29 @@ func _run() -> void:
 		and not player.resting.is_open() and not player.inventory_ui.visible,
 		"sin hueco se conserva lo apuntado y no se activa otro objeto")
 	_close()
+
+	dropped.free()
+	# Algo nuevo: le basta con entrar en el grupo y tener use.
+	var thing := Usable.new()
+	thing.position = Vector3(0, 0, -1.4)
+	add_child(thing)
+	_look(eye, thing.position + Vector3.UP * 0.25)
+	_press_e()
+	check(thing.used == 1, "lo que entra en el grupo de lo usable se usa sin tocar UseTarget")
+	thing.ready_to_use = false
+	_press_e()
+	check(thing.used == 1, "y si ahora no se puede (can_use), no")
+
+	# Quitar lo plantado con el martillo.
+	chest.inventory.add_item(stone, 1)
+	check(chest.removal_problem() != "" and fire.removal_problem() != "" and bed.removal_problem() == "",
+		"no se quita un cofre con cosas ni una hoguera encendida; el lecho, sí")
+	chest.inventory.clear()
+	check(chest.removal_problem() == "", "vacío, el cofre ya se quita")
+	chest.retire()
+	check(chest.is_queued_for_deletion() and not chest.is_in_group(Storage.GROUP) and not chest.is_in_group(UseTarget.GROUP)
+		and not chest.is_in_group(GameManager.SAVEABLE_GROUP) and not chest.is_in_group(GroundPlaceableTrait.PLACED_GROUP),
+		"al quitarlo sale ya de todos los grupos")
 
 	player.free()
 	GameManager.player = null

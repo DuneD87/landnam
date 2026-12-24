@@ -175,8 +175,7 @@ func _pickup() -> void:
 	if _player.inventory.add_item(data, 1) > 0:
 		_detail.text = tr("SLEEP_INVENTORY_FULL")
 		return
-	_bed.remove_from_group(GameManager.SAVEABLE_GROUP)
-	_bed.queue_free()
+	_bed.retire()
 	close()
 
 

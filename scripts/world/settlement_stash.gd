@@ -28,6 +28,12 @@ var _filling := false
 
 func _ready() -> void:
 	add_to_group(GROUP)
+	add_to_group(UseTarget.GROUP)
+
+
+func use(player: PlayerController) -> bool:
+	open(player)
+	return true
 
 
 ## Lo abre para [player] (PlayerController) con lo que tiene hoy.

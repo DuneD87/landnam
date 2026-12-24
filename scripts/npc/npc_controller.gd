@@ -200,6 +200,7 @@ func _ready() -> void:
 		# el terreno, y la que siguiera ahí caería a través del planeta. Las del pool las recoge su spawner.
 		add_to_group(GameManager.RESET_ON_LOAD_GROUP)
 	add_to_group("npc")
+	add_to_group(UseTarget.GROUP)
 	# Vivo y alcanzable: cañones y cascos buscan a las criaturas por el grupo de AmbientAnimal.
 	# El pool llama a deactivate() justo después de instanciar, así que uno de población
 	# arranca dormido y uno suelto en una escena arranca vivo.
@@ -937,6 +938,26 @@ func on_parried(info: DamageInfo) -> void:
 ## Punto al que se apunta al fijar este objetivo (centro de la cápsula).
 func get_lock_point() -> Vector3:
 	return collision_shape.global_position if collision_shape != null else global_position
+
+
+## Muerta, se despieza.
+func can_use() -> bool:
+	return is_dead
+
+
+func use(player: PlayerController) -> bool:
+	player.survival.open_corpse(self)
+	return true
+
+
+## Se apunta como una bola alrededor del centro del cuerpo (UseTarget).
+func use_segment() -> PackedVector3Array:
+	var center := get_lock_point()
+	return PackedVector3Array([center, center])
+
+
+func use_radius() -> float:
+	return UseTarget.CORPSE_RADIUS
 
 
 ## Para despiezarlo (Butchering, Carcass; lo mismo lleva FaunaCorpse): el grueso (radio) y el largo

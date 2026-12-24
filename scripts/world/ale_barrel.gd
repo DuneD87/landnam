@@ -62,7 +62,7 @@ func take() -> bool:
 
 
 ## Lo usa el jugador: se lleva una jarra o, vacío, le echa la cebada del morral y el agua de sus odres.
-func use(player: PlayerController) -> void:
+func use(player: PlayerController) -> bool:
 	var data := ItemCatalog.get_item(ALE)
 	if mugs > 0:
 		if player.inventory.add_item(data, 1) == 0:
@@ -71,21 +71,22 @@ func use(player: PlayerController) -> void:
 			player.survival.notify(tr("ALE_TAKEN") % mugs)
 		else:
 			player.survival.notify(tr("ALE_NO_ROOM"))
-		return
+		return true
 	if brewing > 0:
 		player.survival.notify(tr("ALE_BREWING") % [brewing, ceili(hours_left)])
-		return
+		return true
 	var barley := ItemCatalog.get_item(BARLEY)
 	var amount := mini(player.inventory.get_item_count(barley), wants_barley())
 	amount = mini(amount, player.needs.water * BARLEY_PER_SIP)
 	if amount <= 0:
 		player.survival.notify(tr("ALE_NEEDS"))
-		return
+		return true
 	player.inventory.remove_item(barley, amount)
 	player.needs.water -= water_for(amount)
 	brew(amount)
 	AudioManager.play_ui(&"item_pickup")
 	player.survival.notify(tr("ALE_BREWING") % [brewing, ceili(hours_left)])
+	return true
 
 
 func get_save_data() -> Dictionary:

@@ -10,6 +10,11 @@ func _ready() -> void:
 	_enroll(GROUP, "bedroll")
 
 
+func use(player: PlayerController) -> bool:
+	player.survival.open_bedroll(self)
+	return true
+
+
 static func nearest(tree: SceneTree, position: Vector3) -> Bedroll:
 	return closest(tree, GROUP, position, REACH) as Bedroll
 

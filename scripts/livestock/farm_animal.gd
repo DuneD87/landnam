@@ -244,6 +244,7 @@ func setup(kind: StringName, terrain: Node3D, player: Node3D) -> void:
 	_terrain = terrain
 	_player = player
 	add_to_group(GROUP)
+	add_to_group(UseTarget.GROUP)
 	# Nadie choca con él (como las mascotas): él sí con el mundo y con los cuerpos.
 	collision_layer = 0
 	collision_mask = PhysicsLayers.WORLD | PhysicsLayers.BODIES
@@ -348,18 +349,21 @@ func appetite() -> float:
 	return float(_info.appetite)
 
 
-## Lo que el jugador apunta con E o con el clic: el rayo desde [from] hacia [dir] contra su cuerpo (una
-## cápsula a lo largo del lomo, algo agrandada). La distancia a lo largo del rayo, o -1.
-func ray_hit(from: Vector3, dir: Vector3) -> float:
+func use(player: PlayerController) -> bool:
+	return LivestockActions.use(player, self)
+
+
+## Lo que el jugador apunta con E o con el clic (UseTarget): una cápsula a lo largo del lomo, algo
+## agrandada. El caballo es alto para la suya: que la silla y el cuello también cuenten.
+func use_segment() -> PackedVector3Array:
 	var ends := body_segment()
+	var lift := global_basis.y.normalized() * float(_info.height) * (0.05 if _info.has("tilt") else 0.0)
+	return PackedVector3Array([ends[0] + lift, ends[1] + lift])
+
+
+func use_radius() -> float:
 	var radius := float(_info.radius) + 0.15
-	# El caballo es alto para su cápsula: que la silla y el cuello también cuenten.
-	if _info.has("tilt"):
-		var up := global_basis.y.normalized()
-		var lift := up * float(_info.height) * 0.05
-		ends = [ends[0] + lift, ends[1] + lift]
-		radius = maxf(radius, float(_info.height) * 0.45)
-	return UseTarget._ray_capsule(from, dir, ends[0], ends[1], radius)
+	return maxf(radius, float(_info.height) * 0.45) if _info.has("tilt") else radius
 
 
 ## Los extremos de su lomo (mundo), a media altura.

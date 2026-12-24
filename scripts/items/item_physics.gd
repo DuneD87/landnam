@@ -45,6 +45,15 @@ func _ready() -> void:
 	add_child(highlight_light)
 
 
+## Lo recoge el jugador (UseTarget). Falso si no cabe.
+func use(player: PlayerController) -> bool:
+	if item_data == null or player.inventory.add_item(item_data, 1) != 0:
+		return false
+	queue_free()
+	AudioManager.play_ui(&"item_pickup")
+	return true
+
+
 func _physics_process(delta: float) -> void:
 	if not is_inside_tree():
 		return

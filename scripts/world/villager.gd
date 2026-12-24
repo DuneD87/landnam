@@ -363,6 +363,7 @@ func setup(who: Dictionary, home_village: SettlementVillage, model: Node3D = nul
 	name = "Villager_%s" % String(who.get("id", "")).replace(":", "_")
 	_rng.seed = hash([who.get("look", 0), "routine"])
 	add_to_group(GROUP)
+	add_to_group(UseTarget.GROUP)
 	if model != null:
 		_take(model)
 	_body = AnimatableBody3D.new()
@@ -634,6 +635,18 @@ static func nearest(tree: SceneTree, group: StringName, at: Vector3, look: Vecto
 ## Si se le puede hablar ahora (dormido no).
 func can_chat() -> bool:
 	return act != Act.SLEEP and act != Act.DEAD
+
+
+func use(player: PlayerController) -> bool:
+	return player.villager_chat.try_talk(self)
+
+
+func use_segment() -> PackedVector3Array:
+	return UseTarget.person(self)
+
+
+func use_radius() -> float:
+	return UseTarget.PERSON_RADIUS
 
 
 ## El jugador le habla: deja lo que haga, se para y lo mira hasta end_chat. Falso si no puede.

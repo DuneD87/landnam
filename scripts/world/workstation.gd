@@ -36,6 +36,10 @@ func _ready() -> void:
 	add_child(body)
 
 
+func use(player: PlayerController) -> bool:
+	return player.survival.open_workplace(self)
+
+
 func display_name() -> String:
 	return Recipes.station_name(item_id)
 

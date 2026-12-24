@@ -537,11 +537,7 @@ func _dismantle(station: Workstation) -> void:
 	if not is_instance_valid(station) or station.is_queued_for_deletion():
 		return
 	var data: ItemData = ItemCatalog.get_item(station.item_id)
-	# Fuera de los grupos ya: se libera al acabar el cuadro y antes se volvería a contar.
-	station.remove_from_group(Workstation.GROUP)
-	station.remove_from_group(GroundPlaceableTrait.PLACED_GROUP)
-	station.remove_from_group(GameManager.SAVEABLE_GROUP)
-	station.queue_free()
+	station.retire()
 	if data != null:
 		var left := ui.inventory.add_item(data, 1)
 		if left > 0:

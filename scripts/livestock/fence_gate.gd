@@ -28,6 +28,7 @@ func setup(owner_fence: Fence, index: int, pose: Transform3D, length: float, ope
 	segment = index
 	name = "Gate_%d" % index
 	add_to_group(GROUP)
+	add_to_group(UseTarget.GROUP)
 	_closed_pose = pose
 	var builder := ProcMesh.Builder.new()
 	FenceMesh.gate_leaf(builder, length)
@@ -53,6 +54,11 @@ func setup(owner_fence: Fence, index: int, pose: Transform3D, length: float, ope
 
 func is_open() -> bool:
 	return _open_side != 0
+
+
+func use(player: PlayerController) -> bool:
+	toggle(player.global_position)
+	return true
 
 
 ## Abre o cierra; abriendo, hacia el lado contrario de [from] (mundo, quien empuja).

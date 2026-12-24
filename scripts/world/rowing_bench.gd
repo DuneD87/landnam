@@ -28,6 +28,10 @@ func _ready() -> void:
 	_enroll(GROUP, "rowing_bench")
 
 
+func removal_problem() -> String:
+	return tr("REMOVE_PLACED_OCCUPIED") if is_instance_valid(occupant) else ""
+
+
 ## Dónde quedan las caderas de quien se sienta (local).
 func seat_point() -> Vector3:
 	return SEAT
