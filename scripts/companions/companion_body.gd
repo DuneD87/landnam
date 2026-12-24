@@ -528,8 +528,9 @@ func _blocked_ahead(aim: Vector3, distance: float, up: Vector3) -> bool:
 
 # --- Agua -----------------------------------------------------------------------------------------
 
-## Si está en el agua hasta nadar (como el jugador: el mar, los lagos y los ríos están a la altura del
-## mar, con las olas que tiene aquí; no en un compartimento seco de un barco). Nadando, hasta que hace pie.
+## Si está en el agua hasta nadar (como el jugador: el mar y los lagos, a la altura del mar con las olas
+## que tiene aquí; los ríos, a la suya, RiverField.surface_at; no en un compartimento seco de un barco).
+## Nadando, hasta que hace pie.
 func _update_swim() -> void:
 	var loader: Node3D = _player.get("planet")
 	var core: Variant = loader.get("planet") if loader != null else null
@@ -542,14 +543,17 @@ func _update_swim() -> void:
 	var water := _player.get("water") as PlayerWater
 	var sampler := water.sampler if water != null else null
 	var reach := sea + (sampler.max_wave_height() if sampler != null else 0.0)
+	var surface := RiverField.surface_at(core.get_river_network(), global_position - center)
 	# En una cueva bajo tierra firme el mar no llega (Planet.is_sea_blocked).
-	if r > reach or core.is_sea_blocked(global_position):
+	if r <= reach and not core.is_sea_blocked(global_position):
+		var waves := 0.0
+		if sampler != null:
+			waves = sampler.get_height_at(global_position, water.time,
+				loader.get("global_pos"))
+		surface = maxf(surface, sea + waves)
+	if surface <= 0.0:
 		_set_swimming(false)
 		return
-	var surface := sea
-	if sampler != null:
-		surface += sampler.get_height_at(global_position, water.time,
-			loader.get("global_pos"))
 	_water_r = surface
 	_water_center = center
 	var depth := surface - r

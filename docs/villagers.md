@@ -650,9 +650,9 @@ flotante lo mueve con ellas.
   suelo un tick sí y otro no. Si ni por un camino sale de ahí (tres búsquedas sin acercarse, o 8 s
   atascado) a más de 8 m, o se queda a más de 50 m, aparece a 2,5 m del jugador, por detrás de hacia
   donde va, en un sitio a su vista y con suelo.
-- **Nada**: con los pies a más de 1,45 m bajo la superficie, como el jugador (el mar, los lagos y los
-  ríos, a la altura del mar y con las olas que haya allí, `WaterHeightSampler` del jugador; no en un
-  compartimento seco de un barco), se pone a nadar, a 2,5 m/s (3,2 si se queda atrás o va a pelear).
+- **Nada**: con los pies a más de 1,45 m bajo la superficie, como el jugador (el mar y los lagos, a la
+  altura del mar y con las olas que haya allí, `WaterHeightSampler` del jugador; los ríos, a la suya,
+  `RiverField.surface_at`; no en un compartimento seco de un barco), se pone a nadar, a 2,5 m/s (3,2 si se queda atrás o va a pelear).
   Flota con la cabeza fuera: nadando (`swimming`, tumbado, la cabeza a 0,9 m de los pies) con los pies
   a 0,8 m y quieto (`swimming_idle`, de pie, la cabeza a 1,55 m) a 1,4 m. Sigue nadando hasta que hace
   pie, con el fondo a menos de 1,25 m bajo la superficie (un rayo desde los pies), o sale del agua. En

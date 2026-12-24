@@ -32,6 +32,11 @@ class FakeCore extends RefCounted:
 	var has_water := true
 	var radius := 0.0
 	var water_radius := 0.0
+	## La red de ríos (RiverField); vacía, ninguno.
+	var rivers := {}
+
+	func get_river_network() -> Dictionary:
+		return rivers
 
 	## Sin cuevas: el mar llega a todas partes (Planet.is_sea_blocked).
 	func is_sea_blocked(_point: Vector3) -> bool:
@@ -2142,6 +2147,23 @@ func _check_swim() -> void:
 	loader.planet.radius = RADIUS + 1.0
 	await _wait(1.5)
 	check(not c.is_swimming() and c.is_on_floor(), "donde hace pie vuelve a andar por el fondo")
+	# Un río de montaña, con el mar 50 m por debajo del suelo y 3,5 m de agua.
+	loader.planet.radius = RADIUS - 50.0
+	await _wait(0.5)
+	check(not c.is_swimming(), "con el mar muy por debajo no nada")
+	var dist := Image.create(8, 4, false, Image.FORMAT_R8)
+	dist.fill(Color.WHITE)
+	var bed := Image.create(8, 4, false, Image.FORMAT_RF)
+	bed.fill(Color(53.5, 0.0, 0.0))
+	loader.planet.rivers = {"dist": dist, "bed": bed, "sea_radius": RADIUS - 50.0, "carve_range": 190.0,
+		"bank_width": 12.0, "bank_height": 2.8, "channel_depth": 3.5}
+	await _wait(3.0)
+	feet = c.global_position.distance_to(_terrain.global_position)
+	check(c.is_swimming() and absf(RADIUS + 3.5 - feet - Companion.SWIM_FLOAT_IDLE) < 0.3,
+		"en un río por encima del mar nada, a la altura del río (los pies a %.2f m)" % (RADIUS + 3.5 - feet))
+	loader.planet.rivers = {}
+	await _wait(1.5)
+	check(not c.is_swimming() and c.is_on_floor(), "y sin el río vuelve a pisar el fondo")
 	_player.planet = null
 	loader.queue_free()
 	_companions.formation = SettlementCompanions.Formation.WEDGE
