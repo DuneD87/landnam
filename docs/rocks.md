@@ -119,7 +119,7 @@ también sortean (dentro de una mancha queda ~1/3) y el filtro de pendiente quit
 - **Reflejo de la antorcha de lejos.** La luz de la antorcha no pasa de 12 m (19 m alzada) y la galería
   queda negra, así que una veta a 20 m no recibía luz ni destellaba. El jugador publica cada fotograma
   dónde lleva el fuego, en cualquiera de las dos manos (global de shader `torch_light`: xyz la posición
-  y w el brillo, 0 sin fuego; `PlayerController._publish_torch_light`). Con eso cada cristal emite el
+  y w el brillo, 0 sin fuego; `PlayerTorch.publish_light`). Con eso cada cristal emite el
   reflejo hacia la cámara: un destello por cara (`torch_glint`, `torch_glint_power`) más el tono de la
   gema a todo brillo (`torch_catch`), que cae a la mitad a `torch_reach` m (22). De lejos se ven puntos
   de color que centellean al moverse, y la roca de alrededor sigue negra. Al alzar la antorcha el

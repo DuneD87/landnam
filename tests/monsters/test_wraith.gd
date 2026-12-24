@@ -122,7 +122,7 @@ func _run() -> void:
 	check(closest < 9.0, "se acerca a la presa (a %.1f m)" % closest)
 	check(attacked, "la ataca (en %.1f s, %s)" % [t, wraith._combat.runner.attack.id if wraith._combat.runner.attack else &"-"])
 	check(not wraith._may_gaze(prey), "a lo que no es el jugador ni un compañero no lo mira")
-	check(PlayerController.torch_ward_at(wraith.global_position, 1.0).is_empty(), "sin antorcha alzada no hay luz que lo aparte")
+	check(PlayerTorch.ward_at(wraith.global_position, 1.0).is_empty(), "sin antorcha alzada no hay luz que lo aparte")
 	print("WRAITH: %d checks, %d failures" % [checks, failures])
 	get_tree().quit(1 if failures else 0)
 

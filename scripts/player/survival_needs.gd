@@ -485,7 +485,7 @@ func _head_under_water() -> bool:
 	if not _player.movement.is_swimming or _skeleton == null or _head_bone < 0:
 		return false
 	var head := _skeleton.global_transform * _skeleton.get_bone_global_pose(_head_bone).origin
-	return head.distance_to(_player._water_surface_center) < _player._water_surface_radius - 0.05
+	return head.distance_to(_player.water.surface_center) < _player.water.surface_radius - 0.05
 
 
 func _weather() -> WeatherController:

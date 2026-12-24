@@ -420,10 +420,10 @@ va). Va a 1,8 m/s.
 Manteniendo el ataque (clic izquierdo) con la antorcha en la mano derecha, el personaje la **alza**
 (`idle_torch_focus`) y **anda** con ella en alto (no corre ni esprinta; `Anim.WALK_TORCH_FOCUS`: las
 piernas andan y el brazo derecho la sostiene). Alzada, se abre un **círculo de luz** de 6 m alrededor
-del jugador (`PlayerController.torch_ward`, en 0,6 s; se cierra en 0,35 al bajarla) y la luz de la
+del jugador (`PlayerTorch.ward`, en 0,6 s; se cierra en 0,35 al bajarla) y la luz de la
 antorcha llega 1,6 veces más lejos y brilla 1,8 veces más (`VolumetricFire.boost`).
 
-- Ningún espectro entra en el círculo (`Wraith._steer`, `PlayerController.torch_ward_at`): el que está
+- Ningún espectro entra en el círculo (`Wraith._steer`, `PlayerTorch.ward_at`): el que está
   dentro suelta lo que hacía y sale corriendo; el que llega lo rodea por el borde, siseando.
 - A quien está dentro (el jugador o un compañero) no lo atacan ni lo miran; desde dentro tampoco.
 - Nadando, trepando o paralizado no se sostiene. Se empieza quieto (como cualquier ataque); ya alzada,

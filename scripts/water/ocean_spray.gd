@@ -424,22 +424,22 @@ func _swim_spray(delta: float) -> void:
 	if player == null or not is_instance_valid(player):
 		return
 	var movement := player.get(&"movement") as Movement
-	var surface: Variant = player.get(&"_water_surface_radius")
-	if movement == null or surface == null or not movement.is_swimming:
+	var water := player.get(&"water") as PlayerWater
+	if movement == null or water == null or not movement.is_swimming:
 		return
 	var up := (player.global_position - _center).normalized()
 	var velocity := player.velocity
 	var horizontal := velocity - up * velocity.dot(up)
 	var speed := horizontal.length()
 	# Buceando no rompe la superficie.
-	var depth := float(surface) - (player.global_position - _center).length()
+	var depth := water.surface_radius - (player.global_position - _center).length()
 	if speed < 1.0 or depth > 1.6:
 		return
 	_swim_clock += delta * clampf(speed / 2.5, 0.5, 2.0)
 	if _swim_clock < 0.22:
 		return
 	_swim_clock = 0.0
-	var point := _center + up * float(surface) + _tangent(up) * randf_range(0.0, 0.45)
+	var point := _center + up * water.surface_radius + _tangent(up) * randf_range(0.0, 0.45)
 	for _i in 4:
 		_emit(_drops, point, horizontal * 0.6 + up * randf_range(1.0, 2.6) + _tangent(up) * randf_range(0.0, 1.0),
 			randf_range(0.025, 0.05), randf_range(0.4, 0.8), 1.0)

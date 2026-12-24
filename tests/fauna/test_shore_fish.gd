@@ -100,7 +100,7 @@ func _run() -> void:
 		await _check_terrain_clearance()
 		var item := ItemCatalog.get_item(&"fishing_rod")
 		player.inventory.add_item(item, 1)
-		player._equip_from_hotbar(null, item)
+		player.equipment.equip_from_hotbar(item)
 		fishing = player.fishing
 		rod = item.get_trait(FishingRodTrait) as FishingRodTrait
 		var chance := rod.hook_chance

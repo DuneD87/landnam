@@ -250,9 +250,8 @@ func _update_water_marker() -> void:
 	# Segunda marca: el UMBRAL de nado, no la superficie. Se lee del propio jugador, así que además
 	# compara los dos samplers: si la azul no cuelga justo swimming_offset por debajo de la roja, es
 	# que el sampler del jugador y el de aquí no están calculando la misma superficie.
-	var swim_r: Variant = player.get("_water_surface_radius")
-	var swim_off: Variant = player.get("swimming_offset")
-	if swim_r == null or swim_off == null:
+	var water := player.get("water") as PlayerWater
+	if water == null:
 		return
 	if _swim_marker == null:
 		_swim_marker = _water_marker.duplicate() as MeshInstance3D
@@ -264,7 +263,7 @@ func _update_water_marker() -> void:
 		add_child(_swim_marker)
 	_swim_marker.visible = true
 	var up := (player.global_position - center).normalized()
-	_swim_marker.global_position = center + up * (float(swim_r) - float(swim_off))
+	_swim_marker.global_position = center + up * (water.surface_radius - float(player.get("swimming_offset")))
 
 
 ## Mar de viento y malla: las fases de las ondas cortas en la cámara (ver OceanChop) y, una vez, la

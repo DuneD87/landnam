@@ -31,13 +31,13 @@ static func aimed(player: PlayerController) -> FarmAnimal:
 		return null
 	var center := player.get_viewport().get_visible_rect().size * 0.5
 	var target := UseTarget.aimed(player, player.camera.project_ray_origin(center),
-		player.camera.project_ray_normal(center), player._ray_hit)
+		player.camera.project_ray_normal(center), player.aim.hit)
 	return target as FarmAnimal
 
 
 ## E sobre [animal]. true si ha hecho algo.
 static func use(player: PlayerController, animal: FarmAnimal) -> bool:
-	var hand := player._get_right_hand_item()
+	var hand := player.equipment.held_item()
 	if hand != null and hand.get_trait(SkinningTrait) != null:
 		if _confirm == animal and Time.get_ticks_msec() < _confirm_until:
 			_confirm = null

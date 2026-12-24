@@ -18,7 +18,7 @@ var _up_from := Vector3.INF
 var _light: OmniLight3D
 var _base_energy := 0.0
 var _wants_shadow := false
-## Lo que brilla de más la luz (veces): la antorcha alzada (PlayerController.torch_ward).
+## Lo que brilla de más la luz (veces): la antorcha alzada (PlayerTorch.ward).
 var boost := 1.0
 
 ## Tope de seguridad de fuegos con sombra a la vez. Lo normal es que no se alcance: cada fuego

@@ -99,7 +99,7 @@ func _drift_report() -> String:
 	if player == null:
 		return out + paint(COLOR_ERR, tr("CON_NO_PLAYER"))
 
-	var sampler: WaterHeightSampler = player.water_sampler
+	var sampler: WaterHeightSampler = player.water.sampler
 	if sampler != null:
 		out += "  " + tr("CON_DRIFT_SEA") % [
 			sampler.wave_amplitude, sampler.wave_steepness,
@@ -110,7 +110,7 @@ func _drift_report() -> String:
 		out += "  " + tr("CON_DRIFT_CURRENT") % [sampler.last_current_scale,
 			WaterHeightSampler.CURRENT_RIVER_FRAC, WaterHeightSampler.CURRENT_COAST_FRAC] + "\n"
 
-	var flow: Vector3 = player._water_flow
+	var flow: Vector3 = player.water.flow
 	var up := Vector3.UP
 	if player.planet != null:
 		up = (player.global_position - player.planet.global_position).normalized()
@@ -118,7 +118,7 @@ func _drift_report() -> String:
 	out += "  " + tr("CON_DRIFT_PLAYER") % [
 		flow.length(), flow_tan.length(), tr("UI_YES" if player.movement.is_swimming else "UI_NO")] + "\n"
 
-	var boat = player._platform_body
+	var boat = player.platform.body
 	if boat == null or not is_instance_valid(boat):
 		return out + paint(COLOR_MUTED, "  " + tr("CON_DRIFT_NO_BOAT"))
 

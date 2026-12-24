@@ -19,7 +19,7 @@ func setup(owner_player: PlayerController) -> void:
 func equip(slot: ItemData.ArmorSlot, visual: Node3D, data: ItemData) -> void:
 	var previous := unequip(slot)
 	if previous != null:
-		player._unregister_worn_node(previous)
+		player.worn_materials.unregister(previous)
 		previous.queue_free()
 	visuals[slot] = visual
 	items[slot] = data
@@ -83,7 +83,7 @@ func set_active(slot: int) -> void:
 		player.combat.attach_weapon(visual, items[slot])
 		_set_audio_active(visual, true)
 	player.combat._update_shield_visibility()
-	player._sync_build_mode()
+	player.equipment.sync_build_mode()
 
 
 func toggle_weapon() -> void:
@@ -101,7 +101,7 @@ func toggle_weapon() -> void:
 	# La selección es un acceso. Sacar/guardar no debe simular otra transferencia de objetos.
 	_sync_selection()
 	player.building_system.select_placeable(null)
-	player._sync_build_mode()
+	player.equipment.sync_build_mode()
 
 
 func _sync_selection() -> void:
@@ -144,7 +144,7 @@ func restore(data: Dictionary) -> void:
 func clear() -> void:
 	for slot: int in visuals.keys():
 		var visual := unequip(slot)
-		player._unregister_worn_node(visual)
+		player.worn_materials.unregister(visual)
 		visual.queue_free()
 	active_slot = -1
 	hands_ready = true

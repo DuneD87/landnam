@@ -539,7 +539,8 @@ func _update_swim() -> void:
 	var center := loader.global_position
 	var sea: float = core.radius - core.water_radius
 	var r := global_position.distance_to(center)
-	var sampler := _player.get("water_sampler") as WaterHeightSampler
+	var water := _player.get("water") as PlayerWater
+	var sampler := water.sampler if water != null else null
 	var reach := sea + (sampler.max_wave_height() if sampler != null else 0.0)
 	# En una cueva bajo tierra firme el mar no llega (Planet.is_sea_blocked).
 	if r > reach or core.is_sea_blocked(global_position):
@@ -547,7 +548,7 @@ func _update_swim() -> void:
 		return
 	var surface := sea
 	if sampler != null:
-		surface += sampler.get_height_at(global_position, float(_player.get("current_water_time")),
+		surface += sampler.get_height_at(global_position, water.time,
 			loader.get("global_pos"))
 	_water_r = surface
 	_water_center = center

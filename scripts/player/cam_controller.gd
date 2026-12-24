@@ -278,7 +278,7 @@ func _update_gamepad_look(delta: float) -> void:
 			or Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
 		return
 	var player = get_parent()
-	if player.build_radial != null and player.build_radial.is_open():
+	if player.hammer.radial != null and player.hammer.radial.is_open():
 		return
 	if player.group_command != null and player.group_command.is_open():
 		return
@@ -290,10 +290,10 @@ func _update_gamepad_look(delta: float) -> void:
 func update_camera_transform():
 	var player = get_parent()
 	var target_up: Vector3
-	if player._platform_body and is_instance_valid(player._platform_body):
-		target_up = player._platform_body.global_transform.basis.y.normalized()
-		var current_platform_basis: Basis = player._platform_body.global_transform.basis
-		if _tracking_platform == player._platform_body:
+	if player.platform.is_aboard():
+		target_up = player.platform.body.global_transform.basis.y.normalized()
+		var current_platform_basis: Basis = player.platform.body.global_transform.basis
+		if _tracking_platform == player.platform.body:
 			var prev_forward := _prev_platform_basis.z
 			var curr_forward := current_platform_basis.z
 			prev_forward = (prev_forward - target_up * prev_forward.dot(target_up)).normalized()
@@ -302,7 +302,7 @@ func update_camera_transform():
 			var dot := prev_forward.dot(curr_forward)
 			var yaw_delta := atan2(cross.dot(target_up), dot)
 			yaw += yaw_delta
-		_tracking_platform = player._platform_body
+		_tracking_platform = player.platform.body
 		_prev_platform_basis = current_platform_basis
 	else:
 		target_up = -player.gravity_direction.normalized()
@@ -453,7 +453,7 @@ func _follow_roll(player: PlayerController) -> bool:
 		if _roll_weight < 1.0 or x < _roll_x:
 			# Empieza (o encadena otra voltereta) desde donde está la cámara ahora.
 			_roll_start = _roll_last
-			player.hide_body_in_first_person(true)
+			player.first_person_body.hide_body(true)
 		_roll_weight = 1.0
 		_roll_x = x
 		var up := _current_up_axis
@@ -473,7 +473,7 @@ func _follow_roll(player: PlayerController) -> bool:
 	elif _roll_weight > 0.0:
 		_roll_weight = maxf(0.0, _roll_weight - delta / FP_ROLL_RETURN)
 		if _roll_weight == 0.0:
-			player.hide_body_in_first_person(false)
+			player.first_person_body.hide_body(false)
 	_roll_tilt = _roll_tilt.lerp(tilt, 1.0 - exp(-20.0 * delta))
 	return _roll_weight > 0.0
 

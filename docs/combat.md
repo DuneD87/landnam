@@ -539,7 +539,7 @@ pieza protege contra cada uno por separado, solo en lo que cubre (`Armor`,
   o lo que marque `ItemData.coverage`. Las capas se suman: una coraza sobre la ropa de pieles
   protege lo de las dos.
 - **Datos** (`ItemData`, grupo *Armor Stats*): `armor_slash`, `armor_blunt`, `armor_pierce` y
-  `coverage`. `PlayerController._sync_armor` deja la tabla por regiones en `BodyDamage.armor` al
+  `coverage`. `PlayerEquipment.sync_armor` deja la tabla por regiones en `BodyDamage.armor` al
   equipar y al cargar, y `HealthComponent.armor_at` la consulta en cada golpe.
 - **Animales**: la piel, el pelo y la grasa protegen igual (`HealthComponent`, grupo *Armadura
   natural*, en la escena de cada especie). Contra un rinoceronte o un mamut un tajo apenas entra;

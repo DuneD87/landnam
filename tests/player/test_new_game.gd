@@ -136,7 +136,7 @@ func _test_cinematic() -> void:
 	check(camera.global_basis.y.dot(player.up_direction) > 0.1, "El horizonte usa el arriba del destino")
 	var view := (-camera.global_basis.z).slide(player.up_direction).normalized()
 	check(view.dot(-player.global_basis.z) > 0.99, "El encuadre mantiene el rumbo al pasar a la cámara normal")
-	check(not player.input_enabled and player.collision_model.disabled, "No hay movimiento ni colisiones durante el vuelo")
+	check(not player.input_enabled and player.collision_shape.disabled, "No hay movimiento ni colisiones durante el vuelo")
 	if capture:
 		await _capture("descent")
 	await get_tree().create_timer(player.cinematic_duration * 0.6 + 0.3).timeout

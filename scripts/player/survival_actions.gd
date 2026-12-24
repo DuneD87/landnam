@@ -437,7 +437,7 @@ func water_here() -> StringName:
 
 
 func _skinning_tool() -> SkinningTrait:
-	var data := _player._get_right_hand_item()
+	var data := _player.equipment.held_item()
 	return data.get_trait(SkinningTrait) as SkinningTrait if data != null else null
 
 
@@ -447,7 +447,7 @@ func _skinning_tool() -> SkinningTrait:
 ## fantasma suelto (el clic es para él), nada.
 func hammer_item() -> ItemData:
 	var building := _player.building_system
-	if building == null or not building.is_ground_mode() or not building.build_mode or not _player._holds_hammer() or _player.is_placing() \
+	if building == null or not building.is_ground_mode() or not building.build_mode or not _player.equipment.holds_hammer() or _player.is_placing() \
 			or building.current_action_mode != BuildingSystem.ActionMode.BUILD or _player.site_builder.on_single():
 		return null
 	return building.ground_item
@@ -470,7 +470,7 @@ func _leaves_ghost(data: ItemData) -> bool:
 
 func _selected_placeable() -> GroundPlaceableTrait:
 	var data := hammer_item()
-	if data == null and _player.hotbar != null and not _player._holds_hammer():
+	if data == null and _player.hotbar != null and not _player.equipment.holds_hammer():
 		data = _player.hotbar.get_selected_data()
 	return data.get_trait(GroundPlaceableTrait) as GroundPlaceableTrait if data != null else null
 

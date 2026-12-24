@@ -344,9 +344,7 @@ func _begin() -> void:
 	movement.jump_velocity = 0.0
 	movement.gravity_velocity = 0.0
 	player.velocity = Vector3.ZERO
-	if player._platform_body != null and is_instance_valid(player._platform_body):
-		player._platform_body._is_being_controlled = false
-	player._platform_body = null
+	player.platform.leave()
 	player.combat.on_climb_start()
 	_set_body_ik(false)
 	var weapon := player.combat.weapon_node()
@@ -374,10 +372,7 @@ func _end() -> void:
 	_weapon = null
 	# En un barco, el movimiento normal vuelve a llevarlo con él (si no está encima, lo suelta solo).
 	if is_instance_valid(_carrier):
-		player._platform_body = _carrier
-		player._platform_prev_xform = _carrier.global_transform
-		player._platform_miss_time = 0.0
-		_carrier._is_being_controlled = true
+		player.platform.board(_carrier)
 	_carrier = null
 
 

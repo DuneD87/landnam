@@ -476,7 +476,7 @@ func _setup_action_channels(tree_root: AnimationNodeBlendTree) -> void:
 	for channel in ["upper", "attack_a", "attack_b", "run_a", "run_b", "full"]:
 		if channel == "full":
 			# La antorcha de la mano izquierda, encima de los golpes: se sigue sosteniendo en alto al
-			# pegar con la derecha (PlayerController._hold_left_torch la suelta en las tareas).
+			# pegar con la derecha (PlayerTorch.hold_left la suelta en las tareas).
 			below = Locomotion.add_left_torch(tree_root, animator, _skeleton, below)
 		var anim := AnimationNodeAnimation.new()
 		anim.animation = &"combat/roll"
@@ -2291,9 +2291,9 @@ func _fire(data: ItemData, draw: float) -> void:
 ## La lanza se va con el lanzamiento: sale de la mano y, si quedan más en el inventario, se
 ## empuña la siguiente.
 func _consume_thrown_weapon(data: ItemData) -> void:
-	player._consume_right_hand_item()
+	player.equipment.consume_held()
 	if player.inventory.get_item_count(data) > 0:
-		player._equip_from_hotbar(null, data)
+		player.equipment.equip_from_hotbar(data)
 	else:
 		_end_aim()
 
@@ -2318,7 +2318,7 @@ func try_pickup(target: CombatProjectile = null) -> bool:
 	AudioManager.play_ui(&"item_pickup")
 	if weapon() == null and player.hotbar.get_selected_data() != null \
 			and player.hotbar.get_selected_data().id == data.id:
-		player._equip_from_hotbar(null, data)
+		player.equipment.equip_from_hotbar(data)
 	return true
 
 
@@ -2578,7 +2578,7 @@ func _on_limb_lost(zone: StringName, _cut: Dictionary) -> void:
 	if data == null:
 		return
 	if zone == &"right_arm" or (zone == &"left_arm" and (data.is_left_handed() or data.two_handed)):
-		player._unequip_right_hand()
+		player.equipment.unequip_held()
 		player.inventory.inventory_changed.emit()
 
 
@@ -2672,7 +2672,7 @@ func _on_died() -> void:
 		devouring.start(killer)
 	# Si se lo van a comer aún no muere: grita, y el estertor llega mientras se lo comen.
 	CombatFx.play(voice(&"player_agony" if devouring.is_active() else &"player_death"), player.global_position)
-	player.leave_death_loot()
+	player.equipment.leave_death_loot()
 
 
 ## La fiera que lo ha matado, si come carne y sigue ahí para comérselo: la última criatura que le ha
@@ -2736,7 +2736,7 @@ func _respawn() -> void:
 	await devouring.release()
 	if version != _respawn_version:
 		return
-	player._clear_visual_equipment()
+	player.equipment.clear_visuals()
 	_last_attacker = null
 	var xform := _respawn_transform()
 	player.input_enabled = false

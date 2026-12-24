@@ -59,7 +59,7 @@ func _run() -> void:
 	player.building_system.set_build_mode(false)
 	player.camera.current = true
 	player.capture_mouse(true)
-	player.collision_model.disabled = false
+	player.collision_shape.disabled = false
 	GameManager.current_state = GameManager.State.PLAYING
 	var floor_body := StaticBody3D.new()
 	var floor_shape := CollisionShape3D.new()
@@ -97,10 +97,10 @@ func _run() -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	_look(eye, throne.position + Vector3.UP * 1.0)
-	player._perform_raycast()
+	player.aim.update()
 	var center := get_viewport().get_visible_rect().size * 0.5
 	check(UseTarget.aimed(player, player.camera.project_ray_origin(center),
-		player.camera.project_ray_normal(center), player._ray_hit) == throne,
+		player.camera.project_ray_normal(center), player.aim.hit) == throne,
 		"se apunta al trono con una hoguera encendida al lado")
 	_press_e()
 	check(player.throne_view.is_open() and player.throne_view._throne == throne,
@@ -115,7 +115,7 @@ func _run() -> void:
 	_close()
 
 	_look(eye, bed.position + Vector3.UP * 0.1)
-	player._perform_raycast()
+	player.aim.update()
 	_press_e()
 	check(player.resting.is_open() and player.resting._bed == bed,
 		"mirando el lecho se abre ese lecho aunque haya un cofre al lado")
@@ -129,7 +129,7 @@ func _run() -> void:
 	_close()
 
 	_look(eye, Vector3(0, 4, -3))
-	player._perform_raycast()
+	player.aim.update()
 	_press_e()
 	check(not player.resting.is_open() and not player.inventory_ui.visible,
 		"mirar al aire no activa el lecho ni el cofre cercanos")
@@ -145,7 +145,7 @@ func _run() -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	_look(eye, chest.position + Vector3.UP * 0.3)
-	player._perform_raycast()
+	player.aim.update()
 	_press_e()
 	check(not player.resting.is_open() and not player.inventory_ui.visible,
 		"una pared impide usar objetos al otro lado")
@@ -163,14 +163,14 @@ func _run() -> void:
 	await get_tree().physics_frame
 
 	_look(Vector3(0, 3, 5), bed.position + Vector3.UP * 0.1)
-	player._perform_raycast()
+	player.aim.update()
 	_press_e()
 	check(player.resting._bed == bed, "la cámara de tercera persona usa el lecho apuntado")
 	_close()
 
 	chest.position = Vector3(0, 0, -6)
 	_look(eye, chest.position + Vector3.UP * 0.3)
-	player._perform_raycast()
+	player.aim.update()
 	_press_e()
 	check(not player.resting.is_open() and not player.inventory_ui.visible,
 		"un objeto fuera de alcance no activa otro cercano")

@@ -4,7 +4,7 @@ Los bloques se ponen y se quitan con el **martillo de piedra** (`stone_hammer_01
 fabrica a mano con una rama, dos piedras y una fibra vegetal, y la partida de pruebas lo da al empezar.
 Con él en la mano no se ataca, como pasaba antes con un bloque en la barra.
 
-`PlayerController._sync_build_mode()` enciende el modo construir con el martillo en la mano derecha
+`PlayerEquipment.sync_build_mode()` enciende el modo construir con el martillo en la mano derecha
 (`ToolType.HAMMER`) o con un colocable elegido en la barra, y lo apaga con cualquier otra cosa. Mira
 la mano al cambiar la barra, al cambiar el equipo (también desde el muñeco) y al cargar partida.
 
@@ -618,7 +618,7 @@ delante de esa cara:
 Es un colocable: va anclada al bloque apuntado, la quita el martillo en modo quitar (devolviendo sus
 materiales) y conservan sus medidas el guardado, los blueprints y la conversión en dinámica.
 
-**Abrir y cerrar.** E apuntándola a menos de 3 m del pecho (`PlayerController._toggle_aimed_door`) la
+**Abrir y cerrar.** E apuntándola a menos de 3 m del pecho (`UseTarget.use`) la
 abre hacia el lado contrario de quien la empuja, así que no le da, y la vuelve a cerrar. Va antes que
 agarrarse a una pared, para que E junto a una puerta cerrada no la trepe, y vale también trepando (una
 trampilla del techo desde la escala de cuerda, una contraventana desde la pared). Gira 90° en 0,45 s por el

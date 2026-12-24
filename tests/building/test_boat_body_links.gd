@@ -119,8 +119,8 @@ func _check_shared_ship() -> void:
 	var player := _new_player()
 	player.global_position = body.global_transform * Vector3(0.5, 1.05, 0.5)
 	player.gravity_direction = Vector3.DOWN
-	player._update_platform_tracking(1.0 / 60.0)
-	check(player._platform_body == body and body._is_being_controlled,
+	player.platform.track(1.0 / 60.0)
+	check(player.platform.body == body and body._is_being_controlled,
 		"el raycast de cubierta detecta el cuerpo completo desde la rejilla sin vela")
 	Input.action_press("boat_sail_raise")
 	Input.action_press("boat_steer_left")

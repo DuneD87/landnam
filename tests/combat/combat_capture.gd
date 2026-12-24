@@ -141,7 +141,7 @@ func _equip(item_id: StringName) -> void:
 	var data := ItemCatalog.get_item(item_id)
 	if _pc.inventory.get_item_count(data) <= 0:
 		_pc.inventory.add_item(data, 1)
-	_pc._equip_from_hotbar(_pc.equiped_weapon if _pc.right_hand_equipped else null, data)
+	_pc.equipment.equip_from_hotbar(data)
 	await _settle(0.3)
 
 

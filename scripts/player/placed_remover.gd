@@ -124,7 +124,7 @@ func _exit_tree() -> void:
 func _can_aim() -> bool:
 	var p := _player
 	return p.visible and p.input_enabled and not p.free_flight_enabled and p.is_mouse_captured() \
-		and not p.inventory_ui.visible and not p.combat.is_dead() and p._holds_hammer() \
+		and not p.inventory_ui.visible and not p.combat.is_dead() and p.equipment.holds_hammer() \
 		and p.building_system.build_mode \
 		and p.building_system.current_action_mode == BuildingSystem.ActionMode.DESTROY
 

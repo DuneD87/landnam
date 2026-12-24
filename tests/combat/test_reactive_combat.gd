@@ -162,10 +162,10 @@ func _run() -> void:
 		var defense := ItemCatalog.get_item(id)
 		var primary := defense if defense.two_handed else ItemCatalog.get_item(&"iron_sword")
 		player.inventory.add_item(primary, 1)
-		player._equip_from_hotbar(null, primary)
+		player.equipment.equip_from_hotbar(primary)
 		if not defense.two_handed:
 			player.inventory.add_item(defense, 1)
-			player._on_hotbar_offhand_toggled(defense)
+			player.equipment.toggle_offhand(defense)
 		var gear := combat.weapon_node() if defense.two_handed else combat._shield_node
 		combat._guard_held = true
 		combat._request(&"guard")

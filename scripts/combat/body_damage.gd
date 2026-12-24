@@ -86,7 +86,7 @@ const SPLAT_STEP := 0.4
 var health: HealthComponent
 var skeleton: Skeleton3D
 ## Lo que protege lo que lleva puesto en cada parte (índice Armor.Region; Armor.table). Lo pone
-## quien viste al cuerpo (PlayerController._sync_armor).
+## quien viste al cuerpo (PlayerEquipment.sync_armor).
 var armor: PackedVector3Array = PackedVector3Array()
 ## El cuerpo que lleva el esqueleto (su velocidad y su gravedad las heredan los miembros que caen).
 var owner_body: Node3D

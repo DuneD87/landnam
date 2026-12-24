@@ -80,7 +80,7 @@ func travel(world_dir: Vector3) -> bool:
 	p.movement.gravity_velocity = 0.0
 	p.movement.is_falling = false
 	p.movement.is_jumping = false
-	p._platform_body = null
+	p.platform.body = null
 	p.reset_physics_interpolation()
 	p.update_nearest_planet()
 	if p.planet != null:

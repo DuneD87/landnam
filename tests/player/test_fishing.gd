@@ -117,7 +117,7 @@ func _reset() -> void:
 	player.inventory.add_item(bait, 5)
 	if player.combat.weapon() != rod_item:
 		player.inventory.add_item(rod_item, 1)
-		player._equip_from_hotbar(null, rod_item)
+		player.equipment.equip_from_hotbar(rod_item)
 	fishing.wet = true
 	player.capture_mouse(true)
 	player.inventory_ui.close()
@@ -303,7 +303,7 @@ func _check_interruptions() -> void:
 	_cast_waiting()
 	var sword := ItemCatalog.get_item(&"iron_sword")
 	player.inventory.add_item(sword, 1)
-	player._equip_from_hotbar(rod_item, sword)
+	player.equipment.equip_from_hotbar(sword)
 	check(not fishing.is_active() and player.inventory.get_item_count(hook) == 2,
 		"cambiar de herramienta cancela inmediatamente")
 	_reset()
@@ -346,7 +346,7 @@ func _check_interruptions() -> void:
 		"un golpe interrumpe la pesca y devuelve el anzuelo")
 	_reset()
 	_cast_waiting()
-	var loot := player.leave_death_loot()
+	var loot := player.equipment.leave_death_loot()
 	check(not fishing.is_active() and loot != null and loot.inventory.get_item_count(hook) == 2,
 		"al morir el anzuelo montado pasa al botín con el resto del equipo")
 	if loot != null:

@@ -54,7 +54,7 @@ func update_aim(origin: Vector3, direction: Vector3, length: float, hit: Diction
 	var best_t := INF
 	var hit_t := origin.distance_to(hit["position"]) if not hit.is_empty() else INF
 	var hit_grid: GridBase = _player.building_system.get_aimed_grid(hit) if not hit.is_empty() else null
-	var hammer := _player._holds_hammer()
+	var hammer := _player.equipment.holds_hammer()
 	if _can_aim():
 		for node in get_tree().get_nodes_in_group(BlueprintSite.GROUP):
 			var candidate := node as BlueprintSite
@@ -107,7 +107,7 @@ func _can_aim() -> bool:
 ## El clic del martillo apuntando a una obra (en modo poner, martillear; en quitar, desmontar).
 ## false si no se apunta a ninguna.
 func primary_pressed() -> bool:
-	if not is_aiming() or not _player._holds_hammer():
+	if not is_aiming() or not _player.equipment.holds_hammer():
 		return false
 	if _player.building_system.current_action_mode == BuildingSystem.ActionMode.DESTROY:
 		if _entry >= 0:
@@ -153,7 +153,7 @@ func _process(delta: float) -> void:
 	_problem_left -= delta
 	if not _holding:
 		return
-	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or not is_aiming() or not _player._holds_hammer() \
+	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or not is_aiming() or not _player.equipment.holds_hammer() \
 			or _player.building_system.current_action_mode != BuildingSystem.ActionMode.BUILD:
 		_holding = false
 		return
@@ -266,7 +266,7 @@ func _refresh_panel() -> void:
 	if _problem_left <= 0.0:
 		_problem_left = PANEL_CHECK
 		_problem = site.work_problem([_player.global_position])
-	var hammer := _player._holds_hammer()
+	var hammer := _player.equipment.holds_hammer()
 	var state := ""
 	var ok := _problem == &""
 	if _player.building_system.joins_site():

@@ -10,7 +10,7 @@ const SWIM_TRANSITION_DELAY = 0.3
 @export var speed: float = 5.0
 ## Velocidad al andar (el jugador la ajusta al ritmo de su animación de andar).
 @export var walk_speed: float = 0.6
-## Velocidad al esprintar (el jugador la fija en _setup_gaits; los NPCs no esprintan).
+## Velocidad al esprintar (el jugador la fija en PlayerGaits.setup; los NPCs no esprintan).
 @export var sprint_speed: float = 9.0
 @export var swim_speed: float = 2.5
 @export var acceleration: float = 10.0
@@ -41,7 +41,7 @@ var speed_scale: float = 1.0
 ## Lo que el jugador va más despacio según hacia dónde va respecto a donde mira (de lado, hacia
 ## atrás) o agachado (Locomotion). Esprintar no lo usa.
 var gait_scale: float = 1.0
-## Lo que va más deprisa por una calzada, una calle o una senda (PlayerController._update_path_pace;
+## Lo que va más deprisa por una calzada, una calle o una senda (PlayerGaits.update_path_pace;
 ## Road.PATH_PACE). Andar, correr y esprintar; nadar no.
 var path_scale: float = 1.0
 var sprint_blocked: bool = false

@@ -69,7 +69,7 @@ func _run() -> void:
 		await get_tree().create_timer(0.5).timeout
 		check(_count(axe) == 1, "carga %d: el hacha equipada no se duplica" % (round + 1))
 		check(_count(pickaxe) == 1, "carga %d: activar al jugador no entrega otro pico" % (round + 1))
-		check(_player.hotbar.selected_index == 1 and _player._get_right_hand_item() == axe,
+		check(_player.hotbar.selected_index == 1 and _player.equipment.held_item() == axe,
 			"carga %d: se conservan el hueco seleccionado y el equipo" % (round + 1))
 		# La siguiente carga también debe funcionar sobre una selección diferente.
 		_player.hotbar.select_slot(0)
@@ -82,11 +82,11 @@ func _run() -> void:
 	check(_count(pickaxe) == 1 and _player.inventory.get_item_count(pickaxe) == 0,
 		"el pico permanece solo en la mano, sin copias en la mochila")
 	check(_count(axe) == 1, "el hacha de la mochila también conserva su cantidad")
-	_player._equip_from_hotbar(null, pickaxe)
+	_player.equipment.equip_from_hotbar(pickaxe)
 	check(_count(pickaxe) == 1, "reequipar el pico que ya está en la mano no crea una copia")
 	_player.inventory.remove_item(axe, 1)
 	_player.hotbar.select_slot(1)
-	check(_count(axe) == 0 and _player._get_right_hand_item() == pickaxe,
+	check(_count(axe) == 0 and _player.equipment.held_item() == pickaxe,
 		"un acceso al hacha que ya no se posee no crea otra herramienta")
 
 	# Con la mochila llena y sin selección, el equipo no debe volver a ella al cargar.
@@ -102,7 +102,7 @@ func _run() -> void:
 	await get_tree().create_timer(0.5).timeout
 	check(_count(pickaxe) == 1 and _count(torch) == 1 and _player.inventory.is_full(),
 		"la mochila llena no pierde ni duplica el equipo de ninguna mano")
-	check(_player.hotbar.selected_index == -1 and _player._get_right_hand_item() == pickaxe,
+	check(_player.hotbar.selected_index == -1 and _player.equipment.held_item() == pickaxe,
 		"sin selección guardada, el pico sigue equipado")
 
 	# Los modos de construcción se restauran sin simular una pulsación de la barra.

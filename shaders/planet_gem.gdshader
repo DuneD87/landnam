@@ -15,7 +15,7 @@ shader_type spatial;
 // - glow: una brasa propia muy floja, para que una veta se intuya en la oscuridad antes de alumbrarla.
 // - Reflejo de la antorcha de lejos: la luz de verdad no pasa de su alcance (12 m, 19 m alzada) y la
 //   galería queda negra, pero el jugador publica dónde está su fuego (global torch_light, ver
-//   PlayerController._publish_torch_light) y aquí cada cristal lo refleja hacia la cámara como
+//   PlayerTorch.publish_light) y aquí cada cristal lo refleja hacia la cámara como
 //   emisión, con una caída suave (torch_reach): de lejos se ven puntos de color que centellean al
 //   moverse, como ojos en la oscuridad, y la roca de alrededor sigue negra. Sin sombras: el fuego va
 //   junto a la cámara, así que lo que ve la cámara lo ve el fuego.

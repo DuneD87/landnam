@@ -32,7 +32,7 @@ func can_control() -> bool:
 		and not p.inventory_ui.visible and not p.world_map_ui.visible and not p.build_menu.visible \
 		and not p.grid_manipulator_menu.visible and not p.ship_spawn_menu.visible \
 		and not p.is_placing() and not p.building_system.build_mode \
-		and not p.build_radial.is_open() and not p.resting.is_open() and not p.climb.is_active() \
+		and not p.hammer.radial.is_open() and not p.resting.is_open() and not p.climb.is_active() \
 		and not p.fishing.is_active() and p.combat.state == PlayerCombat.State.IDLE
 
 
@@ -55,7 +55,7 @@ func _exit_tree() -> void:
 func _physics_process(delta: float) -> void:
 	if _player == null:
 		return
-	var body = _player._platform_body
+	var body = _player.platform.body
 	if not is_instance_valid(body):
 		body = null
 	if body != _boat:

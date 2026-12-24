@@ -60,7 +60,7 @@ piedras cada 10 m de lienzo y unas 520 cada torre.
 **El trazado a medias no se pierde.** Al soltar el martillo, al colocar otra cosa (una casa, un pozo,
 un blueprint) o al empezar otro trazado, se aparca (`hold`): se sigue viendo, sin la mirada, pero no
 recoge teclas, así que se puede, por ejemplo, cavar con el pico mirándolo. Con el martillo en la mano y
-nada más entre manos, se vuelve a él solo (`PlayerController._resume_trace`). Volver a pedirlo desde
+nada más entre manos, se vuelve a él solo (`PlayerPlacement._resume_trace`). Volver a pedirlo desde
 el menú también sigue con él, con las medidas nuevas. Solo se descarta con **Esc dos veces**: el primero
 avisa y el segundo, antes de 3 s, lo descarta. No se guarda con la partida.
 

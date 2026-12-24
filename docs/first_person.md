@@ -38,9 +38,9 @@ animación.
 - **LookAtIK** usa `first_person_weights` (tronco 0,3 + 0,3, cuello 0,15, cabeza 0,25 en vez de
   0,15 + 0,15, 0,25, 0,45): el tronco se lleva más giro y brazos y arma suben y bajen con la mirada.
 - **Giro en el sitio**: quieto (también nadando), el cuerpo no se mueve hasta que la mirada se
-  aparta 50° (`FP_TURN_START`) de su frente, y entonces se gira hasta ponerse de cara. Andando se
+  aparta 50° (`FirstPersonBody.TURN_START`) de su frente, y entonces se gira hasta ponerse de cara. Andando se
   orienta a la cámara a ritmo 8 (3 en tercera persona).
-- **La vista nunca pasa de 90° del frente del cuerpo** (`FP_VIEW_GAP`); más allá, la cámara en la
+- **La vista nunca pasa de 90° del frente del cuerpo** (`FirstPersonBody.VIEW_GAP`); más allá, la cámara en la
   cabeza vería la espalda. Si el cuerpo puede girar (quieto, andando, nadando, en guardia,
   apuntando), se arrastra con la vista cuando un giro brusco del ratón le saca ventaja. Si no
   (en pleno golpe, tambaleándose, muerto, trepando), se para el ratón
@@ -70,7 +70,7 @@ Mientras rueda (`PlayerCombat.roll_progress`, interpolado entre ticks como el cu
   voltereta) y, al acabar, vuelve a la cabeza en `FP_ROLL_RETURN` (0,18 s).
 - Deja la vista en el ratón, algo inclinada hacia donde rueda: hacia delante baja hasta 10°, hacia
   atrás sube (a 0,6) y de lado se ladea hasta 9° hacia ese lado, más a mitad de la voltereta.
-- Quita de la vista el cuerpo, la ropa y lo que lleva en las manos (`PlayerController.hide_body_in_first_person`):
+- Quita de la vista el cuerpo, la ropa y lo que lleva en las manos (`FirstPersonBody.hide_body`):
   lo que da sombra pasa a solo sombra y lo que no, se esconde. La sombra sigue entera.
 
 Acabada la voltereta, el cuerpo se pone de cara a la vista (`PlayerCombat._set_state`) antes de volver
@@ -121,9 +121,9 @@ pantalla. Dos correcciones, solo en primera persona:
 | `FP_SHOULDER_CLEAR` | `CombatPose` | 0,05 m |
 | `FP_REACH_BLEND` | `PlayerCombat` | 0,12 s |
 | `first_person_weights` | `LookAtIK` | 0,3, 0,3, 0,15, 0,25 |
-| `FP_TURN_START` | `PlayerController` | 50° |
-| `FP_SQUARE_BLEND` | `PlayerController` | 0,15 s |
-| `FP_VIEW_GAP` | `PlayerController` | 90° |
+| `TURN_START` | `FirstPersonBody` | 50° |
+| `SQUARE_BLEND` | `FirstPersonBody` | 0,15 s |
+| `VIEW_GAP` | `FirstPersonBody` | 90° |
 
 ## Pruebas
 

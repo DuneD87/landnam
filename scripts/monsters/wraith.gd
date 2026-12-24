@@ -11,7 +11,7 @@ extends NPCController
 ##     a un compañero lo deja quieto e indefenso (Companion.transfix). Los demás espectros aprovechan
 ##     (CombatRead "transfixed"). Si le hieren y se tambalea, o muere, suelta la mirada. Después de una
 ##     mirada, ningún otro mira a esa misma presa hasta pasados GAZE_GAP s.
-##   - El fuego lo aparta: con la antorcha alzada (PlayerController.torch_ward), nada entra en el
+##   - El fuego lo aparta: con la antorcha alzada (PlayerTorch.ward), nada entra en el
 ##     círculo de luz (_steer): quien está dentro sale y quien llega lo rodea por el borde. A quien
 ##     está dentro no lo ataca ni lo mira.
 ##   - Trepa por las paredes y el techo: mientras se agarra, su gravedad es la de la superficie
@@ -118,7 +118,7 @@ const MODEL := preload("res://models/monsters/crimson_wraith/crimson_wraith.glb"
 
 ## Grupo de la especie (la consola los quita por él).
 @export var creature_group: StringName = WRAITH_GROUP
-## Si el fuego lo aparta (la antorcha alzada, PlayerController.torch_ward).
+## Si el fuego lo aparta (la antorcha alzada, PlayerTorch.ward).
 @export var fears_fire := true
 ## Si trepa por paredes y techo (el ogro, no).
 @export var climbs := true
@@ -725,7 +725,7 @@ func _steer(dir: Vector3) -> Vector3:
 		movement.speed = CLIMB_SPEED * speed_scale
 	elif _wall_goal.is_finite():
 		dir = _wall_goal - global_position
-	var ward := PlayerController.torch_ward_at(global_position, WARD_MARGIN) if fears_fire else {}
+	var ward := PlayerTorch.ward_at(global_position, WARD_MARGIN) if fears_fire else {}
 	if ward.is_empty():
 		return dir
 	var center: Vector3 = ward["center"]
@@ -749,7 +749,7 @@ func _steer(dir: Vector3) -> Vector3:
 
 
 func _in_ward(point: Vector3) -> bool:
-	return fears_fire and not PlayerController.torch_ward_at(point, 0.0).is_empty()
+	return fears_fire and not PlayerTorch.ward_at(point, 0.0).is_empty()
 
 
 func _hiss() -> void:

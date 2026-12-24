@@ -127,7 +127,7 @@ los suyos (`ice_geometry_start/end` en `water_shader`).
   CPU (`WaterHeightSampler.rest_displacement`).
 - **Colisión**: solo los témpanos a menos de 10 m del jugador, cuerpos animables que siguen a
   `_pose` en cada tick. Van en la capa 17, como el suelo de la banquisa: el jugador camina encima y
-  los barcos los atraviesan. Nadando junto a uno, saltar sube encima (`_try_haul_out`).
+  los barcos los atraviesan. Nadando junto a uno, saltar sube encima (`PlayerWater.try_haul_out`).
 - **Icebergs**: uno como mucho por celda de 700 m, en la banquisa y en el mar abierto hasta 5° por
   delante de ella, donde hay fondo para su calado. Tabulares (paredes con estratos, techo plano) o
   en cúpula, con el doble de lo que asoma bajo el agua. Colisión estática en la capa del mundo: los

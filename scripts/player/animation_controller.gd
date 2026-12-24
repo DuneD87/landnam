@@ -141,7 +141,7 @@ var animation_states = {
 		"bSprint": 1.0,
 		"bRunningTorch": 1.0
 	},
-	# La antorcha alzada andando (PlayerController.torch_ward): las piernas andan y el brazo derecho
+	# La antorcha alzada andando (PlayerTorch.ward): las piernas andan y el brazo derecho
 	# la sostiene en alto.
 	Anim.WALK_TORCH_FOCUS: {
 		"bWalk": 1.0,

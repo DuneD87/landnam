@@ -127,7 +127,7 @@ func _check_equip(player: PlayerController) -> void:
 	player.inventory.add_item(bow, 1)
 
 	# La tecla de la antorcha la pone en la izquierda.
-	player._on_hotbar_offhand_toggled(torch)
+	player.equipment.toggle_offhand(torch)
 	check(left.has_item() and left.equipped_item.data == torch, "la tecla pone la antorcha en la izquierda")
 	check(player.inventory.get_item_count(torch) == 2, "y la saca del inventario")
 	var node := combat._offhand_torch
@@ -137,39 +137,39 @@ func _check_equip(player: PlayerController) -> void:
 		check(node.transform.basis.determinant() > 0.0, "reflejada sin escala negativa")
 
 	# Con la espada en la derecha sigue en la izquierda.
-	player._equip_from_hotbar(null, sword)
+	player.equipment.equip_from_hotbar(sword)
 	check(primary.has_item() and primary.equipped_item.data == sword and player.right_hand_equipped,
 		"la espada va en la derecha")
 	check(left.has_item() and combat.holds_offhand_torch(), "con la antorcha en la izquierda")
 	player.current_animation = AnimationController.Anim.IDLE
-	player._hold_left_torch()
+	player.torch.hold_left()
 	check(player.animation_controller.overlay.get("bLeftTorch") == 1.0, "el brazo izquierdo la sostiene")
 	player.animation_controller.snap_to(AnimationController.Anim.IDLE)
 	check(is_equal_approx(player.animation_controller.animation_tree.get("parameters/bLeftTorch/blend_amount"), 1.0),
 		"y la mezcla llega al árbol")
 	player.current_animation = AnimationController.Anim.SWIM
-	player._hold_left_torch()
+	player.torch.hold_left()
 	check(player.animation_controller.overlay.get("bLeftTorch") == 0.0, "nadando la suelta")
 
 	# El arco ocupa la izquierda: la antorcha sigue puesta, pero no se ve.
-	player._equip_from_hotbar(sword, bow)
+	player.equipment.equip_from_hotbar(bow)
 	check(left.has_item() and not combat.holds_offhand_torch(), "con el arco la antorcha se esconde")
-	player._unequip_right_hand()
+	player.equipment.unequip_held()
 	check(combat.holds_offhand_torch(), "y vuelve al soltarlo")
-	player._equip_from_hotbar(null, sword)
+	player.equipment.equip_from_hotbar(sword)
 
 	# Guardar y cargar la deja en la izquierda.
 	var equipment: Dictionary = player.get_save_data().equipment
 	check(equipment.get(str(int(ItemData.ArmorSlot.OFFHAND))) == "torch_01", "se guarda en la izquierda")
-	player._clear_visual_equipment()
+	player.equipment.clear_visuals()
 	check(combat._offhand_torch == null, "al limpiar el equipo se quita")
-	player.equip_item(true, ItemData.ArmorSlot.OFFHAND, load(torch.scene_path), torch, torch.category)
+	player.equipment.equip_item(true, ItemData.ArmorSlot.OFFHAND, load(torch.scene_path), torch, torch.category)
 	check(combat.holds_offhand_torch() and not player.right_hand_equipped,
 		"al cargarla en su hueco vuelve a la izquierda, no a la derecha")
-	player.equip_item(true, ItemData.ArmorSlot.PRIMARY, load(sword.scene_path), sword, sword.category)
+	player.equipment.equip_item(true, ItemData.ArmorSlot.PRIMARY, load(sword.scene_path), sword, sword.category)
 
 	# Otra vez la tecla: se quita y vuelve al inventario.
-	player._on_hotbar_offhand_toggled(torch)
+	player.equipment.toggle_offhand(torch)
 	check(not left.has_item() and combat._offhand_torch == null, "la tecla la quita")
 	check(player.inventory.get_item_count(torch) == 3, "y vuelve al inventario")
 
@@ -178,7 +178,7 @@ func _check_equip(player: PlayerController) -> void:
 	window.equip_item(right, InventoryItem.new(torch, 1))
 	player.inventory.remove_item(torch, 1)
 	check(right.has_item() and right.equipped_item.data == torch, "también va en la derecha")
-	player._on_hotbar_offhand_toggled(torch)
+	player.equipment.toggle_offhand(torch)
 	check(not right.has_item() and left.has_item() and left.equipped_item.data == torch,
 		"y su tecla la pasa a la izquierda")
 	check(player.inventory.get_item_count(torch) == 2, "sin gastar otra")
@@ -186,6 +186,6 @@ func _check_equip(player: PlayerController) -> void:
 	# Un escudo en la izquierda la devuelve al inventario.
 	var shield := ItemCatalog.get_item(&"heater_shield")
 	player.inventory.add_item(shield, 1)
-	player._on_hotbar_offhand_toggled(shield)
+	player.equipment.toggle_offhand(shield)
 	check(left.equipped_item.data == shield and combat._offhand_torch == null, "el escudo la sustituye")
 	check(player.inventory.get_item_count(torch) == 3, "y la antorcha vuelve al inventario")

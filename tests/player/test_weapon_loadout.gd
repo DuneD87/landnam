@@ -64,12 +64,12 @@ func _run() -> void:
 	var primary := player.character_window.get_slot(ItemData.ArmorSlot.PRIMARY)
 	var tool := player.character_window.get_slot(ItemData.ArmorSlot.RIGHT_HAND)
 	var sword_node: Node3D = player.combat.weapon_node()
-	check(primary.has_item() and player._get_right_hand_item() == sword, "el arma tiene su hueco propio y se empuña")
-	player._on_hotbar_offhand_toggled(shield)
+	check(primary.has_item() and player.equipment.held_item() == sword, "el arma tiene su hueco propio y se empuña")
+	player.equipment.toggle_offhand(shield)
 	check(player.combat.pose.shield_on and player.combat._guard_item() == shield, "con espada el escudo va al brazo y bloquea")
 	player.hotbar.select_slot(1)
 	check(primary.equipped_item.data == sword and tool.equipped_item.data == pick \
-		and player._get_right_hand_item() == pick, "usar el pico conserva equipada la espada")
+		and player.equipment.held_item() == pick, "usar el pico conserva equipada la espada")
 	check(sword_node.get_parent() == player.loadout.primary_carry and sword_node.visible \
 		and player.loadout.primary_carry.bone_name == HumanRig.HIPS, "la misma espada queda visible en la cintura")
 	player.hotbar.select_slot(0)
@@ -103,7 +103,7 @@ func _run() -> void:
 		"el muñeco del inventario muestra arma y escudo transportados")
 	var saved := player.get_save_data()
 	player.restore_save_data(saved)
-	check(_count(bow) == 1 and _count(hammer) == 1 and player._get_right_hand_item() == hammer \
+	check(_count(bow) == 1 and _count(hammer) == 1 and player.equipment.held_item() == hammer \
 		and player.building_system.build_mode, "cargar restaura arma transportada, herramienta activa y construcción")
 	player.loadout.toggle_weapon()
 	player.loadout.toggle_weapon()
@@ -118,23 +118,23 @@ func _run() -> void:
 		player.inventory.items[i] = InventoryItem.new(stone, stone.max_stack)
 	for i in 4:
 		player.loadout.toggle_weapon()
-	player._equip_from_hotbar(null, hammer)
-	check(_count(bow) == 1 and _count(hammer) == 1 and player._get_right_hand_item() == hammer \
+	player.equipment.equip_from_hotbar(hammer)
+	check(_count(bow) == 1 and _count(hammer) == 1 and player.equipment.held_item() == hammer \
 		and player.inventory.is_full(), "con la mochila llena se conserva todo el equipo al alternar")
 	# Si el arma entrante procede de un montón y no deja hueco, el intercambio debe cancelarse.
 	var spear := ItemCatalog.get_item(&"spear")
 	player.inventory.items[0] = InventoryItem.new(spear, 2)
-	player._equip_from_hotbar(null, spear)
+	player.equipment.equip_from_hotbar(spear)
 	check(primary.equipped_item.data == bow and _count(spear) == 2 and _count(bow) == 1,
 		"un intercambio sin sitio para devolver el arco conserva ambos objetos")
 	player.inventory.items[2] = InventoryItem.new(stone, 40)
 	player.inventory.items[3] = InventoryItem.new(stone, 40)
-	player._equip_from_hotbar(null, spear)
+	player.equipment.equip_from_hotbar(spear)
 	check(primary.equipped_item.data == bow and _count(spear) == 2 and _count(bow) == 1,
 		"los montones que podrían compactarse no se confunden con un hueco realmente libre")
 	var torch := ItemCatalog.get_item(&"torch_01")
 	player.inventory.items[1] = InventoryItem.new(torch, 2)
-	player._on_hotbar_offhand_toggled(torch)
+	player.equipment.toggle_offhand(torch)
 	check(player.character_window.get_equipped_item(ItemData.ArmorSlot.OFFHAND).data == shield \
 		and _count(torch) == 2 and _count(shield) == 1,
 		"una antorcha apilada no hace perder el escudo con el inventario lleno")
@@ -144,7 +144,7 @@ func _run() -> void:
 	saved.erase("loadout")
 	player.restore_save_data(saved)
 	check(primary.has_item() and primary.equipped_item.data == sword and not tool.has_item() \
-		and player._get_right_hand_item() == sword and _count(sword) == 1,
+		and player.equipment.held_item() == sword and _count(sword) == 1,
 		"la partida antigua migra el arma sin duplicarla y la deja empuñada")
 	# Entrada real del jugador: teclado y acción contextual de la cruceta.
 	player.free_flight_enabled = false
@@ -163,21 +163,21 @@ func _run() -> void:
 	button.button_index = JOY_BUTTON_DPAD_UP
 	button.pressed = true
 	player._input(button)
-	check(player._get_right_hand_item() == sword and player.hotbar.selected_index == 0,
+	check(player.equipment.held_item() == sword and player.hotbar.selected_index == 0,
 		"cruceta arriba saca el arma y restaura su selección sin transferir objetos")
 	player.inventory_ui.open(InventoryUI.View.CHARACTER)
 	key.echo = false
 	player._input(key)
-	check(player._get_right_hand_item() == sword, "R no cambia el arma con el inventario abierto")
+	check(player.equipment.held_item() == sword, "R no cambia el arma con el inventario abierto")
 	player.inventory_ui.close()
 	player.inventory.clear()
 	player.inventory.add_item(pick, 1)
-	player._equip_from_hotbar(null, pick)
-	var loot := player.leave_death_loot()
+	player.equipment.equip_from_hotbar(pick)
+	var loot := player.equipment.leave_death_loot()
 	check(loot.inventory.get_item_count(sword) == 1 and loot.inventory.get_item_count(pick) == 1 \
 		and not primary.has_item() and not tool.has_item(),
 		"la muerte deja una unidad del arma transportada y de la herramienta en el botín")
-	player._clear_visual_equipment()
+	player.equipment.clear_visuals()
 	check(player.loadout.visuals.is_empty() and player.combat.weapon_node() == null,
 		"la limpieza de reaparición retira los modelos de ambas ranuras")
 	GameManager.player = null

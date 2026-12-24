@@ -102,8 +102,8 @@ func _active() -> bool:
 
 
 func _tracing() -> bool:
-	return (_player.road_placer != null and _player.road_placer.is_active()) \
-		or (_player.wall_placer != null and _player.wall_placer.is_active())
+	return (_player.placement.road_placer != null and _player.placement.road_placer.is_active()) \
+		or (_player.placement.wall_placer != null and _player.placement.wall_placer.is_active())
 
 
 ## Rehace las marcas de los tramos cercanos. false si no hay ninguno que marcar.
@@ -235,10 +235,10 @@ func _quad(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, color: Color) -> 
 ## El tramo que trabajaría ahora un golpe de pico: lo que mira la cámara a su alcance, como
 ## ActionController.dig_ahead; trazando, el que se mira (el que quitaría Supr). [Road, tramo] o [].
 func _aimed() -> Array:
-	if _player.wall_placer != null and _player.wall_placer.is_active():
-		return _player.wall_placer.aimed_piece()
+	if _player.placement.wall_placer != null and _player.placement.wall_placer.is_active():
+		return _player.placement.wall_placer.aimed_piece()
 	if _tracing():
-		return _player.road_placer.aimed_piece()
+		return _player.placement.road_placer.aimed_piece()
 	if not RockMining.mines(_player.combat.weapon()):
 		return []
 	var camera := _player.camera

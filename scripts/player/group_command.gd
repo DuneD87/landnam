@@ -95,7 +95,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if GameManager.current_state != GameManager.State.PLAYING or not _player.is_mouse_captured() \
 			or not _player.input_enabled or _player.free_flight_enabled or _player.combat.is_dead() \
-			or wheel.is_open() or (_player.build_radial != null and _player.build_radial.is_open()) \
+			or wheel.is_open() or (_player.hammer.radial != null and _player.hammer.radial.is_open()) \
 			or (_player.throne_view != null and _player.throne_view.is_open()):
 		return
 	get_viewport().set_input_as_handled()
@@ -380,7 +380,7 @@ func _give(order: GroupOrderWheel.Order, who: Array[Companion] = [], pets := 0) 
 			else:
 				said = tr("GROUP_SAID_HOME") % result[0]
 		GroupOrderWheel.Order.BOARD:
-			var ship: DynamicGridBody = _player._platform_body if is_instance_valid(_player._platform_body) else null
+			var ship: DynamicGridBody = _player.platform.body if _player.platform.is_aboard() else null
 			var result := companions.order_board(_player.global_position, ship, who)
 			if int(result[0]) == 0:
 				said = tr("GROUP_SAID_NO_BENCH")

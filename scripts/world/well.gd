@@ -333,7 +333,7 @@ func surface_height() -> float:
 
 
 ## La superficie del agua de pozo en que está [world_pos], para nadar en ella como en el mar
-## (PlayerController._check_needs_swimming): la distancia de [center] (el centro del planeta) a la
+## (PlayerWater.update_swimming): la distancia de [center] (el centro del planeta) a la
 ## lámina del pozo en cuyo hueco cae [world_pos], o -1 si no está en ninguno con agua. El hueco cuenta
 ## hasta SWIM_ABOVE m sobre la lámina (al salir trepando deja de estar en el agua).
 static func swim_surface(tree: SceneTree, world_pos: Vector3, center: Vector3) -> float:

@@ -32,7 +32,7 @@ Con el martillo, **B → Calzadas** elige el ancho (de 2 a 6 m, de medio en medi
 **El trazado a medias no se pierde.** Al soltar el martillo, al colocar otra cosa (una casa, un pozo,
 un blueprint) o al empezar otro trazado, se aparca (`hold`): se sigue viendo, sin la mirada, pero no
 recoge teclas, así que se puede, por ejemplo, cavar con el pico mirándolo. Con el martillo en la mano y
-nada más entre manos, se vuelve a él solo (`PlayerController._resume_trace`). Volver a pedirlo desde
+nada más entre manos, se vuelve a él solo (`PlayerPlacement._resume_trace`). Volver a pedirlo desde
 el menú también sigue con él, con las medidas nuevas. Solo se descarta con **Esc dos veces**: el primero
 avisa y el segundo, antes de 3 s, lo descarta. No se guarda con la partida.
 
@@ -121,7 +121,7 @@ Por las calzadas terminadas, las calles de las villas y las sendas del mundo (`R
 
 - se va un 15 % más deprisa (`Road.PATH_PACE`, en `Movement.path_scale`), andando, corriendo y
   esprintando, con las animaciones al mismo ritmo para que los pies no patinen; se mira cada 0,25 s con
-  los pies en el suelo y el ritmo cambia en 0,6 s (`PlayerController._update_path_pace`);
+  los pies en el suelo y el ritmo cambia en 0,6 s (`PlayerGaits.update_path_pace`);
 - las pisadas suenan a tierra pisada (`SurfaceAudio.PATH_MATERIAL`, `dirtyground`), salvo con nieve o
   agua.
 

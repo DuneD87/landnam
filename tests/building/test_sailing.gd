@@ -92,7 +92,7 @@ func _check_controls() -> void:
 	var body := grid._body
 	body.set_physics_process(false)
 	_install(grid)
-	player._platform_body = body
+	player.platform.body = body
 	body._is_being_controlled = true
 	var controls := player.sailing
 	check(controls.can_control(), "el jugador sobre cubierta puede gobernar")
@@ -188,20 +188,20 @@ func _check_controls() -> void:
 	body.sailing.set_gear(1)
 	Input.action_press("boat_steer_right")
 	controls._physics_process(1.0 / 60.0)
-	player._platform_body = null
+	player.platform.body = null
 	controls._physics_process(1.0 / 60.0)
 	check(body.steering_input == 0 and body.sailing.row == 0 and not controls.hud.visible,
 		"abandonar el barco libera los mandos, deja de remar y oculta el indicador")
 	Input.action_release("boat_steer_right")
 	var hammer := ItemCatalog.get_item(&"stone_hammer_01")
 	player.inventory.add_item(hammer, 1)
-	player._equip_from_hotbar(null, hammer)
+	player.equipment.equip_from_hotbar(hammer)
 	player.building_system.pick_sail(SailDesign.DEFAULT)
-	player._sync_build_mode()
+	player.equipment.sync_build_mode()
 	check(player.building_system.is_sail_mode() and player.building_system.build_mode,
 		"sincronizar el inventario mantiene el diseño de vela en el martillo")
-	player._unequip_right_hand()
-	player._sync_build_mode()
+	player.equipment.unequip_held()
+	player.equipment.sync_build_mode()
 	check(not player.building_system.is_sail_mode(), "dejar el martillo sale de la construcción naval")
 	player.free()
 	GameManager.player = null

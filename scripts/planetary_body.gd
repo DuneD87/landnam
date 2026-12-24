@@ -71,13 +71,19 @@ func is_ground_ready() -> bool:
 
 ## Asigna a 'planet' el planeta más cercano de 'planets'.
 func update_nearest_planet() -> void:
-	if not planets or planets.get_child_count() == 0:
-		return
+	if planets and planets.get_child_count() > 0:
+		planet = nearest_planet_to(global_position)
+
+
+## El planeta de 'planets' más cercano a [point], o null si no hay ninguno.
+func nearest_planet_to(point: Vector3) -> Node3D:
+	if not planets:
+		return null
 	var closest: Node3D = null
 	var closest_dist := INF
-	for p in planets.get_children():
-		var dist := global_position.distance_to(p.global_position)
+	for candidate in planets.get_children():
+		var dist := point.distance_to(candidate.global_position)
 		if dist < closest_dist:
 			closest_dist = dist
-			closest = p
-	planet = closest
+			closest = candidate
+	return closest

@@ -69,7 +69,7 @@ func _run() -> void:
 	origin._planets = planets
 	player.combat.hud.process_mode = Node.PROCESS_MODE_ALWAYS
 	player.free_flight_enabled = false
-	player.collision_model.disabled = false
+	player.collision_shape.disabled = false
 	player.input_enabled = true
 	player.visible = true
 	GameManager.current_state = GameManager.State.PLAYING
@@ -156,7 +156,7 @@ func _run() -> void:
 		and not player.health_component.is_dead and player.input_enabled,
 		"el respawn real devuelve al lecho con vida y controles")
 	check(player.inventory.get_free_slots() == player.inventory.max_slots \
-		and player._get_right_hand_item() == null and player.hotbar.slots[0].assigned_data == axe,
+		and player.equipment.held_item() == null and player.hotbar.slots[0].assigned_data == axe,
 		"reaparecer no regala objetos y conserva los accesos de la barra")
 
 	player.global_position = died_at

@@ -55,7 +55,7 @@ func _run() -> void:
 	_player.mouse_captured = false
 	_player.global_position = _body.global_transform * Vector3(2.5, 1.05, 2.5)
 	await _steps(30)
-	check(_player._platform_body == _body and _player.is_on_floor(),
+	check(_player.platform.body == _body and _player.is_on_floor(),
 		"con el menú abierto se queda de pie sobre la cubierta y la sigue")
 	var offset := _deck_offset()
 	await _sail(Vector3(3.0, 0.0, 0.0), 60)
