@@ -25,6 +25,7 @@ func check(ok: bool, message: String) -> void:
 
 
 func _run() -> void:
+	var commands := Console.group_of("character") as PlayerCommands
 	var previous_player := GameManager.player
 	var previous_character := GameManager.character
 	var previous_state := GameManager.current_state
@@ -46,27 +47,27 @@ func _run() -> void:
 
 	for locale in ["en", "es"]:
 		TranslationServer.set_locale(locale)
-		var help := Console._cmd_help(["character"])
+		var help := Console.ask("help", ["character"])
 		check(help.contains("Edits the current character" if locale == "en" else "Edita el personaje actual"),
 			"%s: character help is registered and translated" % locale)
-		check(Console._cmd_character(["invalid"]).contains("Usage:" if locale == "en" else "Uso:"),
+		check(Console.ask("character", ["invalid"]).contains("Usage:" if locale == "en" else "Uso:"),
 			"%s: invalid arguments are rejected" % locale)
 	GameManager.current_state = GameManager.State.MENU
-	check(not Console._cmd_character([]).is_empty() and not get_tree().paused,
+	check(not Console.ask("character", []).is_empty() and not get_tree().paused,
 		"editing requires a loaded, playing game")
 	GameManager.current_state = GameManager.State.PLAYING
 	Console._set_visible(true)
 	Console._run("character")
-	var editor := Console._character_editor
-	check(is_instance_valid(editor) and editor.editing and not Console._is_open,
+	var editor := commands._character_editor
+	check(is_instance_valid(editor) and editor.editing and not Console.is_open(),
 		"character opens the editor and closes the console")
 	check(get_tree().paused and not player.input_enabled, "the world and player controls pause while editing")
 	check(editor.character != original and editor.character.appearance != original.appearance
 			and editor.character.to_dict() == original_data, "the editor starts with an independent copy of the saved character")
 	check(editor._back_button.text == "UI_CANCEL" and editor._next_button.text == "CREATE_APPLY_CHANGES",
 		"editing offers Cancel and Apply changes")
-	Console._cmd_character([])
-	check(Console._character_editor == editor, "another command cannot open a second editor")
+	Console.ask("character", [])
+	check(commands._character_editor == editor, "another command cannot open a second editor")
 	if "--capture" in OS.get_cmdline_user_args():
 		for category in AppearanceCatalog.categories():
 			if category.id == &"hair":
@@ -84,7 +85,7 @@ func _run() -> void:
 	editor._on_next()
 	await get_tree().process_frame
 	await get_tree().process_frame
-	check(not get_tree().paused and player.input_enabled and not is_instance_valid(Console._character_editor),
+	check(not get_tree().paused and player.input_enabled and not is_instance_valid(commands._character_editor),
 		"applying closes the editor and restores controls")
 	check(GameManager.character.display_name == "Edited Hero"
 			and player.appearance_rig._slots[&"hair"].part == &"hair_ht_spiky",
@@ -98,8 +99,8 @@ func _run() -> void:
 
 	var applied := GameManager.character
 	var applied_data := applied.to_dict()
-	Console._cmd_character([])
-	editor = Console._character_editor
+	Console.ask("character", [])
+	editor = commands._character_editor
 	editor.character.display_name = "Discarded"
 	editor.character.appearance.set_sex(&"female")
 	editor._on_back()
@@ -108,16 +109,16 @@ func _run() -> void:
 	check(GameManager.character == applied and GameManager.character.to_dict() == applied_data and not get_tree().paused,
 		"cancelling discards all pending edits and resumes the game")
 	player.input_enabled = false
-	Console._cmd_character([])
-	Console._character_editor.queue_free()
+	Console.ask("character", [])
+	commands._character_editor.queue_free()
 	await get_tree().process_frame
 	await get_tree().process_frame
 	check(not player.input_enabled and not get_tree().paused, "closing preserves controls that were already disabled")
 	player.input_enabled = true
 
 	GameManager.character = null
-	Console._cmd_character([])
-	editor = Console._character_editor
+	Console.ask("character", [])
+	editor = commands._character_editor
 	check(editor.character != null and not editor._next_button.disabled,
 		"legacy saves without character data or a name can be edited")
 	editor._on_next()

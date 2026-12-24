@@ -157,7 +157,7 @@ func _spawn_creature(kind: String, type: StringName, distance: float) -> void:
 			node.queue_free()
 	await get_tree().process_frame
 	var before := get_tree().get_nodes_in_group("npc")
-	var msg: String = Console._cmd_spawn(PackedStringArray([kind, "1", str(distance)]))
+	var msg: String = Console.ask("spawn", [kind, "1", str(distance)])
 	print(msg)
 	_bear = null
 	_foe_name = kind

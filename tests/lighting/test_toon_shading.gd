@@ -43,7 +43,7 @@ void fragment() {
 	viewport.add_child(rect)
 	RenderingServer.global_shader_parameter_set(&"toon_shadow_floor", 0.15)
 	for amount in [0.0, 0.5, 1.0]:
-		Console._cmd_toon([str(amount), "threshold", "0.12", "softness", "0.04", "gradient", "0.25"])
+		Console.ask("toon", [str(amount), "threshold", "0.12", "softness", "0.04", "gradient", "0.25"])
 		material.set_shader_parameter("expected_amount", amount)
 		await RenderingServer.frame_post_draw
 		await RenderingServer.frame_post_draw
@@ -56,7 +56,7 @@ void fragment() {
 			if absf(pixel.r - pixel.g) > 0.01:
 				failures += 1
 				push_error("Toon %.1f, muestra %d: resultado=%f, referencia=%f" % [amount, x, pixel.r, pixel.g])
-	Console._cmd_toon(["off"])
+	Console.ask("toon", ["off"])
 	viewport.queue_free()
 	await get_tree().process_frame
 	print("TOON SHADING GPU: %d failures" % failures)

@@ -172,7 +172,7 @@ importe, y de ahí se saca solo lo que se usa.
 7. **Aparición.** El perfil `data/fauna/<especie>.tres` (`GroundFaunaProfile`: biomas, clima,
    población, `group_size`, distancias de detalle y `near_water` para los que viven junto al agua)
    va en `biome_settings.ground_fauna` de `planet_earth.json`. El nombre de consola va en
-   `SPAWN_SCENES` de `scripts/console/console.gd`.
+   `SPAWN_SCENES` de `scripts/console/commands/creature_commands.gd`.
 8. **Podar.** `tools/fauna/prune_skeleton.gd -- --creature=res://scenes/animals/<Escena>.tscn`
    (`--dry` solo informa) quita del `.scn` y de su librería los huesos sin peso en la malla que no
    son ancestros de uno con peso ni los nombra el juego: `head_bone`, `flinch_bones`, los huesos de

@@ -122,9 +122,9 @@ func _test_clock() -> void:
 	WorldTime.request_speed(_rest, 90.0)
 	WorldTime.release_speed(_rest)
 	check(WorldTime.speed == 60.0, "retirar una aceleración temporal conserva el ritmo anterior")
-	Console._cmd_time(PackedStringArray(["speed", "12"]))
+	Console.ask("time", ["speed", "12"])
 	check(WorldTime.speed == 12.0, "la consola permite reutilizar la aceleración sin dormir")
-	Console._cmd_time(PackedStringArray(["speed", "-1"]))
+	Console.ask("time", ["speed", "-1"])
 	check(WorldTime.speed == 12.0, "la consola rechaza ritmos inválidos")
 
 
