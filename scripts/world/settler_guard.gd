@@ -36,8 +36,8 @@ var _look := Vector3.ZERO
 
 
 func start() -> void:
-	_point = c._rng.randi() % POINTS
-	_turn = 1 if c._rng.randf() < 0.5 else -1
+	_point = c.rng.randi() % POINTS
+	_turn = 1 if c.rng.randf() < 0.5 else -1
 
 
 func on_duty(hour: float) -> bool:
@@ -83,9 +83,9 @@ func step(delta: float) -> Array:
 	if walk(dest, ARRIVE, delta, self) == Walk.GOING:
 		return [heading, Companion.WALK_SPEED]
 	# Ha llegado (o no puede acercarse más): mira hacia fuera un rato.
-	_pause_left = c._rng.randf_range(PAUSE.x, PAUSE.y)
+	_pause_left = c.rng.randf_range(PAUSE.x, PAUSE.y)
 	if is_post():
-		out = shape.x.rotated(up, c._rng.randf() * TAU)
+		out = shape.x.rotated(up, c.rng.randf() * TAU)
 	_look = c._terrain.global_transform.basis.inverse() * out
 	return still()
 

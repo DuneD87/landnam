@@ -329,12 +329,12 @@ func _duty_at(hour: float) -> bool:
 
 ## Si tiene oficio pero ahora no le toca: duerme o descansa.
 func resting() -> bool:
-	return active() and not _duty_at(_c._hour())
+	return active() and not _duty_at(_c.solar_hour())
 
 
 ## A qué hora de la base vuelve a trabajar, contando con sus guardias; NAN si nunca.
 func starts_at() -> float:
-	var now := _c._hour()
+	var now := _c.solar_hour()
 	for k in range(1, 97):
 		var hour := fposmod(floorf(now * 4.0) * 0.25 + k * 0.25, 24.0)
 		if _duty_at(hour) or duties.guards_at(hour):
@@ -350,7 +350,7 @@ static func clock(hour: float) -> String:
 
 ## Qué hace mientras descansa: duerme, come, bebe, charla, está al fuego o descansa.
 func rest_verb() -> String:
-	if _c._chore == Companion.Chore.SLEEP or sleeps(_c._hour()):
+	if _c.life.chore == CompanionLife.Chore.SLEEP or sleeps(_c.solar_hour()):
 		return _c.tr("SETTLER_REST_SLEEP")
 	var doing := _c.leisure.doing()
 	return _c.tr(doing if doing != "" else "SETTLER_REST")
@@ -469,7 +469,7 @@ func _delivering(delta: float) -> Array:
 	var arrived := flat <= reach or (to is BlueprintSite and SettlerBuild.at_hand(to, _c.global_position))
 	if not arrived or (target != null and not GroundPath.accessible(_c, _c.global_position, dest, _c.up_direction, target)):
 		var heading := _c.steer(dest, reach * 0.8, delta, false, target)
-		if _approaching(to, _c.steer_remaining(dest), delta):
+		if _approaching(to, _c.trips.remaining(dest), delta):
 			return [heading, Companion.JOG_SPEED if flat > Companion.JOG_FROM else WALK_SPEED]
 		skip_access(to)
 		_end_delivery()
@@ -522,7 +522,7 @@ func guard_point() -> Vector3:
 
 
 func defend_radius() -> float:
-	return zone_radius + SettlerGuard.ALERT if job == Job.GUARD else Companion.DEFEND
+	return zone_radius + SettlerGuard.ALERT if job == Job.GUARD else CompanionFight.DEFEND
 
 
 ## Si [creature] es cosa suya aunque no ataque a nadie: el guardia de turno, a las fieras que atacan a
@@ -531,7 +531,7 @@ func is_threat(creature: NPCController) -> bool:
 	return task is SettlerGuard and (task as SettlerGuard).is_threat(creature)
 
 
-## Ha salido a por [creature] (Companion._scan): el guardia da la alarma.
+## Ha salido a por [creature] (CompanionFight._scan): el guardia da la alarma.
 func on_engage(creature: NPCController) -> void:
 	if task is SettlerGuard:
 		(task as SettlerGuard).alarm(creature)
@@ -587,7 +587,7 @@ func step(delta: float) -> Array:
 ## jugador), sigue, y así la tiene al empezar. [hacia dónde, a qué velocidad], o [] si no va a por nada.
 func off_duty_step(delta: float) -> Array:
 	_away = false
-	if not active() or duties.errand == null or sleeps(_c._hour()):
+	if not active() or duties.errand == null or sleeps(_c.solar_hour()):
 		return []
 	return duties.errand.step(delta)
 
@@ -655,7 +655,7 @@ func _striking(delta: float) -> Array:
 	if gap > STRIKE_GAP or not GroundPath.accessible(_c, _c.global_position, center, up, _target):
 		var reach := _radius(_target) + Villager.BODY_RADIUS + STRIKE_GAP * 0.8
 		var heading := _c.steer(center, reach, delta, false, _target)
-		if not _approaching(_target, _c.steer_remaining(center), delta):
+		if not _approaching(_target, _c.trips.remaining(center), delta):
 			_skip[_target.get_instance_id()] = _now() + SKIP_TIME
 			_release()
 			_step = Step.SEEK
@@ -697,7 +697,7 @@ func _swing() -> void:
 		status = Status.NO_TOOL
 		_step = Step.SEEK
 		return
-	_c.hold_work_tool(tool)
+	_c.hands.hold(tool)
 	var move := MeleeMoveset.move(MeleeMoveset.family_for(tool), "light", _combo)
 	_combo += 1
 	var speed := maxf(tool.attack_speed, 0.3) * float(move.get("speed", 1.0))
@@ -706,7 +706,7 @@ func _swing() -> void:
 	_impact_at = lerpf(hit.x, hit.y, PlayerStrikes.CHOP_IMPACT) / speed
 	_swing_left = float(move.end) / speed
 	_c.set_busy(_swing_left)
-	_pause_left = _c._rng.randf_range(SWING_PAUSE.x, SWING_PAUSE.y) / pace()
+	_pause_left = _c.rng.randf_range(SWING_PAUSE.x, SWING_PAUSE.y) / pace()
 
 
 func _swinging(delta: float) -> Array:
@@ -873,7 +873,7 @@ func _depositing(delta: float) -> Array:
 	if (dest - _c.global_position).slide(_c.up_direction).length() > DEPOSIT_REACH \
 			or not GroundPath.accessible(_c, _c.global_position, dest, _c.up_direction, _chest):
 		var heading := _c.steer(dest, DEPOSIT_REACH * 0.8, delta, false, _chest)
-		if _approaching(_chest, _c.steer_remaining(dest), delta):
+		if _approaching(_chest, _c.trips.remaining(dest), delta):
 			return [heading, WALK_SPEED]
 		skip_access(_chest)
 	else:
@@ -1367,7 +1367,7 @@ func _rest_text() -> String:
 ## A por una herramienta, despierto: al cofre o a pedírsela al jugador. "" si no.
 func _errand_text() -> String:
 	var errand := duties.errand
-	if errand == null or sleeps(_c._hour()):
+	if errand == null or sleeps(_c.solar_hour()):
 		return ""
 	if errand.kind == SettlerErrand.Kind.ASK:
 		return _c.tr("SETTLER_ASKING") % SettlerTools.name_of(errand.tool, _c)

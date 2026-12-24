@@ -250,14 +250,14 @@ func _hoeing(target: Vector3, delta: float) -> Array:
 	var toward := c._tangent(target - c.global_position)
 	if _pause_left > 0.0 or (toward != Vector3.ZERO and c.facing().angle_to(toward) > deg_to_rad(30.0)):
 		return still()
-	c.hold_work_tool(hoe)
+	c.hands.hold(hoe)
 	var move: Dictionary = MeleeMoveset.VERTICAL
 	c.play_work(move.anim, HOE_SPEED)
 	var hit: Vector2 = move.hit
 	_impact_at = (hit.x + hit.y) * 0.5 / HOE_SPEED
 	_swing_left = float(move.end) / HOE_SPEED
 	c.set_busy(_swing_left)
-	_pause_left = c._rng.randf_range(HOE_PAUSE.x, HOE_PAUSE.y) / w.pace()
+	_pause_left = c.rng.randf_range(HOE_PAUSE.x, HOE_PAUSE.y) / w.pace()
 	return still()
 
 
@@ -546,12 +546,12 @@ func _rocky(center_at: Vector3, up: Vector3) -> bool:
 
 
 ## Sin nada en la mano: siembra, riega, cosecha y va a los cofres y al bebedero con las manos libres.
-## Tras arar llevaría la azada a la vista un rato (Companion.ARMED_TIME) y, en cuanto le cambia el
-## morral, Companion.refresh_weapon le pone en la mano lo que más daño hace (el pico, el hacha...).
+## Tras arar llevaría la azada a la vista un rato (CompanionHands.ARMED_TIME) y, en cuanto le cambia el
+## morral, CompanionHands.refresh le pone en la mano lo que más daño hace (el pico, el hacha...).
 func _free_hands() -> void:
-	c._armed_left = 0.0
-	if c._tool != null:
-		c._tool.visible = false
+	c.hands.armed_left = 0.0
+	if c.hands.tool != null:
+		c.hands.tool.visible = false
 
 
 # --- Lo que lleva ---------------------------------------------------------------------------------

@@ -1,7 +1,7 @@
 class_name NpcDevouring
 extends Devouring
 
-## Un aldeano o un compañero muerto a manos de una fiera (Villager.die, Companion._die): como al jugador
+## Un aldeano o un compañero muerto a manos de una fiera (Villager.die, CompanionDeath.die): como al jugador
 ## (Devouring), la fiera que lo ha matado y las que peleaban con él se lo comen y lo descuartizan, con
 ## sus gritos (con su voz: la de mujer si lo es) y el gore según SettingsManager.gore_level. Lo que
 ## cambia:

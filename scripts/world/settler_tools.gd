@@ -87,7 +87,7 @@ static func fits(kind: StringName, data: ItemData) -> bool:
 		&"skin":
 			return data.get_trait(WaterContainerTrait) != null
 		&"weapon":
-			return Companion._strikes_with(data)
+			return CompanionHands.strikes_with(data)
 	return false
 
 
@@ -101,7 +101,7 @@ static func is_tool(data: ItemData) -> bool:
 
 static func has(c: Companion, kind: StringName) -> bool:
 	# Para pelear vale también un arco con flechas.
-	if kind == &"weapon" and c._can_shoot():
+	if kind == &"weapon" and c.bow.can_shoot():
 		return true
 	for item in c.pack.get_all_items():
 		if item != null and fits(kind, item.data):
@@ -183,7 +183,7 @@ static func find_any(from: Array[Storage], kinds: Array[StringName]) -> Storage:
 
 ## Si [c], con el oficio [job], iría a por un arco con flechas al cofre: el cazador que no puede disparar.
 static func wants_bow(c: Companion, job: SettlerWork.Job) -> bool:
-	return job == SettlerWork.Job.HUNT and not c._can_shoot()
+	return job == SettlerWork.Job.HUNT and not c.bow.can_shoot()
 
 
 ## El cofre de [from] con lo que le falta a [c] para disparar: un arco (si no lleva) y flechas para él (en el
@@ -254,10 +254,10 @@ static func swap(c: Companion, chest: Storage, kinds: Array[StringName], keep: A
 				best_score = score
 		if best != null and SettlerTask.move(chest.inventory, c.pack, best, 1) > 0:
 			taken += 1
-	if bow and not c._can_shoot():
+	if bow and not c.bow.can_shoot():
 		taken += take_bow(c, chest)
 	if taken > 0:
-		c.refresh_weapon()
+		c.hands.refresh()
 	return taken
 
 

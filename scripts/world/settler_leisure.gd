@@ -10,7 +10,7 @@ extends RefCounted
 ## coge una lira de un cofre si la hay y, en el corro, toca o cuenta (FireGathering). Charlando y al mismo
 ## fuego se hacen amigos (SettlerBonds), y a los amigos los busca.
 ##
-## Lo decide plan (desde Companion._decide) y lo anda step (desde Companion._live) mientras no haya nada
+## Lo decide plan (desde CompanionLife.decide) y lo anda step (desde CompanionLife.step) mientras no haya nada
 ## antes: el trabajo, la comida, la campana, una pelea. Si deja de darse pasos lo suelta solo (watch). El
 ## gesto es EatingPose. La comida y el agua son las de SettlerMeals: aquí solo se ven. Ver
 ## docs/villagers.md (El descanso).
@@ -149,16 +149,16 @@ func plan(h: float) -> bool:
 	if act != Act.NONE:
 		return true
 	if not resting_hour(h):
-		var roll := _c._rng.randf()
+		var roll := _c.rng.randf()
 		return (roll < 0.25 and _plan_seat()) or (roll > 0.8 and _plan_chat())
 	if _plan_meal(h) or _plan_lyre(h):
 		return true
-	if _servings.is_empty() and _c._rng.randf() < 0.2 and _plan_chat():
+	if _servings.is_empty() and _c.rng.randf() < 0.2 and _plan_chat():
 		return true
 	return _plan_seat() or _plan_here() or _plan_chat()
 
 
-## Al comedero, luego al bebedero y, al atardecer, al barril, una vez por descanso (Companion._go_eat).
+## Al comedero, luego al bebedero y, al atardecer, al barril, una vez por descanso (CompanionLife._go_eat).
 func _plan_meal(h: float) -> bool:
 	var meals := _c.meals
 	if meals.trip != null:
@@ -213,7 +213,7 @@ func has_lyre() -> bool:
 	return _c.pack.get_item_count(ItemCatalog.get_item(FireGathering.LYRE)) > 0
 
 
-## Con frío, al fuego hasta entrar en calor, sea la hora que sea (Companion._live, antes que el trabajo).
+## Con frío, al fuego hasta entrar en calor, sea la hora que sea (CompanionLife.step, antes que el trabajo).
 ## Falso si no tiene frío, si ya descansa o si no hay fuego.
 func warm_up() -> bool:
 	if warming:
@@ -339,7 +339,7 @@ func _free_spot(at: Campfire, house: House) -> Vector3:
 		if other != null and other != _c and other.leisure != null and other.leisure.act != Act.NONE:
 			taken.append(_c._terrain.to_global(other.leisure.seat))
 	var space := _c.get_world_3d().direct_space_state
-	var start := _c._rng.randi() % SPOTS
+	var start := _c.rng.randi() % SPOTS
 	for ring in RINGS:
 		for k in SPOTS:
 			var p := at.global_position + side.rotated(up, TAU * float(start + k) / SPOTS) * ring
@@ -387,10 +387,10 @@ func _plan_chat() -> bool:
 ## Si otro puede acercársele a charlar: en la base, despierto, quieto y sin nada entre manos.
 func free_to_chat() -> bool:
 	return act == Act.NONE and _servings.is_empty() and not _c.dead and _c.mode == Companion.Mode.SETTLE \
-		and _c.meals.trip == null and not _c.homing and _c._target == null and not _c.is_chatting() \
-		and _c._chore != Companion.Chore.SLEEP and _c._chore != Companion.Chore.WALK \
-		and not _c.work._duty_at(_c._hour()) and _c.work.duties.errand == null \
-		and not _c.work.sleeps(_c._hour())
+		and _c.meals.trip == null and not _c.life.homing and _c.fight.target == null and not _c.is_chatting() \
+		and _c.life.chore != CompanionLife.Chore.SLEEP and _c.life.chore != CompanionLife.Chore.WALK \
+		and not _c.work._duty_at(_c.solar_hour()) and _c.work.duties.errand == null \
+		and not _c.work.sleeps(_c.solar_hour())
 
 
 func _begin(what: Act, spot: Vector3, time: Vector2) -> void:
@@ -401,7 +401,7 @@ func _begin(what: Act, spot: Vector3, time: Vector2) -> void:
 	partner = null
 	fire = null
 	_by_fire = false
-	_left = _c._rng.randf_range(time.x, time.y)
+	_left = _c.rng.randf_range(time.x, time.y)
 	_walk_left = WALK_TIME
 	_frame = Engine.get_physics_frames()
 
@@ -415,23 +415,23 @@ func step(delta: float) -> Array:
 	_frame = Engine.get_physics_frames()
 	var ended := not is_instance_valid(partner) or partner.leisure.partner != _c if act == Act.CHAT \
 		else _by_fire and (not is_instance_valid(fire) or not fire.is_inside_tree() or not fire.lit)
-	if ended or _c.work.sleeps(_c._hour()):
+	if ended or _c.work.sleeps(_c.solar_hour()):
 		clear()
 		return []
 	if act == Act.FETCH:
 		return _fetching(delta)
 	if place != null and (not is_instance_valid(place) or not place.is_inside_tree() or place.occupant != _c
-			or (there and not _c.is_lounging())):
+			or (there and not _c.seating.is_lounging())):
 		clear()
 		return []
 	if not there:
-		_c._chore = Companion.Chore.STAND
+		_c.life.chore = CompanionLife.Chore.STAND
 		var spot := _c._terrain.to_global(seat)
 		_walk_left -= delta
 		if (spot - _c.global_position).slide(_c.up_direction).length() <= SEAT_REACH:
 			there = true
 			if place != null:
-				_c.lounge(place)
+				_c.seating.lounge(place)
 				return [Vector3.ZERO, 0.0]
 		elif _walk_left <= 0.0:
 			if act == Act.SEAT:
@@ -442,11 +442,11 @@ func step(delta: float) -> Array:
 			_carry(delta)
 			return [_c.steer(spot, SEAT_REACH * 0.8, delta, false, place if place != null else fire), SettlerWork.WALK_SPEED]
 	var evening := _spend_evening(delta)
-	_c._chore = Companion.Chore.SIT if act == Act.SEAT and not (evening != null and evening.led_by(_c)
-		and evening.telling()) else Companion.Chore.STAND
-	_c._chore_left = 0.0
+	_c.life.chore = CompanionLife.Chore.SIT if act == Act.SEAT and not (evening != null and evening.led_by(_c)
+		and evening.telling()) else CompanionLife.Chore.STAND
+	_c.life.chore_left = 0.0
 	var toward: Node3D = fire if act == Act.SEAT else partner
-	if toward != null and not _c.is_lounging():
+	if toward != null and not _c.seating.is_lounging():
 		_c._face(_c._tangent(toward.global_position - _c.global_position), delta)
 	gesture(delta)
 	if act == Act.SEAT or partner.leisure.there:
@@ -462,14 +462,14 @@ func step(delta: float) -> Array:
 	return [Vector3.ZERO, 0.0]
 
 
-## Un paso sentado en un banco (Companion._lounge_step). Falso cuando se acaba.
+## Un paso sentado en un banco (CompanionSeating._lounge_step). Falso cuando se acaba.
 func lounge(delta: float) -> bool:
 	return not step(delta).is_empty()
 
 
 ## Al cofre a por la lira.
 func _fetching(delta: float) -> Array:
-	_c._chore = Companion.Chore.STAND
+	_c.life.chore = CompanionLife.Chore.STAND
 	_walk_left -= delta
 	if _walk_left <= 0.0 or not is_instance_valid(_chest) or not _chest.is_inside_tree():
 		if is_instance_valid(_chest):
@@ -506,12 +506,12 @@ func _spend_evening(delta: float) -> FireGathering:
 		if not _servings.is_empty() or not evening.tick(delta, _c._player):
 			evening.stop()
 		return evening
-	if FireGathering.hour_ok(_c._hour()) and not warming and not company.is_empty() and _servings.is_empty() \
-			and evening.idle() and _c._rng.randf() < delta / START_TIME * (KEEN if has_lyre() else 1.0):
-		var lyre := has_lyre() and _c._rng.randf() < 0.75
-		evening.begin(_c, lyre, _c._rng, _c._model.get_node("Armature/Skeleton3D") as Skeleton3D, _c.combat_pose())
+	if FireGathering.hour_ok(_c.solar_hour()) and not warming and not company.is_empty() and _servings.is_empty() \
+			and evening.idle() and _c.rng.randf() < delta / START_TIME * (KEEN if has_lyre() else 1.0):
+		var lyre := has_lyre() and _c.rng.randf() < 0.75
+		evening.begin(_c, lyre, _c.rng, _c.model.get_node("Armature/Skeleton3D") as Skeleton3D, _c.combat_pose())
 		if lyre:
-			_c._stow()
+			_c.hands.stow()
 	return evening
 
 
@@ -585,8 +585,8 @@ func _let_go() -> void:
 	place = null
 	if was == null:
 		return
-	if _c.is_lounging():
-		_c.stand_up()
+	if _c.seating.is_lounging():
+		_c.seating.stand_up()
 	elif is_instance_valid(was) and was.occupant == _c:
 		was.occupant = null
 
@@ -617,5 +617,5 @@ func _show(data: ItemData) -> void:
 	_hand = null
 	if data == null or data.scene_path == "":
 		return
-	_c._stow()
-	_hand = EatingPose.hold(_c._model.get_node("Armature/Skeleton3D") as Skeleton3D, data)
+	_c.hands.stow()
+	_hand = EatingPose.hold(_c.model.get_node("Armature/Skeleton3D") as Skeleton3D, data)

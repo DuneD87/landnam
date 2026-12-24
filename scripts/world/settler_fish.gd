@@ -129,7 +129,7 @@ func _step(delta: float) -> Array:
 		return still()
 	_at_spot = true
 	if rod.scene_path != "":
-		c.hold_work_tool(rod)
+		c.hands.hold(rod)
 	if not _fishing(delta, rod):
 		return still()
 	if c.pack.add_item(fish, 1) == 0:
@@ -177,7 +177,7 @@ func _begin_cast(rod_trait: FishingRodTrait) -> void:
 		_pause = 2.0
 		_t = 0.0
 		return
-	var reach := clampf(out.length() + c._rng.randf_range(CAST_BEYOND.x, CAST_BEYOND.y), rod_trait.min_distance,
+	var reach := clampf(out.length() + c.rng.randf_range(CAST_BEYOND.x, CAST_BEYOND.y), rod_trait.min_distance,
 		rod_trait.max_distance * CAST_SHARE)
 	var target := c.global_position + out.normalized() * reach
 	if not _wet_at(target):
@@ -192,7 +192,7 @@ func _begin_cast(rod_trait: FishingRodTrait) -> void:
 	_float.position = _cast_from
 	_cast = Cast.CASTING
 	_t = 0.0
-	_unseen_left = c._rng.randf_range(UNSEEN.x, UNSEEN.y) if _unseen_left <= 0.0 else _unseen_left
+	_unseen_left = c.rng.randf_range(UNSEEN.x, UNSEEN.y) if _unseen_left <= 0.0 else _unseen_left
 
 
 func _casting() -> void:
@@ -207,7 +207,7 @@ func _casting() -> void:
 		_cast = Cast.WAITING
 		_t = 0.0
 		_scan_left = 0.0
-		_wait_left = c._rng.randf_range(RECAST.x, RECAST.y)
+		_wait_left = c.rng.randf_range(RECAST.x, RECAST.y)
 
 
 func _waiting(delta: float, rod_trait: FishingRodTrait) -> void:
@@ -248,7 +248,7 @@ func _waiting(delta: float, rod_trait: FishingRodTrait) -> void:
 		_t = 0.0
 	elif _t >= rod_trait.bite_time:
 		# Engancharlo o no, como al jugador; el que no pica se va.
-		_hooked = c._rng.randf() < rod_trait.hook_chance
+		_hooked = c.rng.randf() < rod_trait.hook_chance
 		if not _hooked:
 			_fish.release_lure()
 			_fish = null
@@ -295,7 +295,7 @@ func _update_pose(delta: float) -> void:
 		if _float != null and is_instance_valid(_float) else c.facing()
 	pose.cast_phase = clampf(_t / PlayerFishing.CAST_TIME, 0.0, 1.0) if _cast == Cast.CASTING else -1.0
 	pose.pull = 0.65 + sin(_t * 14.0) * 0.15 if _cast == Cast.REELING and _hooked else 0.0
-	var visual := c._tool as FishingRodVisual
+	var visual := c.hands.tool as FishingRodVisual
 	if visual != null:
 		visual.update_tension(pose.pull)
 
@@ -311,11 +311,11 @@ func _end_cast(all := true) -> void:
 	_float = null
 	_cast = Cast.IDLE
 	_t = 0.0
-	_pause = c._rng.randf_range(CAST_PAUSE.x, CAST_PAUSE.y)
+	_pause = c.rng.randf_range(CAST_PAUSE.x, CAST_PAUSE.y)
 	if all and c.pose != null:
 		c.pose.fishing.weight = 0.0
 		c.pose.grip_right = false
-		var visual := c._tool as FishingRodVisual
+		var visual := c.hands.tool as FishingRodVisual
 		if visual != null and is_instance_valid(visual):
 			visual.update_tension(0.0)
 
@@ -337,7 +337,7 @@ func _find_fish(rod_trait: FishingRodTrait) -> AmbientFish:
 
 ## La punta de la caña (mundo), o algo por delante de su cabeza.
 func _tip() -> Vector3:
-	var visual := c._tool as FishingRodVisual
+	var visual := c.hands.tool as FishingRodVisual
 	if visual != null and is_instance_valid(visual) and visual.visible:
 		return visual.tip_world()
 	return c.global_position + c.up_direction * 1.6 + c.facing() * 0.8

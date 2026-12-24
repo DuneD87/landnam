@@ -178,7 +178,7 @@ segunda celda tras el arco hasta dejar dos libres detrás de la puerta (con la t
 3 sitios a cada lado: 48). Son de madera curtida: asiento a 49 cm (a la medida de la pose sentada:
 las caderas 13 cm sobre la tabla, y las nalgas y los muslos apoyan justo en ella; los de piernas largas
 llegan con los pies al suelo y los de cortas casi; `ChurchSeat.HIPS`). La cadera se mide con las
-articulaciones de cada cuerpo (`Companion._hips_in_body`, con lo que mueve `BodyProportions`): sin ellas,
+articulaciones de cada cuerpo (`CompanionSeating.hips_in_body`, con lo que mueve `BodyProportions`): sin ellas,
 los de piernas cortas se sentaban hundidos en la tabla y con los pies metidos en el suelo,
 respaldo echado atrás hasta 1 m, una tabla de canto en cada punta y otra debajo en cada junta. Los dibuja la casa
 acabada (`House`), como los remates, y les pone choque en su propia capa (`PhysicsLayers.FURNITURE`),

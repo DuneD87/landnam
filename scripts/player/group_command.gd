@@ -166,9 +166,9 @@ func _roster() -> Array[Dictionary]:
 		var state := tr("GROUP_STATE_FOLLOW")
 		if c.dead or c.is_down():
 			state = tr("GROUP_STATE_DOWN")
-		elif c.is_rowing():
+		elif c.seating.is_rowing():
 			state = tr("GROUP_STATE_ROWING")
-		elif c.is_seated():
+		elif c.seating.seated:
 			state = tr("GROUP_STATE_SEATED")
 		elif c.is_going():
 			state = tr("GROUP_STATE_GOING")
@@ -470,7 +470,7 @@ func aimed_spot() -> Vector3:
 ## La fiera a la que irían: la fijada o, sin ella, la criatura viva más centrada en la vista.
 func aimed_creature() -> NPCController:
 	var locked := _player.combat.lock_target as NPCController if _player.combat != null else null
-	if Companion._alive(locked):
+	if CompanionFight.alive(locked):
 		return locked
 	var camera := _player.camera
 	if camera == null:
@@ -479,7 +479,7 @@ func aimed_creature() -> NPCController:
 	var best: NPCController
 	var best_angle := deg_to_rad(AIM_ANGLE)
 	for creature in CreatureGrid.near(_player.global_position, AIM_RANGE):
-		if not Companion._alive(creature):
+		if not CompanionFight.alive(creature):
 			continue
 		var to := creature.get_lock_point() - camera.global_position if creature.has_method(&"get_lock_point") \
 			else creature.global_position - camera.global_position

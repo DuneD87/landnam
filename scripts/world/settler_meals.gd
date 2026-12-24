@@ -13,7 +13,7 @@ class_name SettlerMeals extends RefCounted
 ## Bebe por debajo de DRINK_BELOW horas, del bebedero de la base (WaterTrough): cada trago le da
 ## SIP_HOURS, hasta DRINK_UNTIL.
 ##
-## Cerca del jugador va andando hasta el comedero o el bebedero (trip: lo lleva Companion._go_eat) y
+## Cerca del jugador va andando hasta el comedero o el bebedero (trip: lo lleva CompanionLife._go_eat) y
 ## come o bebe al llegar (arrive); lejos, sin moverse.
 ##
 ## Sin comida o sin agua llega a cero y pasa hambre o sed: trabaja a la mitad de ritmo (con las dos, a

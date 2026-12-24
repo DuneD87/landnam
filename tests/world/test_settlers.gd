@@ -23,7 +23,7 @@ const SPEEDUP := 8.0
 class TestCompanion extends Companion:
 	var hour := 10.0
 
-	func _hour() -> float:
+	func solar_hour() -> float:
 		return hour
 
 
@@ -429,7 +429,7 @@ func _check_orders() -> void:
 	var result := _companions.order_home()
 	check(int(result[0]) == 1 and int(result[1]) == 1, "«a la base»: vuelve el que tiene base; el otro no tiene")
 	check(a.mode == Companion.Mode.SETTLE and a.base.is_equal_approx(base) and a.work.job == SettlerWork.Job.GUARD
-		and a.work.shift == 1 and is_equal_approx(a.work.zone_radius, 10.0) and a.homing,
+		and a.work.shift == 1 and is_equal_approx(a.work.zone_radius, 10.0) and a.life.homing,
 		"vuelve a ser colono de su base, con el trabajo, la zona y el turno que tenía")
 	var before := a.global_position.distance_to(Vector3(30.0, 0.05, 0.0))
 	await _wait(6.0)
@@ -437,17 +437,17 @@ func _check_orders() -> void:
 	check(after < before - 8.0, "y va hacia ella trotando (%.1f -> %.1f m)" % [before, after])
 	# Fuera de la vista del jugador llega cuando habría llegado andando.
 	a.global_position = Vector3(200.0, 0.05, 0.0)
-	a.homing = true
+	a.life.homing = true
 	await _wait(1.0)
-	check(a.global_position.x > 190.0 and a.homing, "lejos del jugador no se mueve, pero va de camino")
-	a._travel = 1000.0
+	check(a.global_position.x > 190.0 and a.life.homing, "lejos del jugador no se mueve, pero va de camino")
+	a.life.travel = 1000.0
 	await _wait(0.5)
-	check(a.global_position.distance_to(Vector3(30.0, 0.05, 0.0)) < 1.0 and not a.homing,
+	check(a.global_position.distance_to(Vector3(30.0, 0.05, 0.0)) < 1.0 and not a.life.homing,
 		"y aparece en su base cuando habría llegado")
 	# Retirada: deja de pelear un rato y, si esperaba, vuelve a seguir.
 	b.wait_here()
 	_companions.order_retreat()
-	check(b.mode == Companion.Mode.FOLLOW and b._retreat_left > 0.0, "«retirada» los trae de vuelta")
+	check(b.mode == Companion.Mode.FOLLOW and b.fight.retreat_left > 0.0, "«retirada» los trae de vuelta")
 	await _clear()
 
 
@@ -557,7 +557,7 @@ func _check_scaffold() -> void:
 	await _wait(15.0)
 	var task := builder.work.task as SettlerBuild
 	check(task == null or task._scaffold == null, "al acabar lo quita")
-	check(not builder.is_climbing() and (builder.global_position - Vector3(0, 0, 0)).y < 0.6,
+	check(not builder.climb.active and (builder.global_position - Vector3(0, 0, 0)).y < 0.6,
 		"y queda en el suelo (a %.2f m)" % builder.global_position.y)
 	chest.queue_free()
 	GridManager.clear_all()
@@ -680,9 +680,9 @@ func _check_field_delivery() -> void:
 ## Al oír caer un árbol, el que está en su camino se aparta de lado; el que está detrás del tocón, no.
 func _check_tree_dodge() -> void:
 	_player.global_position = Vector3(0.0, 0.05, 0.0)
-	check(is_equal_approx(Companion.hear_chance(10.0, false), Companion.HEAR_SURE_CHANCE)
-		and Companion.hear_chance(60.0, false) == 0.0 and Companion.hear_chance(10.0, true) < 0.5
-		and Companion.hear_chance(35.0, false) < Companion.HEAR_SURE_CHANCE,
+	check(is_equal_approx(CompanionFalls.hear_chance(10.0, false), CompanionFalls.HEAR_SURE_CHANCE)
+		and CompanionFalls.hear_chance(60.0, false) == 0.0 and CompanionFalls.hear_chance(10.0, true) < 0.5
+		and CompanionFalls.hear_chance(35.0, false) < CompanionFalls.HEAR_SURE_CHANCE,
 		"cerca casi siempre lo oye; lejos, no; dormido, la mitad")
 	var a := Vector3(20.0, 0.05, 0.0)
 	var b := Vector3(20.0, 0.05, 12.0)
@@ -691,11 +691,11 @@ func _check_tree_dodge() -> void:
 	under.wait_here()
 	var behind := _spawn(Vector3(20.0, 0.05, -3.0))
 	behind.wait_here()
-	check(under.dodge_fall(a, b, half) and not behind.dodge_fall(a, b, half),
+	check(under.falls.dodge(a, b, half) and not behind.falls.dodge(a, b, half),
 		"se aparta el que está en su camino, no el que está detrás del tocón")
 	await _wait(3.0)
 	var lateral := absf(under.global_position.x - 20.0)
-	check(lateral > half + Villager.BODY_RADIUS + Companion.FLEE_MARGIN,
+	check(lateral > half + Villager.BODY_RADIUS + CompanionFalls.FLEE_MARGIN,
 		"y en 3 s ya está fuera de su camino (a %.1f m del tronco)" % lateral)
 	check(behind.global_position.distance_to(Vector3(20.0, 0.05, -3.0)) < 0.5, "el de detrás sigue donde estaba")
 	await _clear()
@@ -766,7 +766,7 @@ func _check_guard() -> void:
 	guard.hour = 23.0
 	await _wait(25.0)
 	check((guard.global_position - Vector3(20.0, 0.05, 20.0)).slide(Vector3.UP).length() < 1.5
-		and guard._chore != Companion.Chore.SLEEP, "de noche está en su puesto, despierto")
+		and guard.life.chore != CompanionLife.Chore.SLEEP, "de noche está en su puesto, despierto")
 	await _clear()
 	_player.global_position = Vector3(0.0, 0.05, 0.0)
 
@@ -794,9 +794,9 @@ func _check_death() -> void:
 	var far := _beast(Vector3(60.0, 0.05, 0.0))
 	_kill(saved, far)
 	check(saved.is_down() and not saved.dead, "sin vida, el que va con el jugador cae malherido")
-	await _wait(Companion.DOWN_TIME + 1.0)
+	await _wait(CompanionWounds.DOWN_TIME + 1.0)
 	check(not saved.is_down() and not saved.dead and saved.health.health > 0.0,
-		"con la fiera lejos, a los %.0f s se levanta" % Companion.DOWN_TIME)
+		"con la fiera lejos, a los %.0f s se levanta" % CompanionWounds.DOWN_TIME)
 	far.queue_free()
 	var lost := _spawn(Vector3(-4.0, 0.05, 0.0))
 	var lost_id := String(lost.resident.id)
@@ -804,7 +804,7 @@ func _check_death() -> void:
 	var wolf := _beast(Vector3(-7.0, 0.05, 0.0))
 	_kill(lost, wolf)
 	check(lost.is_down() and not lost.dead, "tumbado, otra vez malherido")
-	await _wait(Companion.FINISH_AFTER + 0.5)
+	await _wait(CompanionWounds.FINISH_AFTER + 0.5)
 	check(is_instance_valid(lost) and lost.dead, "la fiera que lo ha tumbado, cerca y sin nadie más, lo remata")
 	var sack: DeathLoot
 	for node in get_tree().get_nodes_in_group(DeathLoot.GROUP):
@@ -1062,11 +1062,11 @@ func _check_hunter_away() -> void:
 	var hunter := _spawn(Vector3(62.0, 0.05, 0.0), Companion.Mode.SETTLE)
 	hunter.settle_here(_local(Vector3(62.0, 0.05, 0.0)))
 	hunter.work.assign(SettlerWork.Job.HUNT)
-	hunter._weapon = null
+	hunter.hands.weapon = null
 	hunter.work.away(1.0, 10.0)
 	check(hunter.work.status == SettlerWork.Status.BLOCKED, "el cazador sin arma se queda parado: «%s»" % hunter.work.describe())
 	hunter.pack.add_item(_item(&"stone_axe_01"), 1)
-	check(hunter._weapon != null, "con un hacha en el morral ya tiene arma")
+	check(hunter.hands.weapon != null, "con un hacha en el morral ya tiene arma")
 	hunter.work.away(SettlerHunt.AWAY_KILL + 1.0, 10.0)
 	var meat := chest.inventory.get_item_count(_item(HuntingLoot.MEAT))
 	check(meat == SettlerHunt.AWAY_MEAT and hunter.work.status == SettlerWork.Status.AWAY,
@@ -1421,8 +1421,8 @@ func _check_rest() -> void:
 	b.hour = 19.0
 	a.meals.trip = null
 	b.meals.trip = null
-	b._rest(Companion.Chore.STAND, 5.0)
-	a._rest(Companion.Chore.STAND, 5.0)
+	b.life.rest(CompanionLife.Chore.STAND, 5.0)
+	a.life.rest(CompanionLife.Chore.STAND, 5.0)
 	check(a.leisure._plan_chat(), "otro libre con quien charlar")
 	left = 25.0
 	var spoke := {}
@@ -1480,7 +1480,7 @@ func _check_lodging() -> void:
 		_host.add_child(bed)
 		bed.global_position = far.global_position + Vector3(-1.0 + i, 0.0, 2.0)
 		beds.append(bed)
-	check(houses[1].contains(beds[0].global_position + Vector3.UP * 0.3) and one.bed_id == "", "los petates, en la otra casa y sin dueño")
+	check(houses[1].contains(beds[0].global_position + Vector3.UP * 0.3) and one.sleep.bed_id == "", "los petates, en la otra casa y sin dueño")
 	for c in crew:
 		c.leisure.clear()
 		c.hour = 19.0
@@ -1496,8 +1496,8 @@ func _check_lodging() -> void:
 	check(seated.size() == crew.size(), "con petates, al fuego de la casa donde están (%d de %d, %.0f s)" % [seated.size(), crew.size(), 150.0 - left])
 	var stray := 0.0
 	for i in 20:
-		stray = maxf(stray, (_terrain.to_global(one._roam_spot()) - one.living_position()).slide(Vector3.UP).length())
-	check(stray <= Companion.ROAM + 0.1 and one.living_position().distance_to(far.global_position) < 4.0,
+		stray = maxf(stray, (_terrain.to_global(one.life._roam_spot()) - one.living_position()).slide(Vector3.UP).length())
+	check(stray <= CompanionLife.ROAM + 0.1 and one.living_position().distance_to(far.global_position) < 4.0,
 		"y pasean alrededor de ella (hasta %.1f m)" % stray)
 	for bed in beds:
 		bed.queue_free()
@@ -1580,7 +1580,7 @@ func _check_evening() -> void:
 			FireGathering.of(fire)._rest_until = 0.0
 		for c in crew:
 			var free := c.leisure
-			if c.is_lounging() and free.place != null:
+			if c.seating.is_lounging() and free.place != null:
 				on_bench[c] = true
 				shared = shared or spots.has(free.place)
 				spots[free.place] = true
@@ -1605,7 +1605,7 @@ func _check_evening() -> void:
 		c.work.duties.set_only(SettlerDuties.make(SettlerWork.Job.MINE))
 		c.work.duties.errand = null
 	await _wait(6.0)
-	check(crew.all(func(c: TestCompanion) -> bool: return not c.is_lounging() and c.leisure.place == null)
+	check(crew.all(func(c: TestCompanion) -> bool: return not c.seating.is_lounging() and c.leisure.place == null)
 		and benches.all(func(b: Furniture) -> bool: return not b.occupied()) and not FireGathering.of(fire).active(),
 		"a su hora se levantan, los bancos quedan libres y se acaba la velada")
 	check(crew.all(func(c: TestCompanion) -> bool: return c.is_on_floor()), "y vuelven a pisar el suelo")
@@ -1616,10 +1616,10 @@ func _check_evening() -> void:
 	await _wait(60.0)
 	var own := {}
 	for c in crew:
-		if c.has_own_bed():
-			own[c.bed_id] = true
+		if c.sleep.has_own_bed():
+			own[c.sleep.bed_id] = true
 	check(own.size() == 4, "cada uno hace suyo un petate (%d)" % own.size())
-	var before := crew.map(func(c: TestCompanion) -> String: return c.bed_id)
+	var before := crew.map(func(c: TestCompanion) -> String: return c.sleep.bed_id)
 	for c in crew:
 		c.hour = 10.0
 	await _wait(4.0)
@@ -1628,7 +1628,7 @@ func _check_evening() -> void:
 		c.hour = 23.0
 	await _wait(60.0)
 	crew.reverse()
-	check(before == crew.map(func(c: TestCompanion) -> String: return c.bed_id), "y a la noche siguiente vuelve al mismo")
+	check(before == crew.map(func(c: TestCompanion) -> String: return c.sleep.bed_id), "y a la noche siguiente vuelve al mismo")
 
 	# Se guarda, y se echa de menos a los amigos.
 	SettlerBonds.share(crew[0], crew[1], 60.0)
@@ -1637,7 +1637,7 @@ func _check_evening() -> void:
 	for entry: Dictionary in entries:
 		if entry.id == "velada_0":
 			saved = entry
-	check(str(saved.get("bed", "")) == crew[0].bed_id and saved.has("bonds"), "se guardan su petate y sus amistades")
+	check(str(saved.get("bed", "")) == crew[0].sleep.bed_id and saved.has("bonds"), "se guardan su petate y sus amistades")
 	var copy := SettlerBonds.new()
 	copy.restore(JSON.parse_string(JSON.stringify(saved.get("bonds", {}))))
 	check(is_equal_approx(copy.known.get("velada_1", 0.0), crew[0].bonds.value(crew[1])), "y se leen igual")
@@ -1858,7 +1858,7 @@ func _check_gear() -> void:
 	worn = c.gear.worn()
 	check((worn[ItemData.ArmorSlot.CHEST] as ItemData).id == (&"hide_tunic" if Armor.of(tunic).length() > Armor.of(_item(&"fur_mantle")).length() else &"fur_mantle"),
 		"se pone la pieza del morral que más protege en su hueco (%s)" % (worn[ItemData.ArmorSlot.CHEST] as ItemData).id)
-	var skeleton := c.get_node("%s/Armature/Skeleton3D" % c._model.name) as Skeleton3D
+	var skeleton := c.get_node("%s/Armature/Skeleton3D" % c.model.name) as Skeleton3D
 	var tunics := skeleton.get_children().filter(func(n): return n.scene_file_path == tunic.scene_path).size()
 	var mantles := skeleton.get_children().filter(func(n): return n.scene_file_path == _item(&"fur_mantle").scene_path \
 		and not n.is_queued_for_deletion()).size()
@@ -1886,31 +1886,31 @@ func _check_gear() -> void:
 	check(c.gear.shield != null and c.gear.shield.id == &"hide_shield" and c.health.guard.item == c.gear.shield,
 		"lleva el escudo y para con él")
 	c.pack.add_item(_item(&"hunting_bow"), 1)
-	check(c.gear.bow != null and not c._can_shoot(), "con el arco y sin flechas no dispara")
+	check(c.gear.bow != null and not c.bow.can_shoot(), "con el arco y sin flechas no dispara")
 	c.pack.add_item(_item(&"arrow"), 5)
-	check(c._can_shoot() and c.gear.ammo_left(c.pack) == 5, "con flechas sí")
-	check(c._weapon == null or c._weapon.id != &"hunting_bow", "el arco no es su arma de mano")
+	check(c.bow.can_shoot() and c.gear.ammo_left(c.pack) == 5, "con flechas sí")
+	check(c.hands.weapon == null or c.hands.weapon.id != &"hunting_bow", "el arco no es su arma de mano")
 	c.pack.remove_item(_item(&"hide_shield"), 1)
 	check(c.gear.shield == null and c.health.guard.item == null, "sin escudo no para")
 	# Sin escudo: con un arma a dos manos que para, para con ella; con lo demás, esquiva.
-	c._weapon = _item(&"stone_maul")
-	check(c._guard_item() == c._weapon, "con la maza a dos manos se cubre con ella")
-	c._weapon = _item(&"stone_axe_01")
-	check(c._guard_item() == null, "con un hacha de una mano no tiene con qué parar")
-	c._dodge_dir = Vector3.BACK
-	c._dodge_t = 0.0
+	c.hands.weapon = _item(&"stone_maul")
+	check(c.defense.item() == c.hands.weapon, "con la maza a dos manos se cubre con ella")
+	c.hands.weapon = _item(&"stone_axe_01")
+	check(c.defense.item() == null, "con un hacha de una mano no tiene con qué parar")
+	c.defense.dodge_dir = Vector3.BACK
+	c.defense.dodge_time = 0.0
 	c.combat_pose()
 	var went := 0.0
 	var safe := false
 	for i in 60:
-		var step: Array = c._dodging(1.0 / 60.0)
+		var step: Array = c.defense.dodge_step(1.0 / 60.0)
 		went += float(step[1]) / 60.0
-		safe = safe or not c._hurtbox.is_enabled()
-		if c._dodge_t < 0.0:
+		safe = safe or not c.hurtbox.is_enabled()
+		if c.defense.dodge_time < 0.0:
 			break
-	check(c._dodge_t < 0.0 and absf(went - PlayerDodge.BACKSTEP_DISTANCE) < 0.4,
+	check(c.defense.dodge_time < 0.0 and absf(went - PlayerDodge.BACKSTEP_DISTANCE) < 0.4,
 		"el paso atrás recorre lo del jugador (%.2f m)" % went)
-	check(safe and c._hurtbox.is_enabled(), "sin que le den al principio, y luego otra vez sí")
+	check(safe and c.hurtbox.is_enabled(), "sin que le den al principio, y luego otra vez sí")
 	await _clear()
 
 
@@ -1987,7 +1987,7 @@ func _check_trail() -> void:
 		var tries := c._path_tries
 		await _wait(0.25)
 		searches += maxi(c._path_tries - tries, 0)
-		on_trail = on_trail or c._on_trail
+		on_trail = on_trail or c.following.on_trail
 		jump = maxf(jump, c.global_position.distance_to(last))
 		last = c.global_position
 		if c.global_position.distance_to(_player.global_position) < 4.0 and c.global_position.z < 0.0:
@@ -2060,22 +2060,22 @@ func _check_detail() -> void:
 	camera.look_at_from_position(Vector3(0.0, 1.6, 0.0), Vector3(0.0, 1.6, 10.0))
 	await _frames(2)
 	check(c.detail.stride() == HumanDetail.NEAR_HIDDEN_STRIDE, "a la espalda y cerca, uno de cada pocos")
-	var skeleton := c._model.get_node("Armature/Skeleton3D") as Skeleton3D
+	var skeleton := c.model.get_node("Armature/Skeleton3D") as Skeleton3D
 	var poses := [0]
 	skeleton.skeleton_updated.connect(func() -> void: poses[0] += 1)
 	await _frames(30)
 	check(poses[0] >= 8 and poses[0] <= 12, "el esqueleto se mueve a ese paso (%d de 30)" % poses[0])
-	c._sit_time = 0.0
+	c.seating.sit_time = 0.0
 	poses[0] = 0
 	await _frames(30)
 	check(poses[0] >= 28, "y entero si su pose cuenta (%d de 30)" % poses[0])
-	c._sit_time = -1.0
+	c.seating.sit_time = -1.0
 	# Lejos: sin sombra y, con la malla hecha (sin ventana no se puede leer la suya: una de pega), fundido.
 	camera.look_at_from_position(Vector3(0.0, 1.6, 20.0), Vector3(0.0, 1.6, 40.0))
 	c.detail._look()
 	check(c.detail._shadowless and c.detail.stride() == AnimationLod.HIDDEN_STRIDE, "lejos y sin verse, uno de cada ocho y sin sombra")
 	c.detail.undo_merge()
-	var job := HumanMerge.gather(c._model)
+	var job := HumanMerge.gather(c.model)
 	check(not job.is_empty(), "sus mallas se pueden fundir")
 	c.detail._merged_for = job.nodes
 	c.detail._merged = MeshInstance3D.new()
@@ -2101,7 +2101,7 @@ func _check_detail() -> void:
 	# va fundido, conserva los ojos y se anima menos; y al deshacerse vuelve todo.
 	await _frames(2)
 	c.detail.undo_merge()
-	job = HumanMerge.gather(c._model)
+	job = HumanMerge.gather(c.model)
 	var solid: MeshInstance3D = job.nodes.filter(func(m: MeshInstance3D) -> bool:
 		return m.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON)[0]
 	c.detail._merged_for = job.nodes
@@ -2112,7 +2112,7 @@ func _check_detail() -> void:
 	var shade := HumanMerge.shadow_of(c.detail._merged)
 	check(shade.visible and not c.detail.is_merged() and solid.visible
 		and solid.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "de cerca, entero y con la sombra de la fundida")
-	check(HumanMerge.gather(c._model).nodes.size() == job.nodes.size(), "la fundida no entra al fundir otra vez")
+	check(HumanMerge.gather(c.model).nodes.size() == job.nodes.size(), "la fundida no entra al fundir otra vez")
 	var others: Array[RefCounted] = []
 	for i in HumanDetail.WHOLE + HumanDetail.WHOLE_MARGIN:
 		others.append(RefCounted.new())
@@ -2129,8 +2129,8 @@ func _check_detail() -> void:
 	c.detail.undo_merge()
 	check(solid.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON and c.detail._shadows.is_empty()
 		and not is_instance_valid(shade), "sin la fundida, cada pieza da su sombra")
-	c._die(null, false, true)
-	check(c._anim_player.callback_mode_process == AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
+	c.death.die(null, false, true)
+	check(c.anim_player.callback_mode_process == AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
 		and skeleton.modifier_callback_mode_process == Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_IDLE, "muerto se anima solo")
 	camera.queue_free()
 	await _clear()
@@ -2208,7 +2208,7 @@ func _check_swim() -> void:
 	check(c.is_swimming(), "y sigue nadando aunque lleve los pies más arriba de donde se pone a nadar")
 	var d := c.global_position.distance_to(_player.global_position)
 	check(d < 6.0, "nadando sigue al jugador (a %.1f m)" % d)
-	check(c._anim == Companion.ANIM_SWIM or c._anim == Companion.ANIM_SWIM_IDLE, "con la animación de nadar (%s)" % c._anim)
+	check(c.anim == Companion.ANIM_SWIM or c.anim == Companion.ANIM_SWIM_IDLE, "con la animación de nadar (%s)" % c.anim)
 	loader.planet.radius = RADIUS + 1.0
 	await _wait(1.5)
 	check(not c.is_swimming() and c.is_on_floor(), "donde hace pie vuelve a andar por el fondo")
@@ -2264,7 +2264,7 @@ func _check_climb() -> void:
 		await get_tree().physics_frame
 	await _wait(1.0)
 	var foot := Vector3(0.0, 0.05, 0.38)
-	check(a.global_position.distance_to(foot) < 2.0 and not a.is_climbing(),
+	check(a.global_position.distance_to(foot) < 2.0 and not a.climb.active,
 		"mientras trepa, el compañero va a su pie y espera (a %.1f m)" % a.global_position.distance_to(foot))
 	climb.frame = Transform3D(Basis(Vector3.LEFT, Vector3.UP, Vector3.FORWARD), Vector3(0.0, 4.0, -0.8))
 	climb.topping = true
@@ -2284,20 +2284,20 @@ func _check_climb() -> void:
 	for i in 60:
 		await _wait(0.25)
 		for c in [a, b]:
-			climbed[c] = climbed[c] or c.is_climbing()
-			if c.is_climbing() and started[c] < 0.0:
+			climbed[c] = climbed[c] or c.climb.active
+			if c.climb.active and started[c] < 0.0:
 				started[c] = _companions.routes.clock
 			# Al empezar a coronar el cuerpo salta al marco del clip (la cadera no): eso no cuenta.
-			if c._topping == topping[c]:
+			if c.climb.topping == topping[c]:
 				jump = maxf(jump, c.global_position.distance_to(last[c]))
-			topping[c] = c._topping
+			topping[c] = c.climb.topping
 			last[c] = c.global_position
-		if not a.is_climbing() and not b.is_climbing() and a.global_position.y > 3.5 and b.global_position.y > 3.5:
+		if not a.climb.active and not b.climb.active and a.global_position.y > 3.5 and b.global_position.y > 3.5:
 			break
 	check(climbed[a] and climbed[b], "los dos trepan")
 	check(a.global_position.y > 3.5 and b.global_position.y > 3.5,
 		"y quedan arriba (a %.2f y %.2f m)" % [a.global_position.y, b.global_position.y])
-	check(a.is_on_floor() or b.is_on_floor() or (not a.is_climbing() and not b.is_climbing()), "de pie")
+	check(a.is_on_floor() or b.is_on_floor() or (not a.climb.active and not b.climb.active), "de pie")
 	var gap := absf(float(started[b]) - float(started[a]))
 	check(gap >= ClimbRoutes.GAP - 0.3, "de uno en uno: el segundo empieza %.1f s después" % gap)
 	check(jump < 1.5, "sin aparecer de golpe (mayor salto %.2f m en 0,25 s)" % jump)
@@ -2407,8 +2407,8 @@ func _check_hunt_bow() -> void:
 	c.settle_here(_local(c.global_position))
 	c.pack.add_item(_item(&"hunting_bow"), 1)
 	c.pack.add_item(arrow, 10)
-	c._weapon = null
-	check(c.armed() and SettlerTools.has(c, &"weapon"), "con arco y flechas está armado aunque no lleve arma de mano")
+	c.hands.weapon = null
+	check(c.hands.armed() and SettlerTools.has(c, &"weapon"), "con arco y flechas está armado aunque no lleve arma de mano")
 	var deer := (load("res://scenes/animals/Deer.tscn") as PackedScene).instantiate() as NPCController
 	_host.add_child(deer)
 	deer.set_physics_process(false)
@@ -2427,7 +2427,7 @@ func _check_hunt_bow() -> void:
 	var shot := 10 - c.pack.get_item_count(arrow)
 	check(c.work.status != SettlerWork.Status.BLOCKED and shot > 0,
 		"caza con el arco: %d flechas tiradas (%s)" % [shot, c.work.describe()])
-	check(distance > Companion.BOW_MIN, "desde lejos (a %.1f m)" % distance)
+	check(distance > CompanionBow.MIN, "desde lejos (a %.1f m)" % distance)
 	if is_instance_valid(deer):
 		deer.queue_free()
 	# Otro cazador, con lanza y sin arco: del cofre de herramientas coge el arco y flechas.
@@ -2441,7 +2441,7 @@ func _check_hunt_bow() -> void:
 	h.work.duties.set_only(SettlerDuties.make(SettlerWork.Job.HUNT))
 	check(h.work.duties.errand != null and h.work.duties.errand.bow, "el cazador sin arco va a por uno al cofre")
 	await _wait(5.0)
-	check(h._can_shoot() and h.pack.get_item_count(arrow) == SettlerTools.ARROWS,
+	check(h.bow.can_shoot() and h.pack.get_item_count(arrow) == SettlerTools.ARROWS,
 		"y vuelve con arco y %d flechas" % h.pack.get_item_count(arrow))
 	chest.queue_free()
 	tools.queue_free()

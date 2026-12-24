@@ -219,7 +219,7 @@ func tick(delta: float) -> void:
 		SettlerWork.Status.BLOCKED, SettlerWork.Status.DONE]
 	_stuck = _stuck + delta if stuck else 0.0
 	# La guardia, en su turno, antes que nada.
-	var hour := _c._hour()
+	var hour := _c.solar_hour()
 	if int(duty.job) != SettlerWork.Job.GUARD:
 		for i in list.size():
 			if int(list[i].job) == SettlerWork.Job.GUARD and _guard_on(int(list[i].shift), hour):
@@ -262,7 +262,7 @@ func _pick(force: bool) -> void:
 	if list.is_empty():
 		return
 	var now := SettlerWork._now()
-	var hour := _c._hour()
+	var hour := _c.solar_hour()
 	var stock := _stock()
 	var best := -1
 	var best_score := INF

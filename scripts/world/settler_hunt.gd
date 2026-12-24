@@ -50,14 +50,14 @@ func restore(data: Dictionary) -> void:
 
 
 func start() -> void:
-	c.order_leash = w.zone_radius + CHASE_MARGIN
+	c.fight.order_leash = w.zone_radius + CHASE_MARGIN
 
 
 func stop() -> void:
-	c.order_leash = Companion.ORDER_LEASH
+	c.fight.order_leash = CompanionFight.ORDER_LEASH
 	if SettlerWork._valid(_prey) and c.is_fighting():
 		c.order_retreat()
-		c._retreat_left = 0.0
+		c.fight.retreat_left = 0.0
 
 
 func describe() -> String:
@@ -69,7 +69,7 @@ func describe() -> String:
 
 
 func step(delta: float) -> Array:
-	if not c.armed():
+	if not c.hands.armed():
 		w.block("SETTLER_NEED_WEAPON")
 		return still()
 	if _phase != Phase.SEEK or w.status != SettlerWork.Status.BLOCKED:
@@ -148,7 +148,7 @@ func _butchering(delta: float) -> Array:
 		# Agachado y a tajos, como el jugador (AnimSplice.BUTCHER), con el cuchillo en la mano si lo lleva.
 		var knife := _knife()
 		if knife != null and knife.scene_path != "":
-			c.hold_work_tool(knife)
+			c.hands.hold(knife)
 		c.play_work(AnimSplice.BUTCHER if c.has_anim(AnimSplice.BUTCHER) else Villager.ANIM_DIG, Butchering.ANIM_SPEED)
 		c.set_busy(_butcher_left)
 	c._face(_body.global_position - c.global_position, delta)
@@ -241,7 +241,7 @@ func _food_stop() -> Storage:
 
 
 func away(delta: float, _hour: float) -> void:
-	if not c.armed():
+	if not c.hands.armed():
 		w.block("SETTLER_NEED_WEAPON")
 		return
 	var meat := ItemCatalog.get_item(HuntingLoot.MEAT)
@@ -304,7 +304,7 @@ func _find(dead: bool) -> NPCController:
 		if dead:
 			if not creature.is_dead or creature.butchered or creature.inventory == null:
 				continue
-		elif not Companion._alive(creature) or not creature._prey:
+		elif not CompanionFight.alive(creature) or not creature._prey:
 			continue
 		var d := creature.global_position.distance_to(c.global_position)
 		if d < best_d:

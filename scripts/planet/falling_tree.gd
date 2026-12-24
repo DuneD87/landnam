@@ -14,7 +14,7 @@ extends Node3D
 
 const GROUP := &"felled_tree"
 ## Mientras cae (de setup al golpe): por dónde va a caer, para que los compañeros se aparten o no se
-## metan (Companion._watch_falls). En el mundo: de hazard_a (la bisagra) a hazard_b (la punta), con
+## metan (CompanionFalls.watch). En el mundo: de hazard_a (la bisagra) a hazard_b (la punta), con
 ## hazard_half m de anchura a cada lado.
 const HAZARD := &"falling_tree_hazard"
 var hazard_a := Vector3.ZERO

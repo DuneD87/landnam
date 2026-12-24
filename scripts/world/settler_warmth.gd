@@ -107,7 +107,7 @@ func _fall() -> Vector2:
 func outside() -> float:
 	var host: Node = _c._player.get("planet") if _c._player != null and is_instance_valid(_c._player) else null
 	var planet := host.get("planet") as Planet if host != null else null
-	return Climate.base(planet, _c.global_position - _c._terrain.global_position) + Climate.by_hour(_c._hour()) \
+	return Climate.base(planet, _c.global_position - _c._terrain.global_position) + Climate.by_hour(_c.solar_hour()) \
 		+ Climate.by_fall(_fall())
 
 
@@ -124,7 +124,7 @@ func insulation() -> float:
 
 ## Con frío y sin fuego encendido en la base: se dice, una vez de tanto en tanto entre todos.
 func _notice() -> void:
-	if _c._fire() != null:
+	if _c.life.fire() != null:
 		return
 	var now := SettlerWork._now()
 	if now - _last_notice >= NOTIFY_EVERY:

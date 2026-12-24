@@ -138,7 +138,7 @@ func _digging(delta: float, pick: ItemData) -> Array:
 
 
 func _swing(pick: ItemData) -> void:
-	c.hold_work_tool(pick)
+	c.hands.hold(pick)
 	var move := MeleeMoveset.move(MeleeMoveset.family_for(pick), "light", _combo)
 	_combo += 1
 	var speed := maxf(pick.attack_speed, 0.3) * float(move.get("speed", 1.0))
@@ -147,7 +147,7 @@ func _swing(pick: ItemData) -> void:
 	_impact_at = lerpf(hit.x, hit.y, PlayerStrikes.CHOP_IMPACT) / speed
 	_swing_left = float(move.end) / speed
 	c.set_busy(_swing_left)
-	_pause_left = c._rng.randf_range(HIT_PAUSE.x, HIT_PAUSE.y) / w.pace()
+	_pause_left = c.rng.randf_range(HIT_PAUSE.x, HIT_PAUSE.y) / w.pace()
 
 
 func _swinging(delta: float) -> Array:
@@ -181,11 +181,11 @@ func _impact() -> void:
 	var up: Vector3 = out.up
 	var family := &"rock" if float(out.cut) > 0.5 else &"dirtyground"
 	DigDust.burst(c, point + up * 0.05, up, up, DigDust.color_of(family), 0.5)
-	CombatFx.play(&"hit_world", point, {"pitch": c._rng.randf_range(1.1, 1.3)})
-	AudioManager.play_material(&"land", family, point, {"pitch": c._rng.randf_range(1.1, 1.3)})
-	if c._rng.randf() < float(out.cut):
+	CombatFx.play(&"hit_world", point, {"pitch": c.rng.randf_range(1.1, 1.3)})
+	AudioManager.play_material(&"land", family, point, {"pitch": c.rng.randf_range(1.1, 1.3)})
+	if c.rng.randf() < float(out.cut):
 		var stone := ItemCatalog.get_item(SettlerWork.STONE_ID)
-		var amount := roundi(c._rng.randi_range(1, 2) * pick.harvest_multiplier)
+		var amount := roundi(c.rng.randi_range(1, 2) * pick.harvest_multiplier)
 		if stone != null and amount > 0:
 			c.pack.add_item(stone, amount)
 	if out.status != &"work":

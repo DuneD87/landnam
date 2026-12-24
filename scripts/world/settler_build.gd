@@ -264,14 +264,14 @@ func _hammering(delta: float, hammer: ItemData) -> Array:
 		_phase = Phase.SEEK
 		_wait_left = 1.0
 		return still()
-	c.hold_work_tool(hammer)
+	c.hands.hold(hammer)
 	var move_data: Dictionary = MeleeMoveset.VERTICAL
 	c.play_work(move_data.anim, HIT_SPEED)
 	var hit: Vector2 = move_data.hit
 	_impact_at = (hit.x + hit.y) * 0.5 / HIT_SPEED
 	_swing_left = float(move_data.end) / HIT_SPEED
 	c.set_busy(_swing_left)
-	_pause_left = c._rng.randf_range(HIT_PAUSE.x, HIT_PAUSE.y) / w.pace()
+	_pause_left = c.rng.randf_range(HIT_PAUSE.x, HIT_PAUSE.y) / w.pace()
 	return still()
 
 

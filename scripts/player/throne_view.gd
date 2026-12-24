@@ -1338,8 +1338,8 @@ func _notify_rest(who: Array[Companion], text := "") -> void:
 			continue
 		count += 1
 		var hour := c.work.starts_at()
-		if not is_nan(hour) and fposmod(hour - c._hour(), 24.0) < wait:
-			wait = fposmod(hour - c._hour(), 24.0)
+		if not is_nan(hour) and fposmod(hour - c.solar_hour(), 24.0) < wait:
+			wait = fposmod(hour - c.solar_hour(), 24.0)
 			first = hour
 	var parts: Array[String] = []
 	if text != "":
@@ -1358,7 +1358,7 @@ func is_stuck(c: Companion) -> bool:
 
 ## La vida de [c] en la base: su cama, sus amigos, si está de luto y si toca la lira.
 func life_of(c: Companion) -> String:
-	var parts: Array[String] = [tr("THRONE_LIFE_BED" if c.has_own_bed() else ("THRONE_LIFE_ANY_BED" if c.has_bed()
+	var parts: Array[String] = [tr("THRONE_LIFE_BED" if c.sleep.has_own_bed() else ("THRONE_LIFE_ANY_BED" if c.sleep.has_bed()
 		else "THRONE_LIFE_NO_BED"))]
 	if c.bonds.grief > 0.0:
 		parts.append(tr("THRONE_LIFE_GRIEF") % c.bonds.mourned)
@@ -1545,7 +1545,7 @@ func _update_supplies() -> void:
 	var b := BaseSupplies.gather(get_tree(), _settlers)
 	var n: int = b.settlers
 	_supplies_title.text = tr("THRONE_BASE_TITLE") % n
-	var hours: Array[String] = [SettlerWork.clock(_settlers[0]._hour())]
+	var hours: Array[String] = [SettlerWork.clock(_settlers[0].solar_hour())]
 	for span in Villager.WORK_HOURS:
 		hours.append(SettlerWork.clock(span.x))
 		hours.append(SettlerWork.clock(span.y))

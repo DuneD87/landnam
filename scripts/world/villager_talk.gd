@@ -173,10 +173,10 @@ static func settler_needs(c: Companion) -> Dictionary:
 	if c.meals != null:
 		parts.append(_supply_need(c.meals.hungry(), c.meals.feeder_food(), "FOOD"))
 		parts.append(_supply_need(c.meals.thirsty(), c.meals.trough_water(), "WATER"))
-	if c.base.is_finite() and not c.has_bed():
+	if c.base.is_finite() and not c.sleep.has_bed():
 		parts.append(tr_key("SETTLER_ME_NO_BED"))
 	if c.warmth.cold:
-		parts.append(tr_key("SETTLER_ME_COLD" if c._fire() != null else "SETTLER_ME_COLD_NO_FIRE"))
+		parts.append(tr_key("SETTLER_ME_COLD" if c.life.fire() != null else "SETTLER_ME_COLD_NO_FIRE"))
 	if c.health != null and c.health.health < c.health.max_health * 0.5:
 		parts.append(tr_key("SETTLER_ME_HURT"))
 	parts = parts.filter(func(text: String) -> bool: return text != "")

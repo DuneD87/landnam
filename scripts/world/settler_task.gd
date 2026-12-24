@@ -101,7 +101,7 @@ func walk(dest: Vector3, reach: float, delta: float, key: Object) -> Walk:
 		w._approach_for = null
 		return Walk.THERE
 	heading = c.steer(dest, reach * 0.8, delta, false, target, true)
-	if not w._approaching(key, c.steer_remaining(dest), delta):
+	if not w._approaching(key, c.trips.remaining(dest), delta):
 		w._approach_for = null
 		if target != null:
 			w.skip_access(target)

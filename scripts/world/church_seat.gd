@@ -2,12 +2,12 @@ class_name ChurchSeat
 extends RowingBench
 
 ## Un sitio en un banco de la iglesia (HouseDesign.pew_seats): se sienta en él quien acude a la campana
-## (TowerBell, Companion.muster) como en una bancada, con su misma pose. Lo pone y lo quita la House de
+## (TowerBell, CompanionChurch.call_to) como en una bancada, con su misma pose. Lo pone y lo quita la House de
 ## la iglesia: no se planta, no se guarda (quien está sentado guarda dónde está, no el asiento) y no es
 ## de las bancadas a las que manda «A los bancos» (no está en su grupo).
 
 ## Las caderas de quien se sienta (local): con la pose sentada (village/throne_idle) y las articulaciones
-## de su cuerpo (Companion._hips_in_body, con BodyProportions) el hueso de la cadera va unos 13 cm sobre
+## de su cuerpo (CompanionSeating.hips_in_body, con BodyProportions) el hueso de la cadera va unos 13 cm sobre
 ## la tabla (lo que abultan nalgas y muslos por debajo: medido en la malla, apoyan justo en ella) y algo
 ## hacia el respaldo.
 const HIPS := Vector3(0.0, HouseDesign.PEW_SEAT + 0.13, 0.06)

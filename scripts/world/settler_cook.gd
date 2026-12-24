@@ -317,7 +317,7 @@ func _needs_fuel(fire: Campfire) -> bool:
 
 
 func _evening() -> bool:
-	var hour := c._hour()
+	var hour := c.solar_hour()
 	return hour >= Villager.EVENING_HOUR - 0.5 and hour < Villager.BED_HOUR
 
 

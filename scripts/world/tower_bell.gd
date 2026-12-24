@@ -5,7 +5,7 @@ extends Node3D
 ## arriba, y su soga baja por el centro de la torre, atravesando los forjados, hasta la planta baja. E
 ## (UseTarget) en la campana o en la soga la tañe: se balancea y da TOLLS toques que se oyen desde lejos
 ## (el sonido "bell_toll"). Al tañerla, los colonos que viven a menos de CALL_REACH m dejan lo que hacen
-## (también los que duermen) y acuden a la iglesia (Companion.muster): entran y se sientan en los bancos
+## (también los que duermen) y acuden a la iglesia (CompanionChurch.call_to): entran y se sientan en los bancos
 ## de la nave, de delante atrás, un rato antes de volver a lo suyo; los que no caben esperan delante de la
 ## puerta. Mientras suena no se vuelve a tañer.
 ##
@@ -117,11 +117,11 @@ func call_settlers() -> int:
 			return a.global_position.distance_squared_to(spot) < b.global_position.distance_squared_to(spot))
 		# Se sueltan primero los sitios de los llamados: así cualquiera puede ir a cualquiera.
 		for c in called:
-			c.release_church_seat()
+			c.church.release()
 		var seated := 0
 		while seated < seats.size() and not called.is_empty():
 			var c: Companion = called.pop_front()
-			var ok := c.muster(spot, global_position, seats[seated])
+			var ok := c.church.call_to(spot, global_position, seats[seated])
 			if ok:
 				count += 1
 			print("[TowerBell] %s → banco %d (%s, a %.0f m)" % [String(c.resident.get("name", "")), seated,
@@ -134,7 +134,7 @@ func call_settlers() -> int:
 		for k in called.size():
 			if called[k].global_position.distance_squared_to(at) < called[best].global_position.distance_squared_to(at):
 				best = k
-		if called[best].muster(at, global_position):
+		if called[best].church.call_to(at, global_position):
 			count += 1
 		called.remove_at(best)
 	return count

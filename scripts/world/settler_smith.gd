@@ -221,7 +221,7 @@ func _craft(delta: float) -> Array:
 		c.play_work(move_data.anim, HIT_SPEED)
 		_swing_left = float(move_data.end) / HIT_SPEED
 		c.set_busy(_swing_left)
-		_pause_left = _swing_left + c._rng.randf_range(HIT_PAUSE.x, HIT_PAUSE.y)
+		_pause_left = _swing_left + c.rng.randf_range(HIT_PAUSE.x, HIT_PAUSE.y)
 	if _craft_left > 0.0:
 		return still()
 	if Recipes.craft(_recipe, c.pack) < 0:

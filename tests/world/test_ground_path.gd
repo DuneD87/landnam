@@ -153,7 +153,7 @@ func _check_access(c: Companion) -> void:
 	check(not GroundPath.accessible(c, foot + Vector3.BACK, foot - Vector3.BACK * 0.5, Vector3.UP, chest),
 		"una hoja cerrada impide la entrega")
 	c.position = foot + Vector3(-0.75, 0.05, -0.65)
-	c._open_doors(foot + Vector3(0.75, 0.05, -0.65))
+	c.doors.open(foot + Vector3(0.75, 0.05, -0.65))
 	check(door.open_side == 0, "pasar por la calle junto a la puerta no la abre")
 	c.position = outside
 	for x in [-2.27, 1.76]:
@@ -186,10 +186,10 @@ func _check_access(c: Companion) -> void:
 	other.add_to_group(Companion.GROUP)
 	add_child(other)
 	other.position = foot
-	c._close_doors()
+	c.doors.close()
 	check(door.open_side != 0, "espera si otro está cruzando el umbral")
 	other.position = outside
-	c._close_doors()
+	c.doors.close()
 	check(door.open_side == 0, "al alejarse cierra la puerta")
 	# Encerrado, el constructor no recoge a distancia al agotar el tiempo.
 	_box(foot, Vector3(1.2, 2.2, THICK))
@@ -332,12 +332,12 @@ func _check_wall(c: Companion) -> void:
 	for i in ceili(1.0 / dt):
 		await get_tree().physics_frame
 	var started := Time.get_ticks_usec()
-	var path := Companion.WallRoute.new().find(c._terrain, c._terrain.to_local(c.position), c._terrain.to_local(log.position))
+	var path := CompanionTrips.WallRoute.new().find(c._terrain, c._terrain.to_local(c.position), c._terrain.to_local(log.position))
 	print("Ruta de muralla: %d puntos, %d µs" % [path.size(), Time.get_ticks_usec() - started])
 	check(path.size() == 2, "planifica el cruce aunque el portón quede a más de 35 m")
 	# Las murallas guardadas antes de poder editarlas tienen explanadas y carecen de trazado.
 	wall.pad_roads = ["", "pad1", "pad2", ""]
-	var around := Companion.WallRoute.new().find(c._terrain, c.base, c._terrain.to_local(rock.position))
+	var around := CompanionTrips.WallRoute.new().find(c._terrain, c.base, c._terrain.to_local(rock.position))
 	check(around.size() >= 4 and c._terrain.to_global(around[2]).x > 50.0 + WallDesign.tower_reach(wall.design),
 		"deja sitio para las torres de un guardado antiguo al rodear el recinto")
 	wall.pad_roads.clear()
@@ -364,8 +364,8 @@ func _check_wall(c: Companion) -> void:
 	_box(Vector3(-16, 4.15, 80), Vector3(1, 4, 3))
 	await get_tree().physics_frame
 	await _work_until(c, dt, chest.inventory, stone, 2)
-	check(chest.inventory.get_item_count(stone) == 2 and c._wall_route.size() == 2
-			and c._terrain.to_global(c._wall_route[0]).z > 80.0,
+	check(chest.inventory.get_item_count(stone) == 2 and c.trips.route.size() == 2
+			and c._terrain.to_global(c.trips.route[0]).z > 80.0,
 		"vuelve por el postigo de un metro más cercano y guarda las piedras (%s)" % c.position)
 	# El colono planifica el viaje por el postigo. Si lo tapiamos cuando ya ha
 	# salido del cofre, tiene que volver al portón sin descartar el recurso.
@@ -378,12 +378,12 @@ func _check_wall(c: Companion) -> void:
 	c.work.assign(SettlerWork.Job.FELL)
 	c.work.step(dt)
 	c.work.step(dt)
-	check(c._wall_route.size() == 2 and c._terrain.to_global(c._wall_route[1]).z > 80.0,
+	check(c.trips.route.size() == 2 and c._terrain.to_global(c.trips.route[1]).z > 80.0,
 		"el siguiente viaje empieza hacia el postigo")
 	_box(Vector3(-16, 1.1, 80), Vector3(1, 2, 0.5))
 	await get_tree().physics_frame
 	await _work_until(c, dt, c.pack, wood, 2)
-	check(c.pack.get_item_count(wood) == 2 and c._wall_retried and c.position.z > 81.5,
+	check(c.pack.get_item_count(wood) == 2 and c.trips.retried and c.position.z > 81.5,
 		"al tapiar el postigo cambia al portón y recoge la leña (%s)" % c.position)
 	c.work.clear()
 	# El otro extremo del portón también tiene que quedar libre antes de cerrar.
@@ -393,16 +393,16 @@ func _check_wall(c: Companion) -> void:
 	passer.add_to_group(Companion.GROUP)
 	passer.position = Vector3(35 - leaf.hinge * 1.5, 0.15, 39.5)
 	leaf.toggle(c.position)
-	c._opened_doors.append(leaf)
-	c._close_doors()
+	c.doors.opened.append(leaf)
+	c.doors.close()
 	check(leaf.paired and leaf.open_side != 0, "respeta al colono que cruza por la otra hoja")
 	passer.position = chest.position
-	c._close_doors()
+	c.doors.close()
 	check(leaf.open_side == 0, "cierra las dos hojas cuando el paso queda libre")
 	passer.queue_free()
 	_box(Vector3(35, 2, 40), Vector3(4, 4, 1))
 	await get_tree().physics_frame
-	path = Companion.WallRoute.new().find(c._terrain, c._terrain.to_local(c.position), c.base)
+	path = CompanionTrips.WallRoute.new().find(c._terrain, c._terrain.to_local(c.position), c.base)
 	check(path.is_empty(), "si se tapian ambos pasos no inventa una salida")
 	Engine.time_scale = 1.0
 	GridManager.remove_grid(postern.grid_id)
@@ -419,7 +419,7 @@ func _check_hunter(c: Companion, dt: float) -> void:
 	c.work.assign(SettlerWork.Job.HUNT, c._terrain.to_local(zone), 60.0)
 	c.work.step(dt)
 	var step := c.work.step(dt)
-	check(c._wall_route.size() == 2 and (step[0] as Vector3).x > 0.9,
+	check(c.trips.route.size() == 2 and (step[0] as Vector3).x > 0.9,
 		"sin presas, el cazador se aparta del muro hacia el portón a 47 m")
 	var deer := (load("res://scenes/animals/Deer.tscn") as PackedScene).instantiate() as NPCController
 	deer.position = Vector3(-12, 0.05, -30)
@@ -428,24 +428,24 @@ func _check_hunter(c: Companion, dt: float) -> void:
 	var hunt := c.work.task as SettlerHunt
 	hunt._seek_left = 0.0
 	c.work.step(dt)
-	check(c._target == deer, "localiza una presa al otro lado de la muralla")
+	check(c.fight.target == deer, "localiza una presa al otro lado de la muralla")
 	for i in ceili(40.0 / dt):
-		if c._target != deer or c.position.z < 35.0:
+		if c.fight.target != deer or c.position.z < 35.0:
 			break
 		deer.position.x += 0.01
-		step = c._fight(Vector3.UP, dt)
+		step = c.fight.step(Vector3.UP, dt)
 		_walk_step(c, step, dt)
 		await get_tree().physics_frame
-	check(c.position.z < 35.0 and c._wall_step == 2, "sigue a la presa móvil por el portón (%s)" % c.position)
+	check(c.position.z < 35.0 and c.trips.next == 2, "sigue a la presa móvil por el portón (%s)" % c.position)
 	c.position = start
 	c.velocity = Vector3.ZERO
-	c._close_doors()
+	c.doors.close()
 	# Si la presa cae antes de que él salga, el destino de trabajo es ahora su cuerpo.
 	deer.is_dead = true
-	c._target = null
+	c.fight.target = null
 	c.work.step(dt)
 	step = c.work.step(dt)
-	check(c._wall_step == 0 and c._wall_route.size() == 2 and (step[0] as Vector3).x > 0.9,
+	check(c.trips.next == 0 and c.trips.route.size() == 2 and (step[0] as Vector3).x > 0.9,
 		"también sale por el portón para recoger la pieza")
 	c.work.clear()
 	deer.queue_free()
@@ -460,7 +460,7 @@ func _walk_step(c: Companion, step: Array, dt: float) -> void:
 		c._face(heading, dt)
 		c._unstick(heading, speed, 0.0, dt)
 	c._pose(Vector3.UP)
-	c._close_doors()
+	c.doors.close()
 
 
 ## Deja que el oficio escoja, recoja y entregue el material. Solo sustituye el reloj y

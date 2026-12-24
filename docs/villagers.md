@@ -23,7 +23,8 @@ guardan; la confianza, los encargos, el compañero y los colonos sí.
 | `VillagerChat` (`scripts/player/villager_chat.gd`) | El panel de hablar con un aldeano |
 | `ItemValue` (`scripts/items/item_value.gd`) | Lo que vale un objeto para ellos |
 | `SettlementCompanions` (`scripts/world/settlement_companions.gd`) | Quién se ha ido con el jugador: reclutar y guardar |
-| `Companion` (`scripts/world/companion.gd`) | El compañero: sigue o espera al jugador, con física; lleva cosas y pelea |
+| `Companion` (`scripts/world/companion.gd`) | El compañero o colono: su modo, las órdenes que recibe y en qué orden decide cada paso. Lo que sabe hacer va en sus piezas |
+| `CompanionPart` y las suyas (`scripts/companions/companion_*.gd`) | Una pieza por cosa que hace: `CompanionFight`, `Hands`, `Bow` y `Defense` (pelear), `Wounds` y `Death`, `Following` y `Climb` (ir con el jugador), `Doors` y `Trips` (puertas y murallas), `Falls` (árboles que caen), `Seating` (bancadas y bancos), `Life`, `Sleep` y `Church` (la vida en la base) |
 | `SettlementTrade` (`scripts/world/settlement_trade.gd`) | El trueque: lo que tiene cada vecino y a cuánto |
 | `SettlementQuests` (`scripts/world/settlement_quests.gd`) | Los encargos: lo que pide cada vecino, su plazo, cómo va y lo que da |
 | `QuestDirector` (`scripts/world/quest_director.gd`) | Lo que los encargos ponen en el mundo: el perdido, el escoltado, las emboscadas, la fiera con nombre |
@@ -680,7 +681,7 @@ flotante lo mueve con ellas.
 - **Por donde pasó el jugador**: si algo le corta el paso va primero por el rastro del jugador (los últimos
   24 m, `SettlementCompanions.way_behind`), desde el punto más cercano al jugador al que llega derecho. No
   vale si por el medio trepó o apareció en otro sitio, ni a bordo. Si por ahí no avanza en 3 s, o no hay
-  rastro que valga, busca camino, y no vuelve al rastro en 8 s (`TRAIL_REST`). Los que siguen al jugador
+  rastro que valga, busca camino, y no vuelve al rastro en 8 s (`CompanionFollowing.TRAIL_REST`). Los que siguen al jugador
   buscan de uno en uno, uno por paso de física: cada búsqueda corta cuesta 3-4 ms.
 - A más de 120 m del jugador no se mueve ni cae, y sin suelo a menos de 60 m por debajo (la colisión
   del terreno aún no ha llegado) tampoco cae: espera.
@@ -695,14 +696,14 @@ clic pasa uno al otro lado, Mayús+clic diez, Ctrl+clic la mitad (redondeando ha
 derecho, todos los de ese montón. Al volver a casa devuelve lo que
 lleva (lo que no cabe, al suelo).
 
-**Pelea** (`Companion._scan`, cada 0,3 s). Va a por la criatura más cercana a menos de 20 m del jugador
+**Pelea** (`CompanionFight.watch`, cada 0,3 s). Va a por la criatura más cercana a menos de 20 m del jugador
 (esperando, de sí mismo) que le ataca a él, que pelea con el jugador (`CreatureCombatState`: la presa
 que huye del jugador también lo tiene de objetivo, y esa no) o, siguiéndolo, que el jugador ha herido.
 La deja si muere, se duerme o se aleja más de 30 m, o si el jugador se aleja eso. Corre hasta tenerla a
 tiro (los dos cuerpos, el brazo y lo que mide el arma), la encara y golpea con los golpes del jugador
 (`MeleeMoveset`: de arriba abajo con lo contundente y las hachas, de lado con lo demás) a 1,3 veces su
 ritmo y con un respiro entre golpe y golpe. El golpe le da en el cuerpo si sigue a tiro y delante, con
-el 0,8 del daño del arma (los puños, 6; nunca menos) y su tipo. El arma (`refresh_weapon`) es la mejor
+el 0,8 del daño del arma (los puños, 6; nunca menos) y su tipo. El arma (`CompanionHands.refresh`) es la mejor
 que lleve en el morral para golpear con la derecha (ni arcos ni hondas) o, si no, la herramienta de su
 oficio; se ve mientras pelea y un rato después. Hasta la fiera va como siguiendo al jugador: derecho y,
 si algo se lo impide, por un camino.
@@ -731,7 +732,7 @@ cede y le llega lo que no ha podido parar. No lo usa con el arco, con un arma a 
 sentado; durmiendo y sentado no se ve.
 
 **Sin escudo**: con un arma a dos manos que para (`guard_reduction`: la maza, el hacha grande, el
-espadón) se cubre con ella igual que con el escudo (`Companion._guard_item`), con la guardia del espadón
+espadón) se cubre con ella igual que con el escudo (`CompanionDefense.item`), con la guardia del espadón
 (`combat/greatsword_block_idle`). Sin con qué parar (una mano sin escudo, una herramienta, los puños)
 **esquiva**: al ver venir el golpe (tras 0,08-0,3 s; tres de cada diez no lo ve) da el paso atrás del
 jugador (`BodyMotion.BACKSTEP` en su `CombatPose`, 2,1 m en 0,42 s) hacia atrás o en diagonal (hasta
@@ -760,10 +761,10 @@ no se agache; si no, como el jugador a paso normal. Las presas que dejan acercar
 un golpe da un respingo (si no está a mitad de golpe) y se revuelve contra quien ha sido. El jugador no
 le hace daño: ni su hoja ni sus flechas. **Sin vida cae malherido** (el que va con el jugador): queda en
 el suelo 15 s (las fieras lo dejan, porque su vida está a cero) y se avisa en la barra. Si la fiera que lo
-ha tumbado sigue viva, a menos de 12 m y sin huir, lo remata (`Companion._finisher`): al acabar los 15 s
+ha tumbado sigue viva, a menos de 12 m y sin huir, lo remata (`CompanionWounds._finisher`): al acabar los 15 s
 o, si no pelea con nadie más (tampoco con el jugador), a los 3 s. Si no, se levanta con el 40 % de la
 vida: para salvarlo hay que matar o espantar a la fiera, o tenerla entretenida. **Rematado, muere**
-(`Companion._die`): se lo come (ver **La muerte**) y se pierde (su poblado no lo vuelve a sacar,
+(`CompanionDeath.die`): se lo come (ver **La muerte**) y se pierde (su poblado no lo vuelve a sacar,
 `SettlementCompanions._dead`); lo que llevaba en el morral queda en un saco junto a él (`DeathLoot.spawn_for`,
 «Morral de ...», que no se lleva la muerte del jugador) y lo puesto se queda en el cuerpo. **El colono en la
 base no cae: muere** sin más, y vuelve a la base a los 20 min de juego (`SettlementCompanions._returning`,
@@ -786,7 +787,7 @@ las de a menos de 30 m (`SettlementCompanions.order_board`). Van primero a las d
 clase, a las más cercanas; los que ya van sentados en ese barco se quedan en la suya, y los que no
 caben lo dice la barra («3 se sientan en las bancadas; 1 no tiene sitio»).
 
-- **Ir y sentarse** (`Companion.board`): anda hasta la bancada y, a menos de 1,2 m, se sienta con
+- **Ir y sentarse** (`CompanionSeating.board`): anda hasta la bancada y, a menos de 1,2 m, se sienta con
   `village/throne_sit` y se queda con `village/throne_idle`, con las caderas en el asiento
   (`RowingBench.SEAT`, medidas con la pose sentada, como el jugador en el trono). Si en 12 s no llega
   (un barco en el agua no tiene camino: no nadan), aparece sentado.
@@ -797,7 +798,7 @@ caben lo dice la barra («3 se sientan en las bancadas; 1 no tiene sitio»).
   Mira hacia el -Z local de la bancada y se levanta por ese mismo lado; la orientación sigue la
   rotación con la que se plantó, también al cargar la partida.
 - **Junto a la borda lleva remo** y rema con la marcha de remo. Si existe la animación `village/row`,
-  rema con ella, a la par de su remo (`BoatOars.phase` y `Companion.ROW_PHASE`); si no, sigue
+  rema con ella, a la par de su remo (`BoatOars.phase` y `CompanionSeating.ROW_PHASE`); si no, sigue
   sentado con la del trono como base. `RowingPose` ajusta ambos brazos por IK para sujetar el
   mango real durante toda la palada y cierra los dedos. La pelvis y la espalda acompañan el
   recorrido del mango: hacia delante al extender los brazos y hacia atrás al tirar, con los codos
@@ -923,7 +924,7 @@ botón sale desactivado. Al colono se le habla igual (frases de la base, `VTALK_
 Al irse con el jugador se acuerda de su base y de su trabajo (`Companion.return_base`, `return_work`,
 que se guardan con él) para volver con **A la base**.
 
-**Su día** (`Companion._decide`, a la hora solar de la base, con las horas de los aldeanos):
+**Su día** (`CompanionLife.decide`, a la hora solar de la base, con las horas de los aldeanos):
 
 - de día pasea a algún sitio a menos de 10 m de donde duerme (`Companion.living_position`: su petate o, si
   aún no tiene, el que le tocaría; sin ninguno, la base), se queda de pie o se sienta en el suelo;
@@ -937,14 +938,14 @@ que se guardan con él) para volver con **A la base**.
 
 **La campana.** Al tañer la campana de una iglesia ([Casas](houses.md#la-iglesia)), los colonos
 con la base a menos de 400 m de ella (`TowerBell.CALL_REACH`) dejan lo que hacen, también comer o
-dormir, y van a la iglesia (`Companion.muster`), al trote, o corriendo si están a más de 12 m. Los más
+dormir, y van a la iglesia (`CompanionChurch.call_to`), al trote, o corriendo si están a más de 12 m. Los más
 cercanos tienen sitio en los bancos (`House.church_seats`: de delante atrás y del pasillo a la pared):
 rodean la iglesia por las esquinas, a 1,3 m de los muros, hasta delante de la puerta
 (`HouseDesign.door_route`: buscando camino desde detrás, GroundPath se quedaba sin casillas antes de
 dar la vuelta y empujaban la pared); los últimos pasos, al paso, a 35 cm de delante de la puerta y de
 justo dentro (`HouseDesign.door_inside`, `DOOR_TAKE`), para cruzar derechos el hueco de una celda (de lado
 daban en la jamba y el buscador de caminos no los metía por él). Abren la puerta al llegar a ella
-(`_open_doors` comprueba el cruce en el marco del hueco, a la altura de los pies).
+(`CompanionDoors.open` comprueba el cruce en el marco del hueco, a la altura de los pies).
 Ya dentro van por el pasillo hasta su fila y de lado
 a su sitio. Si se quedan 10 s atascados por el camino (`PEW_STUCK`: una casa en alto, el corte de la
 explanada), aparecen delante de la puerta y entran desde ahí (sale en el log). Se sientan como en una bancada y se quedan sentados 120 s (`PEW_STAY`), mirando al altar;
@@ -964,7 +965,7 @@ banco). Pelear va antes. Sentado en la iglesia se guarda de pie en su sitio.
   cofres normales ya no le dan de comer.
 - **Beber**: le dura bebido 24 h y, por debajo de 8 h, bebe del bebedero hasta tener 20; cada trago da
   16 h, así que gasta un trago y medio al día (60 tragos, unos dos días para 20 colonos).
-- **Cerca del jugador va andando** (`SettlerMeals.trip`, `Companion._go_eat`): deja lo que hace (no
+- **Cerca del jugador va andando** (`SettlerMeals.trip`, `CompanionLife._go_eat`): deja lo que hace (no
   dormido), va al comedero o al bebedero más cercano que tenga algo (con hambre y sed, primero a comer),
   come o bebe al llegar y se queda 6 s de pie junto a él; luego sigue con su trabajo. Si en 60 s no
   llega, deja ese destino 30 s y puede buscar otro. **Lejos**, sin moverse.
@@ -1059,15 +1060,15 @@ de noche duerme y, si atacan la base, deja lo que hace y pelea.
   vuelve como los demás colonos muertos.
   Pero casi siempre se da cuenta: mientras cae, el árbol está en `FallingTree.HAZARD` con por dónde va a
   caer (`hazard_a`, `hazard_b`, `hazard_half`), y cada compañero lo mira en cada paso
-  (`Companion._watch_falls`). De cada árbol decide una vez si se da cuenta: un 95 % a menos de 20 m del
+  (`CompanionFalls.watch`). De cada árbol decide una vez si se da cuenta: un 95 % a menos de 20 m del
   tocón, cada vez menos hasta 50 m (dormido, la mitad; malherido no se puede mover; al que lo tala no le
   hace falta). Si se ha dado cuenta:
   - si está en su camino (a menos de la anchura del tronco o la copa más 0,6 m, y no detrás del tocón),
     tras 0,15-0,45 s lo deja todo (se levanta de la bancada o del petate, corta el golpe de trabajo a
     medias y la pelea) y sale ya a la carrera, sin ir acelerando, por lo más corto: de lado o, cerca de
-    la base, detrás del tocón, hasta quedar 0,8 m fuera (`dodge_fall`, `_start_flee`);
+    la base, detrás del tocón, hasta quedar 0,8 m fuera (`CompanionFalls.dodge`);
   - si no está pero va a meterse (donde estará en 0,8 s andando como anda: el que va a por otro árbol),
-    se para fuera hasta que caiga (`_hold_for`).
+    se para fuera hasta que caiga (`hold_for`).
   Luego sigue con lo suyo. Un árbol tarda de 2,3 s (6 m) a 3,4 s (15 m) en caer, así que solo muere el
   que no se da cuenta o se atasca. Vale también para los árboles que tala el jugador.
   Suelta lo que llevaba, se queda en el suelo un minuto y no vuelve a salir en su poblado
@@ -1245,7 +1246,7 @@ alguien sentado no se recogen. **A qué fuego van** (`SettlerLeisure._plan_seat`
 40 m de la base, primero el de la casa donde tienen el petate, luego los de otras casas y al final los del
 raso, del más cercano al petate al más lejano. Con los petates en una casa nueva se van a ella desde el primer
 descanso, sin tener que dormir allí antes. Sin petates, cuenta la distancia a la base. **El petate es de cada uno**: el primero en el que duerme pasa a ser suyo
-(`Companion.bed_id`, se guarda) y nadie más lo usa; el panel del trono dice quién no tiene.
+(`CompanionSleep.bed_id`, se guarda) y nadie más lo usa; el panel del trono dice quién no tiene.
 
 ### Las veladas
 

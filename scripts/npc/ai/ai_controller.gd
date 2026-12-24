@@ -23,7 +23,7 @@ var desired_facing: Vector3 = Vector3.ZERO
 var turn_rate: float = 0.0
 ## A quién va (o de quién huye). Ponerlo cuenta como verlo: sabe dónde está en ese momento.
 ## Si lo liberan (un compañero que se pierde, unos restos), se lee null: un `as`/`is` sobre un objeto
-## liberado peta, y se lee desde fuera (NPCController, Companion._hostile, SettlementVillage) en
+## liberado peta, y se lee desde fuera (NPCController, CompanionFight.hostile, SettlementVillage) en
 ## cualquier momento del frame.
 ## Con ignore_player, el jugador no se puede poner de objetivo (se queda en null): ni al verlo, ni al
 ## recibir sus golpes, ni por el aviso de la manada.

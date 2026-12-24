@@ -103,14 +103,14 @@ func _check_grip(body: DynamicGridBody, benches: Array[RowingBench], sex: String
 	add_child(c)
 	c.set_physics_process(false)
 	body.oars().set_process(false)
-	var measurements := (c._model.get_node("AppearanceRig") as CharacterAppearanceRig).measurements()
+	var measurements := (c.model.get_node("AppearanceRig") as CharacterAppearanceRig).measurements()
 	for bench in benches:
 		bench.occupant = null
-		c.board(bench)
-		c._sit(false)
+		c.seating.board(bench)
+		c.seating.sit(false)
 		var errors := {"max": 0.0, "samples": 0, "clearance": INF, "hips": 0.0, "back": {}}
 		var sample := func() -> void:
-			var p := c._rowing_pose
+			var p := c.seating.rowing_pose
 			var station := bench.oar_station()
 			var phase := body.oars().phase()
 			var frame := body.get_global_transform_interpolated()
@@ -145,7 +145,7 @@ func _check_grip(body: DynamicGridBody, benches: Array[RowingBench], sex: String
 				var target := center + axis * along * BoatOars.HAND_SPACING * 0.5
 				errors["max"] = maxf(errors["max"], actual.distance_to(target))
 				errors["samples"] += 1
-		c._rowing_pose.modification_processed.connect(sample)
+		c.seating.rowing_pose.modification_processed.connect(sample)
 		for step in 16:
 			var phase := step / 16.0
 			body.oars()._phase = phase
@@ -173,9 +173,9 @@ func _check_grip(body: DynamicGridBody, benches: Array[RowingBench], sex: String
 		check(absf(rest.y - seat.y - BoatOars.HOLD_HEIGHT) < 0.001
 			and (rest - seat).slide(Vector3.UP).length() < 0.4,
 			"el mango descansa delante del cuerpo y por debajo de los hombros")
-		c._rowing_pose.modification_processed.disconnect(sample)
-		c.stand_up()
-		check(not c._rowing_pose.active and c._rowing_pose.bench == null, "al levantarse suelta el remo")
+		c.seating.rowing_pose.modification_processed.disconnect(sample)
+		c.seating.stand_up()
+		check(not c.seating.rowing_pose.active and c.seating.rowing_pose.bench == null, "al levantarse suelta el remo")
 		bench.occupant = bench
 		bench.seated = true
 	c.queue_free()
@@ -199,22 +199,22 @@ func _check_seating(fixture: Dictionary) -> void:
 		add_child(bench)
 		# El mismo camino que al cargar; conserva cada rotación de la partida.
 		bench.restore_save_data(data)
-		c.sit_on_load(bench.entity_id)
-		check(c._shape.disabled, "esperando su bancada al cargar no choca (lanzaría el casco)")
-		c._find_pending_bench(0.0)
-		check(c.is_seated() and c.global_basis.z.dot(-bench.global_basis.z) > 0.99,
+		c.seating.sit_on_load(bench.entity_id)
+		check(c.shape.disabled, "esperando su bancada al cargar no choca (lanzaría el casco)")
+		c.seating._find_pending(0.0)
+		check(c.seating.seated and c.global_basis.z.dot(-bench.global_basis.z) > 0.99,
 			"al cargar se sienta mirando al -Z de la bancada")
-		check((c.global_transform * c._hips_in_body()).distance_to(bench.global_transform * RowingBench.SEAT) < 0.01,
+		check((c.global_transform * c.seating.hips_in_body()).distance_to(bench.global_transform * RowingBench.SEAT) < 0.01,
 			"las caderas siguen en el asiento tras invertir la orientación")
-		c.stand_up()
-		check(not c._shape.disabled, "de pie vuelve a chocar")
+		c.seating.stand_up()
+		check(not c.shape.disabled, "de pie vuelve a chocar")
 		check(c.global_position.distance_to(bench.global_transform * RowingBench.STAND) < 0.01
 			and c._forward.dot(-bench.global_basis.z) > 0.99,
 			"se levanta por delante y mantiene esa orientación")
 		bench.queue_free()
-	c.sit_on_load("bancada_que_no_existe")
-	c.stand_up()
-	check(not c._shape.disabled, "si deja de esperar una bancada vuelve a chocar")
+	c.seating.sit_on_load("bancada_que_no_existe")
+	c.seating.stand_up()
+	check(not c.shape.disabled, "si deja de esperar una bancada vuelve a chocar")
 	c.queue_free()
 	terrain.queue_free()
 	player.queue_free()

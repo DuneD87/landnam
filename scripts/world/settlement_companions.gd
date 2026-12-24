@@ -80,7 +80,7 @@ var _heading := Vector3.ZERO
 var _here := Vector3.INF
 ## Los vecinos (SettlementPopulation: "id") que han muerto.
 var _dead := {}
-## Lo que ha trepado el jugador, para que el grupo suba detrás (Companion._to_route).
+## Lo que ha trepado el jugador, para que el grupo suba detrás (CompanionClimb.approach).
 var routes := ClimbRoutes.new()
 ## Las zonas de trabajo de la base, con su cupo (se marcan desde el trono), y sus mojones en el mundo.
 var zones := SettlerZones.new()
@@ -345,8 +345,8 @@ func apart_from(c: Companion, up: Vector3) -> Vector3:
 			continue
 		var away := (c.global_position - other.global_position).slide(up)
 		var d := away.length()
-		if d < Companion.APART and d > 0.01:
-			push += away / d * (1.0 - d / Companion.APART)
+		if d < CompanionFollowing.APART and d > 0.01:
+			push += away / d * (1.0 - d / CompanionFollowing.APART)
 	# Sin normalizar: crece desde cero al entrar a APART m. Normalizado, rozar el borde ya daba el empujón
 	# entero y el rumbo saltaba de un lado a otro al entrar y salir (temblaban al andar juntos).
 	return push if push.length() > 0.001 else Vector3.ZERO
@@ -479,7 +479,7 @@ func order_board(at: Vector3, ship: DynamicGridBody, who: Array[Companion] = [])
 	var seated := 0
 	var left: Array[Companion] = []
 	for c in group:
-		var b := c.seat()
+		var b := c.seating.seat()
 		if b != null and (ship == null or b.ship() == ship):
 			seated += 1
 		else:
@@ -496,7 +496,7 @@ func order_board(at: Vector3, ship: DynamicGridBody, who: Array[Companion] = [])
 	for c in left:
 		var done := false
 		while not benches.is_empty() and not done:
-			done = c.board(benches.pop_front())
+			done = c.seating.board(benches.pop_front())
 		if done:
 			seated += 1
 		else:
@@ -657,13 +657,13 @@ func get_save_data() -> Dictionary:
 			"at": [at.x, at.y, at.z], "facing": [facing.x, facing.y, facing.z], "pack": c.pack.get_save_data(),
 			"health": c.health.health, "fed": c.meals.fed,
 			"watered": c.meals.watered}
-		if c.bed_id != "":
-			entry.bed = c.bed_id
+		if c.sleep.bed_id != "":
+			entry.bed = c.sleep.bed_id
 		var bonds := c.bonds.save_data()
 		if not bonds.is_empty():
 			entry.bonds = bonds
-		if c.seat() != null:
-			entry.bench = c.seat().entity_id
+		if c.seating.seat() != null:
+			entry.bench = c.seating.seat().entity_id
 		if c.ward != "":
 			entry.ward = c.ward
 		if c.is_going():
@@ -676,7 +676,7 @@ func get_save_data() -> Dictionary:
 			var work := c.work.save_data()
 			if not work.is_empty():
 				entry.work = work
-			if c.homing:
+			if c.life.homing:
 				entry.homing = true
 		elif c.has_return_base():
 			entry.return_base = [c.return_base.x, c.return_base.y, c.return_base.z]
@@ -767,13 +767,13 @@ func _apply_entry(entry: Dictionary, v: int, who: Dictionary, model: Node3D, at:
 	if saved_mode == Companion.Mode.SETTLE and base_raw.size() == 3:
 		companion.settle_here(Vector3(base_raw[0], base_raw[1], base_raw[2]))
 		companion.work.restore(entry.get("work", {}))
-		companion.homing = bool(entry.get("homing", false))
+		companion.life.homing = bool(entry.get("homing", false))
 	var return_raw: Array = entry.get("return_base", [])
 	if saved_mode != Companion.Mode.SETTLE and return_raw.size() == 3:
 		companion.return_base = Vector3(return_raw[0], return_raw[1], return_raw[2])
 		companion.return_work = entry.get("return_work", {})
 	if mode == Companion.Mode.WAIT and str(entry.get("bench", "")) != "":
-		companion.sit_on_load(str(entry.bench))
+		companion.seating.sit_on_load(str(entry.bench))
 	if mode == Companion.Mode.WAIT and entry.has("field_work"):
 		companion.work.restore(entry.field_work)
 	var goto_raw: Array = entry.get("goto", [])
@@ -781,10 +781,10 @@ func _apply_entry(entry: Dictionary, v: int, who: Dictionary, model: Node3D, at:
 		companion.go_to(_terrain.global_transform * Vector3(goto_raw[0], goto_raw[1], goto_raw[2]))
 	if entry.has("pack"):
 		companion.pack.restore_save_data(entry.pack)
-	companion.restore_health(float(entry.get("health", -1.0)))
+	companion.wounds.restore(float(entry.get("health", -1.0)))
 	companion.meals.fed = float(entry.get("fed", SettlerMeals.START_HOURS))
 	companion.meals.watered = float(entry.get("watered", SettlerMeals.START_WATER))
-	companion.bed_id = str(entry.get("bed", ""))
+	companion.sleep.bed_id = str(entry.get("bed", ""))
 	companion.bonds.restore(entry.get("bonds", {}))
 
 
@@ -804,7 +804,7 @@ func _mourn(c: Companion) -> void:
 	var work: Dictionary = c.work.save_data() if settled else c.return_work
 	if not work.is_empty():
 		entry.work = work
-	entry.bed = c.bed_id
+	entry.bed = c.sleep.bed_id
 	entry.bonds = c.bonds.save_data()
 	for other in get_companions():
 		if other != c and other.bonds.mourn(c):
