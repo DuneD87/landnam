@@ -157,7 +157,7 @@ func _ground_only_radius(center: Vector3, up: Vector3, radius: float) -> float:
 ## con otra escala. También el total de instancias del instancer.
 func _diagnose() -> String:
 	var planet: Planet = _earth.get("planet")
-	var detail: TreeDetailRenderer = planet.tree_detail_renderer
+	var detail: TreeDetailRenderer = planet.vegetation.tree_detail_renderer
 	var eye := _camera.global_position
 	var drawn: Array[Transform3D] = []
 	for child in detail.get_children():
@@ -337,7 +337,7 @@ func _ground_error() -> void:
 	var no_hit := 0
 	for child in planet.voxel_instancer.get_children():
 		var body := child as VoxelInstancerRigidBody
-		if body == null or planet.tree_detail_renderer.lod_meshes(body.get_library_item_id()).size() != 3:
+		if body == null or planet.vegetation.tree_detail_renderer.lod_meshes(body.get_library_item_id()).size() != 3:
 			continue
 		var base := body.global_position
 		if base.distance_to(eye) > 80.0:
@@ -382,13 +382,13 @@ func _tone_compare() -> void:
 	await _settle(3.0)
 	var planet: Planet = _earth.get("planet")
 	var impostors: Array[ShaderMaterial] = []
-	for entry in planet.item_transparent_materials:
+	for entry in planet.materials.vegetation:
 		var m: ShaderMaterial = entry.shader
 		if m.shader != null and m.shader.resource_path.ends_with("tree_octa_impostor.gdshader"):
 			impostors.append(m)
 	for pass_name in ["detail", "impostor"]:
 		var only_impostor: bool = pass_name == "impostor"
-		planet.tree_detail_renderer.visible = not only_impostor
+		planet.vegetation.tree_detail_renderer.visible = not only_impostor
 		for m in impostors:
 			m.set_shader_parameter("fade_in_start", 0.0 if only_impostor else TreeDetailRenderer.LOD_FADES[2].x)
 			m.set_shader_parameter("fade_in_end", 0.0 if only_impostor else TreeDetailRenderer.LOD_FADES[2].y)
@@ -407,7 +407,7 @@ func _tone_compare() -> void:
 ## propio renderizador a través de last_frame_usec).
 func _detail_frame_cost() -> float:
 	var planet: Planet = _earth.get("planet")
-	return planet.tree_detail_renderer.last_frame_usec / 1000.0
+	return planet.vegetation.tree_detail_renderer.last_frame_usec / 1000.0
 
 
 ## Vuelo sin capturas a varias velocidades: fps, coste por sistema y cuerpos de árbol cerca de
@@ -422,7 +422,7 @@ func _fly_bench() -> void:
 			for s in arg.substr(9).split(","):
 				speeds.append(float(s))
 	var planet: Planet = _earth.get("planet")
-	var detail := planet.tree_detail_renderer
+	var detail := planet.vegetation.tree_detail_renderer
 	# --drop-lods=0,1 quita de la librería los items de esas bandas (--keep=id los conserva);
 	# --drop-lods=trees, los árboles con colisión (banda 4).
 	for arg in OS.get_cmdline_user_args():
@@ -563,7 +563,7 @@ func pingpong_f(value: float, length: float) -> float:
 ## Árboles sin geometría visible antes de entrar su impostor. Reproducir
 ## tree_lod_phase de tree_wind.gdshaderinc con la base del cuerpo.
 func _tree_holes(planet: Planet, eye: Vector3) -> int:
-	var detail := planet.tree_detail_renderer
+	var detail := planet.vegetation.tree_detail_renderer
 	var fades: Array = TreeDetailRenderer.LOD_FADES
 	var spread: Array = TreeDetailRenderer.LOD_SPREAD
 	var lods_at := {}

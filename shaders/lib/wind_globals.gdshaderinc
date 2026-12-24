@@ -1,6 +1,6 @@
 // =============================================================================
 //  wind_globals.gdshaderinc
-//  Viento global de la vegetación, lo empuja planet.gd (_advance_wind_clock) cada frame:
+//  Viento global de la vegetación, lo empuja GrassWind.advance cada frame:
 //    wind_gain   multiplicador del clima con sus rachas (1 sin clima). Escala la amplitud.
 //    wind_clock  integral de wind_gain en segundos. Sustituye a TIME en las fases que deben
 //                acelerar con el viento: TIME * wind_speed salta de fase al cambiar la intensidad.

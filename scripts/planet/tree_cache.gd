@@ -8,7 +8,7 @@ extends RefCounted
 ## Las texturas, los shaders y los scripts van por referencia, no dentro del fichero.
 
 const DIR := "user://maps/trees/"
-## Subir si cambia lo que guarda Planet._build_tree_packed_scene sin que cambie ningún fichero de SOURCES.
+## Subir si cambia lo que guarda VegetationSources.pack_tree sin que cambie ningún fichero de SOURCES.
 const VERSION := 1
 const SOURCES: Array[String] = ["res://scripts/planet/tree_crown_shading.gd", "res://scripts/planet/palm_vertex_data.gd"]
 const EXTENSION_DIR := "res://addons/Tree3D/"
@@ -17,7 +17,7 @@ const _META := &"tree"
 static var _generator_key := ""
 
 
-## El árbol guardado de [scene_path], como lo devuelve Planet._build_tree_packed_scene (sin
+## El árbol guardado de [scene_path], como lo devuelve VegetationSources.pack_tree (sin
 ## perch_data), o {} si no está, si la escena no es un árbol o si algo de lo que depende ha cambiado.
 static func fetch(scene_path: String) -> Dictionary:
 	var path := path_for(scene_path)

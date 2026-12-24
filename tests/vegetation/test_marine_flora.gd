@@ -64,7 +64,7 @@ func _test_items(vegetation: Dictionary) -> void:
 		_check(ResourceLoader.exists(scene_path), "%s: la escena del item existe" % scene_path.get_file())
 		var scene: PackedScene = load(scene_path)
 		var node := scene.instantiate()
-		# _build_item_shared_data exige que el primer hijo sea MeshInstance3D.
+		# VegetationSources.load_item exige que el primer hijo sea MeshInstance3D.
 		_check(node.get_child_count() > 0 and node.get_child(0) is MeshInstance3D,
 			"%s: su primer hijo es un MeshInstance3D" % scene_path.get_file())
 		node.free()
@@ -83,7 +83,7 @@ func _test_generators(vegetation: Dictionary, config: Dictionary, sea_level: flo
 		if not (generator_config["name"] in GENERATORS):
 			continue
 		seen.append(generator_config["name"])
-		var built = planet._build_generator(generator_config, vegetation["hemisphere_graph_function"], 0)
+		var built = planet.vegetation.generators.build(generator_config, vegetation["hemisphere_graph_function"], 0)
 		_check(built != null and built.max_height < sea_level,
 			"%s: su franja entera queda bajo el agua (hasta %.0f m de profundidad)" % [
 				generator_config["name"], sea_level - built.min_height])

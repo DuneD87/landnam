@@ -42,7 +42,7 @@ func _run() -> void:
 		var material := card.surface_get_material(0) as ShaderMaterial
 		var atlas: Texture2DArray = material.get_shader_parameter("patch_atlas")
 		check(atlas.get_layers() == 2 and atlas.get_width() == 64, "La tarjeta mantiene separadas sus dos vistas")
-	check(planet.item_transparent_materials.size() == 2, "Ambos materiales reciben las actualizaciones planetarias")
+	check(planet.materials.vegetation.size() == 2, "Ambos materiales reciben las actualizaciones planetarias")
 	await get_tree().process_frame
 	check(planet.voxel_instancer.get_child_count() == 0, "Los viewports temporales se retiran al acabar")
 	source.free()

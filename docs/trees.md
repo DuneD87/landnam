@@ -204,7 +204,7 @@ pisos:
 
 ## LODs y relevo al impostor
 
-`"tree_lods": {}` en el item activa `Planet._register_tree_item`. Cada árbol se registra
+`"tree_lods": {}` en el item activa `ForestBands.register`. Cada árbol se registra
 con un item principal en la banda 4 del instancer, con el impostor octaédrico, la colisión, la
 tala y los posaderos. El instancer crea los cuerpos de los bloques cuyo punto más cercano
 está a menos de `collision_distance_m` (200 m). `TreeDetailRenderer` dibuja la geometría
@@ -226,7 +226,7 @@ cambiaban a la vez y se veían círculos en expansión. Ahora `tree_lod_phase` c
 un valor entre −1 y 1 con el giro y la escala de la instancia. Se conserva al mover
 el origen flotante o reconstruir un MultiMesh. El tronco, las hojas, el impostor y
 la sombra usan ese mismo valor. Se multiplica por `TreeDetailRenderer.LOD_SPREAD`
-o por el 10 % del extremo nominal de la banda lejana (`Planet.FAR_TREE_SPREAD`).
+o por el 10 % del extremo nominal de la banda lejana (`ForestBands.FAR_SPREAD`).
 
 **LOD0 → LOD1 → LOD2: la hoja se transforma** (`TreeCrownShading._bake_morph`, `lod_morph` en
 `tree_foliage_body`). El generador deja en cada LOD un subconjunto exacto de las tarjetas del
@@ -353,7 +353,7 @@ de sendas y poblados. El LOD de dibujo y el alcance de búsqueda del SDF sí var
   varios cruces del rayo, fuera del alcance de búsqueda o cerca de un umbral de filtrado.
 - Sin el modo (motor sin el fork) se usa la siembra de antes.
 
-- Los items lejanos se registran después de toda la vegetación (`_register_far_tree_items`). Intercalados
+- Los items lejanos se registran después de toda la vegetación (`ForestBands.register_far_items`). Intercalados
   desplazaban los ids de los items siguientes, y con ellos las posiciones de todos los
   árboles; con ids fuera de la secuencia (10000+) el instancer no generaba ninguno.
 - `"tree_lods": {"far_bands": N, "far_density": [..]}`: número de bandas lejanas (2 por
@@ -526,9 +526,9 @@ de vegetación pasa de 36,6 s (sin caché) a 1,4 s.
 ## Grafos de densidad en hilos
 
 Compilar un grafo de densidad recorre enteras todas sus imágenes (relieve, ríos, claros de
-sendas y poblados): 0,2-0,7 s cada uno. `Planet._compile_density_graphs` monta los de toda la
+sendas y poblados): 0,2-0,7 s cada uno. `VegetationGenerators.compile_graphs` monta los de toda la
 vegetación antes de registrar el primer item y los compila en el `WorkerThreadPool`.
-`_build_generator` espera al suyo y lo asigna con `set_precompiled_noise_graph`. Los items se
+`build` espera al suyo y lo asigna con `set_precompiled_noise_graph`. Los items se
 registran en el mismo orden, con los mismos ids y semillas.
 
 El LOD solo cambia el grafo de los generadores con `trail_clearance`; los demás comparten uno

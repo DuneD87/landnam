@@ -145,5 +145,5 @@ static func _item_of(body: VoxelInstancerRigidBody) -> StringName:
 		return &""
 	for world in _planets:
 		if is_instance_valid(world) and world.voxel_instancer != null and world.voxel_instancer.is_ancestor_of(body):
-			return world.pickup_library_ids.get(body.get_library_item_id(), &"")
+			return world.vegetation.pickup_library_ids.get(body.get_library_item_id(), &"")
 	return &""

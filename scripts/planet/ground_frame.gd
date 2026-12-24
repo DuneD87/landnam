@@ -11,7 +11,7 @@ class_name GroundFrame
 ## código cuesta aunque no se use mientras el motor dibuja con el pipeline de reserva (ver
 ## docs/terrain_materials.md), así que no se funde.
 ##
-## Lo alimenta cada Planet desde _update_planet con la vertical de la cámara; manda el planeta que la
+## Lo alimenta cada Planet desde update_frame con la vertical de la cámara; manda el planeta que la
 ## tiene más cerca de su superficie.
 
 ## Celdas por media arista del cubo: 4 son ~14° en el centro de una cara (7,4 km con radio 30 km).

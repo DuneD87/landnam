@@ -12,7 +12,7 @@ extends Node3D
 ## (prepare).
 ##
 ## Las rocas cuelgan del instancer cerca del jugador. El item lleva la escena de la roca
-## (Planet._register_multi_mesh_item) y el módulo puede dar con ella dos cosas: la escena entera
+## (PlanetVegetation.register_multi_mesh_item) y el módulo puede dar con ella dos cosas: la escena entera
 ## (un Item con su malla y su colisión) o solo un cuerpo suyo (VoxelInstancerRigidBody) con la
 ## colisión, dibujando la malla en su MultiMesh. Se aceptan las dos: del cuerpo, la malla y el
 ## material salen de la escena registrada de su item. El trabajo va con el tamaño de la roca y las
@@ -53,15 +53,15 @@ func _init(p_planet: Planet) -> void:
 ## Lanza en hilos las fracturas de las rocas de la vegetación cargada: así el primer golpe no
 ## espera a recortar la malla.
 func prepare() -> void:
-	for id in planet.planet_item_scenes:
-		if planet.pickup_library_ids.has(id):
+	for id in planet.vegetation.item_scenes:
+		if planet.vegetation.pickup_library_ids.has(id):
 			continue
 		# Los árboles chocan con un cilindro; las rocas, con su envolvente.
 		var library_item := planet.voxel_instancer.library.get_item(id) as VoxelInstanceLibraryMultiMeshItem
 		if library_item != null and not library_item.collision_shapes.is_empty() \
 				and library_item.collision_shapes[0] is CylinderShape3D:
 			continue
-		var mesh := _mesh_of(planet.planet_item_scenes[id] as Item)
+		var mesh := _mesh_of(planet.vegetation.item_scenes[id] as Item)
 		if mesh != null:
 			for count in PIECES:
 				RockFracture.prepare(mesh, count)
@@ -222,9 +222,9 @@ func _shape_of(rock: Node3D) -> Dictionary:
 	var xf := Transform3D.IDENTITY
 	if rock is VoxelInstancerRigidBody:
 		var id := (rock as VoxelInstancerRigidBody).get_library_item_id()
-		if planet.pickup_library_ids.has(id) or planet.tree_felling.is_choppable(rock):
+		if planet.vegetation.pickup_library_ids.has(id) or planet.vegetation.tree_felling.is_choppable(rock):
 			return {}
-		template = planet.planet_item_scenes.get(id)
+		template = planet.vegetation.item_scenes.get(id)
 		xf = rock.global_transform
 	var item := template as Item
 	var mesh_node := _mesh_node_of(item)

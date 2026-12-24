@@ -136,9 +136,9 @@ func _build_impostor_cross_mesh(aabb: AABB, tex: Texture2D, view_size: float) ->
 	mat.set_shader_parameter("albedo_texture", tex)
 	mat.set_shader_parameter("alpha_scissor_threshold", 0.5)
 	# Registrar para recibir el push de sol (light_direction/planet_position) cada
-	# frame; sin viento (wind_speed 0). _planet.item_transparent_materials ya está limpio
-	# en este punto de la carga (_load_vegetation lo vació antes de registrar items).
-	_planet.item_transparent_materials.append({"shader": mat, "wind_speed": 0.0})
+	# frame; sin viento (wind_speed 0). _planet.materials.vegetation ya está limpio
+	# en este punto de la carga (PlanetVegetation.load_all lo vació antes de registrar items).
+	_planet.materials.add_vegetation(mat, 0.0)
 
 	st.set_material(mat)
 
@@ -243,7 +243,7 @@ func _apply_grass_handoff(card: Mesh, source_mesh: Mesh, cfg: Dictionary) -> voi
 	# banda menos un margen, para cerrar antes de que empiecen a caerse bloques.
 	var grass_end: float = float(cfg.get("handoff_end_m", 0.0))
 	if grass_end <= 0.0:
-		var band: float = _planet._get_lod_view_distance(int(cfg.get("handoff_lod_index", 1)))
+		var band: float = _planet.vegetation.lod_view_distance(int(cfg.get("handoff_lod_index", 1)))
 		grass_end = band - float(cfg.get("handoff_margin_m", 8.0))
 	var grass_start: float = maxf(grass_end - grass_width, 1.0)
 
@@ -467,7 +467,7 @@ func _build_grass_patch_card(side_rect: Rect2i, top_rect: Rect2i, tex_size: int,
 	mat.set_shader_parameter("alpha_scissor_threshold", float(cfg.get("alpha_scissor", 0.25)))
 	# Registrar para recibir el push de sol (light_direction/planet_position) cada
 	# frame; sin viento (a esta distancia el balanceo es subpíxel).
-	_planet.item_transparent_materials.append({"shader": mat, "wind_speed": 0.0})
+	_planet.materials.add_vegetation(mat, 0.0)
 
 	st.index()
 	st.set_material(mat)

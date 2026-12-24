@@ -370,7 +370,7 @@ func _vegetation_instancer(view: Dictionary) -> Node3D:
 func _tree_detail(view: Dictionary) -> Node3D:
 	var body: Node = _moon if view.get("body", "earth") == "moon" else _earth
 	var planet = body.get("planet")
-	return (planet as Planet).tree_detail_renderer if planet is Planet else null
+	return (planet as Planet).vegetation.tree_detail_renderer if planet is Planet else null
 
 
 func _median_gpu() -> float:

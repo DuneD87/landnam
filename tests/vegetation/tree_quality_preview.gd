@@ -95,7 +95,7 @@ func _ready() -> void:
 	viewer.view_distance = 1024
 	viewer.requires_collisions = false
 	_camera.add_child(viewer)
-	_planet._update_planet()
+	_planet.update_frame()
 	DirAccess.make_dir_recursive_absolute(OUT_DIR)
 	match _mode:
 		"capture":
@@ -138,11 +138,11 @@ func _load_items() -> void:
 				continue
 		elif _mode == "perf" or _mode == "lineup" or not item.has("grass_lods"):
 			continue
-		var first_id: int = _planet._next_library_id
-		await _planet._load_vegetation_item(item_index, loaded, vegetation.generators, [])
+		var first_id: int = _planet.vegetation.next_library_id
+		await _planet.vegetation.load_item(item_index, loaded, vegetation.generators, [])
 		item_index += 1
 		if is_tree:
-			var ids: Array = range(first_id, _planet._next_library_id)
+			var ids: Array = range(first_id, _planet.vegetation.next_library_id)
 			var gen: VoxelInstanceGenerator = _planet.voxel_instancer.library.get_item(ids[0]).generator
 			_species.append({
 				"name": scene.get_file().get_basename(),
@@ -157,12 +157,12 @@ func _set_sun(direction: Vector3) -> void:
 	_planet.sun_dir = _sun
 	RenderingServer.global_shader_parameter_set("sky_sun_direction", _sun)
 	if _planet != null:
-		_planet._update_planet()
+		_planet.update_frame()
 
 
 func _process(delta: float) -> void:
 	if _planet != null:
-		_planet._update_planet()
+		_planet.update_frame()
 	if _camera == null or _mode != "":
 		return
 	var direction := Vector3(
@@ -264,7 +264,7 @@ func _capture_relay() -> void:
 	add_child(holder)
 	var pairs: Array[Image] = []
 	for sp in _species:
-		if _planet.tree_detail_renderer == null or _planet.tree_detail_renderer.lod_meshes(sp.ids[0]).is_empty():
+		if _planet.vegetation.tree_detail_renderer == null or _planet.vegetation.tree_detail_renderer.lod_meshes(sp.ids[0]).is_empty():
 			continue
 		for child in holder.get_children():
 			child.free()
@@ -357,15 +357,15 @@ func _capture_lineup() -> void:
 ## Instancer (impostores, hierba) y geometría cercana de los árboles.
 func _set_forest_visible(visible: bool) -> void:
 	_planet.voxel_instancer.visible = visible
-	if _planet.tree_detail_renderer != null:
-		_planet.tree_detail_renderer.visible = visible
+	if _planet.vegetation.tree_detail_renderer != null:
+		_planet.vegetation.tree_detail_renderer.visible = visible
 
 
 ## LOD0-2 del detalle cercano o, con lod 3, el impostor del item del instancer. Los items
 ## sin "tree_lods" usan sus cuatro mallas.
 func _species_lod(sp: Dictionary, lod: int) -> Mesh:
 	var item = _planet.voxel_instancer.library.get_item(sp.ids[0])
-	var renderer: TreeDetailRenderer = _planet.tree_detail_renderer
+	var renderer: TreeDetailRenderer = _planet.vegetation.tree_detail_renderer
 	var detail: Array = renderer.lod_meshes(sp.ids[0]) if renderer != null else []
 	if detail.is_empty():
 		return item.get_mesh(lod)

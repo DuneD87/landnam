@@ -248,7 +248,7 @@ func _check_river_spray() -> void:
 
 	var terrain := VoxelLodTerrain.new()
 	var planet := Planet.new(terrain)
-	planet._river_field = field
+	planet.networks.rivers = field
 	terrain.add_child(water)
 	add_child(terrain)
 	var ocean := OceanSystem.new()

@@ -6,7 +6,7 @@ shader_type spatial;
 //
 // Pensado para rocas y superficies sólidas sobre el planeta esférico.
 // El planeta alimenta planet_position cuando cambia el centro
-// (planet.gd::_update_planet). Ver planet_lighting.gdshaderinc.
+// (PlanetMaterials.update). Ver planet_lighting.gdshaderinc.
 
 render_mode depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
 

@@ -112,7 +112,7 @@ func _integration(vegetation: Dictionary, species_count: int, climate: Dictionar
 		var entry: Dictionary = vegetation.items[i]
 		if not entry.has("understory_lods") or (shrubs_only and entry.generator[0] not in SHRUBS + JUNGLE):
 			continue
-		await planet._load_vegetation_item(i, entry, vegetation.generators, vegetation.hemisphere_graph_function)
+		await planet.vegetation.load_item(i, entry, vegetation.generators, vegetation.hemisphere_graph_function)
 		# Varias especies se registran con generadores distintos para pradera y tundra.
 		for generator in entry.generator:
 			if river_generators.has(generator):
@@ -126,11 +126,11 @@ func _integration(vegetation: Dictionary, species_count: int, climate: Dictionar
 			for band in entry.lod_index:
 				if band <= SettingsManager.grass_max_band():
 					expected.append({"generator": generator, "band": int(band), "pickup": entry.get("pickup", false)})
-	_check(planet._next_library_id == expected.size() and expected.size() >= (SHRUBS.size() if shrubs_only else species_count),
+	_check(planet.vegetation.next_library_id == expected.size() and expected.size() >= (SHRUBS.size() if shrubs_only else species_count),
 		"%d especies, %d bandas registradas" % [species_count, expected.size()])
-	_check(planet.item_transparent_materials.size() == expected.size(), "Materiales reciben el clima")
+	_check(planet.materials.vegetation.size() == expected.size(), "Materiales reciben el clima")
 	var bands := {}
-	for id in mini(planet._next_library_id, expected.size()):
+	for id in mini(planet.vegetation.next_library_id, expected.size()):
 		var item = planet.voxel_instancer.library.get_item(id)
 		var spec: Dictionary = expected[id]
 		_check(item.lod_index == spec.band and item.scene == null, "Banda de multimalla")
@@ -165,7 +165,7 @@ func _integration(vegetation: Dictionary, species_count: int, climate: Dictionar
 		_check(material.get_shader_parameter("lod_morph_enabled") == true, "Morph de LOD activo")
 		_check(item.hide_beyond_max_lod, "Los bloques más allá del relevo no se dibujan")
 		if item.lod_index >= 2:
-			_check(material.get_shader_parameter("fade_end") <= planet._get_lod_view_distance(item.lod_index), "Fade dentro del alcance")
+			_check(material.get_shader_parameter("fade_end") <= planet.vegetation.lod_view_distance(item.lod_index), "Fade dentro del alcance")
 		for lod in 4:
 			if item.get_mesh(lod).get_surface_count() > 0:
 				_check(item.get_mesh(lod).surface_get_material(0) == material, "LOD mantiene material de banda")

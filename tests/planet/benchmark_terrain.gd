@@ -25,7 +25,7 @@ func _run() -> void:
 	planet.entity_id = "bench_terrain"
 	planet.shader_material = null
 	planet.setup_voxel_generator()
-	_ground = planet._ground_generator
+	_ground = planet.ground.generator
 	_point.set_channel_depth(VoxelBuffer.CHANNEL_SDF, VoxelBuffer.DEPTH_32_BIT)
 	_point.create(1, 1, 1)
 	var centers := PackedVector3Array()
@@ -207,7 +207,7 @@ func _check_bank_meshes(field: Dictionary, generator: VoxelGenerator, lod: int) 
 					var eligible := false
 					for slot in 4:
 						if ((data[2 * v] >> (slot * 8)) & 255) == UndergroundDepth.LAYER:
-							eligible = ((data[2 * v + 1] >> (slot * 8)) & 255) > Planet.CAVE_PLANT_THRESHOLD * 255
+							eligible = ((data[2 * v + 1] >> (slot * 8)) & 255) > VegetationGenerators.CAVE_PLANT_THRESHOLD * 255
 							break
 					var cover := -_sdf(Vector3(pos) + vertices[v] * step)
 					if absf(cover) < 3.0:

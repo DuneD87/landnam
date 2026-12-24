@@ -337,14 +337,14 @@ func _test_instancer() -> void:
 	add_child(world)
 	var item := {"scene": "res://scenes/planet/planet_items/vegetation/trees/olive_01.tscn", "wind_speed": 0.0,
 		"instance_as_scene": true, "collision_distance_m": 128.0, "mesh_lod_ratios": [0.1, 0.3, 0.6, 1.0]}
-	var data := world._build_item_shared_data(0, item)
+	var data := VegetationSources.load_item(0, item)
 	var generator := VoxelInstanceGenerator.new()
 	generator.emit_mode = VoxelInstanceGenerator.EMIT_FROM_FACES
 	generator.density = 0.015
 	generator.min_scale = 1.3
 	generator.max_scale = 2.1
-	world._register_multi_mesh_item(0, item, data, generator, 0)
-	check(world.tree_perch_catalog.size() == 1, "Planet registration keeps the shared branch catalog for a real library item")
+	world.vegetation.register_multi_mesh_item(0, item, data, generator, 0)
+	check(world.vegetation.tree_perch_catalog.size() == 1, "Planet registration keeps the shared branch catalog for a real library item")
 	var viewer := VoxelViewer.new()
 	viewer.position = Vector3(0, 1003, 0)
 	viewer.view_distance = 96
@@ -384,7 +384,7 @@ func _test_instancer() -> void:
 	print("INSTANCER trees=", habitat._trees.size(), " active birds=", active)
 	terrain.queue_free()
 	viewer.queue_free()
-	for node in world.planet_item_scenes.values():
+	for node in world.vegetation.item_scenes.values():
 		if is_instance_valid(node):
 			node.free()
 	world.queue_free()

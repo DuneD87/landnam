@@ -324,10 +324,10 @@ func _species_of(tree: VoxelInstancerRigidBody) -> Dictionary:
 
 
 func _build_species(id: int) -> Dictionary:
-	if not planet.planet_item_packed_scenes.has(id):
+	if not planet.vegetation.item_packed_scenes.has(id):
 		return {}
 	var item := planet.voxel_instancer.library.get_item(id) as VoxelInstanceLibraryMultiMeshItem
-	var registered := planet.planet_item_scenes.get(id) as Item
+	var registered := planet.vegetation.item_scenes.get(id) as Item
 	if item == null or registered == null or registered.item_data == null:
 		return {}
 	var shapes: Array = item.collision_shapes
@@ -336,7 +336,7 @@ func _build_species(id: int) -> Dictionary:
 		return {}
 	var meshes: Array = []
 	var ranges: Array[Vector2] = []
-	var detail: Array = planet.tree_detail_renderer.lod_meshes(id) if planet.tree_detail_renderer != null else []
+	var detail: Array = planet.vegetation.tree_detail_renderer.lod_meshes(id) if planet.vegetation.tree_detail_renderer != null else []
 	var branching := not detail.is_empty()
 	if branching:
 		# Los mismos LODs del bosque, con sus fundidos: el árbol que cae se ve igual de lejos.

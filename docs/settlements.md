@@ -27,8 +27,8 @@ el jugador se acerca.
 | `tools/settlement_plan_preview.tscn` | El plano de un poblado visto desde arriba, en un PNG |
 | `tools/build_settlement_flatten.gd` | Genera `data/graph_functions/settlement_flatten.tres`, la función del aplanado |
 
-`Planet` lo lee de la caché antes de compilar el grafo (`_load_settlements`, que mete el aplanado) o, sin
-caché, lo traza después (`_trace_settlements`: trazar, aplanar, recompilar y volver a trazar), y lo deja
+`PlanetNetworks` lo lee de la caché antes de compilar el grafo (`load_settlements`, que mete el aplanado) o, sin
+caché, lo traza después (`trace_settlements`: trazar, aplanar, recompilar y volver a trazar), y lo deja
 en `Planet.get_settlements()`. `PlanetLoader._setup_settlements` crea el gestor.
 
 ## Dónde
@@ -559,7 +559,7 @@ que el terreno nace aplanado, sin ediciones que guardar, y se ve igual de lejos.
 - **La vegetación de cuevas.** Sus setas brotan donde el punto queda de 3 a 12 m bajo la superficie
   sin tallar que reconstruye su grafo (`cave_vegetation_field.tres`, como con los ríos). Donde el
   aplanado rebaja el suelo, eso es la superficie, y salían setas fuera. Su grafo lleva también la
-  función del aplanado, tras el tallado de los ríos, y `Planet._load_vegetation_graph` le mete las
+  función del aplanado, tras el tallado de los ríos, y `VegetationGenerators._load_graph` le mete las
   imágenes (`SettlementFlatten.present`). Medido: de 2418 puntos con setas en la superficie de los
   poblados a 6, de 32 260.
 - **Las casas.** Con el aplanado en el grafo se vuelven a trazar todos los poblados en los mismos sitios

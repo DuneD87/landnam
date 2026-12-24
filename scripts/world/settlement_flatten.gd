@@ -215,10 +215,10 @@ static func images(field: Dictionary, size := SIZE) -> Dictionary:
 ## Mete [imgs] (de images) en el grafo de [target] (un VoxelGeneratorGraph o una VoxelGraphFunction),
 ## en un planeta de [radius]. true si encontró el aplanado.
 static func apply(target, imgs: Dictionary, radius: float) -> bool:
-	var functions := TrailGenerator._functions(target)
+	var functions := VoxelGraphTools.functions(target)
 	var found := false
 	for entry in [[TARGET_NODE, imgs.t, FACTOR], [WEIGHT_NODE, imgs.w, WEIGHT_FACTOR]]:
-		var fn := TrailGenerator._owner(functions, entry[0])
+		var fn := VoxelGraphTools.owner(functions, entry[0])
 		if fn == null:
 			return false
 		var node := fn.find_node_by_name(entry[0])
@@ -232,7 +232,7 @@ static func apply(target, imgs: Dictionary, radius: float) -> bool:
 
 ## Si [target] (un VoxelGeneratorGraph o una VoxelGraphFunction) lleva el aplanado.
 static func present(target) -> bool:
-	return TrailGenerator._owner(TrailGenerator._functions(target), WEIGHT_NODE) != null
+	return VoxelGraphTools.owner(VoxelGraphTools.functions(target), WEIGHT_NODE) != null
 
 
 ## [m] · x = [r] para una matriz de 3 × 3, por Cramer en doble precisión. [] si es singular.

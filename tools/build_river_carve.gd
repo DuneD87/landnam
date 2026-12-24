@@ -27,7 +27,7 @@ func _initialize() -> void:
 	var field_in := f.create_node(VoxelGraphFunction.NODE_CUSTOM_INPUT, Vector2(-780, 260))
 	f.set_node_name(field_in, "earth_field")
 
-	# Esfera de referencia. El 'radius' es una ENTRADA, así que Planet._apply_radius se lo pone solo
+	# Esfera de referencia. El 'radius' es una ENTRADA, así que VoxelGraphTools.apply_radius se lo pone solo
 	# al cargar el planeta, igual que a los SdfSphere del resto del grafo.
 	var sphere := f.create_node(VoxelGraphFunction.NODE_SDF_SPHERE, Vector2(-520, -60))
 	f.set_node_name(sphere, "river_planet_sdf")

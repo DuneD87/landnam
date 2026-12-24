@@ -6,7 +6,7 @@ extends SceneTree
 ##   blend_range + 15).
 ## - La reconstrucción del terreno usa el relieve horneado (earth_relief.tres) en vez de la base vieja:
 ##   evaluaba 6 octavas de ruido celular 3D por punto candidato en cada uno de los ~49 tipos, y ya no
-##   coincide con el terreno. Las imágenes del relieve las pone Planet._load_vegetation_graph.
+##   coincide con el terreno. Las imágenes del relieve las pone VegetationGenerators._load_graph.
 ##   godot --headless --path . -s res://tools/patch_vegetation_rivers.gd
 
 const GRAPHS := ["earth_terrain_surface", "earth_terrain_sand_hemisphere_grass", "earth_terrain_sand_hemisphere",

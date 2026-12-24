@@ -78,7 +78,7 @@ func build(planet: Planet, focus: Vector4, rim: float) -> void:
 	pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(pool)
 	_puddles.name = "Charcos"
-	_puddles.build(planet._ground_generator, transform, focus, rim)
+	_puddles.build(planet.ground.generator, transform, focus, rim)
 	add_child(_puddles)
 
 

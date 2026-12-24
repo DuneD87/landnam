@@ -29,12 +29,12 @@ func _run() -> void:
 			continue
 		if not item.grass_lods.has("patch_mesh"):
 			cfg = item.grass_lods
-		var first_id: int = planet._next_library_id
+		var first_id: int = planet.vegetation.next_library_id
 		# Sin generar el mundo ni hornear texturas: comprobar el registro real de items.
-		await planet._load_vegetation_item(items, item, vegetation.generators, [])
+		await planet.vegetation.load_item(items, item, vegetation.generators, [])
 		if not bands_by_scene.has(item.scene):
 			bands_by_scene[item.scene] = {}
-		for id in range(first_id, planet._next_library_id):
+		for id in range(first_id, planet.vegetation.next_library_id):
 			var band = planet.voxel_instancer.library.get_item(id)
 			bands_by_scene[item.scene][band.lod_index] = id
 		items += 1
@@ -43,12 +43,12 @@ func _run() -> void:
 	await _check_profiles(config.data)
 	Settings.set_value("graphics/grass_distance", distance_setting)
 	_check(bands_by_scene.size() == 5, "Cinco variantes de hierba (con la alta de la jungla)")
-	_check(planet._next_library_id == 20, "Registradas las 20 bandas")
-	_check(planet.item_transparent_materials.size() == 20, "Cada banda recibe luz y viento")
+	_check(planet.vegetation.next_library_id == 20, "Registradas las 20 bandas")
+	_check(planet.materials.vegetation.size() == 20, "Cada banda recibe luz y viento")
 	var morph_end: Array = cfg.lod_morph_end_m
 	var field: ImageTexture3D
 	var atlas: Texture2DArray
-	for id in planet._next_library_id:
+	for id in planet.vegetation.next_library_id:
 		var item = planet.voxel_instancer.library.get_item(id)
 		var material: ShaderMaterial = null
 		for lod in 4:
@@ -80,7 +80,7 @@ func _run() -> void:
 		_check(item.cast_shadow == RenderingServer.SHADOW_CASTING_SETTING_OFF, "Sombras desactivadas como en LOD0")
 		_check(item.hide_beyond_max_lod, "Los bloques más allá del relevo no se dibujan")
 		var end: float = material.get_shader_parameter("fade_end")
-		_check(end <= planet._get_lod_view_distance(item.lod_index), "Desaparición antes del límite del terreno")
+		_check(end <= planet.vegetation.lod_view_distance(item.lod_index), "Desaparición antes del límite del terreno")
 		if item.lod_index >= 1:
 			_check(material.get_shader_parameter("fade_in_end") > 0.0, "La banda se oculta cerca: no repite la anterior")
 		if item.lod_index >= 2:
@@ -125,13 +125,13 @@ func _check_profiles(config: Dictionary) -> void:
 		var cache := {}
 		for item in vegetation.items:
 			if item.has("grass_lods"):
-				await planet._load_vegetation_item(0, item, vegetation.generators, [], cache, {}, queue.append)
-		_check(planet._next_library_id == [5, 10, 15][level], "Se conservan los ids anteriores")
+				await planet.vegetation.load_item(0, item, vegetation.generators, [], cache, {}, queue.append)
+		_check(planet.vegetation.next_library_id == [5, 10, 15][level], "Se conservan los ids anteriores")
 		for register in queue:
 			register.call()
-		_check(planet._next_library_id == [5, 15, 20][level], "Bandas según la distancia elegida")
+		_check(planet.vegetation.next_library_id == [5, 15, 20][level], "Bandas según la distancia elegida")
 		var reach := 0.0
-		for id in planet._next_library_id:
+		for id in planet.vegetation.next_library_id:
 			reach = maxf(reach, _band_material(planet, id).get_shader_parameter("fade_end"))
 		_check(reach == [40.0, 160.0, 320.0][level], "Distancia final del perfil %d" % level)
 		planet.voxel_terrain.free()
@@ -146,7 +146,7 @@ func _check_meadow(planet: Planet, vegetation: Dictionary) -> void:
 	var graphs: Array = vegetation.hemisphere_graph_function
 	for name in ["grass_generator_green", "grass_far_generator_green", "tree_generator_green"]:
 		var cfg: Dictionary = vegetation.generators.filter(func(g): return g.name == name)[0]
-		var generator := planet._build_generator(cfg, graphs)
+		var generator := planet.vegetation.generators.build(cfg, graphs)
 		var mask := PlanetRelief._wrap(generator.noise_graph)
 		_check(mask.compile().get("success", false), "Compila la máscara de " + name)
 		if name == "tree_generator_green":
@@ -175,40 +175,40 @@ func _has_patch(mask: VoxelGeneratorGraph, center: Vector3) -> bool:
 func _check_wind(planet: Planet) -> void:
 	planet.wind_direction = Vector3.RIGHT
 	planet.wind_speed_mps = 8.0
-	planet._move_grass_wind(0.25, Vector3.UP)
-	var first := planet._grass_wind_offset
+	planet.grass_wind.move(0.25, Vector3.UP)
+	var first := planet.grass_wind.offset
 	_check(first.x > 0.0 and first.y == 0.0 and first.z == 0.0, "La ráfaga viaja a favor del viento")
 	planet.wind_direction = Vector3.BACK
 	planet.weather_wind_speed_multiplier = 2.0
-	planet._move_grass_wind(0.25, Vector3.UP)
-	var turned := planet._grass_wind_offset
+	planet.grass_wind.move(0.25, Vector3.UP)
+	var turned := planet.grass_wind.offset
 	_check(turned.x == first.x and turned.z > first.x and turned.z < 7.0 * 0.25,
 		"El giro conserva el recorrido y la ráfaga acelera con un límite")
-	planet._move_grass_wind(0.25, Vector3.BACK)
-	_check(planet._grass_wind_offset == turned, "El viento radial no arrastra la hierba")
+	planet.grass_wind.move(0.25, Vector3.BACK)
+	_check(planet.grass_wind.offset == turned, "El viento radial no arrastra la hierba")
 	planet.weather_wind_speed_multiplier = 1.0
 	planet.wind_direction = Vector3.LEFT
-	planet._move_grass_wind(0.5, Vector3.UP)
-	_check(is_equal_approx(planet._grass_wind_offset.x, Planet.GRASS_WIND_PERIOD - first.x),
+	planet.grass_wind.move(0.5, Vector3.UP)
+	_check(is_equal_approx(planet.grass_wind.offset.x, GrassWind.PERIOD - first.x),
 		"El campo se envuelve por periodos completos incluso a contraviento")
 
 
 func _check_contact(planet: Planet) -> void:
 	var start := Vector3(30000, 0, 0)
 	planet.update_grass_contact(0.1, start)
-	_check(planet._grass_trail_end == start, "Al aparecer no hay estela")
+	_check(planet.grass_wind.trail_end == start, "Al aparecer no hay estela")
 	var foot := start + Vector3.FORWARD * 4.0
 	planet.update_grass_contact(0.1, foot)
-	var behind := planet._grass_trail_end
+	var behind := planet.grass_wind.trail_end
 	_check(behind.z > foot.z and behind.distance_to(foot) <= 2.201, "La estela queda detrás y tiene límite")
 	planet.update_grass_contact(0.5, foot)
-	_check(planet._grass_trail_end.distance_to(foot) < behind.distance_to(foot) * 0.25,
+	_check(planet.grass_wind.trail_end.distance_to(foot) < behind.distance_to(foot) * 0.25,
 		"La hierba se levanta al parar")
 	var jump := start + 40.0 * Vector3.RIGHT
 	planet.update_grass_contact(0.1, jump)
-	_check(planet._grass_trail_end == jump, "Un teletransporte no barre la pradera")
+	_check(planet.grass_wind.trail_end == jump, "Un teletransporte no barre la pradera")
 	planet.update_grass_contact(0.1, Vector3.INF)
-	_check(not planet._grass_trail_end.is_finite(), "El vuelo libre borra la estela")
+	_check(not planet.grass_wind.trail_end.is_finite(), "El vuelo libre borra la estela")
 
 
 func _check_generator_cache(vegetation: Dictionary) -> void:
@@ -220,13 +220,13 @@ func _check_generator_cache(vegetation: Dictionary) -> void:
 	entry.generator = [entry.generator[0]]
 	var lib := planet.voxel_instancer.library
 	for i in 2:
-		await planet._load_vegetation_item(i, entry, vegetation.generators, [], cache)
+		await planet.vegetation.load_item(i, entry, vegetation.generators, [], cache)
 	var first := lib.get_item(0).generator
 	_check(first == lib.get_item(2).generator, "Las variantes comparten el generador de la misma banda")
 	_check(first != lib.get_item(1).generator, "Cada banda conserva su generador")
 	var scale_before := first.max_scale
 	entry.height_m = [1.0, 2.0]
-	await planet._load_vegetation_item(2, entry, vegetation.generators, [], cache)
+	await planet.vegetation.load_item(2, entry, vegetation.generators, [], cache)
 	_check(first != lib.get_item(4).generator and first.max_scale == scale_before,
 		"Las alturas por malla no cambian la escala de otras variantes")
 	planet.voxel_terrain.free()
@@ -239,7 +239,7 @@ func _test_ratio_assignment() -> void:
 	var planet := Planet.new(VoxelLodTerrain.new())
 	for ratios in [[0.8, 0.9, 0.95, 1.2], [0.02, 0.05, 0.1, 1.0], [0.4, 0.45, 0.5, 0.55]]:
 		var item := VoxelInstanceLibraryMultiMeshItem.new()
-		planet._set_mesh_lod_ratios(item, ratios)
+		planet.vegetation.set_mesh_lod_ratios(item, ratios)
 		for k in 4:
 			_check(is_equal_approx(item.get("mesh_lod%d_distance_ratio" % k), ratios[k]),
 				"Ratio %d aplicado tal cual en %s" % [k, str(ratios)])
@@ -252,8 +252,8 @@ func _test_ratio_assignment() -> void:
 ## hasta la esquina más lejana del bloque, han terminado el morph hacia ella. La
 ## malla vacía solo cubre bloques cuyas matas están todas dentro del relevo de entrada.
 func _check_band_slots(planet: Planet, item, material: ShaderMaterial, morph_end: Array) -> void:
-	var view: float = planet._get_lod_view_distance(item.lod_index)
-	var reach: float = float(planet._instancer_block_size(item.lod_index)) * 0.866
+	var view: float = planet.vegetation.lod_view_distance(item.lod_index)
+	var reach: float = float(planet.vegetation.block_size(item.lod_index)) * 0.866
 	if "mesh_lod_range_from_bounds" in item:
 		view = item.mesh_lod_range_from_bounds
 		reach = 0.0

@@ -188,7 +188,7 @@ zona y un 12 % adicional en zonas secas.
 
 ## Movimiento y coste del viento
 
-`Planet._move_grass_wind` acumula el desplazamiento del aire de `WindField`.
+`GrassWind.move` acumula el desplazamiento del aire de `WindField`.
 El frente viaja al 55 % de la velocidad con brisa suave y se aproxima a 7 m/s
 en un temporal. Al virar, las ráfagas siguen desde su posición actual. La Luna
 carece de hierba y deja intactas las variables globales que publica la Tierra.

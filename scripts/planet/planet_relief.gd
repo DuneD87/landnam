@@ -52,8 +52,8 @@ static func detail_amplitude(mountains: Resource) -> float:
 ## Hornea (o lee del caché) y enchufa los mapas en el grafo. Devuelve true si el grafo lleva relieve
 ## horneado y se ha parcheado (hay que recompilar).
 static func setup(generator: VoxelGeneratorGraph, radius: float, cache_name: String, climate: ClimateField = null) -> bool:
-	var functions := _functions(generator)
-	if _owner(functions, RELIEF_NODE) == null:
+	var functions := VoxelGraphTools.functions(generator)
+	if VoxelGraphTools.owner(functions, RELIEF_NODE) == null:
 		return false
 	var path := "user://maps/%s_relief.bin" % cache_name
 	var key := _cache_key(radius)
@@ -124,12 +124,12 @@ static func _raise_cone(image: Image, radius: float, focus: Vector4, rim: float)
 
 
 static func apply(functions: Array, data: Dictionary, radius: float) -> void:
-	var fn := _owner(functions, RELIEF_NODE)
+	var fn := VoxelGraphTools.owner(functions, RELIEF_NODE)
 	var node := fn.find_node_by_name(RELIEF_NODE)
 	fn.set_node_param(node, 0, data.relief)
 	fn.set_node_param(node, 1, radius - H_RANGE)
 	fn.set_node_param(node, 2, 2.0 * H_RANGE)
-	var mfn := _owner(functions, MASK_NODE)
+	var mfn := VoxelGraphTools.owner(functions, MASK_NODE)
 	if mfn != null:
 		var mnode := mfn.find_node_by_name(MASK_NODE)
 		mfn.set_node_param(mnode, 0, data.mask)
@@ -326,34 +326,6 @@ static func _save(path: String, key: String, data: Dictionary) -> void:
 	f.store_var(key)
 	f.store_buffer((data.relief as Image).get_data())
 	f.store_buffer((data.mask as Image).get_data())
-
-
-static func _functions(generator: VoxelGeneratorGraph) -> Array:
-	return _functions_of(generator.get_main_function())
-
-
-## La función y todas sus subfunciones.
-static func _functions_of(main: VoxelGraphFunction) -> Array:
-	var out: Array = [main]
-	_gather(main, out)
-	return out
-
-
-static func _gather(fn: VoxelGraphFunction, acc: Array) -> void:
-	for id in fn.get_node_ids():
-		if fn.get_node_type_id(id) != VoxelGraphFunction.NODE_FUNCTION:
-			continue
-		var sub = fn.get_node_param(id, 0)
-		if sub is VoxelGraphFunction and not acc.has(sub):
-			acc.append(sub)
-			_gather(sub, acc)
-
-
-static func _owner(functions: Array, node_name: String) -> VoxelGraphFunction:
-	for fn in functions:
-		if fn.find_node_by_name(node_name) > 0:
-			return fn
-	return null
 
 
 ## Ruta y contenido de un recurso y de todo lo que arrastra, en orden estable. Por contenido y no

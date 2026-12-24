@@ -232,7 +232,7 @@ Parches en el terreno (pesos de vóxel, una capa por `type_id`) que el pico exca
   2,25 a 2,40 µs por vóxel (`VoxelGeneratorGraph.debug_measure_microseconds_per_voxel`).
 - **El grafo** (`data/graph_functions/earth_ore_field.tres`) lo genera
   `tools/terrain/build_ore_field.py` desde el JSON, y conecta cada salida a su `OutputWeight` en
-  `earth_terrain_terraces.tres`. `Planet._apply_ore_params` vuelve a poner al cargar los valores del
+  `earth_terrain_terraces.tres`. `OreField.apply` vuelve a poner al cargar los valores del
   JSON (semillas, celdas, profundidad y franjas), así que retocarlos no pide regenerar; añadir o
   quitar vetas, o cambiar sus grupos, sí. Cambiar el grafo cambia la huella del generador: la primera
   carga vuelve a hornear el mapa del mundo y los ríos.

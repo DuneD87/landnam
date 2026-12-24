@@ -16,7 +16,7 @@ Las de un mismo "spot_group" comparten las manchas (las pone la primera del grup
 radio) y se reparten el sitio por alturas, que no deben pisarse: así cinco vetas cuestan dos redes de
 manchas y no cinco (cada Spots3D es lo más caro de la veta).
 
-Los valores (semilla, celdas, radio, profundidad, alturas) los pone Planet._apply_ore_params al
+Los valores (semilla, celdas, radio, profundidad, alturas) los pone OreField.apply al
 cargar desde el JSON; aquí solo cuenta qué vetas hay, cómo se agrupan y si llevan banda de altura
 (se escriben también aquí, para que el fichero sirva tal cual). Después de cambiar eso:
 
@@ -208,7 +208,7 @@ def _build_single(g, ore, radius, base, weights):
 
 
 def height_band(ore, radius):
-    """Bordes de los dos smoothsteps de altura (distancia al centro), como Planet._apply_ore_params:
+    """Bordes de los dos smoothsteps de altura (distancia al centro), como OreField.apply:
     sube de min_height - softness a min_height y baja de max_height a max_height + softness. Las
     alturas, sobre el radio del planeta, como las de la vegetación."""
     soft = max(float(ore.get("height_softness", 20.0)), 0.001)

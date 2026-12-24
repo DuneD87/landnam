@@ -1,7 +1,7 @@
 class_name SettlementNav extends RefCounted
 
 ## Por dónde se anda en un poblado: el plano que siguen sus vecinos (Villager) y sus perros
-## (SettlementAnimal). Se calcula una vez, al trazar los poblados (Planet._settlement_navs), se guarda en
+## (SettlementAnimal). Se calcula una vez, al trazar los poblados (PlanetNetworks._settlement_navs), se guarda en
 ## disco y en el juego solo se lee: nadie busca camino. Tiene tres capas:
 ##
 ## - **Las casillas** (CELL m, en el plano del poblado): qué se pisa (Ground: calle, campo abierto, huerto,

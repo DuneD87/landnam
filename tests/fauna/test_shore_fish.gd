@@ -200,7 +200,7 @@ func _case(label: String, water_type: int, river: bool) -> void:
 				"bed": Image.create(8, 4, false, Image.FORMAT_RF)})
 			habitat.rivers.dist.fill(Color.WHITE)
 			habitat.rivers.bed.fill(Color(20.0, 0, 0))
-			host.planet._river_field = habitat.rivers
+			host.planet.networks.rivers = habitat.rivers
 	await get_tree().create_timer(0.3).timeout
 	var settings := load("res://data/fauna/coastal_fish.tres") as AmbientFaunaProfile
 	var spawner := AmbientFaunaSpawner.new()

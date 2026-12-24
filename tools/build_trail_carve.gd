@@ -113,7 +113,7 @@ func _terrain() -> VoxelGraphFunction:
 
 
 ## Entradas x, y, z; salida trail_clearance: 0 sobre la senda y hasta CLEARANCE m de su eje, 1 a un
-## metro más. Se multiplica por la densidad de la vegetación (Planet._build_generator).
+## metro más. Se multiplica por la densidad de la vegetación (VegetationGenerators.build).
 func _clearance() -> VoxelGraphFunction:
 	var f := VoxelGraphFunction.new()
 	var edge: int = _edge(f, _inputs(f), false).edge
@@ -138,7 +138,7 @@ func _inputs(f: VoxelGraphFunction) -> Array:
 ## por un ruido (trail_edge_noise, que también pone el borde irregular), "nearest": la distancia a su
 ## eje} y con [grade] también "grade_sdf" (la SDF de su rasante) y "grade_weight" (su peso).
 func _edge(f: VoxelGraphFunction, xyz: Array, grade: bool) -> Dictionary:
-	# El radio es una ENTRADA del SdfSphere: Planet._apply_radius se lo pone al cargar.
+	# El radio es una ENTRADA del SdfSphere: VoxelGraphTools.apply_radius se lo pone al cargar.
 	var sphere := f.create_node(VoxelGraphFunction.NODE_SDF_SPHERE, Vector2(-1000, -200))
 	f.set_node_name(sphere, "trail_planet_sdf")
 	f.set_node_default_input_by_name(sphere, "radius", RADIUS)

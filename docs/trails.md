@@ -14,7 +14,7 @@ vegetación. Las del jugador (pisadas, empedradas) no son esto: irían en los v�
 | `planet_biomes.gdshader` (6c) | Pinta la tierra pisada donde pesa la capa de senda, y de lejos con `trail_far.gdshaderinc` |
 | `shaders/terrain/trail_far.gdshaderinc` | Lee el campo por píxel: la distancia al eje para dibujarlas de lejos |
 
-`Planet._setup_trails` lo hace todo después de los ríos (las sendas se trazan con los valles ya
+`PlanetNetworks.setup_trails` lo hace todo después de los ríos (las sendas se trazan con los valles ya
 tallados y los cruzan por vados) y deja el campo en `Planet.get_trail_network()`.
 
 En las puntas sueltas con un llano y a los lados de las sendas hay poblados: ver [Poblados](settlements.md).
@@ -238,7 +238,7 @@ sin destellos.
 
 ## Vegetación
 
-`Planet._build_generator`:
+`VegetationGenerators.build`:
 
 - **Lo de malla fina (LOD 0-2: hierba, helechos, matas, flores, ramas, piedras):** el filtro por
   textura del `VoxelInstanceGenerator` en la capa 13 con umbral 0,5. Solo brota donde el suelo es

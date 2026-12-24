@@ -34,7 +34,7 @@ func _check_tree(path: String) -> void:
 	var tree_name := path.get_file()
 	var planet := Planet.new(VoxelLodTerrain.new())
 	var root := (load(path) as PackedScene).instantiate()
-	var fresh := planet._build_tree_packed_scene(root, root.get_child(0))
+	var fresh := VegetationSources.pack_tree(root, root.get_child(0))
 	root.free()
 	TreeCache.store(path, fresh)
 	var started := Time.get_ticks_usec()
@@ -60,7 +60,7 @@ func _check_tree(path: String) -> void:
 	var perches := TreePerchBaker.bake(saved.mesh, saved.perch_points)
 	_check(perches.perches == fresh.perch_data.perches and perches.bounds == fresh.perch_data.bounds,
 		tree_name + ": mismos posaderos")
-	var shared := planet._build_item_shared_data(0, {"scene": path})
+	var shared := VegetationSources.load_item(0, {"scene": path})
 	_check(shared.lod_meshes[0] == saved.mesh and shared.registered_scene is Item and not shared.perch_data.is_empty(),
 		tree_name + ": el planeta usa el guardado")
 	shared.registered_scene.free()

@@ -66,7 +66,7 @@ uniform float shadow_retreat : hint_range(0.0, 1.0, 0.01) = 0.0;
 // vez de la geometría (el LOD2 no proyecta; sus ~4.000 árboles eran 12 M de primitivas y
 // ~1 ms en las cascadas). 0/0 = la misma entrada que el impostor visible.
 // Paralaje con la profundidad horneada (nitidez al mezclar vistas). La banda 6
-// (Planet._register_far_tree_item) la apaga: allí cada árbol son pocos píxeles. LIGHT_VERTEX
+// (ForestBands._register_far_item) la apaga: allí cada árbol son pocos píxeles. LIGHT_VERTEX
 // sigue en todas: sin él el tono cambiaría en el relevo de bandas.
 uniform bool depth_parallax = true;
 uniform float shadow_fade_in_start = 0.0;

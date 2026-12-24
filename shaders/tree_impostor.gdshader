@@ -8,7 +8,7 @@
 //  de brillar a albedo pleno de día y quedarse a un 20% fijo de noche.
 //
 //  planet.gd empuja cada frame planet_position (igual que a los materiales de
-//  follaje, vía item_transparent_materials). NO renombrar.
+//  follaje, vía PlanetMaterials). NO renombrar.
 // =============================================================================
 shader_type spatial;
 render_mode unshaded, cull_disabled;

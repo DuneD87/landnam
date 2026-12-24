@@ -107,17 +107,17 @@ static func _grade(strokes: Array[PackedVector3Array], generator: VoxelGenerator
 ## Mete en [target] (un VoxelGeneratorGraph o una VoxelGraphFunction) el juego [group] del campo
 ## ("terrain" o "trees") y los parámetros de forma de [cfg]. true si encontró las sendas.
 static func apply(target, field: Dictionary, group: String, cfg: Dictionary) -> bool:
-	var functions := _functions(target)
-	if _owner(functions, SPHERE_NODE) == null:
+	var functions := VoxelGraphTools.functions(target)
+	if VoxelGraphTools.owner(functions, SPHERE_NODE) == null:
 		return false
 	var radius := float(field.radius)
 	var images: Dictionary = field[group]
 	var layers: Array = images.images
 	var k := 0
-	while _owner(functions, "trail_u_%d" % k) != null:
+	while VoxelGraphTools.owner(functions, "trail_u_%d" % k) != null:
 		if k < layers.size():
 			for c in ["u", "v", "d"]:
-				var fn := _owner(functions, "trail_%s_%d" % [c, k])
+				var fn := VoxelGraphTools.owner(functions, "trail_%s_%d" % [c, k])
 				var node := fn.find_node_by_name("trail_%s_%d" % [c, k])
 				fn.set_node_param(node, _P_IMAGE, layers[k][c])
 				fn.set_node_param(node, _P_RADIUS, radius)
@@ -128,7 +128,7 @@ static func apply(target, field: Dictionary, group: String, cfg: Dictionary) -> 
 			_set_input(functions, "trail_v_bias_%d" % k, "b", -float(images.rb))
 			_set_input(functions, "trail_d_range_%d" % k, "a", float(images.dmax))
 			_set_smoothstep(functions, "trail_gate_%d" % k, float(images.g1), float(images.g0))
-			var sel_fn := _owner(functions, "trail_select_%d" % k)
+			var sel_fn := VoxelGraphTools.owner(functions, "trail_select_%d" % k)
 			if sel_fn != null:
 				sel_fn.set_node_param(sel_fn.find_node_by_name("trail_select_%d" % k), 0, float(images.g1))
 		k += 1
@@ -144,7 +144,7 @@ static func apply(target, field: Dictionary, group: String, cfg: Dictionary) -> 
 	_set_smoothstep(functions, "trail_open", half - 0.15, half + 0.25)
 	_set_input(functions, "trail_dip", "b", float(cfg.get("dip", 0.12)))
 	_set_input(functions, "trail_width_noise", "b", half * float(cfg.get("width_variation", 0.3)))
-	var noise_fn := _owner(functions, "trail_edge_noise")
+	var noise_fn := VoxelGraphTools.owner(functions, "trail_edge_noise")
 	if noise_fn != null:
 		var noise = noise_fn.get_node_param(noise_fn.find_node_by_name("trail_edge_noise"), 0)
 		if noise != null:
@@ -162,7 +162,7 @@ static func _apply_grade(functions: Array, field: Dictionary, cfg: Dictionary) -
 	var layers: Array = graded.get("images", [])
 	var g1 := float(field.terrain.g1)
 	var k := 0
-	while _owner(functions, "trail_gh_%d" % k) != null:
+	while VoxelGraphTools.owner(functions, "trail_gh_%d" % k) != null:
 		var h: Image
 		var w: Image
 		if k < layers.size():
@@ -171,19 +171,19 @@ static func _apply_grade(functions: Array, field: Dictionary, cfg: Dictionary) -
 		else:
 			h = Image.create(4, 2, false, Image.FORMAT_RF)
 			w = Image.create(4, 2, false, Image.FORMAT_R8)
-		var fn := _owner(functions, "trail_gh_%d" % k)
+		var fn := VoxelGraphTools.owner(functions, "trail_gh_%d" % k)
 		var node := fn.find_node_by_name("trail_gh_%d" % k)
 		fn.set_node_param(node, _P_IMAGE, h)
 		fn.set_node_param(node, _P_RADIUS, radius)
 		fn.set_node_param(node, _P_FACTOR, TrailField.GRADE_FACTOR)
-		fn = _owner(functions, "trail_gw_%d" % k)
+		fn = VoxelGraphTools.owner(functions, "trail_gw_%d" % k)
 		node = fn.find_node_by_name("trail_gw_%d" % k)
 		fn.set_node_param(node, _P_IMAGE, w)
 		fn.set_node_param(node, _P_RADIUS, radius)
 		fn.set_node_param(node, _P_FACTOR, FACTOR)
 		_set_input(functions, "trail_scale_gw_%d" % k, "b", -1.0 / FACTOR)
 		for sel in ["trail_gh_select_%d" % k, "trail_gw_select_%d" % k]:
-			var sel_fn := _owner(functions, sel)
+			var sel_fn := VoxelGraphTools.owner(functions, sel)
 			if sel_fn != null:
 				sel_fn.set_node_param(sel_fn.find_node_by_name(sel), 0, g1)
 		k += 1
@@ -196,10 +196,10 @@ static func _apply_grade(functions: Array, field: Dictionary, cfg: Dictionary) -
 	var outer := minf(float(cfg.get("grade_reach", 20.0)), float(field.terrain.g0) - 1.0)
 	_set_input(functions, "trail_grade_blend", "b", float(cfg.get("grade_blend", 0.6)))
 	_set_input(functions, "trail_grade_blend_quad", "b", float(cfg.get("grade_blend_quad", 0.1)))
-	var room_fn := _owner(functions, "trail_grade_room")
+	var room_fn := VoxelGraphTools.owner(functions, "trail_grade_room")
 	if room_fn != null:
 		room_fn.set_node_default_input(room_fn.find_node_by_name("trail_grade_room"), 0, outer)
-	var sel_fn := _owner(functions, "trail_grade_select")
+	var sel_fn := VoxelGraphTools.owner(functions, "trail_grade_select")
 	if sel_fn != null:
 		sel_fn.set_node_param(sel_fn.find_node_by_name("trail_grade_select"), 0, outer)
 
@@ -250,38 +250,14 @@ static func multiply_density(graph: VoxelGraphFunction, factor: VoxelGraphFuncti
 	return graph
 
 
-static func _functions(target) -> Array:
-	var root: VoxelGraphFunction = target.get_main_function() if target is VoxelGeneratorGraph else target
-	var functions: Array = [root]
-	_gather(root, functions)
-	return functions
-
-
-static func _gather(fn: VoxelGraphFunction, acc: Array) -> void:
-	for node_id in fn.get_node_ids():
-		if fn.get_node_type_id(node_id) != VoxelGraphFunction.NODE_FUNCTION:
-			continue
-		var sub = fn.get_node_param(node_id, 0)
-		if sub is VoxelGraphFunction and not acc.has(sub):
-			acc.append(sub)
-			_gather(sub, acc)
-
-
-static func _owner(functions: Array, node_name: String) -> VoxelGraphFunction:
-	for fn: VoxelGraphFunction in functions:
-		if fn.find_node_by_name(node_name) > 0:
-			return fn
-	return null
-
-
 static func _set_input(functions: Array, node_name: String, input: String, value: float) -> void:
-	var fn := _owner(functions, node_name)
+	var fn := VoxelGraphTools.owner(functions, node_name)
 	if fn != null:
 		fn.set_node_default_input_by_name(fn.find_node_by_name(node_name), input, value)
 
 
 static func _set_smoothstep(functions: Array, node_name: String, edge0: float, edge1: float) -> void:
-	var fn := _owner(functions, node_name)
+	var fn := VoxelGraphTools.owner(functions, node_name)
 	if fn != null:
 		var node := fn.find_node_by_name(node_name)
 		fn.set_node_param(node, 0, edge0)

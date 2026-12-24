@@ -262,7 +262,7 @@ func _load_planet() -> void:
 	planet.setup_voxel_generator()
 	if not Engine.is_editor_hint():
 		_setup_horizon_culling()
-	planet._load_vegetation()
+	planet.vegetation.load_all()
 	add_child(planet)
 	global_pos = planet.global_position
 	if planet_parser.has_water:
@@ -921,7 +921,7 @@ func _process(delta: float) -> void:
 	if planet != null:
 		planet.sun_dir = sun_dir
 		var _t0 := Time.get_ticks_usec()
-		planet._update_planet()
+		planet.update_frame()
 		var player := players[0] as PlayerController if not players.is_empty() else null
 		var walking := is_instance_valid(player) and player.is_visible_in_tree() and not player.free_flight_enabled
 		planet.update_grass_contact(delta, player.global_position - planet.planet_position if walking else Vector3.INF)

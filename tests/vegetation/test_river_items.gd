@@ -54,7 +54,7 @@ func _run() -> void:
 			_check(present == (point.x == SEA + LEVEL + height), "%s en %s" % [config.name, point])
 
 		# La mancha procedural ha de dejar algunas instancias vivas sobre la ribera.
-		var patches := PlanetRelief._wrap(Planet._with_patch_noise(RiverGenerator.instance_density(field, band), config.noise))
+		var patches := PlanetRelief._wrap(VegetationGenerators.with_patch_noise(RiverGenerator.instance_density(field, band), config.noise))
 		_check(patches.compile().get("success", false), "Ruido de " + config.name)
 		var found := false
 		for z in range(-100, 101):
@@ -64,7 +64,7 @@ func _run() -> void:
 				break
 		_check(found, "Hay manchas de " + config.name)
 
-	planet._river_field = field
+	planet.networks.rivers = field
 	var cache := {}
 	var graphs := {}
 	var distance_setting = SettingsManager.value("graphics/grass_distance")
@@ -73,13 +73,13 @@ func _run() -> void:
 		var item: Dictionary = vegetation.items[i]
 		if not names.has(item.generator[0]):
 			continue
-		var first := planet._next_library_id
-		await planet._load_vegetation_item(i, item, vegetation.generators, vegetation.hemisphere_graph_function, cache, graphs)
+		var first := planet.vegetation.next_library_id
+		await planet.vegetation.load_item(i, item, vegetation.generators, vegetation.hemisphere_graph_function, cache, graphs)
 		if item.has("understory_lods"):
 			_check_cover(planet, first, 0 if item.generator[0] == "river_weed" else 1)
-	var count := planet._next_library_id
+	var count := planet.vegetation.next_library_id
 	_check(names.size() == 5 and count == 6, "Registro de las bandas fluviales")
-	for id in planet._next_library_id:
+	for id in planet.vegetation.next_library_id:
 		var entry := planet.voxel_instancer.library.get_item(id) as VoxelInstanceLibraryMultiMeshItem
 		_check(entry != null and entry.generator.noise_graph != null and (entry.get_mesh(0) != null or entry.scene != null),
 			"Multimalla de ribera con máscara propia")
@@ -88,11 +88,11 @@ func _run() -> void:
 	for i in vegetation.items.size():
 		var item: Dictionary = vegetation.items[i]
 		if item.has("understory_lods") and names.has(item.generator[0]):
-			var first := planet._next_library_id
-			await planet._load_vegetation_item(i, item, vegetation.generators, vegetation.hemisphere_graph_function, cache, graphs)
+			var first := planet.vegetation.next_library_id
+			await planet.vegetation.load_item(i, item, vegetation.generators, vegetation.hemisphere_graph_function, cache, graphs)
 			_check_cover(planet, first, 0)
 	Settings.set_value("graphics/grass_distance", distance_setting)
-	for scene in planet.planet_item_scenes.values():
+	for scene in planet.vegetation.item_scenes.values():
 		if is_instance_valid(scene):
 			scene.free()
 	await get_tree().process_frame
@@ -104,8 +104,8 @@ func _run() -> void:
 
 
 func _check_cover(planet: Planet, first: int, band: int) -> void:
-	_check(planet._next_library_id == first + 1, "Una única siembra por planta de ribera")
-	if planet._next_library_id == first:
+	_check(planet.vegetation.next_library_id == first + 1, "Una única siembra por planta de ribera")
+	if planet.vegetation.next_library_id == first:
 		return
 	var entry := planet.voxel_instancer.library.get_item(first) as VoxelInstanceLibraryMultiMeshItem
 	_check(entry.lod_index == band, "Alcance según el ajuste de distancia")
@@ -119,6 +119,6 @@ func _check_cover(planet: Planet, first: int, band: int) -> void:
 	var start: float = mat.get_shader_parameter("fade_start")
 	var end: float = mat.get_shader_parameter("fade_end")
 	_check(start >= (40.0 if band == 1 else 20.0) and end - start >= 16.0
-		and end <= planet._get_lod_view_distance(band), "Fundido antes de descargar el bloque")
+		and end <= planet.vegetation.lod_view_distance(band), "Fundido antes de descargar el bloque")
 	for lod in range(1, 4):
 		_check(entry.get_mesh(lod) == mesh, "El bloque no cambia de malla al cruzar el límite de LOD")

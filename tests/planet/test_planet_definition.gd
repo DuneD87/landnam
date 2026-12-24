@@ -38,8 +38,8 @@ func _run() -> void:
 		check(planet.radius == float(json.terrain_settings.radius), "%s: se conserva el radio" % name)
 		var fn := VoxelGraphFunction.new()
 		var sphere := fn.create_node(VoxelGraphFunction.NODE_SDF_SPHERE, Vector2.ZERO)
-		var radius_port := planet._input_index(fn.get_node_type_info(VoxelGraphFunction.NODE_SDF_SPHERE), "radius")
-		check(planet._apply_radius(fn, planet.radius) and radius_port >= 0
+		var radius_port := VoxelGraphTools.input_index(fn.get_node_type_info(VoxelGraphFunction.NODE_SDF_SPHERE), "radius")
+		check(VoxelGraphTools.apply_radius(fn, planet.radius) and radius_port >= 0
 			and is_equal_approx(fn.get_node_default_input(sphere, radius_port), planet.radius),
 			"%s: el radio se aplica a la entrada de la esfera del terreno" % name)
 		check(planet.water_radius == float(json.terrain_settings.water_level), "%s: se conserva el nivel del agua" % name)
@@ -87,10 +87,10 @@ func _check_cave_plants(planet: Planet) -> void:
 			continue
 		count += 1
 		for lod in 3:
-			var gen := planet._build_generator(cfg, vegetation.hemisphere_graph_function, lod)
+			var gen := planet.vegetation.generators.build(cfg, vegetation.hemisphere_graph_function, lod)
 			check(gen.voxel_texture_filter_enabled and gen.voxel_texture_filter_array ==
 				PackedInt32Array([UndergroundDepth.LAYER]) and
-				is_equal_approx(gen.voxel_texture_filter_threshold, Planet.CAVE_PLANT_THRESHOLD),
+				is_equal_approx(gen.voxel_texture_filter_threshold, VegetationGenerators.CAVE_PLANT_THRESHOLD),
 				"%s LOD %d exige roca encima" % [cfg.name, lod])
 			check(gen.noise_graph != null and gen.noise_graph.find_node_by_name(RiverGenerator.DIST_NODE) <= 0
 				and PlanetRelief._wrap(gen.noise_graph).compile().get("success", false),
@@ -102,20 +102,20 @@ func _check_cave_plants(planet: Planet) -> void:
 func _check_density_graphs(planet: Planet) -> void:
 	var vegetation := planet.definition.vegetation
 	var cache := {}
-	planet._compile_density_graphs(vegetation.hemisphere_graph_function, cache)
+	planet.vegetation.generators.compile_graphs(vegetation.hemisphere_graph_function, cache)
 	check(cache.size() > 20, "Se preparan los grafos que no son un recurso compartido (%d)" % cache.size())
 	for cfg in vegetation.generators:
-		var graph: VoxelGraphFunction = cache.get(Planet._density_graph_key(cfg, 0))
+		var graph: VoxelGraphFunction = cache.get(VegetationGenerators.graph_key(cfg, 0))
 		if graph == null:
 			continue
 		for lod in 3:
-			var alone := planet._build_generator(cfg, vegetation.hemisphere_graph_function, lod)
+			var alone := planet.vegetation.generators.build(cfg, vegetation.hemisphere_graph_function, lod)
 			check(_graph_text(graph) == _graph_text(alone.noise_graph), "%s LOD %d: mismo grafo" % [cfg.name, lod])
-			var gen := planet._build_generator(cfg, vegetation.hemisphere_graph_function, lod, cache)
+			var gen := planet.vegetation.generators.build(cfg, vegetation.hemisphere_graph_function, lod, cache)
 			check(gen.noise_graph == graph and gen.density == alone.density and (gen.noise == null) == (alone.noise == null)
 				and gen.noise_threshold == alone.noise_threshold, "%s LOD %d: usa el compilado" % [cfg.name, lod])
-	for graph in planet._density_tasks.keys():
-		planet._wait_density_graph(graph)
+	for graph in planet.vegetation.generators.tasks.keys():
+		planet.vegetation.generators.wait(graph)
 
 
 ## Nodos, conexiones y valores de un grafo; de los recursos, sus propiedades.
@@ -146,7 +146,7 @@ func _check_ground(planet: Planet, caves: bool) -> void:
 	graph.sdf_clip_threshold = 42.0
 	var main := graph.get_main_function()
 	var before := main.graph_data
-	var ground := planet._bake_source(graph)
+	var ground := planet.networks.bake_source(graph)
 	check((ground != graph) == caves, "Solo el planeta con cuevas necesita otro generador")
 	check(ground.sdf_clip_threshold == graph.sdf_clip_threshold, "Se conserva el recorte de distancia")
 	check(main.graph_data == before, "La copia no modifica el terreno que genera el mundo")

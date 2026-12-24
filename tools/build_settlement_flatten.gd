@@ -53,7 +53,7 @@ func _flatten() -> VoxelGraphFunction:
 	]
 	var field_in := f.create_node(VoxelGraphFunction.NODE_CUSTOM_INPUT, Vector2(-1000, 400))
 	f.set_node_name(field_in, "earth_field")
-	# El radio es una ENTRADA del SdfSphere: Planet._apply_radius se lo pone al cargar.
+	# El radio es una ENTRADA del SdfSphere: VoxelGraphTools.apply_radius se lo pone al cargar.
 	var sphere := f.create_node(VoxelGraphFunction.NODE_SDF_SPHERE, Vector2(-800, -200))
 	f.set_node_name(sphere, "settlement_planet_sdf")
 	f.set_node_default_input_by_name(sphere, "radius", RADIUS)

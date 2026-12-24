@@ -54,7 +54,7 @@ func refresh() -> void:
 		var body := hit.collider as VoxelInstancerRigidBody
 		if body == null:
 			continue
-		var data: Dictionary = planet.tree_perch_catalog.get(body.get_library_item_id(), {})
+		var data: Dictionary = planet.vegetation.tree_perch_catalog.get(body.get_library_item_id(), {})
 		if data.is_empty() or not planet.voxel_instancer.is_ancestor_of(body):
 			continue
 		candidates.append([body.global_position.distance_squared_to(centre), body, data])

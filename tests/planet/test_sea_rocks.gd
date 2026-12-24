@@ -32,17 +32,17 @@ func _run() -> void:
 	planet.definition.reef_settings = cfg
 	var relief := Image.create(64, 32, false, Image.FORMAT_RF)
 	relief.fill(Color(0.475, 0, 0))
-	planet._sea_relief = relief
+	planet.vegetation.sea_relief = relief
 	var library := planet.voxel_instancer.library
 	planet.has_water = false
-	planet._register_sea_rocks()
+	planet.vegetation.register_sea_rocks()
 	check(library.get_all_item_ids().size() == 0, "planeta seco")
 	planet.has_water = true
 	cfg.enabled = false
-	planet._register_sea_rocks()
+	planet.vegetation.register_sea_rocks()
 	check(library.get_all_item_ids().size() == 0, "arrecifes desactivados")
 	cfg.enabled = true
-	planet._register_sea_rocks()
+	planet.vegetation.register_sea_rocks()
 	check(library.get_all_item_ids().size() == SeaRocks.PROFILES.size(), "registro de variantes")
 	for i in SeaRocks.PROFILES.size():
 		var item := library.get_item(SeaRocks.FIRST_ID + i) as VoxelInstanceLibrarySceneItem

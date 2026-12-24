@@ -68,7 +68,7 @@ func _ready() -> void:
 		if "--green" in args and not item.scene.ends_with("/low_poly_grass.tscn"):
 			continue
 		if item.has("grass_lods") or (_understory_mode and item.has("understory_lods")):
-			await _planet._load_vegetation_item(item_index, item, vegetation.generators, [])
+			await _planet.vegetation.load_item(item_index, item, vegetation.generators, [])
 			item_index += 1
 	add_child(_terrain)
 	_camera = Camera3D.new()
@@ -81,7 +81,7 @@ func _ready() -> void:
 	viewer.view_distance = 512
 	viewer.requires_collisions = false
 	_camera.add_child(viewer)
-	_planet._update_planet()
+	_planet.update_frame()
 	if _capture_mode:
 		await _capture()
 
@@ -135,7 +135,7 @@ func _build_environment() -> Environment:
 
 func _process(delta: float) -> void:
 	if _planet != null:
-		_planet._update_planet()
+		_planet.update_frame()
 	if _camera == null or _capture_mode:
 		return
 	var direction := Vector3(
@@ -161,7 +161,7 @@ func _capture() -> void:
 	var lod_triangles: int = int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
 	# Comparación de carga con idéntica distribución y materiales, todas las mallas full.
 	var originals: Array = []
-	for id in _planet._next_library_id:
+	for id in _planet.vegetation.next_library_id:
 		var item = _planet.voxel_instancer.library.get_item(id)
 		var meshes: Array = []
 		for lod in 4:
@@ -173,7 +173,7 @@ func _capture() -> void:
 	await _save("native_full_reference")
 	var full_triangles: int = int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
 	print("GRASS DRAW PRIMITIVES lod=", lod_triangles, " full=", full_triangles)
-	for id in _planet._next_library_id:
+	for id in _planet.vegetation.next_library_id:
 		var item = _planet.voxel_instancer.library.get_item(id)
 		for lod in 4:
 			item.set_mesh(originals[id][lod], lod)
@@ -209,7 +209,7 @@ func _capture_backlit() -> void:
 	_sun = low_sun
 	_light.look_at(-low_sun)
 	_planet.sun_dir = low_sun
-	_planet._update_planet()
+	_planet.update_frame()
 	_camera.position.y = 0.55
 	_camera.look_at(_camera.position + Vector3(0.0, 0.08, -1.0))
 	await get_tree().create_timer(0.5).timeout

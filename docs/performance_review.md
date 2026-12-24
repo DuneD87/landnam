@@ -110,7 +110,7 @@ nivel 1. Se conservan las sombras, incluido el alcance de 1500 m del sol.
 
 ### Cambios conservados
 
-- `_update_planet()` envía el centro, viento y velocidad únicamente cuando cambian.
+- `PlanetMaterials.update()` envía el centro, viento y velocidad únicamente cuando cambian.
   Inicializa materiales nuevos o sustituidos y conserva las actualizaciones del
   sol para shaders antiguos que realmente declaran `light_direction`. El include
   moderno usa `LIGHT` y deja de declarar ese uniform sin uso; el registro del

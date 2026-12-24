@@ -186,19 +186,19 @@ func _check_registration(tree_items: Array, generators: Array, graphs: Array) ->
 	planet.radius = 30000.0
 	var item: Dictionary = tree_items[0].duplicate(true)
 	item.generator = [item.generator[0]]
-	await planet._load_vegetation_item(0, item, generators, graphs)
+	await planet.vegetation.load_item(0, item, generators, graphs)
 	# Item principal (banda 4: impostor, cuerpos y detalle, mismas posiciones cerca y lejos) e
 	# items de impostores lejanos (bandas 5 y 6), registrados al final: no desplazan los ids.
-	_check(planet._next_library_id == 1, "Los impostores lejanos se registran después del resto")
-	planet._register_far_tree_items()
-	_check(planet._next_library_id == 3, "Un árbol: item principal y dos de impostores lejanos")
-	if planet._next_library_id != 3:
+	_check(planet.vegetation.next_library_id == 1, "Los impostores lejanos se registran después del resto")
+	planet.vegetation.forest.register_far_items()
+	_check(planet.vegetation.next_library_id == 3, "Un árbol: item principal y dos de impostores lejanos")
+	if planet.vegetation.next_library_id != 3:
 		return
 	var far_id := 1
 	var band = planet.voxel_instancer.library.get_item(0)
 	_check(band.lod_index == 4, "Banda lejana 4")
 	var far = planet.voxel_instancer.library.get_item(far_id)
-	_check(far.lod_index == 5 and far.collision_shapes.is_empty() and not planet.planet_item_packed_scenes.has(far_id),
+	_check(far.lod_index == 5 and far.collision_shapes.is_empty() and not planet.vegetation.item_packed_scenes.has(far_id),
 		"Impostores lejanos en la banda 5, sin cuerpos ni tala")
 	var near_out := Vector2(band.get_mesh(0).surface_get_material(0).get_shader_parameter("fade_out_start"),
 		band.get_mesh(0).surface_get_material(0).get_shader_parameter("fade_out_end"))
@@ -246,7 +246,7 @@ func _check_registration(tree_items: Array, generators: Array, graphs: Array) ->
 		for other in [band, far, farther]:
 			var step: float = 2.0 * other.generator.snap_to_generator_sdf_search_distance \
 				/ (other.generator.snap_to_generator_sdf_sample_count - 1)
-			_check(is_equal_approx(step, Planet.TREE_SDF_STEP), "Las bandas muestrean los mismos radios del SDF")
+			_check(is_equal_approx(step, ForestBands.SDF_STEP), "Las bandas muestrean los mismos radios del SDF")
 			_check(other.generator.lattice_seed == band.generator.lattice_seed
 				and other.generator.density == band.generator.density
 				and other.generator.max_slope_degrees == band.generator.max_slope_degrees
@@ -262,11 +262,11 @@ func _check_registration(tree_items: Array, generators: Array, graphs: Array) ->
 		"La búsqueda del SDF crece con la banda")
 	_check(band.generator.snap_to_generator_sdf_enabled,
 		"Las instancias se ajustan al SDF del generador (la malla de LOD 4 se separa del suelo)")
-	_check(not band.collision_shapes.is_empty() and planet.planet_item_packed_scenes.has(0),
+	_check(not band.collision_shapes.is_empty() and planet.vegetation.item_packed_scenes.has(0),
 		"Colisión y tala en el item del árbol")
-	_check(band.collision_distance >= planet.tree_detail_renderer._lod_ranges[-1],
+	_check(band.collision_distance >= planet.vegetation.tree_detail_renderer._lod_ranges[-1],
 		"La colisión (cuerpos) cubre el último fundido del detalle")
-	var mesh_height: float = planet.tree_detail_renderer.lod_meshes(0)[0].get_aabb().end.y
+	var mesh_height: float = planet.vegetation.tree_detail_renderer.lod_meshes(0)[0].get_aabb().end.y
 	var heights: Array = item.height_m
 	_check(is_equal_approx(band.generator.min_scale * mesh_height, float(heights[0]))
 		and is_equal_approx(band.generator.max_scale * mesh_height, float(heights[1])), "height_m fija la altura real")
@@ -279,7 +279,7 @@ func _check_registration(tree_items: Array, generators: Array, graphs: Array) ->
 		var material: ShaderMaterial = distant.get_mesh(0).surface_get_material(0)
 		_check(material.get_shader_parameter("leaf_clusters") == clusters,
 			"Las bandas de impostores comparten la textura de pinceladas")
-	var renderer: TreeDetailRenderer = planet.tree_detail_renderer
+	var renderer: TreeDetailRenderer = planet.vegetation.tree_detail_renderer
 	_check(renderer != null and renderer.physics_interpolation_mode == Node.PHYSICS_INTERPOLATION_MODE_OFF,
 		"El detalle no se interpola: al rehacer una celda cada índice pasa a ser otro árbol")
 	var detail: Array = renderer.lod_meshes(0) if renderer != null else []
@@ -327,12 +327,12 @@ func _check_registration(tree_items: Array, generators: Array, graphs: Array) ->
 	_check(imp_shadow_in.is_equal_approx(Vector2(last_shadow.get_shader_parameter("fade_out_start"),
 		last_shadow.get_shader_parameter("fade_out_end"))), "La sombra del impostor entra donde sale la del LOD%d" % (TreeDetailRenderer.SHADOW_LODS - 1))
 	var registered := 0
-	for entry in planet.item_transparent_materials:
+	for entry in planet.materials.vegetation:
 		if entry.shader == impostor_material or entry.shader == detail[0].surface_get_material(1):
 			registered += 1
 	_check(registered == 2, "Impostor y detalle reciben sol, planeta y viento")
 	_check_cell_reuse(renderer)
-	for scene in planet.planet_item_scenes.values():
+	for scene in planet.vegetation.item_scenes.values():
 		if is_instance_valid(scene):
 			scene.free()
 	planet.free()
