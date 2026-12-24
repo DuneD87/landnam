@@ -22,6 +22,7 @@ const RIGHT_GRIP := Transform3D(Basis(Vector3(0, 0, 100), Vector3(100, 0, 0), Ve
 const LEFT_GRIP := Transform3D(Basis(Vector3(0, 0, -100), Vector3(-100, 0, 0), Vector3(0, 100, 0)), Vector3(1.5, -2.0, 1.0))
 
 const EatingPose := preload("res://scripts/combat/eating_pose.gd")
+const SeatedPose := preload("res://scripts/combat/seated_pose.gd")
 const MusicPose := preload("res://scripts/combat/music_pose.gd")
 const B_HIPS := HumanRig.HIPS
 const SPINE := [HumanRig.SPINE, HumanRig.SPINE1, HumanRig.SPINE2]
@@ -83,6 +84,8 @@ var throw := ThrowPose.new()
 var fishing := FishingPose.new()
 ## Comer y beber (SettlerLeisure).
 var eating := EatingPose.new()
+## El cuerpo de quien descansa sentado (SettlerLeisure, VillagerRest).
+var sitting := SeatedPose.new()
 ## Tocando la lira (SettlerLeisure, Villager).
 var music := MusicPose.new()
 ## Arco con las animaciones de Mixamo (con aim_arms_ik apagado): coloca arco, cuerda y flecha.
@@ -204,6 +207,7 @@ func _apply() -> void:
 		_apply_grip()
 		if two_hand_grip > 0.001:
 			_apply_two_hand_grip(two_hand_grip)
+	sitting.apply(self)
 	eating.apply(self)
 	music.apply(self)
 	for side: String in _torches:

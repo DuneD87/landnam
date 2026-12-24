@@ -12,12 +12,13 @@
 script = ExtResource("3")
 scene_path = "res://scenes/world/feeding_trough.tscn"
 preview_scene = ExtResource("5")
-radius = 0.6
-max_slope = 18.0
-spacing = 1.2
+radius = 0.4
+max_slope = 14.0
+max_rough = 0.16
+spacing = 0.7
 max_tilt = 8.0
-settle = 0.5
-max_settle = 0.08
+settle = 0.3
+max_settle = 0.04
 
 [sub_resource type="Resource" id="Rules"]
 script = ExtResource("7")

@@ -5,16 +5,17 @@ class_name SettlerMeals extends RefCounted
 ## mientras el jugador duerme).
 ##
 ## Come por debajo de EAT_BELOW horas: primero de su morral y, si ahí solo hay algo que intoxica (lo
-## crudo) o nada, del comedero de la base (Storage.feeder, a menos de REACH m de ella). Prefiere lo que
+## crudo) o nada, del barril de comida de la base (Storage.feeder, a menos de REACH m de ella). Prefiere lo que
 ## no intoxica (lo asado) y, de eso, lo que más llena. Cada pieza le da lo que llena al jugador
 ## (EdibleTrait.hunger) por FULL_HOURS, y come hasta tener EAT_UNTIL horas. Los cofres normales ya no
 ## le dan de comer.
 ##
-## Bebe por debajo de DRINK_BELOW horas, del bebedero de la base (WaterTrough): cada trago le da
-## SIP_HOURS, hasta DRINK_UNTIL.
+## Bebe por debajo de DRINK_BELOW horas, del barril de agua de la base (WaterTrough) o, sin agua en ninguno,
+## del bebedero de los animales: cada trago le da SIP_HOURS, hasta DRINK_UNTIL.
 ##
-## Cerca del jugador va andando hasta el comedero o el bebedero (trip: lo lleva CompanionLife._go_eat) y
-## come o bebe al llegar (arrive); lejos, sin moverse.
+## Cerca del jugador va andando hasta el barril (trip: lo lleva CompanionLife._go_eat) y come o bebe al
+## llegar (arrive), aunque lo que se ve es que se lo lleva a la mesa (SettlerLeisure.dine); lejos, sin
+## moverse.
 ##
 ## Sin comida o sin agua llega a cero y pasa hambre o sed: trabaja a la mitad de ritmo (con las dos, a
 ## un cuarto: pace) y no recupera vida, pero no muere. Se avisa en la barra, como mucho cada
@@ -34,7 +35,7 @@ const DRINK_UNTIL := 20.0
 const SIP_HOURS := 16.0
 ## Lo que quita la sed una jarra de cerveza (AleBarrel).
 const ALE_HOURS := 3.0
-## Hasta dónde de la base valen el comedero y el bebedero (m).
+## Hasta dónde de la base valen el barril de comida y el de agua (m).
 const REACH := SettlerWork.CHEST_REACH
 const CHECK_EVERY := 10.0
 const NOTIFY_EVERY := 180.0
@@ -45,7 +46,7 @@ static var _last_notice := -INF
 
 var fed := START_HOURS
 var watered := START_WATER
-## Cerca del jugador, a dónde va a comer o beber (el comedero o el bebedero), o null.
+## Cerca del jugador, a dónde va a comer o beber (el barril de comida o el de agua), o null.
 var trip: Node3D
 
 var _c: Companion
@@ -175,7 +176,7 @@ static func _intoxicates(data: ItemData) -> bool:
 	return (data.get_trait(EdibleTrait) as EdibleTrait).intoxication_chance > 0.0
 
 
-## Lo que tiene para comer en los comederos de su base (piezas que se comen), o -1 si no hay comedero.
+## Lo que tiene para comer en los barriles de comida de su base (piezas que se comen), o -1 si no hay barril de comida.
 ## Para la charla (VillagerTalk.settler_needs).
 func feeder_food() -> int:
 	var feeders := _feeders()
@@ -200,13 +201,13 @@ func trough_water() -> int:
 	return sips
 
 
-## Lo que comería de su morral sin ir al comedero (lo que no intoxica), o null.
+## Lo que comería de su morral sin ir al barril de comida (lo que no intoxica), o null.
 func _pack_meal() -> ItemData:
 	var food := best_food(_c.pack)
 	return food if food != null and not _intoxicates(food) else null
 
 
-## A dónde ir ahora: al comedero con comida si tiene hambre y, si no, al bebedero con agua si tiene
+## A dónde ir ahora: al barril de comida con comida si tiene hambre y, si no, al bebedero con agua si tiene
 ## sed; el más cercano. Null si no le hace falta o no hay.
 func _next_trip() -> Node3D:
 	if fed < EAT_BELOW:
@@ -224,7 +225,8 @@ func _trip_valid() -> bool:
 	return is_instance_valid(trip) and trip.is_inside_tree() and not trip.is_queued_for_deletion()
 
 
-## Los comederos y los bebederos de su base, del más cercano a él al más lejano.
+## Los barriles de comida y los de agua de su base (y, detrás, los bebederos), del más cercano a él al más
+## lejano.
 func _feeders() -> Array[Storage]:
 	var home := _home()
 	if not home.is_finite():
@@ -236,7 +238,7 @@ func _troughs() -> Array[WaterTrough]:
 	var home := _home()
 	if not home.is_finite():
 		return []
-	return WaterTrough.around(_c.get_tree(), home, REACH, _c.global_position)
+	return WaterTrough.for_people(_c.get_tree(), home, REACH, _c.global_position)
 
 
 func _home() -> Vector3:

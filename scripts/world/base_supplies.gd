@@ -5,10 +5,10 @@ extends RefCounted
 ## cuánto les da. Cuenta lo que usarían ellos:
 ## - camas: los petates (Bedroll) a menos de Companion.BASE_RADIUS de la base de alguno (donde buscan
 ##   dónde dormir; sin uno libre, duermen en el suelo);
-## - comida: lo que comen, lo de los comederos (Storage.feeder) a menos de SettlerMeals.REACH de su base
+## - comida: lo que comen, lo de los barriles de comida (Storage.feeder) a menos de SettlerMeals.REACH de su base
 ##   y lo de sus morrales; y aparte lo que hay en los cofres de la base, que no comen hasta que alguien
-##   (el cocinero o el jugador) lo pasa al comedero;
-## - agua: los tragos de los bebederos (WaterTrough) a menos de SettlerMeals.REACH.
+##   (el cocinero o el jugador) lo pasa al barril de comida;
+## - agua: los tragos de los barriles de agua y los bebederos (WaterTrough) a menos de SettlerMeals.REACH.
 ## - fuego: los encendidos a menos de Companion.BASE_RADIUS, la leña de los cofres de la base, para cuántas
 ##   horas de juego de esos fuegos da (sin contar la reserva: BaseFires) y cuántos pasan frío;
 ## - cerveza: las jarras de los barriles (AleBarrel).

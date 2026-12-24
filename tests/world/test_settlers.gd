@@ -211,6 +211,9 @@ func _run() -> void:
 	if _want("lodging"):
 		print("SECTION _check_lodging t=%.1f" % (Time.get_ticks_msec() / 1000.0))
 		await _check_lodging()
+	if _want("table"):
+		print("SECTION _check_table t=%.1f" % (Time.get_ticks_msec() / 1000.0))
+		await _check_table()
 	if _want("evening"):
 		print("SECTION _check_evening t=%.1f" % (Time.get_ticks_msec() / 1000.0))
 		await _check_evening()
@@ -1512,6 +1515,119 @@ func _check_lodging() -> void:
 		bed.queue_free()
 	planet.queue_free()
 	store.queue_free()
+	await _clear()
+
+
+## Los barriles y la mesa: con hambre en plena faena coge comida del barril, se la come sentado a la mesa (aunque
+## el fuego esté en otra parte) y vuelve al trabajo; en el descanso, igual. El cocinero asa en el fuego que tiene
+## más cerca el barril. Del barril de agua bebe la gente, y del bebedero solo sin agua en él; los animales, al revés.
+func _check_table() -> void:
+	_player.global_position = Vector3(0.0, 0.05, 14.0)
+	var by_base := _lit_fire(Vector3(-3.0, 0.0, -3.0))
+	var by_barrel := _lit_fire(Vector3(20.0, 0.0, -3.0))
+	var table := _furniture(&"long_table", Vector3(9.0, 0.0, -2.0)) as Furniture
+	var food := _furniture(&"feeding_trough", Vector3(16.0, 0.0, 2.0)) as Storage
+	food.inventory.add_item(_item(&"cooked_meat"), 12)
+	var barrel := _furniture(&"water_barrel", Vector3(14.0, 0.0, 3.0)) as WaterTrough
+	barrel.water = 20
+	var trough := _trough(Vector3(-2.0, 0.0, 3.0))
+	trough.water = 20
+	var c := _spawn(Vector3(0.0, 0.05, 0.0), Companion.Mode.SETTLE) as TestCompanion
+	c.settle_here(_local(c.global_position))
+	c.hour = 10.0
+	c.meals.fed = 3.0
+	c.meals.watered = 3.0
+	c.pack.add_item(_item(&"stone_pickaxe_01"), 1)
+	c.work.duties.set_only(SettlerDuties.make(SettlerWork.Job.MINE))
+	check(food.feeder and barrel.is_barrel() and barrel._surface.visible, "el barril de comida y el de agua, con su agua a la vista")
+	var ate := false
+	var drank := false
+	var said := ""
+	var left := 120.0
+	while left > 0.0 and not (ate and drank and not c.leisure.dining and c.leisure._shown == null):
+		await _wait(0.2)
+		left -= 0.2
+		var free := c.leisure
+		if free.dining and c.seating.is_lounging() and free.place.get_parent() == table and free._shown != null:
+			ate = ate or free._shown.id == &"cooked_meat"
+			drank = drank or free._shown.id == SettlerLeisure.DRINK_ITEM
+			said = c.work.describe()
+	check(ate and drank, "con hambre y sed trabajando, come y bebe sentado a la mesa (%.0f s)" % (120.0 - left))
+	check(said.contains(tr("SETTLER_REST_EAT")), "y lo dice («%s»)" % said)
+	await _wait(1.0)
+	check(not c.seating.is_lounging() and c.work.on_duty(c.hour) and table.seats.all(func(s: RowingBench) -> bool: return s.occupant == null),
+		"al acabar se levanta y vuelve a lo suyo")
+	check(trough.water == 20 and barrel.water < 20 and c.meals.fed >= SettlerMeals.EAT_UNTIL, "el agua, del barril y no del bebedero")
+	c.hour = 12.5
+	c.meals.fed = 8.0
+	c.leisure._ate_at = -INF
+	ate = false
+	left = 120.0
+	while left > 0.0 and not ate:
+		await _wait(0.2)
+		left -= 0.2
+		ate = c.seating.is_lounging() and c.leisure.place.get_parent() == table and c.leisure._shown != null
+	check(ate and not c.leisure.dining, "en el descanso también come a la mesa, no al fuego")
+	# Sentados no son estatuas: comen, se miran y charlan por turnos.
+	var mate := _spawn(Vector3(8.0, 0.05, 1.0), Companion.Mode.SETTLE) as TestCompanion
+	mate.settle_here(_local(mate.global_position))
+	mate.hour = 12.5
+	mate.leisure.clear()
+	mate.leisure._begin_on(table.seats.filter(func(s: RowingBench) -> bool: return s.is_free_for(mate))[0])
+	mate.leisure._left = 400.0
+	c.leisure._left = 400.0
+	var talked := {}
+	var both := false
+	var looks := {}
+	var bites := 0
+	var up_before := false
+	var plate := false
+	for i in 400:
+		await _wait(0.2)
+		if not c.seating.is_lounging() or not mate.seating.is_lounging():
+			continue
+		var a := c.pose.sitting
+		var b := mate.pose.sitting if mate.pose != null else null
+		if b == null:
+			continue
+		plate = plate or c.leisure._plate != null
+		both = both or (a.speaking and b.speaking)
+		if a.speaking:
+			talked[c] = true
+		if b.speaking:
+			talked[mate] = true
+		looks[roundi(a._yaw / 15.0)] = true
+		var biting := c.pose.eating.lift > 0.9
+		bites += int(biting and not up_before)
+		up_before = biting
+	check(talked.size() == 2 and not both, "a la mesa charlan los dos, por turnos (%d)" % talked.size())
+	check(looks.size() >= 3 and bites >= 2 and plate, "miran a un lado y a otro (%d) y comen de su cuenco a bocados (%d)" % [looks.size(), bites])
+	mate.work.stop()
+	mate.queue_free()
+	_companions._list.erase(mate)
+	c.leisure.clear()
+	# De quién es cada agua.
+	var here := c.global_position
+	check(WaterTrough.for_animals(get_tree(), here, 60.0, here) == [trough] and WaterTrough.for_people(get_tree(), here, 60.0, here) == [barrel, trough],
+		"los animales, solo del bebedero; la gente, antes del barril")
+	barrel.water = 0
+	c.meals.watered = 2.0
+	check(c.meals.drink(c.meals._troughs()) > 0 and trough.water < 20, "sin agua en el barril, del bebedero")
+	trough.water = 0
+	check(SettlerWater._need(barrel) > SettlerWater._need(trough), "el aguador llena antes el barril")
+	barrel.water = 40
+	check(SettlerWater._need(barrel) < SettlerWater._need(trough), "y con el barril mediado, el bebedero")
+	# El fuego del cocinero.
+	c.hour = 10.0
+	c.work.duties.set_only(SettlerDuties.make(SettlerWork.Job.COOK))
+	await _wait(1.0)
+	var cook := c.work.task as SettlerCook
+	check(cook != null and cook._fire() == by_barrel, "el cocinero asa en el fuego más cercano al barril de comida")
+	food.queue_free()
+	await _wait(SettlerCook.HEARTH_EVERY * SPEEDUP + 1.0)
+	check(cook._fire() == by_base, "y sin barril, en el más cercano a la base")
+	for node: Node in [by_base, by_barrel, table, barrel, trough]:
+		node.queue_free()
 	await _clear()
 
 

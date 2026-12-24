@@ -4,7 +4,7 @@ class_name SettlerFarm extends SettlerTask
 ## turno del oficio, SettlerWork.shift: el índice en Crops.LIST). Cada vez que acaba algo mira qué toca,
 ## por este orden:
 ## 1. cosechar lo maduro de su zona (de cualquier cultivo) y, con el morral cargado (UNLOAD) o sin nada
-##    más que hacer, llevarlo al cofre: al comedero lo que se come si no hay cocinero (food_drop) y si
+##    más que hacer, llevarlo al cofre: al barril de comida lo que se come si no hay cocinero (food_drop) y si
 ##    no, al cofre que acepte labrar (Storage.jobs); de su semilla se queda SEED_STOCK;
 ## 2. regar lo sembrado que está seco, con el agua de los odres de su morral, que llena en el bebedero
 ##    de la base que tenga agua (sin odre o sin agua, solo la lluvia);
@@ -335,7 +335,7 @@ func _at_chest(delta: float) -> Array:
 	return still()
 
 
-## Deja lo cosechado (salvo SEED_STOCK de su semilla): lo que se come, al comedero si no hay
+## Deja lo cosechado (salvo SEED_STOCK de su semilla): lo que se come, al barril de comida si no hay
 ## cocinero; lo demás, al cofre de labrar o a cualquiera con sitio.
 func _unload() -> void:
 	var seed_id := Crops.seed_of(crop())

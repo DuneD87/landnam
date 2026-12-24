@@ -204,7 +204,7 @@ func _depositing(delta: float) -> Array:
 	if w.field and w.plan_delivery():
 		return still()
 	var from := chests(SettlerWork.JOB_IDS[SettlerWork.Job.HUNT], true)
-	# Sin cocinero, la carne al comedero (food_drop) y lo demás al cofre: primero lo que se come.
+	# Sin cocinero, la carne al barril de comida (food_drop) y lo demás al cofre: primero lo que se come.
 	var chest := _food_stop()
 	if chest == null:
 		chest = chest_with_room(from, data)
@@ -245,7 +245,7 @@ func _knife() -> ItemData:
 		return skins.yield_mult if skins != null else 0.0)
 
 
-## El comedero al que llevar lo que se come de lo que trae (SettlerTask.food_drop), o null.
+## El barril de comida al que llevar lo que se come de lo que trae (SettlerTask.food_drop), o null.
 func _food_stop() -> Storage:
 	for id: StringName in _haul:
 		var item := ItemCatalog.get_item(id)

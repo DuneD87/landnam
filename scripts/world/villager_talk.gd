@@ -162,7 +162,7 @@ static func settler_doing(c: Companion) -> Dictionary:
 
 
 ## «¿Qué te falta?» a un colono [c]: lo que le para el trabajo, el oficio si no tiene, la comida y el
-## agua (las suyas y las de los comederos y bebederos de la base), dónde dormir y la vida; o que nada.
+## agua (las suyas y las de los barriles de comida y de agua de la base), dónde dormir y la vida; o que nada.
 static func settler_needs(c: Companion) -> Dictionary:
 	var parts: Array[String] = []
 	var stuck := c.work.stuck()
@@ -186,7 +186,7 @@ static func settler_needs(c: Companion) -> Dictionary:
 
 
 ## Lo que dice de la comida o del agua ([what]: FOOD o WATER): [lacking], si pasa hambre o sed; [left],
-## lo que queda en los comederos o bebederos de la base (-1: no hay ninguno). "" si va bien.
+## lo que queda en los barriles de comida o de agua de la base (-1: no hay ninguno). "" si va bien.
 static func _supply_need(lacking: bool, left: int, what: String) -> String:
 	var state := "NONE" if left < 0 else ("EMPTY" if left == 0 else "")
 	if lacking:

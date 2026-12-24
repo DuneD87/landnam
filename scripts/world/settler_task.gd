@@ -114,7 +114,7 @@ func walk(dest: Vector3, reach: float, delta: float, key: Object) -> Walk:
 # --- Cofres ---------------------------------------------------------------------------------------
 
 ## Los cofres de la base (en campo, los de cerca de la zona: SettlerWork.home) que aceptan el oficio
-## [id] (&"": todos, también los comederos), del más cercano a él al más lejano; con [marked_first], antes los marcados con ese
+## [id] (&"": todos, también los barriles de comida), del más cercano a él al más lejano; con [marked_first], antes los marcados con ese
 ## oficio.
 func chests(id: StringName = &"", marked_first := false) -> Array[Storage]:
 	var out: Array[Storage] = []
@@ -137,7 +137,7 @@ func chests(id: StringName = &"", marked_first := false) -> Array[Storage]:
 	return out
 
 
-## Los comederos de la base (Storage.feeder; en campo, los de cerca de la zona), del más cercano a él.
+## Los barriles de comida de la base (Storage.feeder; en campo, los de cerca de la zona), del más cercano a él.
 func feeders() -> Array[Storage]:
 	var home := w.home()
 	if not home.is_finite():
@@ -145,9 +145,9 @@ func feeders() -> Array[Storage]:
 	return Storage.feeders(c.get_tree(), home, w.chest_reach(), c.global_position).filter(w.can_visit)
 
 
-## Dónde dejar [data] que trae a la base: sin cocinero (has_cook), lo que se come va al comedero con
+## Dónde dejar [data] que trae a la base: sin cocinero (has_cook), lo que se come va al barril de comida con
 ## sitio más cercano, porque de los cofres no come nadie; con cocinero, al cofre, que él lo asa y lo
-## pone en el comedero. null: al cofre como siempre (también en campo y con los comederos llenos).
+## pone en el barril de comida. null: al cofre como siempre (también en campo y con los barriles de comida llenos).
 func food_drop(data: ItemData) -> Storage:
 	if w.field or data == null or not _edible(data) or has_cook():
 		return null

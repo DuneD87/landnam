@@ -8,7 +8,7 @@ class_name SettlerFish extends SettlerTask
 ## hasta la orilla (los brazos, CombatPose.fishing). Lo que saca es lo que pesca su caña
 ## (FishingRodTrait.catch_id). Los peces solo salen alrededor del jugador: sin ninguno cerca, pica uno
 ## que no se ve cada UNSEEN s. Con CARRY encima los lleva al cofre de la base que acepte su oficio (sin
-## cocinero en la base, al comedero: food_drop) y vuelve. Sin agua en su zona no hace nada; sin cofre
+## cocinero en la base, al barril de comida: food_drop) y vuelve. Sin agua en su zona no hace nada; sin cofre
 ## con sitio, tampoco.
 ##
 ## Si no ve agua porque su zona está

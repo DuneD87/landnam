@@ -1,0 +1,19 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/world/water_trough.gd" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/world/water_barrel_visual.tscn" id="2"]
+
+[sub_resource type="BoxShape3D" id="Shape"]
+size = Vector3(0.64, 0.72, 0.64)
+
+[node name="WaterBarrel" type="Node3D"]
+script = ExtResource("1")
+item_id = &"water_barrel"
+
+[node name="Visual" parent="." instance=ExtResource("2")]
+
+[node name="Body" type="StaticBody3D" parent="."]
+
+[node name="Shape" type="CollisionShape3D" parent="Body"]
+position = Vector3(0, 0.36, 0)
+shape = SubResource("Shape")

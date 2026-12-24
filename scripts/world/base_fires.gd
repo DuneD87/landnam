@@ -55,7 +55,7 @@ func tick(delta: float, settlers: Array[Companion]) -> void:
 				break
 
 
-## Los cofres de la base de [home] (no los comederos).
+## Los cofres de la base de [home] (no los barriles de comida).
 func _chests(tree: SceneTree, home: Vector3) -> Array[Storage]:
 	var out: Array[Storage] = []
 	for node in tree.get_nodes_in_group(Storage.GROUP):

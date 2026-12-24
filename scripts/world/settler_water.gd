@@ -1,14 +1,15 @@
 class_name SettlerWater extends SettlerTask
 
-## El colono aguador: llena de agua dulce los bebederos de la base (WaterTrough). Necesita odres en el
+## El colono aguador: llena de agua dulce los barriles de agua y los bebederos de la base (WaterTrough),
+## antes los barriles que estén por debajo de la mitad, que son de los que beben los colonos. Necesita odres en el
 ## morral (WaterContainerTrait): lleva los tragos que caben en todos (capacity × cuántos). Si la base
 ## tiene un pozo con agua (Well), la saca de él; si no, busca la orilla de agua dulce más cercana de su
 ## zona (find_shore: ríos, lagos y charcas; el mar no vale). Va hasta ella o hasta el brocal, llena los
-## odres en FILL_TIME s (del pozo, lo que tenga) y los vacía en el bebedero de la base con más sitio. Con
-## todos llenos espera junto a ellos y vuelve a mirar cada FULL_RECHECK s. Sin odre, sin bebedero o
+## odres en FILL_TIME s (del pozo, lo que tenga) y los vacía en el que más falta le haga (_trough). Con
+## todos llenos espera junto a ellos y vuelve a mirar cada FULL_RECHECK s. Sin odre, sin barril ni bebedero o
 ## sin agua dulce en su zona, parado.
 ##
-## Lejos del jugador, si ya había encontrado su orilla o la base tiene pozo, echa en los bebederos lo que
+## Lejos del jugador, si ya había encontrado su orilla o la base tiene pozo, echa en ellos lo que
 ## lleva una vez cada AWAY_TRIP s (del pozo, lo que tenga). Lo que lleva en los odres al guardar se guarda con su oficio. Ver docs/villagers.md.
 
 enum Phase {SEEK, FILL, POUR}
@@ -223,7 +224,9 @@ func away(delta: float, _hour: float) -> void:
 		_carry = well.take(mini(room, space))
 	else:
 		_carry = room
-	for trough in troughs():
+	var order := troughs()
+	order.sort_custom(func(a: WaterTrough, b: WaterTrough) -> bool: return _need(a) > _need(b))
+	for trough in order:
 		var poured := trough.pour(_carry)
 		_carry -= poured
 		w.gathered += poured
@@ -241,7 +244,7 @@ func capacity() -> int:
 	return total
 
 
-## Los bebederos de la base (en campo, los de cerca de la zona), del más cercano a él.
+## Los barriles de agua y los bebederos de la base (en campo, los de cerca de la zona), del más cercano a él.
 func troughs() -> Array[WaterTrough]:
 	var home := w.home()
 	if not home.is_finite():
@@ -249,17 +252,23 @@ func troughs() -> Array[WaterTrough]:
 	return WaterTrough.around(c.get_tree(), home, w.chest_reach(), c.global_position)
 
 
-## El bebedero al que llevar el agua: el que tiene más sitio (y de ellos el más cercano), o null si
-## están todos llenos.
+## Adónde llevar el agua: a un barril por debajo de la mitad o, sin ninguno, al que tiene más sitio (y de
+## ellos el más cercano). Null si están todos llenos.
 func _trough() -> WaterTrough:
 	var best: WaterTrough
 	for trough in troughs():
-		if w.can_visit(trough) and trough.room() > 0 and (best == null or trough.room() > best.room()):
+		if w.can_visit(trough) and trough.room() > 0 and (best == null or _need(trough) > _need(best)):
 			best = trough
 	return best
 
 
-## Si hay algún bebedero en la base; si no, parado.
+## Cuánta falta le hace el agua a [trough]: su sitio y, antes que nada, si es un barril medio vacío.
+static func _need(trough: WaterTrough) -> int:
+	var low := trough.is_barrel() and trough.water * 2 < WaterTrough.CAPACITY
+	return trough.room() + (WaterTrough.CAPACITY if low else 0)
+
+
+## Si hay algún barril de agua o bebedero en la base; si no, parado.
 func _has_trough() -> bool:
 	if not troughs().is_empty():
 		return true

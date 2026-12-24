@@ -68,9 +68,10 @@ const IRON_ARMOR := {
 var props := {
 	"throne": [preload("res://scripts/world/throne_visual.gd").make_mesh, 0, -32, 20],
 	"rowing_bench": [preload("res://scripts/world/rowing_bench_visual.gd").make_mesh, 0, -32, 20],
-	"feeding_trough": [preload("res://scripts/world/feeding_trough_visual.gd").make_mesh, 0, -32, 20],
+	"feeding_trough": [preload("res://scripts/world/furniture_visual.gd").make_mesh.bind(&"food_barrel"), 0, -20, 24],
 	"manger": [preload("res://scripts/livestock/manger_visual.gd").make_mesh, 0, -32, 20],
 	"water_trough": [preload("res://scripts/world/water_trough_visual.gd").make_mesh, 0, -32, 20],
+	"water_barrel": [preload("res://scripts/world/furniture_visual.gd").make_mesh.bind(&"water_barrel"), 0, -20, 24],
 	"long_bench": [preload("res://scripts/world/furniture_visual.gd").make_mesh.bind(&"long_bench"), 0, -32, 20],
 	"long_table": [preload("res://scripts/world/furniture_visual.gd").make_mesh.bind(&"long_table"), 0, -32, 24],
 	"ale_barrel": [preload("res://scripts/world/furniture_visual.gd").make_mesh.bind(&"ale_barrel"), 0, -20, 14],

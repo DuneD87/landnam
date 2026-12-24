@@ -124,6 +124,7 @@ func _lounge_step(delta: float, distance: float) -> bool:
 	_c.say_left = maxf(0.0, _c.say_left - delta)
 	_c.fight.watch(delta, distance)
 	if _can_lounge(distance) and (_c.chatting or _keeps_lounging(delta)):
+		_c.leisure.enliven(delta)
 		return true
 	_c.leisure.clear()
 	if lounging:
@@ -143,7 +144,7 @@ func _keeps_lounging(delta: float) -> bool:
 	var h := _c.solar_hour()
 	if _c.work.sleeps(h) or (_c.meals.trip != null and _c.leisure._servings.is_empty()):
 		return false
-	var stays := _c.leisure.warm_up() if _c.leisure.warming else not _c.work.on_duty(h)
+	var stays := _c.leisure.warm_up() if _c.leisure.warming else (_c.leisure.dining or not _c.work.on_duty(h))
 	return stays and _c.leisure.lounge(delta)
 
 
@@ -279,6 +280,9 @@ func frame(delta: float) -> void:
 		if sit_time >= _sit_length:
 			sit_time = -1.0
 			_c.play(ANIM_SEATED, 0.3)
+			# Los que descansan juntos, cada uno en su punto del clip: si no, respiran todos a la vez.
+			if lounging:
+				_c.anim_player.seek(_c.rng.randf() * _c.anim_player.get_animation(ANIM_SEATED).length)
 		return
 	_c.global_transform = seat_frame * _seat_pose
 	rowing_pose.active = bench.has_oar()

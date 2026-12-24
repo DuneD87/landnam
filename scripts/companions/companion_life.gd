@@ -9,7 +9,7 @@ const SettlerLeisure := preload("res://scripts/world/settler_leisure.gd")
 const AleBarrel := preload("res://scripts/world/ale_barrel.gd")
 ## Lo que hace en la base.
 enum Chore {STAND, WALK, SIT, SLEEP}
-## Comer y beber (SettlerMeals.trip): llega al comedero o al bebedero a menos de MEAL_REACH m, se rinde a
+## Comer y beber (SettlerMeals.trip): llega al barril de comida o al de agua a menos de MEAL_REACH m, se rinde a
 ## los MEAL_GIVE_UP s y se queda MEAL_TIME s de pie junto a él.
 const MEAL_REACH := 1.3
 const MEAL_GIVE_UP := 60.0
@@ -27,9 +27,9 @@ const HOME_NEAR := 12.0
 ## hacia dónde mira sentado (la hoguera, marco del terreno).
 var chore := Chore.STAND
 var chore_left := 0.0
-## Lo que lleva yendo al comedero o al bebedero (s); 0 si no va.
+## Lo que lleva yendo al barril de comida o al de agua (s); 0 si no va.
 var _meal_time := 0.0
-## Lo que le queda de pie junto al comedero o al bebedero tras comer o beber (s).
+## Lo que le queda de pie junto al barril de comida o al de agua tras comer o beber (s).
 var meal_left := 0.0
 var _spot := Vector3.ZERO
 var _then := Chore.STAND
@@ -89,11 +89,16 @@ func step(delta: float) -> Array:
 
 ## Despierto, lo que va antes que pasear: comer, entrar en calor, trabajar y descansar. [] si nada de eso.
 func _step_awake(delta: float) -> Array:
-	# Con hambre o sed, antes de nada al comedero o al bebedero (SettlerMeals.trip).
+	# Con hambre o sed, antes de nada al barril de comida o al de agua (SettlerMeals.trip).
 	if _c.meals.trip != null:
 		var meal := _go_eat(delta)
 		if not meal.is_empty():
 			return meal
+	# La comida que ha cogido en horas de trabajo, a la mesa; luego sigue con lo suyo.
+	if _c.meals.trip == null and _c.leisure.dine():
+		var eating := _c.leisure.step(delta)
+		if not eating.is_empty():
+			return eating
 	# Con frío, al fuego hasta entrar en calor; luego sigue con lo suyo.
 	var was_warming := _c.leisure.warming
 	if _c.leisure.warm_up():
@@ -148,7 +153,7 @@ func drop_chore() -> void:
 	look = Vector3.INF
 
 
-## Un paso hacia el comedero o el bebedero (SettlerMeals.trip): [hacia dónde, a qué velocidad], o []
+## Un paso hacia el barril de comida o el de agua (SettlerMeals.trip): [hacia dónde, a qué velocidad], o []
 ## si ya no va. Al llegar come o bebe allí y se queda un rato de pie, de cara a él.
 func _go_eat(delta: float) -> Array:
 	var at := _c.meals.trip
@@ -173,8 +178,11 @@ func _go_eat(delta: float) -> Array:
 	_c.meals.arrive()
 	if _c.meals.fed + _c.meals.watered > before:
 		_c.leisure.serve(plate)
-	# Descansando se lo lleva junto al fuego; en horas de trabajo lo toma allí mismo, de pie.
-	var stay := 1.5 if SettlerLeisure.resting_hour(_c.solar_hour()) and not _c.work._duty_at(_c.solar_hour()) else MEAL_TIME
+	# Se lo lleva a la mesa o, descansando, junto al fuego; en horas de trabajo y sin mesa lo toma allí
+	# mismo, de pie.
+	var takes_away := (SettlerLeisure.resting_hour(_c.solar_hour()) and not _c.work._duty_at(_c.solar_hour())) \
+		or (_c.leisure.has_plate() and not _c.leisure.table_seats().is_empty())
+	var stay := 1.5 if takes_away else MEAL_TIME
 	rest(Chore.STAND, 0.0 if stay < MEAL_TIME else MEAL_TIME)
 	meal_left = stay
 	return STILL

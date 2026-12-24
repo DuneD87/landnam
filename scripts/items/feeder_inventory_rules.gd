@@ -1,7 +1,7 @@
 class_name FeederInventoryRules
 extends InventoryRules
 
-## El comedero (Storage con StorageTrait.feeder): solo lo que se come y llena (EdibleTrait.hunger).
+## El barril de comida (Storage con StorageTrait.feeder): solo lo que se come y llena (EdibleTrait.hunger).
 func accepts(_slot: int, data: ItemData) -> bool:
 	if data == null:
 		return false

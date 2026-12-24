@@ -1,8 +1,9 @@
 extends RefCounted
 
 ## El rato libre de un colono (Companion viviendo en la base), para que se vea que descansa y no que está
-## parado. En las horas de descanso (resting_hour: al amanecer, al mediodía y al atardecer) va al comedero
-## y al bebedero, se lleva lo suyo en la mano y se sienta alrededor del fuego a comer y a beber: antes el
+## parado. En las horas de descanso (resting_hour: al amanecer, al mediodía y al atardecer) va al barril de
+## la comida y al del agua, se lleva lo suyo en la mano y se sienta a tomarlo: la comida, a la mesa más cercana
+## (_plan_table), también si le entra hambre trabajando (dine). Sin mesa, y al acabar, alrededor del fuego: antes el
 ## de dentro de una casa que uno al raso, cada uno en su sitio: en un banco o a una mesa si los hay
 ## (Furniture, o una bancada en tierra), y si no en el suelo. Sin fuego, o con el corro lleno, charla con
 ## otro. Sin tarea, también en horas de trabajo, de vez en cuando. Con frío (SettlerWarmth), a cualquier hora
@@ -29,6 +30,9 @@ const FULL_ENOUGH := 13.0
 const DRUNK_ENOUGH := 14.0
 ## Cuánto se queda sentado o charlando (s), y lo que tarda como mucho en llegar.
 const SEAT_TIME := Vector2(60.0, 150.0)
+## Lo que se queda a la mesa sin fuego al lado, además de lo que tarde en comer.
+const TABLE_TIME := Vector2(15.0, 40.0)
+const TABLE := &"long_table"
 const CHAT_TIME := Vector2(15.0, 35.0)
 const WALK_TIME := 60.0
 ## Los corros alrededor del fuego (m), los sitios que se tantean en cada uno, lo que se separan y a cuánto
@@ -42,14 +46,20 @@ const INDOORS := 30.0
 const CHAT_REACH := 25.0
 const CHAT_GAP := 1.3
 const TURN := 4.0
-## Un bocado o un trago (s), y lo que dura cada cosa en la mano.
-const CYCLE := 3.6
-const EAT_TIME := 26.0
-const DRINK_TIME := 11.0
+## Lo que dura cada cosa en la mano (s).
+const EAT_TIME := 32.0
+const DRINK_TIME := 14.0
 const ALE_TIME := 40.0
 ## Lo servido que no se empieza en este rato (s), se da por comido.
 const STALE := 60.0
 const DRINK_ITEM := &"waterskin"
+## A la mesa, lo que se ve: el agua en una jarra y, comiendo, un cuenco delante.
+const CUP_SCENE := "res://scenes/items/survival/cup.tscn"
+const FurnitureVisual := preload("res://scripts/world/furniture_visual.gd")
+const SeatedPose := preload("res://scripts/combat/seated_pose.gd")
+## A cuánto se atiende a otro que también está sentado (m), y cada cuánto se mira quién hay (s).
+const COMPANY_REACH := 2.8
+const COMPANY_EVERY := 1.0
 ## Entre cerveza y cerveza (s).
 const ALE_GAP := 500.0
 ## Un asiento es del fuego que tiene a menos de esto (m). Lo que vale, en metros, tenerlo detrás, y
@@ -73,6 +83,8 @@ var there := false
 ## Su asiento, o null si va al suelo; y si ha dejado la faena por el frío.
 var place: RowingBench
 var warming := false
+## Ha dejado la faena para comer a la mesa (dine).
+var dining := false
 
 var _chest: Storage
 var _warm_after := 0.0
@@ -90,6 +102,10 @@ var _served_at := 0.0
 var _bite := 0.0
 var _hand: BoneAttachment3D
 var _shown: ItemData
+var _plate: MeshInstance3D
+## Los que tiene sentados cerca (sus SeatedPose).
+var _company: Array[SeatedPose] = []
+var _company_left := 0.0
 ## El último fotograma de física en que se le dio un paso, o -1.
 var _frame := -1
 
@@ -155,10 +171,10 @@ func plan(h: float) -> bool:
 		return true
 	if _servings.is_empty() and _c.rng.randf() < 0.2 and _plan_chat():
 		return true
-	return _plan_seat() or _plan_here() or _plan_chat()
+	return _plan_table() or _plan_seat() or _plan_here() or _plan_chat()
 
 
-## Al comedero, luego al bebedero y, al atardecer, al barril, una vez por descanso (CompanionLife._go_eat).
+## A por comida, luego a por agua y, al atardecer, a por cerveza, una vez por descanso (CompanionLife._go_eat).
 func _plan_meal(h: float) -> bool:
 	var meals := _c.meals
 	if meals.trip != null:
@@ -231,6 +247,75 @@ func warm_up() -> bool:
 	return true
 
 
+## Con hambre en horas de trabajo, la comida que ha cogido se la toma a la mesa y luego vuelve a lo suyo
+## (CompanionLife). Falso si no lleva comida, si es hora de descansar (plan) o si no hay mesa.
+func dine() -> bool:
+	if dining:
+		if act == Act.SEAT and not _servings.is_empty():
+			return true
+		clear()
+		return false
+	if act != Act.NONE or not has_plate() or resting_hour(_c.solar_hour()) or _c.work.sleeps(_c.solar_hour()):
+		return false
+	if not _plan_table():
+		_servings.clear()
+		return false
+	dining = true
+	_left = 0.0
+	return true
+
+
+## Si lleva comida servida (no solo de beber).
+func has_plate() -> bool:
+	return _servings.any(func(data: ItemData) -> bool: return data.id != DRINK_ITEM and data.id != AleBarrel.ALE)
+
+
+## Los sitios libres a las mesas de la base.
+func table_seats() -> Array[RowingBench]:
+	var home := _c.base_position()
+	if not home.is_finite():
+		return []
+	return _seats(home).filter(_at_table)
+
+
+static func _at_table(s: RowingBench) -> bool:
+	return s.get_parent() is Furniture and (s.get_parent() as Furniture).item_id == TABLE
+
+
+## Con comida en la mano, a la mesa más cercana (y junto a los amigos), tenga o no un fuego al lado. Falso
+## si no lleva comida o no hay sitio en ninguna.
+func _plan_table() -> bool:
+	if not has_plate():
+		return false
+	var bench := _best_seat(table_seats(), null, null)
+	if bench == null:
+		return false
+	_begin_on(bench)
+	fire = _fire_by(bench.global_position)
+	_by_fire = fire != null
+	if not _by_fire:
+		_left = _c.rng.randf_range(TABLE_TIME.x, TABLE_TIME.y)
+	return true
+
+
+## El fuego encendido junto al que queda un asiento en [pos] (mundo), o null.
+func _fire_by(pos: Vector3) -> Campfire:
+	var up := _c.up_direction
+	var house := House.containing(_c.get_tree(), pos + up * 0.3)
+	var best: Campfire
+	var best_d := SEAT_FIRE
+	for node in _c.get_tree().get_nodes_in_group(Campfire.GROUP):
+		var at := node as Campfire
+		if at == null or not at.lit or not at.is_inside_tree() or at.is_queued_for_deletion():
+			continue
+		var to := at.global_position - pos
+		if to.length() < best_d and absf(to.dot(up)) <= 1.0 \
+				and House.containing(_c.get_tree(), at.global_position + up * 0.3) == house:
+			best = at
+			best_d = to.length()
+	return best
+
+
 ## Los asientos libres de la base (bancos, mesas y bancadas en tierra).
 func _seats(home: Vector3) -> Array[RowingBench]:
 	var out: Array[RowingBench] = []
@@ -255,8 +340,7 @@ func _best_seat(from: Array[RowingBench], at: Campfire, house: House) -> RowingB
 			if to.length() > SEAT_FIRE or absf(to.dot(up)) > 1.0 or (house != null and not house.contains(pos + up * 0.3)):
 				continue
 			score = to.length() + (BACK_TURNED if to.dot(-s.global_basis.z) < 0.0 else 0.0)
-		var table := s.get_parent() is Furniture and (s.get_parent() as Furniture).item_id == &"long_table"
-		if table and not _servings.is_empty():
+		if _at_table(s) and not _servings.is_empty():
 			score -= BACK_TURNED * 2.0
 		for node in _c.get_tree().get_nodes_in_group(Companion.GROUP):
 			var other := node as Companion
@@ -515,7 +599,7 @@ func _spend_evening(delta: float) -> FireGathering:
 	return evening
 
 
-## Le sirven [data] (lo que coge del comedero, o el odre del bebedero): lo toma al sentarse o, si no
+## Le sirven [data] (lo que coge del barril de la comida, o el odre del agua): lo toma al sentarse o, si no
 ## descansa, allí mismo de pie (gesture).
 func serve(data: ItemData) -> void:
 	if data == null:
@@ -524,6 +608,8 @@ func serve(data: ItemData) -> void:
 		_servings.clear()
 	_served_at = SettlerWork._now()
 	_servings.append(data)
+	# Recién llegado: que watch no lo dé por soltado con lo que tardó en venir.
+	_frame = Engine.get_physics_frames()
 
 
 ## Un paso comiendo o bebiendo lo servido, si hay algo.
@@ -537,13 +623,75 @@ func gesture(delta: float) -> void:
 		_show(data)
 		_bite = 0.0
 	_bite += delta
-	var t := fposmod(_bite, CYCLE)
 	var eating := _pose()
 	eating.weight = move_toward(eating.weight, 1.0, delta * 4.0)
-	eating.lift = smoothstep(0.7, 1.4, t) * (1.0 - smoothstep(2.2, 2.9, t))
+	eating.rest_at = _c.combat_pose().sitting.table_spot()
+	eating.tick(delta, _c.rng, data.id == DRINK_ITEM or data.id == AleBarrel.ALE)
 	if _bite >= (DRINK_TIME if data.id == DRINK_ITEM else (ALE_TIME if data.id == AleBarrel.ALE else EAT_TIME)):
 		_servings.pop_front()
 		_show(null)
+
+
+## Sentado en un banco o a la mesa (CompanionSeating._lounge_step): no se queda como una estatua. Se apoya en
+## la mesa, mira a los de al lado, a su cuenco o al fuego, y charla (SeatedPose). Atiende a quien cuenta o toca
+## en la velada y al jugador que le habla.
+func enliven(delta: float) -> void:
+	if not is_instance_valid(place) or not _c.seating.is_lounging() or _c.seating.sit_time >= 0.0:
+		return
+	var sitting := _c.combat_pose().sitting
+	if not sitting.head.is_finite():
+		sitting.begin(place.global_transform, _at_table(place), _c.rng)
+		_company_left = 0.0
+	_company_left -= delta
+	if _company_left <= 0.0:
+		_company_left = COMPANY_EVERY
+		_find_company()
+	var up := _c.up_direction
+	var focus := Vector3.INF
+	var company := _company
+	var evening := _gathering()
+	if _c.is_chatting():
+		focus = _c._player.global_position + up * 1.55
+	elif evening != null and evening.active():
+		if evening.led_by(_c):
+			company = []
+		else:
+			focus = evening.performer.global_position + up * 1.2
+	var eating := _pose()
+	var at := fire.global_position + up * 0.35 if is_instance_valid(fire) else Vector3.INF
+	sitting.advance(delta, _c.rng, not _servings.is_empty(), eating.lift, eating.chew, company, focus, at)
+	_lay_plate()
+
+
+## Quién más está sentado cerca, descansando.
+func _find_company() -> void:
+	_company.clear()
+	for node in _c.get_tree().get_nodes_in_group(Companion.GROUP):
+		var other := node as Companion
+		if other != null and other != _c and other.seating.is_lounging() and other.pose != null \
+				and other.global_position.distance_to(_c.global_position) < COMPANY_REACH:
+			_company.append(other.pose.sitting)
+
+
+## El cuenco en la mesa, delante de él, mientras come.
+func _lay_plate() -> void:
+	var wants := has_plate() and _at_table(place)
+	if wants == (_plate != null and is_instance_valid(_plate)):
+		return
+	if not wants:
+		_clear_plate()
+		return
+	_plate = MeshInstance3D.new()
+	_plate.name = "Plate"
+	_plate.mesh = FurnitureVisual.make_mesh(&"plate")
+	_plate.position = SeatedPose.PLATE
+	place.add_child(_plate)
+
+
+func _clear_plate() -> void:
+	if _plate != null and is_instance_valid(_plate):
+		_plate.queue_free()
+	_plate = null
 
 
 ## De camino, lo servido va en la mano delante del pecho.
@@ -563,6 +711,7 @@ func clear() -> void:
 	_let_go()
 	act = Act.NONE
 	warming = false
+	dining = false
 	_chest = null
 	there = false
 	partner = null
@@ -571,8 +720,11 @@ func clear() -> void:
 	_frame = -1
 	_servings.clear()
 	_show(null)
+	_clear_plate()
+	_company.clear()
 	if _c.pose != null:
-		_pose().weight = 0.0
+		_pose().stop()
+		_c.pose.sitting.stop()
 	if other != null and is_instance_valid(other) and other.leisure.partner == _c:
 		other.leisure.clear()
 
@@ -592,7 +744,7 @@ func _let_go() -> void:
 
 
 ## Cada paso de su Companion: si ha dejado de darse pasos (trabaja, pelea, duerme, habla con el jugador),
-## suelta lo suyo. Si es que va del comedero al bebedero, lo servido lo guarda para el fuego.
+## suelta lo suyo. Si es que va de un barril a otro, lo servido lo guarda para la mesa.
 func watch() -> void:
 	if _frame >= 0 and Engine.get_physics_frames() - _frame > 3:
 		var kept := _servings.duplicate() if _c.meals.trip != null else []
@@ -607,6 +759,8 @@ func _pose() -> EatingPose:
 func _lower(delta: float) -> void:
 	if _c.pose != null and _pose().weight > 0.0:
 		_pose().weight = move_toward(_pose().weight, 0.0, delta * 3.0)
+		_pose().lift = move_toward(_pose().lift, 0.0, delta * 2.0)
+		_pose().chew = move_toward(_pose().chew, 0.0, delta)
 
 
 ## Pone [data] en su mano derecha, o nada. Va aparte de su arma, que se guarda.
@@ -618,4 +772,5 @@ func _show(data: ItemData) -> void:
 	if data == null or data.scene_path == "":
 		return
 	_c.hands.stow()
-	_hand = EatingPose.hold(_c.model.get_node("Armature/Skeleton3D") as Skeleton3D, data)
+	var scene := CUP_SCENE if data.id == DRINK_ITEM and place != null and _at_table(place) else data.scene_path
+	_hand = EatingPose.hold(_c.model.get_node("Armature/Skeleton3D") as Skeleton3D, scene)

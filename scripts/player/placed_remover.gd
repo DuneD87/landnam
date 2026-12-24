@@ -2,12 +2,12 @@ class_name PlacedRemover
 extends Node
 
 ## Quitar con el martillo lo plantado en el suelo (GroundPlaceableTrait: bebederos, tronos, lechos,
-## cofres, comederos, pesebres, hogueras, hornos, estaciones de trabajo, bancadas). Con el martillo
+## cofres, barriles de comida, pesebres, hogueras, hornos, estaciones de trabajo, bancadas). Con el martillo
 ## en modo quitar, lo apuntado se tiñe de rojo y un letrero encima dice qué es y que el clic lo quita;
 ## el primer clic lo arma (rojo más vivo, «clic otra vez») y el segundo, antes de DISMANTLE_WINDOW s,
 ## lo quita y devuelve su objeto al inventario (lo que no cabe cae al suelo), como las obras
 ## (SiteBuilder). Lo que no se puede quitar se dice en el letrero, sin teñirlo: lo que guarda cosas
-## (cofres, comederos, hogueras, hornos) tiene que estar vacío y apagado, el hogar de una casa es
+## (cofres, barriles de comida, hogueras, hornos) tiene que estar vacío y apagado, el hogar de una casa es
 ## parte de ella y una bancada con alguien sentado espera a que se levante.
 ## Se apunta como lo que usa la E (UseTarget): el rayo de la cámara contra la caja de cada cosa,
 ## porque muchas no tienen colisión; gana a un bloque si está delante de él.

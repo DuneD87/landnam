@@ -6,7 +6,7 @@ class_name SettlerDuties extends RefCounted
 ##
 ## - **En equilibrio**: cada tarea tiene una cuenta (_score) que suma lo servida que está la base de lo
 ##   suyo (_fullness: la leña y la piedra de los cofres contra STOCK_TARGET, los días de comida de los
-##   comederos, lo lleno de los bebederos, si hay obras o pedidos de herramientas) y la parte del tiempo
+##   barriles de comida, lo lleno de los bebederos, si hay obras o pedidos de herramientas) y la parte del tiempo
 ##   que le ha dedicado últimamente (worked, que se olvida con SHARE_HALF_LIFE). Va a la más baja: con
 ##   mucha madera y nada de piedra, a picar; si las dos van parejas, se reparten el tiempo por igual.
 ## - **Sin ir y venir**: antes de cambiar trabaja al menos MIN_STINT s en la de ahora y espera a acabar lo

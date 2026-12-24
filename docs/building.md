@@ -30,7 +30,7 @@ menús.
 
 1. **Añadir bloque**: el clic izquierdo pone.
 2. **Quitar**: el clic izquierdo quita bloques y colocables. También lo plantado en el suelo
-   (bebedero, trono, lecho, cofre, comedero, pesebre, hoguera, horno, estaciones, bancada:
+   (bebedero, trono, lecho, cofre, barriles, pesebre, hoguera, horno, estaciones, bancada:
    `PlacedRemover`, `scripts/player/placed_remover.gd`): lo apuntado se tiñe de rojo con un
    letrero encima (su nombre y «Clic para quitarlo»); el primer clic lo arma (rojo vivo, «Clic otra
    vez: se quita») y el segundo, en 4 s, lo quita y devuelve el objeto a la mochila (lo que no cabe

@@ -980,7 +980,7 @@ func _needs_manger() -> bool:
 ## [around] (mundo), o null.
 func _find_goal(around: Vector3) -> Node3D:
 	if water < THIRSTY:
-		for trough in WaterTrough.around(get_tree(), around, TROUGH_SEEK, global_position):
+		for trough in WaterTrough.for_animals(get_tree(), around, TROUGH_SEEK, global_position):
 			if trough.water > 0:
 				return trough
 	if _needs_manger():
@@ -1046,9 +1046,9 @@ func _consume_nearby() -> void:
 		return
 	var reach := TROUGH_REACH + _body_reach + 0.5
 	if water < THIRSTY:
-		var trough := WaterTrough.nearest(get_tree(), global_position, reach)
-		if trough != null and trough.water > 0:
+		for trough in WaterTrough.for_animals(get_tree(), global_position, reach, global_position):
 			_consume(trough)
+			break
 	if _needs_manger():
 		for manger in mangers(get_tree(), global_position, reach, global_position):
 			_consume(manger)

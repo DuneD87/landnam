@@ -170,7 +170,7 @@ Cada vez que acaba algo, mira qué toca, por este orden:
 
 1. **Cosechar** lo maduro de su zona, sea del cultivo que sea. Con 16 cosas en el morral, o sin nada
    más que hacer, lo lleva:
-   - lo que se come, al comedero, si no hay cocinero;
+   - lo que se come, al barril de comida, si no hay cocinero;
    - lo demás, al cofre que acepte **Labrador** («Para colonos» en el cofre).
 
    De su propia semilla se queda 12.

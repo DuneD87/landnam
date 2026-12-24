@@ -159,7 +159,7 @@ static func name_of(kind: StringName, node: Node) -> String:
 
 
 ## Los cofres de herramientas a menos de [reach] m de [home] (mundo): los marcados con TOOL_CHEST y, si
-## no hay ninguno, los que aceptan de todo (no los comederos), del más cercano a [from].
+## no hay ninguno, los que aceptan de todo (no los barriles de comida), del más cercano a [from].
 static func chests(tree: SceneTree, home: Vector3, reach: float, from: Vector3) -> Array[Storage]:
 	var marked: Array[Storage] = []
 	var open: Array[Storage] = []

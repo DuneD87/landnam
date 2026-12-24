@@ -1,9 +1,9 @@
 class_name SettlerCook extends SettlerTask
 
-## El colono cocinero: asa en la hoguera de la base (Campfire, la más cercana a ella a menos de
-## Companion.BASE_RADIUS m) lo crudo que haya en los cofres y guarda lo asado. No necesita
+## El colono cocinero: asa en la hoguera de la base (Campfire, a menos de Companion.BASE_RADIUS m
+## de ella) que tiene más cerca un barril de comida, lo crudo que haya en los cofres y guarda lo asado. No necesita
 ## herramienta. Va y viene entre dos sitios:
-## - en el cofre deja lo asado que trae (antes en el comedero, Storage.feeder, y si no en el cofre que
+## - en el cofre deja lo asado que trae (antes en el barril de comida, Storage.feeder, y si no en el cofre que
 ##   acepte su oficio) y coge lo crudo que quepa en los
 ##   huecos libres de la hoguera y, si al fuego le queda poco (FUEL_LOW s), leña (FUEL_LOAD de lo que
 ##   arda: madera antes que otra cosa);
@@ -27,6 +27,8 @@ const FUEL_LOAD := 6
 const FIRE_REACH := 2.0
 const THINK_EVERY := 3.0
 const AWAY_EVERY := 30.0
+## Cada cuánto vuelve a mirar cuál es su hoguera (s).
+const HEARTH_EVERY := 3.0
 ## En campo: lo que quiere tener en el morral para no quedarse sin nada (lo crudo, un hueco de la
 ## hoguera de cada dos; la leña, dos cargas).
 const WANT_RAW := Campfire.COOK_SLOTS
@@ -34,6 +36,9 @@ const WANT_FUEL := FUEL_LOAD * 2
 ## Lo crudo, en lo que pide (demand): cualquier cosa que se ase.
 const RAW := &"@raw"
 
+## La hoguera en la que asa y hasta cuándo vale sin volver a mirar (_fire).
+var _hearth: Campfire
+var _hearth_until := 0.0
 var _phase := Phase.SEEK
 var _chest: Storage
 var _think_left := 0.0
@@ -126,7 +131,7 @@ func away(delta: float, _hour: float) -> void:
 		return
 	_away_left = AWAY_EVERY
 	_at_fire(fire)
-	# Antes los comederos, para que lo asado vaya a ellos.
+	# Antes los barriles de comida, para que lo asado vaya a ellos.
 	var all := feeders()
 	all.append_array(chests())
 	for chest in all:
@@ -156,7 +161,7 @@ func _pick_chest(fire: Campfire) -> Storage:
 	return null
 
 
-## Dónde deja lo asado: antes los comederos (Storage.feeder) y luego los cofres que aceptan su oficio.
+## Dónde deja lo asado: antes los barriles de comida (Storage.feeder) y luego los cofres que aceptan su oficio.
 func _outlets() -> Array[Storage]:
 	var out := feeders()
 	out.append_array(chests(SettlerWork.JOB_IDS[SettlerWork.Job.COOK], true))
@@ -352,23 +357,36 @@ static func _fuel_in(bag: Inventory) -> ItemData:
 	return other
 
 
-## La hoguera de la base (en campo, de la zona): la más cercana a ella a menos de
-## Companion.BASE_RADIUS m, o null.
+## La hoguera de la base (en campo, de la zona), a menos de Companion.BASE_RADIUS m de ella: la que tiene
+## más cerca un barril de comida, donde deja lo asado; sin barriles, la más cercana a la base. Null si no hay.
+## La recuerda HEARTH_EVERY s.
 func _fire() -> Campfire:
 	var home := w.home()
 	if not home.is_finite():
 		return null
-	var best: Campfire
-	var best_d := Companion.BASE_RADIUS
+	if is_instance_valid(_hearth) and _hearth.is_inside_tree() and not _hearth.is_queued_for_deletion() \
+			and SettlerWork._now() < _hearth_until and w.can_visit(_hearth) \
+			and _hearth.global_position.distance_to(home) < Companion.BASE_RADIUS:
+		return _hearth
+	var barrels := feeders()
+	_hearth = null
+	_hearth_until = SettlerWork._now() + HEARTH_EVERY
+	var best_d := INF
 	for node in c.get_tree().get_nodes_in_group(Campfire.GROUP):
 		var fire := node as Campfire
 		if fire == null or not fire.is_inside_tree() or fire.is_queued_for_deletion() or not w.can_visit(fire):
 			continue
 		var d := fire.global_position.distance_to(home)
+		if d >= Companion.BASE_RADIUS:
+			continue
+		if not barrels.is_empty():
+			d = INF
+			for barrel in barrels:
+				d = minf(d, fire.global_position.distance_to(barrel.global_position))
 		if d < best_d:
-			best = fire
+			_hearth = fire
 			best_d = d
-	return best
+	return _hearth
 
 
 ## Entre una cosa y otra (SettlerDuties).

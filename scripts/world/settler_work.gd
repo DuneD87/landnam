@@ -1340,6 +1340,8 @@ func describe() -> String:
 	var text := _errand_text()
 	if text == "" and _c.leisure.warming:
 		text = _c.tr("SETTLER_REST_WARM")
+	if text == "" and _c.leisure.dining:
+		text = _c.tr("SETTLER_REST_EAT")
 	if text == "":
 		text = _rest_text() if resting() else _describe()
 	return text + wants() if text != "" else text

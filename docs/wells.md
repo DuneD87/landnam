@@ -105,10 +105,10 @@ las paredes y el brocal a la luz del ambiente. De día se ve clara; de noche, os
 | Quién | Qué hace |
 |---|---|
 | El jugador, **E** mirando a la boca | Bebe si tiene sed y llena los odres con lo que tenga; sin agua aún, dice lo cavado |
-| El **aguador** (`SettlerWater`) | Si la base tiene pozo con agua, llena allí sus odres antes que en un río y los lleva al bebedero ([Colonos](villagers.md)) |
+| El **aguador** (`SettlerWater`) | Si la base tiene pozo con agua, llena allí sus odres antes que en un río y los lleva a los barriles de agua y a los bebederos ([Colonos](villagers.md)) |
 
-El ganado, los colonos y el labrador beben de los bebederos, no del pozo: el pozo los llena a través del
-aguador.
+El ganado bebe de los bebederos y los colonos de los barriles de agua, no del pozo: el pozo los llena a través
+del aguador.
 
 ## Guardado
 

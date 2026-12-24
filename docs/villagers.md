@@ -957,17 +957,20 @@ jugador llegan (o aparecen sentados) cuando habrían llegado al trote. Si no lle
 que tardarían más 30 s, lo dejan. Seguir al jugador o quedarse a vivir en otro sitio lo cancela (y se levantan del
 banco). Pelear va antes. Sentado en la iglesia se guarda de pie en su sitio.
 
-**Come y bebe** (`SettlerMeals`), del **comedero** y del **bebedero** de la base (a menos de 60 m de ella):
+**Come y bebe** (`SettlerMeals`), del **barril de comida** y del **barril de agua** de la base (a menos de 60 m de ella):
 
 - **Comer**: le dura saciado 36 h de juego (la mitad que al jugador) y, por debajo de 6 h, come hasta
-  tener 14: primero de su morral y, si ahí no hay nada o solo algo crudo, del comedero. Lo asado antes
+  tener 14: primero de su morral y, si ahí no hay nada o solo algo crudo, del barril de comida. Lo asado antes
   que lo crudo, y de ello lo que más llena; cada pieza da lo que da al jugador (lo asado, ~12 h). Los
   cofres normales ya no le dan de comer.
-- **Beber**: le dura bebido 24 h y, por debajo de 8 h, bebe del bebedero hasta tener 20; cada trago da
+- **Beber**: le dura bebido 24 h y, por debajo de 8 h, bebe del barril de agua hasta tener 20 (del bebedero de los
+  animales solo si no hay agua en ningún barril: `WaterTrough.for_people`); cada trago da
   16 h, así que gasta un trago y medio al día (60 tragos, unos dos días para 20 colonos).
 - **Cerca del jugador va andando** (`SettlerMeals.trip`, `CompanionLife._go_eat`): deja lo que hace (no
-  dormido), va al comedero o al bebedero más cercano que tenga algo (con hambre y sed, primero a comer),
-  come o bebe al llegar y se queda 6 s de pie junto a él; luego sigue con su trabajo. Si en 60 s no
+  dormido), va al barril más cercano que tenga algo (con hambre y sed, primero a comer),
+  come o bebe al llegar y se lo lleva **a la mesa** (`long_table`) más cercana de la base, tenga o no un
+  fuego al lado: se sienta, se lo come y vuelve a su trabajo (`SettlerLeisure.dine`). Sin mesa libre, o solo
+  para beber, se queda 6 s de pie junto al barril. Si en 60 s no
   llega, deja ese destino 30 s y puede buscar otro. **Lejos**, sin moverse.
 - Sin comida o sin agua llega a cero y **pasa hambre** o **sed**: trabaja a la mitad de ritmo (con
   las dos, a un cuarto), no recupera vida y se avisa en la barra (y en su estado sale «· con hambre» o
@@ -978,15 +981,18 @@ Al **cargar la partida**, los del grupo y los colonos a menos de 150 m del jugad
 (~0,1 s cada uno); los demás, en un hilo de uno en uno (`SettlementCompanions._dress_pending`), y salen
 según están listos. Mientras, cuentan como colonos y se guardan tal cual venían.
 
-El **comedero** (`feeding_trough`, banco de piedra: 10 de madera) es un `Storage` con
+El **barril de comida** (`feeding_trough`, de cuando era un comedero; banco de piedra: 10 de madera) es un `Storage` con
 `StorageTrait.feeder` y 12 huecos que solo admiten comida (`FeederInventoryRules`): el cocinero deja en él
 lo asado y, si en la base no hay cocinero, el cazador y el pescador dejan en él lo que se come de lo que
-traen (`SettlerTask.food_drop`; lo demás, al cofre), porque de los cofres no come nadie; al abrirlo no salen los oficios. El **bebedero** (`water_trough`,
-banco de piedra: 8 de madera y 2 pieles; `WaterTrough`) guarda hasta 60 tragos, como los odres, y se ve
+traen (`SettlerTask.food_drop`; lo demás, al cofre), porque de los cofres no come nadie; al abrirlo no salen los oficios.
+
+El **barril de agua** (`water_barrel`, banco de piedra: 10 de madera y 4 fibras) es el de la gente y el **bebedero**
+(`water_trough`, 8 de madera y 2 pieles), el del ganado, que no bebe del barril (`WaterTrough.for_animals`). Los dos
+son un `WaterTrough`, según su `item_id`. Cada uno guarda hasta 60 tragos, como los odres, y se ve
 el agua subir. Con E el jugador vierte en él lo que llevan sus odres; si no lleva agua y tiene sed, bebe
 de él; si no, dice cuánto tiene. También lo llena la lluvia (hasta 240 tragos por hora de juego, lleno
 en unos 40 s de lluvia fuerte; la nieve, la mitad), pero solo a menos de 200 m del jugador, porque el
-tiempo es el del sitio del jugador.
+tiempo es el del sitio del jugador. Al barril de dentro de una casa no le llueve.
 Lo que tiene se guarda con él.
 
 **Defiende la base**: pelea como el compañero, con lo que ataca a menos de 25 m de la base a él, a
@@ -1003,7 +1009,7 @@ sale debajo cómo va («Leñador · lleva 14», o por qué está parado) o, sin 
 trono, y se le puede preguntar (`VillagerTalk.settler_doing`, `settler_needs`, en primera persona):
 **¿Qué haces?** (su oficio y dónde, y si descansa, no le queda nada, lo que lleva sacado o qué le para)
 y **¿Qué te falta?** (lo que le para el trabajo, el oficio si no tiene, la comida y el agua suyas y las
-de los comederos y bebederos de la base, si duerme en el suelo y si está malherido; o que nada). Si está
+de los barriles de comida y bebederos de la base, si duerme en el suelo y si está malherido; o que nada). Si está
 parado por algo, lo dice nada más hablarle. Además avisa en la barra (`SettlerWork.watch`) cuando lleva
 6 s parado por lo mismo («Thorgerd: «Necesito un hacha en el morral.»»), sin repetir el mismo aviso
 antes de 10 min. Lo que le para va con su clave (`SettlerWork.block(clave, args)`, `reason_key`): la
@@ -1036,7 +1042,7 @@ de noche duerme y, si atacan la base, deja lo que hace y pelea.
   hasta que dan piedras. Lo que saca entra en su morral (`Companion.inventory`, sin sonido ni aviso) y,
   al acabar cada árbol o roca, lo lleva al cofre. Las ramas de la copa quedan en el suelo.
 - **Acceso a materiales**. Cerca del jugador comprueban que desde su sitio alcanzan el cofre,
-  el comedero, el bebedero, la estación o el recurso. Una pared, una hoja cerrada u otra planta
+  el barril de comida, el bebedero, la estación o el recurso. Una pared, una hoja cerrada u otra planta
   impiden la interacción. La búsqueda comprueba lo mismo al elegir dónde terminar. Si agotan el
   tiempo para llegar a un cofre, conservan lo que llevaban y lo descartan durante 30 s para poder
   probar otro. Lejos se mantiene la simulación sin desplazamiento.
@@ -1125,7 +1131,7 @@ en el morral*). Lejos del jugador cada uno sigue a su manera, sin moverse.
   deja 2 minutos. Muerta, la despieza (6 s, agachado y a tajos con el cuchillo en la mano: el clip `work/butcher` de
   `AnimSplice`, que empalma las piernas de `loco/crouch_idle` con el tronco y los brazos del `butcher`
   del jugador; lo que da es lo del jugador, `HuntingLoot`, con el cuchillo que lleve) y lo lleva al
-  cofre, después de despiezar lo que haya muerto a menos de 40 m si le cabe; sin cocinero en la base, la carne al comedero (ver arriba). También despieza lo muerto sin despellejar de su zona y, antes que nada, lo que haya matado él
+  cofre, después de despiezar lo que haya muerto a menos de 40 m si le cabe; sin cocinero en la base, la carne al barril de comida (ver arriba). También despieza lo muerto sin despellejar de su zona y, antes que nada, lo que haya matado él
   hasta 60 m fuera de ella (aunque lo interrumpiera una fiera o la presa se le escapara herida). Necesita un arma
   (o la herramienta de su oficio) o un **arco con flechas**: con arco le tira desde lejos, como en una
   pelea (ver *Con arco*), y solo si se le acerca pasa a la mano. Los animales solo aparecen cerca del jugador: si no ve ninguno y está
@@ -1139,23 +1145,24 @@ en el morral*). Lejos del jugador cada uno sigue a su manera, sin moverse.
   anzuelo, lo engancha o se le escapa (`hook_chance` de su caña) y recoge hasta tenerlo en la orilla;
   los brazos son los de `FishingPose`, en una `CombatPose` colgada de su esqueleto. Sin picada en 40-70 s
   recoge y vuelve a lanzar. Los peces solo salen alrededor del jugador: sin ninguno cerca, pica uno que
-  no se ve cada 1,5-3 minutos. Con 5 los lleva al cofre (sin cocinero, al comedero). Sin agua en su zona se queda parado. El terreno solo está cargado cerca del
+  no se ve cada 1,5-3 minutos. Con 5 los lleva al cofre (sin cocinero, al barril de comida). Sin agua en su zona se queda parado. El terreno solo está cargado cerca del
   jugador: si su zona queda lejos de la cámara (`SettlerWork._zone_loaded`), no ve el agua y va hacia
   ella (`SettlerTask.toward_zone`; antes se quedaba en la base diciendo que pescaba). Lejos, si ya
   había encontrado su orilla (se guarda) o el mapa del mundo dice que en su zona hay un río o mar
   (`SettlerTask.map_water`), uno cada 90 s.
-- **Cocinero** (`SettlerCook`, **Cocina**): asa en la hoguera de la base lo crudo que haya en los cofres
-  (y en los comederos) y guarda lo asado en el comedero o, si no hay o está lleno, en el cofre que acepte
+- **Cocinero** (`SettlerCook`, **Cocina**): asa en la hoguera de la base que tiene más cerca un barril
+  de comida (sin barriles, la más cercana a la base) lo crudo que haya en los cofres
+  (y en los barriles de comida) y guarda lo asado en el barril de comida o, si no hay o está lleno, en el cofre que acepte
   su oficio. Coge lo crudo que quepa en los huecos libres y, si al
   fuego le quedan menos de 90 s, 6 de leña (madera antes que otra cosa); recoge lo asado, pone lo crudo,
   echa la leña y enciende. Trabaja hasta la hora de acostarse: al atardecer mantiene la hoguera encendida
   para los que se sientan alrededor. Sin hoguera a menos de 40 m de la base, parado. No tiene zona.
 - **Aguador** (`SettlerWater`, **Trae agua**): necesita **odres** en el morral y lleva los tragos que
   quepan en todos (20 por odre). Si la base tiene un **pozo** con agua ([Pozos](wells.md)), va a su lado,
-  llena los odres en 6 s con lo que tenga y los vacía en el bebedero. Si no, busca la orilla de agua
+  llena los odres en 6 s con lo que tenga y los vacía en un barril de agua por debajo de la mitad o, si no
+  hay, en el barril o bebedero con más sitio. Si no, busca la orilla de agua
   dulce más cercana de su zona (como el pescador, `SettlerTask.find_shore`, pero solo ríos, lagos y
-  charcas: `WaterAccess.kind_at`), llena los odres en 6 s y los vacía en el bebedero de la base con más
-  sitio. Con todos llenos espera (vuelve a mirar cada 20 s). Sin bebedero o sin agua dulce en su zona,
+  charcas: `WaterAccess.kind_at`), llena los odres en 6 s y los vacía igual. Con todos llenos espera (vuelve a mirar cada 20 s). Sin barril ni bebedero o sin agua dulce en su zona,
   parado. Con la zona lejos de la cámara va hacia ella, como el pescador. Lejos, si la base tiene pozo
   (saca lo que quepa en los bebederos), si ya había encontrado su orilla o si el mapa dice que en su zona
   hay un río o un lago, echa sus odres una vez cada 2 minutos. Lo que lleva y su orilla se guardan.
@@ -1163,7 +1170,7 @@ en el morral*). Lejos del jugador cada uno sigue a su manera, sin moverse.
   su zona marcada (el rectángulo entero, de 32 × 32 m como mucho: lo que da de sí un campo, `CropField.SPAN`;
   las zonas redondas de partidas viejas, 16 m de radio) con la **azada** de su morral, lo siembra con la
   semilla de su cultivo (del morral o de los cofres), lo riega con odres llenados en el bebedero y cosecha
-  lo maduro. Lo cosechado va al comedero (lo que se come, sin cocinero) o al cofre que acepte su oficio;
+  lo maduro. Lo cosechado va al barril de comida (lo que se come, sin cocinero) o al cofre que acepte su oficio;
   de su semilla se queda 12. Sin azada o sin semilla, parado. Lejos no ara: cada 40 s cosecha, siembra
   y riega hasta 6 celdas sin moverse. Ver docs/farming.md.
 
@@ -1187,7 +1194,7 @@ oficio con su zona (la del trono o alrededor de la base). Hace una cada vez, com
 cambia de una a otra solo:
 
 - **En equilibrio**: cada tarea tiene una cuenta que suma lo servida que está la base de lo suyo (la leña
-  y la piedra de los cofres contra 200, los días de comida de los comederos contra 5, lo lleno de los
+  y la piedra de los cofres contra 200, los días de comida de los barriles de comida contra 5, lo lleno de los
   bebederos, si hay obras sin acabar o herramientas pedidas) y la parte del tiempo que le ha dedicado
   últimamente (se olvida a la mitad cada 30 minutos). Va a la más baja: con mucha madera y nada de piedra,
   a picar; si van parejas, reparte el tiempo por igual.
@@ -1226,11 +1233,16 @@ de las partidas viejas es su único oficio.
 ### El descanso
 
 Fuera de la jornada (de 6:30 a 8, de 12 a 13 y de 18 a 21:30) los colonos descansan, y se tiene que ver
-(`SettlerLeisure`, en `Companion.leisure`): van al comedero y al bebedero, se llevan lo suyo en la mano,
-entran en la casa y se sientan alrededor del fuego a comer y a beber. Prefieren un hogar bajo techo a una
+(`SettlerLeisure`, en `Companion.leisure`): van a los barriles de la comida y del agua, se llevan lo suyo en
+la mano y se lo comen sentados a la mesa más cercana (`_plan_table`); sin mesa, y al acabar, se sientan alrededor
+del fuego. Prefieren un hogar bajo techo a una
 hoguera al raso; cada uno tiene su sitio (hasta tres corros) y, sin fuego, se sientan a comer donde estén o
 charlan de dos en dos, por turnos. Los que no tienen tarea también lo hacen de vez en cuando en horas de
-trabajo. El gesto de comer es de brazo por IK (`EatingPose`); lo que gastan es lo de siempre
+trabajo. El gesto de comer es de brazo por IK (`EatingPose`:
+bocados y tragos de largo desigual, y masticar). En un banco o a la mesa, el cuerpo lo lleva `SeatedPose`: se
+inclinan, apoyan los brazos en el tablero con un cuenco delante, miran a los de al lado, a su comida o al fuego,
+y charlan por turnos moviendo una mano; atienden a quien actúa en la velada y al jugador que les habla. Los
+aldeanos, igual (`VillagerRest`). Cuesta unos 0,1 ms por persona sentada y animada; lo que gastan es lo de siempre
 (`SettlerMeals`). Al llegar su hora, al pelear o al hablarles lo sueltan.
 
 **Los fuegos se mantienen solos** (`BaseFires`, en `SettlementCompanions`): mientras viva algún colono a
@@ -1298,8 +1310,8 @@ se sienta (`ThroneView`: `village/throne_sit` y luego `village/throne_idle`, en 
 - arriba a la izquierda, lo que tiene la base (`BaseSupplies`), cada cosa con su barra en verde,
   naranja o rojo: **camas** (los petates a menos de 40 m de la base de alguno, contra cuántos son: una
   por colono va bien; si faltan, el resto duerme en el suelo), **comida** (para cuántos días da lo de
-  los comederos y los morrales, a 24 horas de saciado por colono y día; bien desde 3 días, mal por
-  debajo de 1; aparte, lo que hay en los cofres, que no comen hasta que pasa al comedero, y cuántos
+  los barriles de comida y los morrales, a 24 horas de saciado por colono y día; bien desde 3 días, mal por
+  debajo de 1; aparte, lo que hay en los cofres, que no comen hasta que pasa al barril de comida, y cuántos
   tienen hambre) y **agua** (los tragos de los bebederos, para cuántos días y cuántos tienen sed);
 - abajo, en el sitio de la hotbar (que se quita con sus orbes mientras tanto), los colonos con su base
   a menos de 90 m del trono (`Throne.MANAGE_RADIUS`) en tarjetas, las mismas que la barra de la rueda del grupo (`CompanionCards`): su retrato
@@ -1388,9 +1400,9 @@ quieto), el grupo lleno a 6, esperad / seguidme / retirada, que el colono que se
 acuerda de su base y su trabajo (y se guarda) y vuelve con **A la base** (también lejos), el
 constructor (parado sin martillo o sin material, levanta la obra desde el cofre, lo sobrante al cofre,
 lejos sin moverse), el guardia (ronda por el borde, turnos, puesto de noche), el cocinero (del cofre a
-la hoguera y lo asado al cofre o al comedero; lejos), las comidas (del comedero y no de los cofres,
+la hoguera y lo asado al cofre o al barril de comida; lejos), las comidas (del barril de comida y no de los cofres,
 lo asado antes que lo crudo, medio ritmo con hambre), la sed (el bebedero y su guardado, beber lejos
-sin moverse, cerca ir andando primero al comedero y luego al bebedero, un cuarto de ritmo con hambre y
+sin moverse, cerca ir andando primero al barril de comida y luego al bebedero, un cuarto de ritmo con hambre y
 sed, el aguador sin odre, lejos y su guardado), el cazador y el pescador lejos, el guardado de cada trabajo,
 el equipo (`_check_gear`: se pone del morral la pieza que más protege en su hueco en vez de la de su
 poblado, vuelve a ella al quitársela, el escudo con su guardia y el arco solo con flechas), seguir al

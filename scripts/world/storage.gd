@@ -4,8 +4,8 @@ extends PlacedStructure
 ## Contenedor del mundo. Su ItemData aporta StorageTrait y GroundPlaceableTrait; cada instancia
 ## tiene contenido propio. Las escenas solo eligen el objeto, el aspecto y la colisión.
 ## Los colonos dejan en él lo que sacan si acepta su oficio (jobs; vacío, todos: SettlerWork). El
-## comedero (feeder) es aparte: solo admite comida, de él comen los colonos y solo el cocinero deja
-## en él (lo asado).
+## barril de comida (feeder; su objeto se llama aún feeding_trough, de cuando era un comedero) es aparte: solo
+## admite comida, de él comen los colonos y solo el cocinero deja en él (lo asado).
 const GROUP := &"storage"
 
 @export var item_id: StringName
@@ -13,7 +13,7 @@ const GROUP := &"storage"
 var inventory := Inventory.new()
 ## Los oficios de los colonos que dejan aquí lo que sacan (SettlerWork.JOB_IDS); vacío, todos.
 var jobs: Array[StringName] = []
-## Comedero (StorageTrait.feeder).
+## Barril de comida (StorageTrait.feeder).
 var feeder := false
 
 
@@ -30,13 +30,13 @@ func _ready() -> void:
 	_enroll(GROUP, item_id)
 
 
-## Si el colono de oficio [id] deja aquí lo que saca. En el comedero, nadie (el cocinero lo deja
+## Si el colono de oficio [id] deja aquí lo que saca. En el barril de comida, nadie (el cocinero lo deja
 ## aparte: SettlerTask.feeders).
 func accepts_job(id: StringName) -> bool:
 	return not feeder and (jobs.is_empty() or jobs.has(id))
 
 
-## Los comederos a menos de [reach] m de [at] (mundo), del más cercano a [from] al más lejano.
+## Los barriles de comida a menos de [reach] m de [at] (mundo), del más cercano a [from] al más lejano.
 static func feeders(tree: SceneTree, at: Vector3, reach: float, from: Vector3) -> Array[Storage]:
 	var out: Array[Storage] = []
 	for storage: Storage in within(tree, GROUP, at, reach, from):

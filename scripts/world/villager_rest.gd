@@ -23,10 +23,11 @@ const KEEN := 3.0
 const ALE := &"ale"
 const BREAD := &"barley_flatbread"
 const ALE_CHANCE := 0.6
-## Un bocado y un trago (s), y lo que dura el pan. La jarra, mientras esté sentado.
-const BITE := 3.6
-const SIP := 11.0
+## Lo que dura el pan (s). La jarra, mientras esté sentado.
 const BREAD_TIME := 40.0
+## A cuánto se atiende a otro que también está sentado (m), y cada cuánto se mira quién hay (s).
+const COMPANY_REACH := 2.8
+const COMPANY_EVERY := 1.0
 
 ## Su asiento (uno de SettlementVillage.seats), o {}; el fuego al que está; y si ya está sentado.
 var seat := {}
@@ -43,6 +44,9 @@ var _bite := 0.0
 var _hand: BoneAttachment3D
 var _pose: CombatPose
 var _telling := false
+## Los que tiene sentados cerca (sus SeatedPose).
+var _near: Array = []
+var _company_left := 0.0
 ## Las caderas de su cuerpo en la pose sentada, medidas una vez, con la pose ya puesta (_posed: lo que lleva
 ## con ella cerca, s; de multitud no se anima).
 var _measured := Vector3.ZERO
@@ -105,7 +109,7 @@ func _sit_down(b: int, at: Vector3, act: Villager.Act, time: Vector2, table: boo
 		_snack = BREAD
 	elif FireGathering.hour_ok(h) and _v._rng.randf() < ALE_CHANCE:
 		_snack = ALE
-	_bite = _v._rng.randf() * BITE
+	_bite = 0.0
 
 
 ## Un paso sentado.
@@ -118,6 +122,7 @@ func step(delta: float) -> void:
 		_v._pos = _from.lerp(_seat_at(), smoothstep(0.0, 1.0, _slide))
 	_evening(delta)
 	_eat(delta)
+	_enliven(delta)
 
 
 ## La velada de su fuego.
@@ -158,15 +163,47 @@ func _eat(delta: float) -> void:
 	if _snack == &"" or not _v.has_own_body() or _v._tier == Villager.Tier.CROWD:
 		return
 	if _hand == null:
-		_hand = EatingPose.hold(_v._skeleton, ItemCatalog.get_item(_snack))
+		_hand = EatingPose.hold(_v._skeleton, ItemCatalog.get_item(_snack).scene_path)
 	_bite += delta
 	if _snack == BREAD and _bite > BREAD_TIME:
 		_put_away()
 		return
-	var t := fposmod(_bite, BITE if _snack == BREAD else SIP)
 	var eating := _body_pose().eating
 	eating.weight = move_toward(eating.weight, 1.0, delta * 3.0)
-	eating.lift = smoothstep(0.7, 1.4, t) * (1.0 - smoothstep(2.2, 2.9, t))
+	eating.rest_at = _body_pose().sitting.table_spot()
+	eating.tick(delta, _v._rng, _snack == ALE)
+
+
+## Sentado en un banco o a la mesa no se queda quieto: se apoya, mira a los demás y charla (SeatedPose), como
+## los colonos (SettlerLeisure.enliven). Solo con su propio humano y cerca.
+func _enliven(delta: float) -> void:
+	if seat.is_empty() or _slide < 1.0 or not _v.has_own_body() or _v._tier == Villager.Tier.CROWD:
+		return
+	var pose := _body_pose()
+	var frame := _v.village.frame()
+	if not pose.sitting.head.is_finite():
+		pose.sitting.begin(frame * (seat.pose as Transform3D), bool(seat.table), _v._rng)
+		_company_left = 0.0
+	_company_left -= delta
+	if _company_left <= 0.0:
+		_company_left = COMPANY_EVERY
+		_near.clear()
+		for o: Villager in _v.village.villagers:
+			if is_instance_valid(o) and o != _v and o.rest.there and is_instance_valid(o.rest._pose) \
+					and o._pos.distance_to(_v._pos) < COMPANY_REACH:
+				_near.append(o.rest._pose.sitting)
+	var up := _v.global_basis.y.normalized()
+	var focus := Vector3.INF
+	var company := _near
+	var warm := fire != null and is_instance_valid(fire)
+	var evening := FireGathering.of(fire) if warm else null
+	if evening != null and evening.active():
+		if evening.led_by(_v):
+			company = []
+		else:
+			focus = evening.performer.global_position + up * 1.2
+	pose.sitting.advance(delta, _v._rng, _snack == BREAD, pose.eating.lift, pose.eating.chew, company, focus,
+		fire.global_position + up * 0.35 if warm else Vector3.INF)
 
 
 func _put_away() -> void:
@@ -175,7 +212,7 @@ func _put_away() -> void:
 		_hand.queue_free()
 	_hand = null
 	if _pose != null and is_instance_valid(_pose):
-		_pose.eating.weight = 0.0
+		_pose.eating.stop()
 
 
 func _body_pose() -> CombatPose:
