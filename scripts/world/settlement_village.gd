@@ -10,6 +10,9 @@ class_name SettlementVillage extends RefCounted
 ## robarles con alguien mirando (robbed, witness). Con el poblado hostil y el jugador cerca, cunde la alarma
 ## como con una fiera: la guardia va a por él (target) y los demás se esconden.
 
+const Furniture := preload("res://scripts/world/furniture.gd")
+const LocalClimate := preload("res://scripts/world/local_climate.gd")
+
 ## Lo que se aparta de la puerta (m), por dentro y por fuera, el sitio desde el que se cruza.
 const INSIDE := 1.0
 const OUTSIDE := 1.6
@@ -17,7 +20,9 @@ const OUTSIDE := 1.6
 const BED_FOOT := 1.3
 ## La plaza que se pisa, respecto a su radio; y el corro de la tarde, en m del centro.
 const PLAZA_USE := 0.75
-const RING := Vector2(2.2, 3.4)
+const RINGS: Array[float] = [2.0, 3.6, 4.6]
+## Lo que se separan en él (m).
+const RING_GAP := 1.0
 ## Los paseos no llegan a menos de esto del centro (la hoguera).
 const PLAZA_HOLE := 2.0
 ## Los sitios que se prueban hasta dar con uno libre.
@@ -38,6 +43,10 @@ const HOUR_INTERVAL := 2.0
 const WEATHER_INTERVAL := 2.0
 const RAIN := 0.3
 const SNOW := 0.4
+## Por debajo de CHILLY °C hace frío (chilly) hasta que suba CHILLY_MARGIN: los hogares y la hoguera arden
+## también de día y la gente se arrima a ellos.
+const CHILLY := 0.0
+const CHILLY_MARGIN := 2.0
 ## Pegar a un vecino (a un guardia, más): lo que sube el rencor y baja la confianza; un golpe por vecino cada
 ## STRIKE_COOLDOWN s cuenta (un combo no es tres delitos).
 const HIT_GRUDGE := 15.0
@@ -49,6 +58,8 @@ const STRIKE_COOLDOWN := 1.5
 const THEFT_GRUDGE := 6.0
 const THEFT_RATE := 0.6
 const THEFT_MAX := 40.0
+## De los que no viven juntos, uno de cada tantos pares son amigos.
+const FRIEND_OF := 7
 ## Quién ve robar: despierto, a menos de esto (m) y sin nada en medio.
 const WITNESS_REACH := 12.0
 const EYE_HEIGHT := 1.6
@@ -101,6 +112,13 @@ var _calm := 0.0
 ## Llueve (RAIN) o nieva (SNOW) en el poblado; si las dos, cuenta la lluvia.
 var raining := false
 var snowing := false
+var chilly := false
+## Los asientos (Furniture.seats_of) de los muebles de sus casas y de los bancos de la plaza, en el marco del
+## terreno: {"pose" (se mira a -Z), "stand": por dónde se llega, "house" (-1: la plaza), "table": si es a la
+## mesa, "who": quién lo tiene, o null}.
+var seats: Array[Dictionary] = []
+## Los bancos de la plaza que aún buscan suelo: [nodo, pose].
+var _benches: Array = []
 var _weather_age := INF
 ## Casa -> WoodenDoor de su puerta, o null (lo da SettlementManager: la casa puede no estar levantada).
 var door_of: Callable
@@ -134,7 +152,144 @@ func _init(v: int, village_plan: Dictionary, prefabs: Dictionary, terrain_node: 
 		for bed in prefab.beds:
 			beds.append(pose * bed)
 		homes[b] = {"door": door, "out": out, "inside": door - out * INSIDE, "outside": door + out * OUTSIDE,
-			"beds": beds, "work": work}
+			"beds": beds, "work": work, "hearths": _hearths(prefab, pose)}
+		for prop: Dictionary in info.get("props", []):
+			_add_seats(StringName(prop.kind), prop.pose, b)
+
+
+## Los hogares de una construcción de [prefab] en [pose].
+static func _hearths(prefab: SettlementPrefab, pose: Transform3D) -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	if not prefab.design.is_empty() and prefab.kind != &"smithy":
+		for i in HouseDesign.hearth_count(prefab.design):
+			out.append(pose * HouseDesign.hearth(prefab.design, i))
+	return out
+
+
+func _add_seats(kind: StringName, pose: Transform3D, house: int) -> void:
+	for place: Array in Furniture.seats_of(kind):
+		var at: Transform3D = pose * (place[0] as Transform3D)
+		seats.append({"pose": at, "stand": at * (place[1] as Vector3), "house": house,
+			"table": kind == &"long_table", "who": null})
+
+
+## Pone los bancos de la plaza bajo [host], ocultos hasta que cada uno da con el suelo (_plant_benches).
+func add_benches(host: Node3D) -> void:
+	for pose in Furniture.plaza_benches(center):
+		var node := SettlementDecor.prop({"kind": &"long_bench", "pose": pose},
+			host.global_transform.affine_inverse() * frame())
+		node.name = "PlazaBench"
+		node.visible = false
+		node.process_mode = Node.PROCESS_MODE_DISABLED
+		host.add_child(node)
+		_benches.append([node, pose, false])
+
+
+func _plant_benches() -> void:
+	for bench: Array in _benches:
+		var node := bench[0] as Node3D
+		if bench[2] or not is_instance_valid(node) or not node.is_inside_tree():
+			continue
+		var pose: Transform3D = bench[1]
+		var up := pose.origin.normalized()
+		var query := PhysicsRayQueryParameters3D.create(frame() * (pose.origin + up * 4.0),
+			frame() * (pose.origin - up * 6.0), PhysicsLayers.WORLD)
+		var hit := node.get_world_3d().direct_space_state.intersect_ray(query)
+		if hit.is_empty():
+			continue
+		pose.origin = frame().affine_inverse() * (hit.position as Vector3)
+		node.global_transform = frame() * pose
+		node.process_mode = Node.PROCESS_MODE_INHERIT
+		node.visible = true
+		bench[2] = true
+		_add_seats(&"long_bench", pose, -1)
+
+
+## Se va el poblado: fuera los bancos de la plaza.
+func drop_benches() -> void:
+	for bench: Array in _benches:
+		if is_instance_valid(bench[0]):
+			(bench[0] as Node).queue_free()
+	_benches.clear()
+
+
+## Si hace frío para estar lejos de un fuego: arden los hogares también de día (House.village_cold).
+func cold() -> bool:
+	return chilly or snowing or raining
+
+
+## El hogar de la casa [b] más cercano a [at], o INF si no tiene.
+func hearth_near(b: int, at: Vector3) -> Vector3:
+	var best := Vector3.INF
+	for h: Vector3 in homes.get(b, {}).get("hearths", []):
+		if not best.is_finite() or h.distance_to(at) < best.distance_to(at):
+			best = h
+	return best
+
+
+## La lumbre encendida de la casa [b] (House.village_fire), o null si no está levantada o apagada.
+func hearth_fire(b: int) -> Node3D:
+	var at := hearth_near(b, homes[b].inside)
+	if not at.is_finite() or terrain == null:
+		return null
+	var house := House.containing(terrain.get_tree(), frame() * (at + at.normalized() * 0.5))
+	return house.village_fire(frame() * at) if house != null else null
+
+
+## Un asiento libre de la casa [b] (-1: de la plaza), el más cercano a [at]; con [table], mejor a la mesa.
+## {} si no queda.
+func free_seat(b: int, at: Vector3, table := false) -> Dictionary:
+	var best := {}
+	var best_d := INF
+	for seat in seats:
+		if int(seat.house) != b or is_instance_valid(seat.who):
+			continue
+		var d := (seat.pose as Transform3D).origin.distance_to(at) if at.is_finite() else 0.0
+		if table and not seat.table:
+			d += 100.0
+		if d < best_d:
+			best = seat
+			best_d = d
+	return best
+
+
+## Un sitio en el suelo de la casa [b] alrededor de su hogar [at], sin nadie sentado; si no hay, a los pies del
+## primer lecho.
+func hearth_spot(b: int, at: Vector3, rng: RandomNumberGenerator) -> Vector3:
+	var home: Dictionary = homes[b]
+	var up := at.normalized()
+	var inward := ((home.inside as Vector3) - at).slide(up).normalized()
+	for attempt in SPOT_TRIES:
+		var spot := at + inward.rotated(up, rng.randf_range(-1.3, 1.3)) * rng.randf_range(1.2, 2.1)
+		if nav != null and nav.kind_at(spot) != SettlementNav.Ground.FLOOR:
+			continue
+		var free := true
+		for v in villagers:
+			free = free and (not is_instance_valid(v) or v.local_position().distance_to(spot) > 0.8)
+		for seat in seats:
+			free = free and (int(seat.house) != b or (seat.pose as Transform3D).origin.distance_to(spot) > 0.6)
+		if free:
+			return spot
+	return bed_foot(b, 0) if not (home.beds as Array).is_empty() else home.inside
+
+
+## Si [a] y [b] (residentes) son amigos: los de la misma casa y, de los demás, uno de cada tantos, siempre
+## los mismos.
+static func friends(a: Dictionary, b: Dictionary) -> bool:
+	if a.get("home", -1) == b.get("home", -2):
+		return true
+	var ids := [String(a.get("id", "")), String(b.get("id", ""))]
+	ids.sort()
+	return posmod(hash(ids), FRIEND_OF) == 0
+
+
+## Un amigo de [who] que ande ahora por el poblado, o null.
+func friend_of(who: Villager, rng: RandomNumberGenerator) -> Villager:
+	var out: Array[Villager] = []
+	for other in villagers:
+		if other != who and is_instance_valid(other) and friends(who.resident, other.resident):
+			out.append(other)
+	return out[rng.randi() % out.size()] if not out.is_empty() else null
 
 
 func frame() -> Transform3D:
@@ -166,8 +321,9 @@ func update(delta: float) -> void:
 	if _weather_age >= WEATHER_INTERVAL:
 		_weather_age = 0.0
 		_read_weather()
+		_plant_benches()
 	if fire != null and is_instance_valid(fire):
-		fire.set_lit((SettlementFire.lit_at(h) or snowing) and not raining)
+		fire.set_lit((SettlementFire.lit_at(h) or snowing or chilly) and not raining)
 	_danger_age += delta
 	if _danger_age < DANGER_INTERVAL:
 		return
@@ -358,6 +514,11 @@ func _update_marks() -> void:
 func _read_weather() -> void:
 	var weather := terrain.get_tree().get_first_node_in_group("weather") as WeatherController
 	var fall := weather.get_local_precipitation() if weather != null else Vector2.ZERO
+	var host: Variant = player.get("planet") if player != null and is_instance_valid(player) else null
+	if host != null:
+		var degrees := LocalClimate.base(host.get("planet") as Planet, center) + LocalClimate.by_hour(hour()) \
+			+ LocalClimate.by_fall(fall)
+		chilly = degrees < (CHILLY + CHILLY_MARGIN if chilly else CHILLY)
 	var rain := fall.x >= (RAIN * 0.5 if raining else RAIN)
 	var snow := not rain and fall.y >= (SNOW * 0.5 if snowing else SNOW)
 	if rain == raining and snow == snowing:
@@ -449,9 +610,25 @@ func plaza_spot(rng: RandomNumberGenerator) -> Vector3:
 		return _around(rng.randf() * TAU, r))
 
 
-## Un sitio del corro de la tarde alrededor del centro de la plaza.
-func ring_spot(rng: RandomNumberGenerator) -> Vector3:
-	return _free_spot(func() -> Vector3: return _around(rng.randf() * TAU, rng.randf_range(RING.x, RING.y)))
+## Un sitio del corro de la tarde alrededor del centro de la plaza, en el que no haya nadie ni vaya nadie
+## ([who] aparte), ni un banco: el corro más cercano a la hoguera (RINGS) en que lo haya. INF si está lleno.
+func ring_spot(rng: RandomNumberGenerator, who: Villager = null) -> Vector3:
+	var taken: Array[Vector3] = []
+	for v in villagers:
+		if is_instance_valid(v) and v != who:
+			taken.append(v.rest.spot if v.rest.spot.is_finite() else v.local_position())
+	for seat in seats:
+		if int(seat.house) == -1:
+			taken.append((seat.pose as Transform3D).origin)
+	for r: float in RINGS:
+		var places := int(TAU * r / RING_GAP)
+		var first := rng.randi() % places
+		for k in places:
+			var spot := _around(TAU * float(first + k) / places, r)
+			if (nav == null or nav.is_open(spot)) \
+					and not taken.any(func(p: Vector3) -> bool: return p.distance_to(spot) < RING_GAP * 0.9):
+				return spot
+	return Vector3.INF
 
 
 ## El primero de los sitios que da [draw] en el que se puede estar (nav).
@@ -510,7 +687,7 @@ func _leaf(b: int) -> WoodenDoor:
 	return leaf if is_instance_valid(leaf) else null
 
 
-## Alguien con quien charlar: de pie en la plaza, sin pareja, a menos de [reach] m de [who].
+## Alguien con quien charlar: de pie en la plaza, sin pareja, a menos de [reach] m de [who]; mejor un amigo.
 func partner_for(who: Villager, reach := 25.0) -> Villager:
 	var best: Villager
 	var best_distance := reach
@@ -518,6 +695,8 @@ func partner_for(who: Villager, reach := 25.0) -> Villager:
 		if other == who or not is_instance_valid(other) or not other.free_to_talk():
 			continue
 		var d := other.local_position().distance_to(who.local_position())
+		if d < reach and friends(who.resident, other.resident):
+			d *= 0.35
 		if d < best_distance:
 			best = other
 			best_distance = d

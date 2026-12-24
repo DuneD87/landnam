@@ -105,6 +105,9 @@ Un rasgo nuevo es una clase que hereda de `ItemTrait` en
 | Aspis de la Palmeta | `hoplite_aspis` | Escudo redondo de la misma forja. Se equipa en la mano secundaria y puede bloquear proyectiles |
 | Lecho de pieles | `bedroll` | Se planta en el suelo: E para dormir ocho horas o recogerlo |
 | Cofre de madera | `wooden_chest` | Se planta en el suelo: E para guardar y sacar objetos en sus 24 huecos |
+| Banco largo, mesa larga | `long_bench`, `long_table` | Se plantan en el suelo: los colonos se sientan en ellos (2 y 6 sitios). Ver [villagers.md](villagers.md#el-descanso) |
+| Barril de cerveza | `ale_barrel` | Se planta en el suelo: con cebada y agua da jarras de cerveza (`ale`) en 12 horas. Ver [villagers.md](villagers.md#las-veladas) |
+| Lira | `lyre` | En un cofre de la base la coge un colono y la toca de noche junto al fuego |
 | Puerta de madera | `wooden_door` | Se construye a medida con el martillo en B → Puertas y cierra un hueco en un muro: E la abre y la cierra. Ver [building.md](building.md#puertas-y-trampillas) |
 | Trampilla de madera | `wooden_trapdoor` | Como la puerta, en el plano del hueco: en un techo, un suelo o un muro (contraventana) |
 | Mochila de pieles | `hide_backpack` | Se equipa en Espalda y amplía el inventario de 20 a 28 huecos |

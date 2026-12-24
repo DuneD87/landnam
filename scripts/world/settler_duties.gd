@@ -16,9 +16,11 @@ class_name SettlerDuties extends RefCounted
 ##   SKIP_TIME s y pasa a otra.
 ## - **La guardia** va por turnos: en su turno es la que hace; fuera de él, no cuenta. Con la guardia de
 ##   noche en la jornada duerme de día como el guardia (SettlerWork.sleeps).
-## - **Las herramientas**: al empezar una tarea mira lo que le falta (SettlerTools.missing). Si está en el
-##   cofre de herramientas va a por ello (SettlerErrand) y deja allí las que no le valen para ninguna de
-##   sus tareas. Si no está, lo pide (SettlerTools.request): con herrero en la base, lo hará él; sin
+## - **Las herramientas**: al empezar una tarea, y luego cada TOOL_RECHECK s, mira lo que le falta
+##   (SettlerTools.wished), igual en todos los oficios. Si está en el cofre de herramientas va a por ello
+##   (SettlerErrand), también fuera de su horario mientras esté despierto (SettlerWork.off_duty_step), y
+##   deja allí las que no le valen para ninguna de sus tareas. En campo (SettlerWork.field) también va al
+##   cofre de cerca de la zona, pero no deja nada ni las pide. Si no está, lo pide (SettlerTools.request): con herrero en la base, lo hará él; sin
 ##   herrero, se lo pide al jugador si está a menos de ASK_REACH m de la base (va hasta él y se lo dice; se
 ##   le da hablándole, en su morral), como mucho cada ASK_REPEAT s por cosa. Mientras, hace otra tarea.
 ##
@@ -36,15 +38,14 @@ const SHARE_HALF_LIFE := 1800.0
 ## Lo que se tiene por bien servido: leña y piedra en los cofres, días de comida.
 const STOCK_TARGET := 200.0
 const FOOD_DAYS := 5.0
-## Sin herramienta: cada cuánto vuelve a mirar el cofre (s); a quién pide y cada cuánto.
+## Sin herramienta: cada cuánto vuelve a mirar el cofre (s); tras un viaje, si puede trabajar sin lo que
+## le sigue faltando, cada cuánto (s); a quién pide y cada cuánto.
 const TOOL_RECHECK := 10.0
+const EXTRA_RECHECK := 120.0
 ## Cada cuánto mira el cazador sin arco si hay uno con flechas en el cofre de herramientas (s).
 const BOW_RECHECK := 120.0
 const ASK_REACH := 90.0
 const ASK_REPEAT := 300.0
-## Lo que dicen los oficios cuando les falta la herramienta (SettlerWork.block).
-const TOOL_KEYS := ["SETTLER_NEED_WEAPON", "SETTLER_NEED_ROD", "SETTLER_NEED_HAMMER", "SETTLER_NEED_HOE",
-	"SETTLER_NEED_SKIN", "SETTLER_NEED_PICK"]
 
 ## Las tareas: {"job" (SettlerWork.Job), "shift", "zone_id" (-1: sin zona del trono), "at" (marco del
 ## terreno; INF: alrededor de la base), "radius", "half", "axis" (la forma, WorkArea), "worked" (s)}.
@@ -186,11 +187,23 @@ func night_guard() -> bool:
 		return int(d.job) == SettlerWork.Job.GUARD and int(d.shift) == 1)
 
 
+## Si a la hora [hour] le toca alguna guardia de su jornada.
+func guards_at(hour: float) -> bool:
+	return list.any(func(d: Dictionary) -> bool:
+		return int(d.job) == SettlerWork.Job.GUARD and _guard_on(int(d.shift), hour))
+
+
 # --- Cada paso --------------------------------------------------------------------------------------
 
 ## Cada paso de su Companion (cerca o lejos; SettlerWork.watch).
 func tick(delta: float) -> void:
-	if list.is_empty() or _c.mode != Companion.Mode.SETTLE or _w.field or _c.dead:
+	if list.is_empty() or _c.dead:
+		return
+	if _w.field:
+		if _c.is_field_working() and errand == null:
+			_check_tools(delta)
+		return
+	if _c.mode != Companion.Mode.SETTLE:
 		return
 	_decay(delta)
 	if current < 0 or current >= list.size() or not _w.active():
@@ -215,17 +228,13 @@ func tick(delta: float) -> void:
 	elif not _guard_on(int(duty.shift), hour) and list.size() > 1:
 		_pick(true)
 		return
-	# Sin herramienta: a por ella (o a pedirla).
-	_tool_check -= delta
-	if _tool_check <= 0.0 and (_w.status == SettlerWork.Status.NO_TOOL
-			or (_w.status == SettlerWork.Status.BLOCKED and _w.reason_key in TOOL_KEYS)):
-		_tool_check = TOOL_RECHECK
-		if _seek_tools():
+	# Sin herramienta: a por ella (o a pedirla), aunque no sea su hora de trabajar si está despierto.
+	if not _w.sleeps(hour):
+		if _check_tools(delta):
 			return
-	# El cazador sin arco con flechas mira de vez en cuando si los hay en el cofre de herramientas.
-	elif errand == null and SettlerWork._now() >= _bow_check and SettlerTools.wants_bow(_c, _w.job) \
-			and _w.at_rest():
-		if _seek_tools():
+		# El cazador sin arco con flechas mira de vez en cuando si los hay en el cofre de herramientas.
+		if SettlerWork._now() >= _bow_check and SettlerTools.wants_bow(_c, _w.job) and _w.at_rest() \
+				and _seek_tools(false):
 			return
 	if _stuck >= STUCK_SWITCH and list.size() > 1:
 		_skip[current] = SettlerWork._now() + SKIP_TIME
@@ -382,7 +391,7 @@ func _switch(i: int) -> void:
 	_stint = 0.0
 	_stuck = 0.0
 	_review = REVIEW
-	_tool_check = 0.0
+	_tool_check = TOOL_RECHECK
 	errand = null
 	_seek_tools()
 
@@ -392,6 +401,10 @@ func _switch(i: int) -> void:
 ## Lo que necesita de herramientas para alguna de sus tareas (para quedarse con ellas).
 func _keep() -> Array[StringName]:
 	var out: Array[StringName] = []
+	# En campo va con el jugador: no deja en el cofre nada de lo suyo.
+	if _w.field:
+		out.assign(SettlerTools.KINDS.keys())
+		return out
 	for d in list:
 		for kind in SettlerTools.keeps_for(int(d.job) as SettlerWork.Job):
 			if not out.has(kind):
@@ -399,15 +412,34 @@ func _keep() -> Array[StringName]:
 	return out
 
 
+## Cada TOOL_RECHECK s, si le falta algo para la tarea de ahora y no está a medias con nada, _seek_tools.
+## Al jugador solo se la pide si está parado. True si ha salido a por ella.
+func _check_tools(delta: float) -> bool:
+	_tool_check -= delta
+	if _tool_check > 0.0:
+		return false
+	_tool_check = TOOL_RECHECK
+	var stopped := _w.status == SettlerWork.Status.NO_TOOL or _w.status == SettlerWork.Status.BLOCKED
+	if SettlerTools.wished(_c, _w.job).is_empty():
+		wanting.clear()
+		_settle_request()
+		return false
+	if not stopped and not _w.at_rest():
+		return false
+	return _seek_tools(stopped)
+
+
 ## Si a la tarea de ahora le falta herramienta: del cofre de herramientas (yendo a por ella, o al momento
-## lejos) o pidiéndola. True si ha salido a por ella (al cofre o al jugador).
-func _seek_tools() -> bool:
+## lejos) o pidiéndola (al jugador, solo con [ask]). True si ha salido a por ella (al cofre o al jugador).
+func _seek_tools(ask := true) -> bool:
 	var missing := SettlerTools.missing(_c, _w.job)
+	var wished := SettlerTools.wished(_c, _w.job)
 	_settle_request()
 	var home := _w.home()
 	var bow := SettlerTools.wants_bow(_c, _w.job)
 	if missing.is_empty():
 		wanting.clear()
+	if wished.is_empty():
 		# El cazador sin arco con flechas: si los hay en el cofre de herramientas, va a por ellos (no los pide).
 		if not bow or not home.is_finite() or SettlerWork._now() < _bow_check:
 			return false
@@ -423,20 +455,25 @@ func _seek_tools() -> bool:
 		return true
 	if not home.is_finite():
 		return false
-	var chests := SettlerTools.chests(_c.get_tree(), home, SettlerWork.CHEST_REACH, _c.global_position)
-	var chest := SettlerTools.find(chests.filter(_w.can_visit), missing[0])
+	var chests := SettlerTools.chests(_c.get_tree(), home, _w.chest_reach(), _c.global_position)
+	var chest := SettlerTools.find_any(chests.filter(_w.can_visit), wished)
 	if chest != null:
 		if _w._away:
-			SettlerTools.swap(_c, chest, missing, _keep(), bow)
+			SettlerTools.swap(_c, chest, wished, _keep(), bow)
 			return false
-		errand = SettlerErrand.to_chest(_w, chest, missing, _keep(), bow)
+		errand = SettlerErrand.to_chest(_w, chest, wished, _keep(), bow)
 		return true
+	# En campo no la pide: ya avisa de que está parado (SettlerWork.watch).
+	if missing.is_empty() or _w.field:
+		return false
 	wanting = missing
 	var kind := missing[0]
 	SettlerTools.request(_c, kind)
 	if SettlerTools.smith_near(_c.get_tree(), home, SettlerWork.CHEST_REACH):
 		return false
-	# Sin herrero, al jugador, si anda por la base.
+	# Sin herrero, al jugador, si anda por la base y no puede trabajar sin ella.
+	if not ask or SettlerTools.ready(_c, _w.job):
+		return false
 	var player := _c._player
 	if _w._away or player == null or not is_instance_valid(player) or player.global_position.distance_to(home) > ASK_REACH:
 		return false
@@ -458,11 +495,13 @@ func _settle_request() -> void:
 func errand_done() -> void:
 	errand = null
 	_stuck = 0.0
-	_tool_check = 0.0
+	var ready := SettlerTools.ready(_c, _w.job)
+	# Si puede trabajar sin lo que le falta (o no le cabía en el morral), que no se pase el día yendo al cofre.
+	_tool_check = EXTRA_RECHECK if ready else 0.0
 	_settle_request()
 	if SettlerTools.missing(_c, _w.job).is_empty():
 		wanting.clear()
-	elif list.size() > 1:
+	elif not ready and list.size() > 1:
 		# Sigue sin ella: otra tarea mientras.
 		_skip[current] = SettlerWork._now() + SKIP_TIME
 		_pick(true)

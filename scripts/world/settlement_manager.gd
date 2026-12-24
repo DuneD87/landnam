@@ -164,6 +164,8 @@ func setup(planet: Node3D, terrain: Node3D, player: Node3D, field: Dictionary, c
 		ProcMesh.warm_textures(preload("res://scripts/world/bedroll_visual.gd").make_mesh())
 		for kind in [&"barrel", &"crate", &"sack"]:
 			ProcMesh.warm_textures(SettlementDecor.prop_mesh(kind))
+		for kind in [&"long_bench", &"long_table", &"ale_barrel"]:
+			ProcMesh.warm_textures(SettlementDecor.FurnitureVisual.make_mesh(kind))
 		# La leñera y las hojas de madera curtida de las casas, de los postigos y de los portones (DoorMesh
 		# las guarda): la primera de cada una costaba de 15 a 25 ms al levantar el poblado.
 		ProcMesh.warm_textures(SettlementDecor.woodpile_mesh())
@@ -461,6 +463,9 @@ func _place_house(key: String, grid: GridBase, prefab: SettlementPrefab) -> void
 	var hour := func() -> float: return Seasons.solar_hour(center)
 	var house := House.create_village(_planet, grid.get_grid_world_transform(), prefab.design, grid.grid_id, hour,
 		prefab.kind != &"smithy")
+	house.village_cold = func() -> bool:
+		var village := village_of(v)
+		return village != null and village.cold()
 	house.name = "SettlementHouse_%s" % key.replace(":", "_")
 	(_decor.get_or_add(key, [] as Array[Node3D]) as Array).append(house)
 

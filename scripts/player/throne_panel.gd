@@ -222,6 +222,8 @@ func _roster_row(c: Companion) -> Control:
 			var other := SettlerOrders.find(int(duty.job) as SettlerWork.Job, int(duty.shift))
 			glyphs.add_child(_icon(other.get("glyph", SettlerOrders.IDLE_GLYPH),
 				other.get("color", SettlerOrders.IDLE_COLOR), SMALL_ICON))
+	var moon := _icon(&"rest", CompanionCards.REST_COLOR, SMALL_ICON)
+	box.add_child(moon)
 	var warn := _label("!", &"HeaderLabel")
 	warn.add_theme_color_override("font_color", CompanionCards.WARN_COLOR)
 	box.add_child(warn)
@@ -229,7 +231,8 @@ func _roster_row(c: Companion) -> Control:
 		if not is_instance_valid(c):
 			return
 		state.text = view.status_of(c)
-		warn.visible = view.is_stuck(c) or c.meals.wanting())
+		moon.visible = c.work.resting()
+		warn.visible = view.is_stuck(c) or c.meals.wanting() or c.warmth.cold)
 	row.pressed.connect(func() -> void: _later(view.pick_from_panel.bind(c)))
 	row.mouse_entered.connect(func() -> void: hovered = c)
 	row.mouse_exited.connect(func() -> void:
@@ -255,8 +258,15 @@ func _build_sheet(c: Companion, zones: Array[Dictionary]) -> void:
 		if not is_instance_valid(c):
 			return
 		state.text = view.status_of(c)
-		var bad := view.is_stuck(c) or c.meals.wanting()
-		state.add_theme_color_override("font_color", CompanionCards.WARN_COLOR if bad else GameTheme.BONE))
+		var bad := view.is_stuck(c) or c.meals.wanting() or c.warmth.cold
+		state.add_theme_color_override("font_color", CompanionCards.WARN_COLOR if bad
+			else (CompanionCards.REST_COLOR if c.work.resting() else GameTheme.BONE)))
+
+	var life := _label("", &"HintLabel", true)
+	_page.add_child(life)
+	_live.append(func() -> void:
+		if is_instance_valid(c):
+			life.text = view.life_of(c))
 
 	_section("THRONE_WORKDAY")
 	var duties := c.work.duties

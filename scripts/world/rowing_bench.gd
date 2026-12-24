@@ -33,6 +33,11 @@ func seat_point() -> Vector3:
 	return SEAT
 
 
+## Dónde se levanta, delante del asiento (local).
+func stand_point() -> Vector3:
+	return STAND
+
+
 ## Si está libre para [who] (nadie, o él mismo).
 func is_free_for(who: Node3D) -> bool:
 	return not is_instance_valid(occupant) or occupant == who

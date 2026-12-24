@@ -322,6 +322,40 @@ func on_duty(hour: float) -> bool:
 	return status != Status.DONE or _now() >= _seek_left
 
 
+## Si trabaja a la hora [hour] de la base en lo que hace ahora (sin cambiar su estado: on_duty).
+func _duty_at(hour: float) -> bool:
+	return active() and (field or (task.on_duty(hour) if task != null else Villager._work_hour(hour)))
+
+
+## Si tiene oficio pero ahora no le toca: duerme o descansa.
+func resting() -> bool:
+	return active() and not _duty_at(_c._hour())
+
+
+## A qué hora de la base vuelve a trabajar, contando con sus guardias; NAN si nunca.
+func starts_at() -> float:
+	var now := _c._hour()
+	for k in range(1, 97):
+		var hour := fposmod(floorf(now * 4.0) * 0.25 + k * 0.25, 24.0)
+		if _duty_at(hour) or duties.guards_at(hour):
+			return hour
+	return NAN
+
+
+## La hora [hour] como se lee en un reloj: 8:00.
+static func clock(hour: float) -> String:
+	var minutes := floori(fposmod(hour, 24.0) * 60.0 + 0.001)
+	return "%d:%02d" % [minutes / 60, minutes % 60]
+
+
+## Qué hace mientras descansa: duerme, come, bebe, charla, está al fuego o descansa.
+func rest_verb() -> String:
+	if _c._chore == Companion.Chore.SLEEP or sleeps(_c._hour()):
+		return _c.tr("SETTLER_REST_SLEEP")
+	var doing := _c.leisure.doing()
+	return _c.tr(doing if doing != "" else "SETTLER_REST")
+
+
 ## Si a la hora [hour] duerme (el guardia de noche, de día).
 func sleeps(hour: float) -> bool:
 	# Con la guardia de noche en la jornada duerme de día, haga lo que haga ahora.
@@ -462,7 +496,7 @@ func _end_delivery() -> void:
 
 ## El ritmo al que trabaja: con hambre o sed, a la mitad (SettlerMeals.pace).
 func pace() -> float:
-	return _c.meals.pace() if _c.meals != null else 1.0
+	return _c.meals.pace() * _c.warmth.pace() if _c.meals != null else 1.0
 
 
 ## Parado por lo que dice la clave [key] (SETTLER_NEED_HAMMER...; con _ME, en primera persona) con
@@ -547,6 +581,15 @@ func step(delta: float) -> Array:
 				_finish_site()
 			return _still()
 	return _seek()
+
+
+## Un paso cerca del jugador fuera de su horario, despierto: si va a por una herramienta (al cofre o al
+## jugador), sigue, y así la tiene al empezar. [hacia dónde, a qué velocidad], o [] si no va a por nada.
+func off_duty_step(delta: float) -> Array:
+	_away = false
+	if not active() or duties.errand == null or sleeps(_c._hour()):
+		return []
+	return duties.errand.step(delta)
 
 
 func _seek() -> Array:
@@ -1263,6 +1306,9 @@ func say_stuck(what: Array) -> String:
 ## jugador (un aviso: «Thorgerd: Necesito un hacha en el morral»), y no repite el mismo antes de
 ## NOTICE_REPEAT s.
 func watch(delta: float) -> void:
+	# También dormido o de camino a comer, cuando su oficio no da pasos que lo digan.
+	if status != Status.DONE and resting():
+		status = Status.OFF_HOURS
 	duties.tick(delta)
 	# El oficio que ha dejado de dar pasos (a dormir, a pelear, a charlar...) recoge lo suyo (la caña).
 	if task != null and _task_frame >= 0 and Engine.get_physics_frames() - _task_frame > 2:
@@ -1291,15 +1337,49 @@ func watch(delta: float) -> void:
 func describe() -> String:
 	if not active() and status != Status.DONE:
 		return ""
-	var text := _describe()
+	var text := _errand_text()
+	if text == "" and _c.leisure.warming:
+		text = _c.tr("SETTLER_REST_WARM")
+	if text == "":
+		text = _rest_text() if resting() else _describe()
 	return text + wants() if text != "" else text
 
 
-## Lo que le falta, para añadirlo a cómo va: " · con hambre", " · con sed" o nada.
+## Lo mismo en lo que cabe en una tarjeta: descansando, qué hace y a qué hora empieza ("Duerme · 8:00").
+func describe_short() -> String:
+	if not resting() or _errand_text() != "":
+		return describe()
+	var hour := starts_at()
+	return rest_verb() if is_nan(hour) else _c.tr("SETTLER_RESTING_SHORT") % [rest_verb(), clock(hour)]
+
+
+## Descansando: lo primero, qué hace y hasta qué hora; después, su oficio y la herramienta que le falte.
+func _rest_text() -> String:
+	var what := _c.tr(SettlerOrders.name_of(job, shift))
+	var hour := starts_at()
+	var text := "%s · %s" % [rest_verb(), what] if is_nan(hour) \
+		else _c.tr("SETTLER_RESTING") % [rest_verb(), clock(hour), what]
+	if not duties.wanting.is_empty():
+		text += _c.tr("SETTLER_LACKS") % SettlerTools.name_of(duties.wanting[0], _c)
+	return text
+
+
+## A por una herramienta, despierto: al cofre o a pedírsela al jugador. "" si no.
+func _errand_text() -> String:
+	var errand := duties.errand
+	if errand == null or sleeps(_c._hour()):
+		return ""
+	if errand.kind == SettlerErrand.Kind.ASK:
+		return _c.tr("SETTLER_ASKING") % SettlerTools.name_of(errand.tool, _c)
+	return _c.tr("SETTLER_FETCHING") % SettlerTools.name_of(errand.tools[0] if not errand.tools.is_empty() else &"weapon", _c)
+
+
+## Lo que le falta, para añadirlo a cómo va: " · con hambre", " · con sed", " · con frío" o nada.
 func wants() -> String:
 	if _c.meals == null:
 		return ""
-	return (_c.tr("SETTLER_HUNGRY") if _c.meals.hungry() else "") + (_c.tr("SETTLER_THIRSTY") if _c.meals.thirsty() else "")
+	return (_c.tr("SETTLER_HUNGRY") if _c.meals.hungry() else "") + (_c.tr("SETTLER_THIRSTY") if _c.meals.thirsty() else "") \
+		+ (_c.tr("SETTLER_COLD") if _c.warmth.cold and not _c.leisure.warming else "")
 
 
 func _describe() -> String:
@@ -1320,8 +1400,6 @@ func _describe() -> String:
 			return _c.tr("SETTLER_CHEST_FULL")
 		Status.DONE:
 			return _c.tr("SETTLER_NOTHING_LEFT") % what
-		Status.OFF_HOURS:
-			return _c.tr("SETTLER_OFF_HOURS") % [what, gathered]
 		Status.AWAY:
 			return _c.tr("SETTLER_AWAY") % [what, gathered]
 	return _c.tr("SETTLER_WORKING") % [what, gathered]

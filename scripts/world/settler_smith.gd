@@ -35,8 +35,6 @@ var _made := 0
 func describe() -> String:
 	var what := c.tr("SETTLER_JOB_SMITH")
 	match w.status:
-		SettlerWork.Status.OFF_HOURS:
-			return c.tr("SETTLER_OFF_HOURS") % [what, _made]
 		SettlerWork.Status.AWAY:
 			return c.tr("SETTLER_AWAY") % [what, _made]
 	if _phase != Phase.SEEK and _kind != &"":

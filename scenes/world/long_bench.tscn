@@ -1,0 +1,22 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/world/furniture.gd" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/world/long_bench_visual.tscn" id="2"]
+
+[sub_resource type="BoxShape3D" id="Box0"]
+size = Vector3(1.7, 0.46, 0.34)
+
+[node name="LongBench" type="Node3D"]
+script = ExtResource("1")
+item_id = &"long_bench"
+
+[node name="Visual" parent="." instance=ExtResource("2")]
+
+[node name="Body" type="StaticBody3D" parent="."]
+collision_layer = 131072
+collision_mask = 0
+
+[node name="Box0" type="CollisionShape3D" parent="Body"]
+position = Vector3(0, 0.23, 0)
+shape = SubResource("Box0")
+

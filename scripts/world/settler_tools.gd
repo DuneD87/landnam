@@ -54,12 +54,19 @@ static func kinds_for(job: SettlerWork.Job) -> Array[StringName]:
 ## riega con odres).
 static func keeps_for(job: SettlerWork.Job) -> Array[StringName]:
 	var out := kinds_for(job)
-	if job == SettlerWork.Job.FARM:
-		out.append(&"skin")
+	out.append_array(extras_for(job))
 	# El constructor abre con pico el terreno de las obras de muralla (SettlerBuild).
 	if job == SettlerWork.Job.BUILD:
 		out.append(&"pick")
 	return out
+
+
+## Lo que coge del cofre de herramientas si lo hay, sin pedirlo ni pararse por ello: el odre con el que
+## riega el labrador.
+static func extras_for(job: SettlerWork.Job) -> Array[StringName]:
+	if job == SettlerWork.Job.FARM:
+		return [&"skin"]
+	return []
 
 
 ## Si [data] vale como herramienta de clase [kind].
@@ -115,6 +122,22 @@ static func missing(c: Companion, job: SettlerWork.Job) -> Array[StringName]:
 	return out
 
 
+## Si [c] puede trabajar en [job] con lo que lleva: lo tiene todo o, para limpiar una zona, al menos una de
+## las dos herramientas (con el hacha hace los árboles y con el pico, las rocas).
+static func ready(c: Companion, job: SettlerWork.Job) -> bool:
+	var lacking := missing(c, job).size()
+	return lacking == 0 or (job == SettlerWork.Job.CLEAR and lacking < kinds_for(job).size())
+
+
+## Lo que [c] iría a buscar al cofre para [job]: lo que le falta y, después, los extras que no lleva.
+static func wished(c: Companion, job: SettlerWork.Job) -> Array[StringName]:
+	var out := missing(c, job)
+	for kind in extras_for(job):
+		if not has(c, kind) and not out.has(kind):
+			out.append(kind)
+	return out
+
+
 ## El nombre (traducido con [node]) de la clase [kind].
 static func name_of(kind: StringName, node: Node) -> String:
 	return node.tr(String(KINDS.get(kind, {}).get("name", "SETTLER_TOOL_WEAPON")))
@@ -146,6 +169,15 @@ static func find(from: Array[Storage], kind: StringName) -> Storage:
 		for item in chest.inventory.get_all_items():
 			if item != null and fits(kind, item.data):
 				return chest
+	return null
+
+
+## El cofre de [from] con alguna de las herramientas de [kinds] (antes, las primeras), o null.
+static func find_any(from: Array[Storage], kinds: Array[StringName]) -> Storage:
+	for kind in kinds:
+		var chest := find(from, kind)
+		if chest != null:
+			return chest
 	return null
 
 

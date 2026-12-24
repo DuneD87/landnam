@@ -23,8 +23,10 @@ const POOLS := {
 	&"QUEST_HAGGLE_YES": 3, &"QUEST_HAGGLE_NO": 3, &"QUEST_LATER": 3, &"QUEST_ERRAND_GOT": 3,
 	&"WARD_FOUND": 3, &"WARD_FOLLOW": 3, &"WARD_WAIT": 2, &"WARD_HOME": 3, &"ESCORT_ARRIVED": 3,
 	&"CALL": 4, &"QUEST_LATE": 2,
+	&"COLD": 3, &"MUSIC": 3, &"FRIEND": 4, &"GRIEF": 2, &"MATES": 3,
 	&"STRUCK": 4, &"THIEF": 3, &"CLOSED": 4,
 }
+const FireGathering := preload("res://scripts/world/fire_gathering.gd")
 ## El montón de cada nivel de confianza (SettlementRelations.TIERS).
 const TIER_POOLS: Array[StringName] = [&"WARY", &"CAUTIOUS", &"FRIENDLY", &"FRIENDS", &"KIN"]
 ## Las cabezas de animal que se reconocen en el jugador, y el nombre del animal.
@@ -59,6 +61,13 @@ static func line(villager: Villager, player: Node, rng: RandomNumberGenerator, l
 	var weather := _weather(villager)
 	if POOLS.has(weather):
 		pools.append([weather, 1.5])
+	if village.chilly:
+		pools.append([&"COLD", 1.5])
+	if village.fire != null and is_instance_valid(village.fire) and FireGathering.of(village.fire).active():
+		pools.append([&"MUSIC", 2.5])
+	var friend := village.friend_of(villager, rng) if tier >= 1 else null
+	if friend != null:
+		pools.append([&"FRIEND", 1.0])
 	# Con quien no se fía no se habla de caminos.
 	if tier >= 1 and not village.neighbour.is_empty():
 		pools.append([&"NEIGHBOUR", 1.0])
@@ -74,6 +83,8 @@ static func line(villager: Villager, player: Node, rng: RandomNumberGenerator, l
 			return _pick(pool, rng, last, [tr_key(_direction(village, n.toward)), tr_key(_distance(n.distance)), n.name])
 		&"PELT":
 			return _pick(pool, rng, last, [tr_key(pelt)])
+		&"FRIEND":
+			return _pick(pool, rng, last, [friend.resident.get("name", "")])
 	return _pick(pool, rng, last)
 
 
@@ -88,9 +99,27 @@ static func companion_line(companion: Companion, player: Node, rng: RandomNumber
 		pools.append([&"PELT", 1.5])
 	if _has_bronze(player):
 		pools.append([&"BRONZE", 1.0])
+	var mates: Array = []
+	if companion.mode == Companion.Mode.SETTLE:
+		if companion.warmth.cold:
+			pools.append([&"COLD", 2.0])
+		if companion.bonds.grief > 0.0:
+			pools.append([&"GRIEF", 4.0])
+		var others: Array[Companion] = []
+		for node in companion.get_tree().get_nodes_in_group(Companion.GROUP):
+			if node != companion:
+				others.append(node as Companion)
+		mates = companion.bonds.best_of(others)
+		if not mates.is_empty() and mates[0][1] >= Companion.SettlerBonds.FRIEND:
+			pools.append([&"MATES", 1.5])
 	var pool := _weighted(pools, rng)
-	if pool == &"PELT":
-		return _pick(pool, rng, last, [tr_key(pelt)])
+	match pool:
+		&"PELT":
+			return _pick(pool, rng, last, [tr_key(pelt)])
+		&"GRIEF":
+			return _pick(pool, rng, last, [companion.bonds.mourned])
+		&"MATES":
+			return _pick(pool, rng, last, [mates[0][0].resident.get("name", "")])
 	return _pick(pool, rng, last)
 
 
@@ -113,7 +142,9 @@ static func settler_doing(c: Companion) -> Dictionary:
 	else:
 		match w.status:
 			SettlerWork.Status.OFF_HOURS:
-				parts.append(tr_key("SETTLER_SAY_OFF_HOURS"))
+				var hour := w.starts_at()
+				if not is_nan(hour):
+					parts.append(tr_key("SETTLER_SAY_OFF_HOURS") % SettlerWork.clock(hour))
 			SettlerWork.Status.DONE:
 				parts.append(tr_key("SETTLER_SAY_DONE"))
 			_:
@@ -144,6 +175,8 @@ static func settler_needs(c: Companion) -> Dictionary:
 		parts.append(_supply_need(c.meals.thirsty(), c.meals.trough_water(), "WATER"))
 	if c.base.is_finite() and not c.has_bed():
 		parts.append(tr_key("SETTLER_ME_NO_BED"))
+	if c.warmth.cold:
+		parts.append(tr_key("SETTLER_ME_COLD" if c._fire() != null else "SETTLER_ME_COLD_NO_FIRE"))
 	if c.health != null and c.health.health < c.health.max_health * 0.5:
 		parts.append(tr_key("SETTLER_ME_HURT"))
 	parts = parts.filter(func(text: String) -> bool: return text != "")

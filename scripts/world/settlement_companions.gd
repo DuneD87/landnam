@@ -84,6 +84,8 @@ var _dead := {}
 var routes := ClimbRoutes.new()
 ## Las zonas de trabajo de la base, con su cupo (se marcan desde el trono), y sus mojones en el mundo.
 var zones := SettlerZones.new()
+## Los fuegos de la base, que se mantienen solos.
+var fires := preload("res://scripts/world/base_fires.gd").new()
 var _markers: ZoneMarkers
 ## Los colonos de la partida que aún se visten en el hilo ({"entry", "village", "who", "local", "pieces",
 ## "tool"} y, ya vestidos, "model"), la tarea del hilo y su candado.
@@ -245,6 +247,7 @@ func _physics_process(delta: float) -> void:
 	_tick_returning(delta)
 	routes.update(_player, _terrain, delta)
 	zones.tick(delta, get_companions())
+	fires.tick(delta, get_companions())
 	if _markers != null:
 		_markers.update(zones, _terrain, _player, delta)
 	var here := _terrain.global_transform.affine_inverse() * _player.global_position
@@ -654,6 +657,11 @@ func get_save_data() -> Dictionary:
 			"at": [at.x, at.y, at.z], "facing": [facing.x, facing.y, facing.z], "pack": c.pack.get_save_data(),
 			"health": c.health.health, "fed": c.meals.fed,
 			"watered": c.meals.watered}
+		if c.bed_id != "":
+			entry.bed = c.bed_id
+		var bonds := c.bonds.save_data()
+		if not bonds.is_empty():
+			entry.bonds = bonds
 		if c.seat() != null:
 			entry.bench = c.seat().entity_id
 		if c.ward != "":
@@ -776,6 +784,8 @@ func _apply_entry(entry: Dictionary, v: int, who: Dictionary, model: Node3D, at:
 	companion.restore_health(float(entry.get("health", -1.0)))
 	companion.meals.fed = float(entry.get("fed", SettlerMeals.START_HOURS))
 	companion.meals.watered = float(entry.get("watered", SettlerMeals.START_WATER))
+	companion.bed_id = str(entry.get("bed", ""))
+	companion.bonds.restore(entry.get("bonds", {}))
 
 
 ## Ha muerto [c]: el que iba con el jugador se pierde (_dead: su poblado no lo vuelve a sacar); el colono
@@ -794,6 +804,11 @@ func _mourn(c: Companion) -> void:
 	var work: Dictionary = c.work.save_data() if settled else c.return_work
 	if not work.is_empty():
 		entry.work = work
+	entry.bed = c.bed_id
+	entry.bonds = c.bonds.save_data()
+	for other in get_companions():
+		if other != c and other.bonds.mourn(c):
+			other.notify(tr("SETTLER_MOURNS") % [String(other.resident.get("name", "")), String(c.resident.get("name", ""))])
 	_returning[id] = {"left": RETURN_TIME, "village": c.village, "entry": entry}
 
 
@@ -839,6 +854,9 @@ func _come_back(r: Dictionary) -> void:
 	_pending.append({"entry": entry, "village": v, "who": who,
 		"local": Transform3D(Basis(up.cross(forward), up, forward), local),
 		"pieces": SettlementVillagers.pieces_of(who), "tool": SettlementVillagers.tool_of(who)})
+	for c in get_companions():
+		if c.bonds.mourned == String(who.get("name", "")):
+			c.bonds.grief = 0.0
 	var hotbar: Node = _player.get("hotbar") if _player != null and is_instance_valid(_player) else null
 	if hotbar != null:
 		hotbar.notify(tr("SETTLER_BACK") % String(who.get("name", "")))

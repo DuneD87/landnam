@@ -12,7 +12,8 @@ const MODEL := "res://scenes/character/character_model.tscn"
 const ANIMS := "res://models/player/village_anims.tres"
 const FPS := 15.0
 const NAMES: Array[StringName] = [&"idle", &"village/walk_normal", &"village/jog", &"running",
-	&"village/sit_idle", &"village/talk", &"village/dig", &"village/wave", &"attack_vertical"]
+	&"village/sit_idle", &"village/talk", &"village/dig", &"village/wave", &"attack_vertical",
+	&"village/throne_idle"]
 
 ## The crowd's clock, seconds: the shaders read it as the global `crowd_time` (CrowdShader.tick).
 static var time := 0.0

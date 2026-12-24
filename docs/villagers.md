@@ -215,14 +215,33 @@ Por la hora solar del poblado (`Seasons.solar_hour`; sin sol, mediodía):
 | 21:30–6:30 | Va a su casa, entra por la puerta, se sienta en su lecho y se acuesta |
 | Al levantarse | Sale por la puerta y se queda delante un rato |
 | 8–12 y 13–18 | Con oficio, trabaja en su puesto entre 1 y 2,5 minutos seguidos, con algún descanso |
-| 12–13 | Se sienta delante de su casa |
+| 12–13 | Come en casa, a la mesa o en un banco, o sentado delante de ella |
 | De día, sin oficio | Pasea a un sitio de la plaza y se queda de pie, se sienta en el suelo o busca a alguien libre cerca para charlar: van los dos a encontrarse a medio camino |
-| Desde las 18:30 | Lo mismo, pero sobre todo se sienta en corro alrededor de la hoguera |
+| Desde las 18:30 | Lo mismo, pero sobre todo se sienta a la hoguera, en los bancos de la plaza o en corro en el suelo: la velada |
 
 Cada cosa dura entre unos segundos y un minuto. Al aparecer, de noche ya está dormido en su lecho, con
 lluvia a los pies de su lecho y si no en un sitio de la plaza. La hoguera (`SettlementFire`: la del
-jugador sin combustible, inventario ni guardado) se enciende de 18:00 a 23:00 y mientras nieva, y
+jugador sin combustible, inventario ni guardado) se enciende de 18:00 a 23:00 y mientras nieva o hace frío, y
 con lluvia se apaga. El tiempo cambia la rutina de día (ver Reacciones).
+
+### Los bancos, la velada y el frío
+
+El descanso de un vecino lo lleva `VillagerRest` (`Villager.rest`); los sitios, `SettlementVillage.seats`:
+
+- **Dónde se sientan.** Muchas casas, el salón y la tienda llevan un banco largo; la casa larga, el salón y la torre del
+  homenaje, además, una mesa (`_furnish`, en `tools/build_settlement_prefabs.gd`), y en la plaza hay
+  cuatro bancos alrededor de la hoguera (`Furniture.plaza_benches`), que se ponen al dar con el suelo.
+  Cada asiento es de uno; sin ninguno libre se sientan en el suelo, en corros
+  (`RINGS`) y a un metro unos de otros. Las caderas se ajustan al banco según
+  las piernas de cada uno (`Villager.hips_in_body`).
+- **La velada** (`FireGathering`, la misma que la de los colonos). De 18:00 a 21:30, con dos o más al fuego,
+  uno toca la lira (sabe uno de cada cuatro, siempre los mismos) o cuenta una historia, y los demás
+  escuchan; más de la mitad, con una jarra.
+- **El frío** (`SettlementVillage.chilly`): por debajo de 0 °C (el clima, la hora y el tiempo del sitio:
+  `LocalClimate`) arden también de día los hogares y la hoguera, y quien no trabaja se arrima a uno de
+  ellos. Con lluvia o nieve, a cubierto, se sientan junto al hogar de su casa.
+- **Los amigos** (`SettlementVillage.friends`): los de la misma casa y uno de cada siete pares de los demás,
+  siempre los mismos. Se buscan antes para charlar y se nombran al hablar.
 
 ## Reacciones
 
@@ -370,7 +389,9 @@ primero, entre:
 - dónde está el poblado más cercano, con el rumbo y lo lejos que queda andando («Hacia el norte, a
   una hora de camino, está Hrafnsstaðir»), si ya no son recelosos;
 - la cabeza de animal que lleva el jugador;
-- el bronce que lleva en la mano.
+- el bronce que lleva en la mano;
+- el frío, la música si hay velada y, si ya no son recelosos, un amigo suyo. Los colonos hablan de sus
+  amigos y de a quién echan de menos.
 
 Las frases van en `localization/translations.csv` por montones (`VTALK_<MONTÓN>_<n>`, nota
 «aldeanos»), y `VillagerTalk.POOLS` dice cuántas tiene cada uno. No repite la última.
@@ -1169,7 +1190,11 @@ cambia de una a otra solo:
 (agua) o azada (labrar); para cazar y la guardia vale también un arco con flechas. Si le falta y está en el **cofre de herramientas** (un cofre con
 **Herramientas** marcado en «Para colonos»; sin ninguno, cualquier cofre de la base que acepte de todo),
 va a por ella (`SettlerErrand`) y deja allí las que no le valen para ninguna tarea de su jornada (el
-labrador se queda los odres). Si no está, **la pide**: con un herrero en la base, se la hará él; sin
+labrador se queda los odres, y si no lleva coge uno). Es igual en todos los oficios: lo mira al darle la
+tarea y luego cada 10 s, entre una cosa y otra, y va **también fuera de su horario** mientras esté
+despierto (de 6:30 a 21:30), así que a las 8 empieza ya equipado. Para limpiar coge la que haya de las
+dos y empieza con ella. Trabajando en campo coge lo que le falta del cofre a menos de 30 m de la zona, sin
+dejar nada suyo. Si no está, **la pide**: con un herrero en la base, se la hará él; sin
 herrero, si el jugador está a menos de 90 m de la base, va hasta él y se lo dice en la barra («Me hace
 falta un pico para hacer de cantero... háblame y pásamelo al morral»), como mucho cada 5 minutos por
 cosa. Mientras, hace otra tarea de su jornada. Lejos, lo del cofre lo coge sin moverse. El **cazador**
@@ -1178,6 +1203,60 @@ empezar y luego cada 2 minutos (sin pedirlos): se lleva el arco y flechas hasta 
 
 La jornada se guarda con su trabajo (también al irse con el jugador y volver, y al morir y volver). La
 de las partidas viejas es su único oficio.
+
+### El descanso
+
+Fuera de la jornada (de 6:30 a 8, de 12 a 13 y de 18 a 21:30) los colonos descansan, y se tiene que ver
+(`SettlerLeisure`, en `Companion.leisure`): van al comedero y al bebedero, se llevan lo suyo en la mano,
+entran en la casa y se sientan alrededor del fuego a comer y a beber. Prefieren un hogar bajo techo a una
+hoguera al raso; cada uno tiene su sitio (hasta tres corros) y, sin fuego, se sientan a comer donde estén o
+charlan de dos en dos, por turnos. Los que no tienen tarea también lo hacen de vez en cuando en horas de
+trabajo. El gesto de comer es de brazo por IK (`EatingPose`); lo que gastan es lo de siempre
+(`SettlerMeals`). Al llegar su hora, al pelear o al hablarles lo sueltan.
+
+**Los fuegos se mantienen solos** (`BaseFires`, en `SettlementCompanions`): mientras viva algún colono a
+menos de 40 m, los hogares de las casas se encienden y se ceban con la madera de los cofres de la base antes
+de apagarse (unas 24 maderas al día cada uno), sin mandarlo a nadie. Una hoguera suelta solo se mantiene si
+alguien la ha encendido. En los cofres quedan siempre 10 maderas.
+
+**Se dice** igual en todas partes (`SettlerWork.resting`, `starts_at`, `describe`, `describe_short`): en la
+tarjeta, «Come · 8:00» en azul y una luna en el retrato; en el panel del trono y en la charla, «Al fuego
+hasta las 8:00 · Cantero · le falta un pico»; en el mapa, bajo su nombre. El cuadro de la base da la hora,
+la jornada y cuántos trabajan, descansan o no tienen tarea, y al dar una tarea a quien descansa se avisa de
+a qué hora empieza. Yendo a por una herramienta lo dice también.
+
+**Los muebles** (`Furniture`; se hacen en el banco de piedra y se plantan como el lecho): el **banco largo**
+(`long_bench`, dos sitios) y la **mesa larga** (`long_table`, seis). Se sientan en los del fuego antes que en
+el suelo, mejor de cara a él y junto a un amigo; comiendo, a la mesa. Sin fuego se sientan igual. Mientras hay
+alguien sentado no se recogen. **El petate es de cada uno**: el primero en el que duerme pasa a ser suyo
+(`Companion.bed_id`, se guarda) y nadie más lo usa; el panel del trono dice quién no tiene.
+
+### Las veladas
+
+De 18:00 a 21:30, con dos o más al mismo fuego, uno actúa y los demás escuchan (`FireGathering`, una por
+fuego): cuenta una historia (cinco, `VTALE_<n>_<frase>`, que se leen sobre su cabeza a menos de 14 m) o, si
+tiene **lira** (`lyre`), la toca (`MusicPose`, evento `lyre_song`). La lira se deja en un cofre de la base: al
+atardecer la coge uno y se la queda. Estar cerca devuelve cordura al jugador.
+
+El **barril de cerveza** (`ale_barrel`) hace dos jarras por medida de cebada en 12 horas de juego, hasta 24.
+Vacío, los colonos lo llenan solos (`BaseFires`) con la cebada de los cofres que pase de 20 y el agua de los
+bebederos que pase de 15 tragos, y al atardecer se sirven una jarra. El jugador, con E, coge una o, si está
+vacío, le echa la cebada de su morral y el agua de sus odres.
+
+### Las relaciones
+
+`SettlerBonds`, en `Companion.bonds`: lo que se conoce con cada otro colono, de 0 a 100. Sube 4 por charla, 1
+por minuto al mismo fuego y 3 si hay velada, y no baja: se llevan bien (20), amigos (50), uña y carne (85). Los
+amigos se buscan para charlar y sentarse. Si uno muere, sus amigos lo echan de menos 24 horas de juego o hasta
+que vuelva. Se guarda con el colono y se lee en su panel del trono.
+
+### El frío
+
+`SettlerWarmth`, en `Companion.warmth`, cada 2 s y solo cerca del jugador: el clima, la hora y el tiempo del
+sitio, lo mojado que va, lo que abriga su ropa, la casa y el fuego. Con frío deja lo que hace y va a un fuego
+encendido hasta entrar en calor. **Sin fuego** sigue, al 60 % del ritmo, lo dice («con frío») y se avisa. No
+muere de frío. El cuadro del trono cuenta los fuegos encendidos, la leña de los cofres, cuántos pasan
+frío y la cerveza.
 
 ### El trono
 
@@ -1300,6 +1379,9 @@ los dos por su ruta, de uno en uno, y quedan de pie arriba sin aparecer de golpe
 `-- --only=swim,climb` (los nombres de `_check_*` sin el prefijo) corre solo esas secciones. El cazador y el pescador de
 cerca necesitan criaturas y agua reales: solo se prueban con ventana.
 
+El descanso va aparte: `rest` (la casa, los fuegos, comer), `evening` (bancos, cerveza, lira, historias,
+amistades, petates) y `cold`; en los poblados, `rest` de `test_settlements` (asientos, plaza, hogar, velada).
+
 `tests/world/test_settlements.tscn` (`_check_villagers`). Sobre un poblado de prueba, con los pasos de
 física dados a mano, comprueba que:
 
@@ -1337,7 +1419,8 @@ puerta, 25 lo pone hostil), y `spawn <criatura>` saca fieras o monstruos para pe
 
 ## Limitaciones
 
-- Los colonos no se intoxican con lo crudo. Comen y beben de pie, sin animación. El bebedero lejos del
+- Los colonos no se intoxican con lo crudo. Los vecinos de los poblados no gastan comida, cerveza ni leña.
+  Los colonos no se mueren de frío, y lejos del jugador no lo pasan. El bebedero lejos del
   jugador no recoge lluvia. El pescador lejos del jugador (o sin peces a la vista) saca a su ritmo, y al
   despiezar no se desmiembra ni se despelleja el animal como cuando lo hace el jugador. Sin ventana no
   se puede probar el trabajo de cerca: los cuerpos de los árboles no se regeneran alrededor del jugador.

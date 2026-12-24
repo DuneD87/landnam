@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="1"]
+[ext_resource type="Texture2D" path="res://textures/icons/items/survival/lyre.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"lyre"
+display_name = "ITEM_LYRE"
+description = "ITEM_LYRE_DESC"
+icon = ExtResource("2")
+category = 1
+scene_path = "res://scenes/items/survival/lyre.tscn"
+stackable = false
+max_stack = 1
+group = &"misc"

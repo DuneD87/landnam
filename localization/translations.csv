@@ -1888,7 +1888,20 @@ SETTLER_JOB_NONE,Nothing,Nada,colonos
 SETTLER_ORDER_FELL,Cut trees,Tala árboles,colonos
 SETTLER_ORDER_MINE,Quarry stone,Pica piedra,colonos
 SETTLER_WORKING,%s · %d gathered,%s · lleva %d,colonos
-SETTLER_OFF_HOURS,%s · %d gathered · resting until the next shift,%s · lleva %d · descansa hasta el siguiente turno,colonos
+SETTLER_RESTING,%s until %s · %s,%s hasta las %s · %s,colonos
+SETTLER_RESTING_SHORT,%s · %s,%s · %s,colonos
+SETTLER_REST,Resting,Descansa,colonos
+SETTLER_REST_SLEEP,Sleeping,Duerme,colonos
+SETTLER_REST_EAT,Eating,Come,colonos
+SETTLER_REST_DRINK,Drinking,Bebe,colonos
+SETTLER_REST_TALK,Chatting,Charla,colonos
+SETTLER_REST_FIRE,By the fire,Al fuego,colonos
+SETTLER_LACKS, · missing %s, · le falta %s,colonos
+SETTLER_FETCHING,Fetching %s,Va a por %s,colonos
+SETTLER_ASKING,Coming to ask you for %s,Va a pedirte %s,colonos
+THRONE_CLOCK,Time: %s · work hours: %s to %s and %s to %s,Hora: %s · se trabaja de %s a %s y de %s a %s,colonos
+THRONE_SHIFT_NOW,%d on duty · %d resting · %d without tasks,%d en su jornada · %d descansando · %d sin tarea,colonos
+THRONE_RESTING_NOW,%d resting now: work starts at %s.,Descansando ahora: %d. Empiezan a las %s.,colonos
 SETTLER_AWAY,%s · %d gathered · working out of sight,%s · lleva %d · trabaja lejos de ti,colonos
 SETTLER_NO_TOOL_FELL,Idle: needs an axe in their pack.,Parado: necesita un hacha en el morral.,colonos
 SETTLER_NO_TOOL_MINE,Idle: needs a pickaxe in their pack.,Parado: necesita un pico en el morral.,colonos
@@ -1963,13 +1976,11 @@ SETTLER_BUILD_NO_CHEST,there is no chest at the base to take materials from.,no 
 SETTLER_BUILD_SHORT,the chests are short of %d %s.,faltan %d de %s en los cofres.,colonos
 SETTLER_BUILD_WORKING,%s · %s at %d%%,%s · %s al %d%%,colonos
 SETTLER_BUILD_IDLE,%s · %d blocks placed,%s · lleva %d bloques,colonos
-SETTLER_BUILD_OFF,%s · %d blocks placed · resting until the next shift,%s · lleva %d bloques · descansa hasta el siguiente turno,colonos
 SETTLER_BUILD_AWAY,%s · %d blocks placed · working out of sight,%s · lleva %d bloques · trabaja lejos de ti,colonos
 SETTLER_BUILD_DONE,%s has finished building %s.,%s ha terminado de construir %s.,colonos
 SETTLER_REPAIR_DONE,%s has finished repairing %s.,%s ha terminado de reparar %s.,colonos
 SETTLER_GUARD_POST,%s · at their post,%s · en su puesto,colonos
 SETTLER_GUARD_ROUND,%s · on their rounds,%s · de ronda,colonos
-SETTLER_GUARD_OFF,%s · resting until their shift,%s · descansa hasta su turno,colonos
 SETTLER_GUARD_AWAY,%s · keeping watch out of sight,%s · vigila lejos de ti,colonos
 SETTLER_ALARM,%s raises the alarm: a beast near the base!,%s da la alarma: ¡una fiera cerca de la base!,colonos
 SETTLER_STARVING,%s is going hungry: there is no food in the base feeding troughs.,%s pasa hambre: no hay comida en los comederos de la base.,colonos
@@ -2076,7 +2087,7 @@ SETTLER_SAY_FISH,I'm fishing %s.,Estoy pescando %s.,colonos
 SETTLER_SAY_COOK,I tend the fire: I cook for everyone.,Me encargo de la hoguera: cocino para todos.,colonos
 SETTLER_SAY_WATER,I fetch water for the base troughs.,Traigo agua a los bebederos de la base.,colonos
 SETTLER_SAY_STUCK,But right now I can't get on with it.,Pero ahora mismo no puedo seguir.,colonos
-SETTLER_SAY_OFF_HOURS,Now I'm resting until the next shift.,Ahora descanso hasta el siguiente turno.,colonos
+SETTLER_SAY_OFF_HOURS,Now I'm resting. I start at %s.,Ahora descanso. Empiezo a las %s.,colonos
 SETTLER_SAY_DONE,There's nothing left to do nearby; I look around now and then in case something turns up.,Ya no queda nada que hacer cerca; miro de vez en cuando por si sale algo.,colonos
 SETTLER_SAY_GATHERED,I've got %d out so far.,Llevo %d sacados.,colonos
 SETTLER_ME_NO_AXE,I need an axe in my pack.,Necesito un hacha en el morral.,colonos
@@ -2661,6 +2672,7 @@ THRONE_DUTY_ADDED,%s added to the workday of %d.,%s añadida a la jornada de %d.
 THRONE_HINT_DROP,Drop the card on an area to add it to their workday.,Suelta la tarjeta sobre una zona para añadírsela a su jornada.,colonos
 SETTLER_SAY_FARM,I work the field %s.,Trabajo el campo %s.,colonos
 SETTLER_SAY_SMITH,I make the tools the others ask for and leave them in the tool chest.,Hago las herramientas que me piden los demás y las dejo en el cofre de herramientas.,colonos
+SETTLER_SAY_DIG,I dig the ground for roads and walls %s.,Abro el terreno de caminos y murallas %s.,colonos
 SETTLER_SAY_ALSO,My workday also has: %s; I go wherever the base needs it most.,En mi jornada también tengo: %s; voy a lo que más le haga falta a la base.,colonos
 HOUSE_BUILD_TITLE,Houses,Casas,casas
 HOUSE_DESCRIPTION,An Iron Age house of dry-stone walls under a hipped thatch roof. It is laid out like a blueprint and built with the hammer; every chimney has a real hearth on the ground floor.,"Una casa de la edad del hierro, de muros de piedra seca bajo un tejado de paja a cuatro aguas. Se coloca como un blueprint y se levanta con el martillo; cada chimenea tiene un hogar de verdad en la planta baja.",casas
@@ -2908,7 +2920,6 @@ SETTLER_NEED_PICK,needs a pickaxe in their pack.,necesita un pico en el morral.,
 SETTLER_NEED_PICK_ME,I need a pickaxe in my pack.,Necesito un pico en el morral.,colonos
 SETTLER_DIG_WORKING,%s · opening a section at %d%%,%s · abriendo un tramo al %d%%,colonos
 SETTLER_DIG_IDLE,%s · %d strikes,%s · lleva %d golpes,colonos
-SETTLER_DIG_OFF,%s · %d strikes · resting until the next shift,%s · lleva %d golpes · descansa hasta el siguiente turno,colonos
 SETTLER_DIG_AWAY,%s · %d strikes · waits for you to come back to dig,%s · lleva %d golpes · espera a que vuelvas para cavar,colonos
 REMOVE_PLACED_CLICK,Click to remove it,Clic para quitarlo,martillo
 REMOVE_PLACED_CONFIRM,Click again: it will be removed,Clic otra vez: se quita,martillo
@@ -2968,3 +2979,78 @@ RIDE_WINDED,Winded: no gallop,Agotado: no galopa,caballos
 RIDE_HUNGRY,Hungry or thirsty: no gallop,Con hambre o sed: no galopa,caballos
 RIDE_CONTROLS,%s gallop · %s walk · %s get down,%s galope · %s paso · %s bajar,caballos
 ACTION_HORSE_CALL,Whistle for your horse,Silbar al caballo,caballos
+ITEM_LONG_BENCH,Long bench,Banco largo,
+ITEM_LONG_BENCH_DESC,A split-log bench for two. Settlers sit on it by the fire.,Un banco de medio tronco para dos. Los colonos se sientan en él junto al fuego.,
+ITEM_LONG_TABLE,Long table,Mesa larga,
+ITEM_LONG_TABLE_DESC,"A plank table with a bench on each side, for six. Settlers eat at it.","Una mesa de tablas con un banco a cada lado, para seis. Los colonos comen en ella.",
+ITEM_ALE_BARREL,Ale barrel,Barril de cerveza,
+ITEM_ALE_BARREL_DESC,Barley and water turn into ale in it. Settlers fill it from chests and troughs and drink from it in the evening.,"Con cebada y agua hace cerveza. Los colonos lo llenan con lo de los cofres y los bebederos, y de noche beben de él.",
+ITEM_ALE,Ale,Cerveza,
+ITEM_ALE_DESC,A horn mug of barley ale. It quenches thirst and lifts the spirits.,Una jarra de cerveza de cebada. Quita la sed y levanta el ánimo.,
+ITEM_LYRE,Lyre,Lira,
+ITEM_LYRE_DESC,Six gut strings on a wooden frame. Leave it in a chest at the base and a settler will play it by the fire at night.,Seis cuerdas de tripa en un marco de madera. Déjala en un cofre de la base y un colono la tocará de noche junto al fuego.,
+ALE_TAKEN,You take a mug of ale. %d left.,Coges una jarra de cerveza. Quedan %d.,colonos
+ALE_NO_ROOM,You have no room for the mug.,No tienes sitio para la jarra.,colonos
+ALE_BREWING,%d mugs of ale brewing: %d h to go.,Fermentan %d jarras de cerveza: faltan %d h.,colonos
+ALE_NEEDS,The barrel is empty. It needs barley and water.,El barril está vacío. Hace falta cebada y agua.,colonos
+SETTLER_REST_ALE,Drinking ale,Bebe cerveza,colonos
+SETTLER_REST_LYRE,Gets the lyre,Va a por la lira,colonos
+SETTLER_REST_WARM,Warming up,Se calienta,colonos
+SETTLER_REST_TELL,Telling a tale,Cuenta algo,colonos
+SETTLER_REST_PLAY,Playing the lyre,Toca la lira,colonos
+SETTLER_REST_LISTEN,Listening,Escucha,colonos
+SETTLER_COLD, · cold, · con frío,colonos
+SETTLER_COLD_NOTICE,%s is cold and there is no lit fire at the base,%s pasa frío y no hay ningún fuego encendido en la base,colonos
+SETTLER_MOURNS,%s misses %s,%s echa de menos a %s,colonos
+SETTLER_ME_COLD,I'm cold; I'll warm up by the fire.,Tengo frío; voy a calentarme al fuego.,colonos
+SETTLER_ME_COLD_NO_FIRE,I'm cold and there's no lit fire at the base: we need wood.,Paso frío y no hay fuego encendido en la base: hace falta leña.,colonos
+BOND_MATE,mate,se llevan bien,colonos
+BOND_FRIEND,friend,amistad,colonos
+BOND_CLOSE,close friend,uña y carne,colonos
+THRONE_FIRE,Fire,Fuego,colonos
+THRONE_FIRE_WOOD,%d lit · %d wood in chests,%d encendidos · %d de leña en cofres,colonos
+THRONE_COLD_COUNT,%d cold,%d con frío,colonos
+THRONE_ALE,%d mugs of ale,%d jarras de cerveza,colonos
+THRONE_LIFE_BED,Has a bed of their own,Tiene lecho propio,colonos
+THRONE_LIFE_ANY_BED,Sleeps in any free bed,Duerme donde haya un lecho libre,colonos
+THRONE_LIFE_NO_BED,No bed,Sin lecho,colonos
+THRONE_LIFE_GRIEF,misses %s,echa de menos a %s,colonos
+THRONE_LIFE_BOND,%s (%s),%s (%s),colonos
+THRONE_LIFE_FRIENDS,gets on with %s,trata a %s,colonos
+THRONE_LIFE_ALONE,hardly knows anyone yet,aún no conoce a nadie,colonos
+THRONE_LIFE_LYRE,plays the lyre,toca la lira,colonos
+VTALK_COLD_1,This cold gets into your bones. Come closer to the fire.,Este frío se mete en los huesos. Arrímate al fuego.,aldeanos
+VTALK_COLD_2,"On days like this, firewood is worth more than bronze.","En días así, la leña vale más que el bronce.",aldeanos
+VTALK_COLD_3,My fingers are so numb I can't tie a knot.,Tengo los dedos tan helados que no puedo ni hacer un nudo.,aldeanos
+VTALK_MUSIC_1,"Hush, sit down and listen.","Calla, siéntate y escucha.",aldeanos
+VTALK_MUSIC_2,"Nights go by faster like this, all together.","Así, todos juntos, la noche se hace más corta.",aldeanos
+VTALK_MUSIC_3,I've heard it a hundred times and I'd hear it a hundred more.,Lo he oído cien veces y lo oiría otras cien.,aldeanos
+VTALK_FRIEND_1,"If you see %s, say I'm keeping a place by the fire.","Si ves a %s, dile que le guardo sitio junto al fuego.",aldeanos
+VTALK_FRIEND_2,%s and I have known each other since we were children.,%s y yo nos conocemos desde la infancia.,aldeanos
+VTALK_FRIEND_3,%s still owes me a mug of ale.,%s todavía me debe una jarra de cerveza.,aldeanos
+VTALK_FRIEND_4,Nobody makes me laugh like %s does.,Nadie me hace reír como %s.,aldeanos
+VTALK_GRIEF_1,I still turn round expecting to see %s.,Todavía me vuelvo esperando ver a %s.,aldeanos
+VTALK_GRIEF_2,There's an empty place by the fire since we lost %s.,Hay un hueco junto al fuego desde que nos falta %s.,aldeanos
+VTALK_MATES_1,I'm glad %s is here. The work is lighter.,Menos mal que está %s. El trabajo pesa menos.,aldeanos
+VTALK_MATES_2,In the evening I sit with %s and we put the world to rights.,Por la noche me siento con %s y arreglamos el mundo.,aldeanos
+VTALK_MATES_3,I'd trust %s with my life.,A %s le confiaría la vida.,aldeanos
+VTALE_1_1,My grandmother saw a ship with no one at the oars.,Mi abuela vio un barco sin nadie a los remos.,veladas
+VTALE_1_2,"It came up the river on a windless night, with a lamp lit.","Subía el río una noche sin viento, con una lámpara encendida.",veladas
+VTALE_1_3,"The dogs lay down as it passed, and none of them barked.","Los perros se echaban a su paso, y ninguno ladró.",veladas
+VTALE_1_4,By morning there were wet footprints at every door. Except ours.,Por la mañana había huellas mojadas en todas las puertas. Menos en la nuestra.,veladas
+VTALE_2_1,A hunter followed a white deer for three days.,Un cazador siguió a un ciervo blanco durante tres días.,veladas
+VTALE_2_2,"On the third he had it in his sights, and it was he who was tired.","Al tercero lo tuvo a tiro, y el cansado era él.",veladas
+VTALE_2_3,"""Lower the bow,"" said the deer, ""and I'll show you the way home.""","«Baja el arco», dijo el ciervo, «y te enseño el camino a casa».",veladas
+VTALE_2_4,He lowered it. That's why there's a path where we live today.,Lo bajó. Por eso hay una senda donde hoy vivimos.,veladas
+VTALE_3_1,Under the mountain lives one who counts stones.,Bajo la montaña vive uno que cuenta piedras.,veladas
+VTALE_3_2,"Every time a miner takes one, he has to start again.","Cada vez que un minero se lleva una, tiene que volver a empezar.",veladas
+VTALE_3_3,"If you hear knocking deep in a cave, it's him, losing count.","Si oyes golpes en lo hondo de una cueva, es él, que ha perdido la cuenta.",veladas
+VTALE_3_4,"Leave him a crust of bread, and don't tell him how many are left.","Déjale un mendrugo, y no le digas cuántas quedan.",veladas
+VTALE_4_1,Two brothers fell out over a cow.,Dos hermanos riñeron por una vaca.,veladas
+VTALE_4_2,"They built a wall between their houses, so high it hid the sun.","Levantaron un muro entre sus casas, tan alto que tapaba el sol.",veladas
+VTALE_4_3,"In winter each burned his roof to keep warm, on his own side.","En invierno cada uno quemó su tejado para calentarse, a su lado.",veladas
+VTALE_4_4,"The cow slept at the neighbour's, who had a good fire and no wall.","La vaca durmió en casa del vecino, que tenía buen fuego y ningún muro.",veladas
+VTALE_5_1,They say the sea was once small enough to fit in a bucket.,Dicen que el mar cabía antes en un cubo.,veladas
+VTALE_5_2,"A girl carried it home, and it wept all night for the moon.","Una niña se lo llevó a casa, y lloró toda la noche por la luna.",veladas
+VTALE_5_3,She felt sorry for it and tipped it out on the beach.,"Le dio pena, y lo volcó en la playa.",veladas
+VTALE_5_4,"It has been coming back to thank her ever since, wave after wave.","Desde entonces vuelve a darle las gracias, ola tras ola.",veladas

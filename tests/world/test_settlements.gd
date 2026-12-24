@@ -7,6 +7,7 @@ extends Node
 ## partida y que una partida cargada no las cuenta como tocadas; y su gente (Villager).
 ##   godot --headless --path . res://tests/world/test_settlements.tscn [-- --only=prefabs,layout]
 
+const VillagerRest := preload("res://scripts/world/villager_rest.gd")
 const RADIUS := 30000.0
 const GROUND := 120.0
 const LAT := 40.0
@@ -39,7 +40,7 @@ func _run() -> void:
 	east = Vector3(-sin(lon), 0.0, -cos(lon))
 	north = origin.cross(east).normalized()
 
-	# -- --only=prefabs,sites,layout,fields,rampart,walled,nav,clearance,flatten,manager,retirement,villagers,borrowed,crowd corre solo esas secciones.
+	# -- --only=prefabs,sites,layout,fields,rampart,walled,nav,clearance,flatten,manager,retirement,villagers,rest,borrowed,crowd corre solo esas secciones.
 	var only := PackedStringArray()
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -69,6 +70,8 @@ func _run() -> void:
 		await _check_retirement()
 	if run.call("villagers"):
 		await _check_villagers()
+	if run.call("rest"):
+		await _check_rest()
 	if run.call("borrowed"):
 		await _check_borrowed()
 	if run.call("crowd"):
@@ -1005,6 +1008,140 @@ func _check_manager() -> void:
 	player.queue_free()
 
 
+## El descanso de los vecinos: los asientos de sus muebles y de la plaza, sentarse en ellos y levantarse, la
+## velada de la hoguera, y el hogar de casa con frío. Sin humanos (cuerpo prestado) y con los pasos a mano.
+func _check_rest() -> void:
+	slope = 0.0
+	var cfg := {"radius": RADIUS, "sea_radius": RADIUS - 50.0, "max_slope": 0.25, "max_step": 3.0}
+	var center := SettlementLayout.find_center({"dir": _dir(Vector2.ZERO), "into": north}, _ground, cfg)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var road := func(_d: Vector3) -> float: return 100.0
+	var plan := SettlementLayout.plan(SettlementField.template(&"aldea"), center, north, _measures(), _ground, road, cfg, rng)
+	var prefabs := {}
+	var expected := 0
+	for b: Dictionary in plan.buildings:
+		var prefab := SettlementField.prefab(StringName(b.prefab))
+		prefabs[StringName(b.prefab)] = prefab
+	var terrain := Node3D.new()
+	add_child(terrain)
+	var village := SettlementVillage.new(0, plan, prefabs, terrain)
+	village.nav = SettlementNav.build(plan, _all_prefabs())
+	village.door_of = func(_b: int) -> Node: return null
+	var warm := 0
+	var floors := true
+	for b: int in village.homes:
+		var home: Dictionary = village.homes[b]
+		if (home.beds as Array).is_empty():
+			continue
+		expected += 1
+		var hearth := village.hearth_near(b, home.inside)
+		if not hearth.is_finite():
+			continue
+		warm += 1
+		for i in 6:
+			var spot := village.hearth_spot(b, hearth, rng)
+			floors = floors and (village.nav.kind_at(spot) == SettlementNav.Ground.FLOOR or spot == village.bed_foot(b, 0))
+		var up := hearth.normalized()
+		for seat in village.seats:
+			if int(seat.house) == b:
+				var stand: Vector3 = seat.stand
+				floors = floors and absf((stand - hearth).dot(up)) < 0.6 and stand.distance_to(home.inside) < 20.0
+	check(warm * 2 >= expected, "las casas tienen hogar (%d de %d)" % [warm, expected])
+	check(floors, "junto al hogar se sientan en el suelo de la casa, y a los asientos se llega")
+	check(village.seats.size() > 0, "las casas llevan bancos (%d asientos)" % village.seats.size())
+
+	# Los bancos de la plaza, como si ya hubieran dado con el suelo.
+	for pose in SettlementVillage.Furniture.plaza_benches(village.center):
+		village._add_seats(&"long_bench", pose, -1)
+	var plaza := village.seats.filter(func(s: Dictionary) -> bool: return int(s.house) == -1)
+	var facing := plaza.all(func(s: Dictionary) -> bool:
+		var pose: Transform3D = s.pose
+		return (-pose.basis.z).dot((village.center - pose.origin).normalized()) > 0.8)
+	check(plaza.size() == 8 and facing, "cuatro bancos en la plaza, de cara a la hoguera")
+	village.fire = SettlementFire.new()
+	terrain.add_child(village.fire)
+	village.fire.position = village.center
+	village.fire.set_lit(true)
+	CrowdClips.ensure()
+	village.hour_override = 19.0
+	village._weather_age = -INF
+	village._danger_age = -INF
+	var people := SettlementPopulation.residents(plan, 0, prefabs, 9)
+	var villagers: Array[Villager] = []
+	for who in people:
+		var v := Villager.new()
+		v.setup(who, village, null)
+		terrain.add_child(v)
+		v.set_physics_process(false)
+		village.villagers.append(v)
+		villagers.append(v)
+	var step := func(seconds: float) -> void:
+		for i in int(seconds * 30.0):
+			for v in villagers:
+				v._physics_process(1.0 / 30.0)
+			if i % 15 == 0:
+				await get_tree().physics_frame
+	for v in villagers:
+		v.rest.go(-1, Villager.Act.SIT, Vector2(200.0, 200.0))
+	var evening := VillagerRest.FireGathering.of(village.fire)
+	var began := false
+	var good := true
+	for k in 60:
+		await step.call(2.0)
+		began = began or evening.active()
+	var seated := 0
+	for v in villagers:
+		if v.act != Villager.Act.SIT or not v.rest.there or v.rest.seat.is_empty():
+			continue
+		seated += 1
+		var pose: Transform3D = v.rest.seat.pose
+		var flat := (v.local_position() - pose.origin)
+		good = good and flat.length() < 0.6 and v._forward.dot(-pose.basis.z) > 0.9
+	check(seated >= mini(villagers.size(), 6) and good, "al atardecer se sientan en los bancos, mirando al fuego (%d de %d)" % [seated, villagers.size()])
+	var owners := {}
+	for seat: Dictionary in plaza:
+		if is_instance_valid(seat.who):
+			owners[seat.who] = true
+	check(owners.size() == plaza.filter(func(s: Dictionary) -> bool: return is_instance_valid(s.who)).size(), "cada uno en el suyo")
+	check(began, "y hay velada")
+	var one := villagers[0]
+	for v in villagers:
+		if v.rest.there and not v.rest.seat.is_empty():
+			one = v
+	var place: Dictionary = one.rest.seat
+	one._abort_leg()
+	one._stand(1.0)
+	check(not one.rest.there and one.rest.seat.is_empty() and place.who == null
+		and one.local_position().distance_to(place.stand) < 0.01,
+		"al hacer otra cosa se levanta y deja el sitio")
+	# Con frío: al hogar de casa, y los hogares arden.
+	check(not village.cold(), "sin frío los hogares no arden de día")
+	village.chilly = true
+	check(village.cold(), "con frío, sí")
+	var sheltered := 0
+	var inside := 0
+	for v in villagers:
+		if village.hearth_near(v.resident.home, village.center).is_finite():
+			sheltered += 1
+			v._abort_leg()
+			v._shelter()
+	for k in 60:
+		await step.call(1.0)
+	for v in villagers:
+		if v.act == Villager.Act.SHELTER and v._inside == int(v.resident.home) and v.rest.there:
+			inside += 1
+	check(sheltered > 0 and inside * 3 >= sheltered * 2, "a cubierto se sientan junto al hogar de su casa (%d de %d)" % [inside, sheltered])
+	# Amigos, siempre los mismos y mutuos.
+	var mutual := true
+	for a in people:
+		for b in people:
+			mutual = mutual and SettlementVillage.friends(a, b) == SettlementVillage.friends(b, a)
+	check(mutual, "las amistades son mutuas")
+	terrain.queue_free()
+	await get_tree().process_frame
+
+
 ## Vivir sin cuerpo propio: con uno prestado anda, trabaja, habla y duerme; ninguna fiera lo mata, y se pone el
 ## suyo cuando está vestido, siguiendo por donde iba. Y el cuerpo que se presta.
 func _check_borrowed() -> void:
@@ -1029,6 +1166,10 @@ func _check_borrowed() -> void:
 			who = other
 	CrowdClips.ensure()
 	village.hour_override = 10.0
+	# Sin los cuerpos que dejaran otras secciones.
+	CrowdBody._by_owner.clear()
+	CrowdBody._order.clear()
+	CrowdBody._by_kind.clear()
 
 	# Un humano de verdad, para sacarle el cuerpo que se presta.
 	AppearanceCatalog.categories()
@@ -1124,7 +1265,8 @@ func _check_borrowed() -> void:
 	beast.free()
 	villager._stand(500.0)
 
-	# Le llega el suyo.
+	# Le llega el suyo. (Que no se mire él solo en su fotograma: aún vería la cámara de antes.)
+	villager.set_process(false)
 	donor.remove_child(model)
 	villager.wear(model)
 	check(villager._model == model and not model.visible and not villager.has_own_body(),
@@ -1136,6 +1278,7 @@ func _check_borrowed() -> void:
 	villager._update_figure(5.0)
 	check(villager.has_own_body() and model.visible and villager._player.current_animation == String(villager._anim),
 		"y en cuanto no se le mira suelta el prestado y sigue con su animación")
+	villager.set_process(true)
 	villager._go_work(who.job) if not who.get("job", {}).is_empty() else villager._stand(1.0)
 
 	# Se va con el jugador antes de estar vestido.
@@ -1341,9 +1484,9 @@ func _check_villagers() -> void:
 	var lunching := 0
 	for v in villagers:
 		var home: Dictionary = village.homes[v.resident.home]
-		if v.act == Villager.Act.SIT and v.local_position().distance_to(home.outside) < 3.5:
+		if v.act == Villager.Act.SIT and (v._inside == int(v.resident.home) or v.local_position().distance_to(home.outside) < 3.5):
 			lunching += 1
-	check(lunching * 2 >= villagers.size(), "a mediodía se sientan delante de su casa (%d de %d)" % [lunching, villagers.size()])
+	check(lunching * 2 >= villagers.size(), "a mediodía se sientan en casa o delante de ella (%d de %d)" % [lunching, villagers.size()])
 
 	village.update(0.0)
 	var lit_noon := village.fire.lit

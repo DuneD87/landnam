@@ -142,6 +142,9 @@ var _portraits: CompanionPortraits
 var _supplies: PanelContainer
 var _supplies_margin: MarginContainer
 var _supplies_title: Label
+## La hora de la base y la jornada, y cuántos trabajan, descansan o no tienen tarea.
+var _clock: Label
+var _shift_now: Label
 var _supply_rows := {}
 ## Los iconos de los botones, para darles tamaño con la escala ([textura, lado base]).
 var _glyphs: Array = []
@@ -778,8 +781,11 @@ func _update_labels() -> void:
 		if c.work.duties.list.size() > 1:
 			job += " (+%d)" % (c.work.duties.list.size() - 1)
 		var name := String(c.resident.get("name", ""))
+		if c.work.resting():
+			job += "\n" + c.work.describe_short()
 		label.text = name if _size > NAME_ONLY else "%s\n%s" % [name, job]
-		label.modulate = SELECTED_COLOR if _selected.has(c) else LABEL_COLOR
+		label.modulate = SELECTED_COLOR if _selected.has(c) \
+			else (CompanionCards.REST_COLOR if c.work.resting() else LABEL_COLOR)
 		label.outline_modulate = Color(0.45, 0.3, 0.05) if c == _hovered() else Color.BLACK
 	_update_zone_labels()
 
@@ -1078,7 +1084,7 @@ func _add_to_zone(id: int, who: Array[Companion]) -> void:
 	if members > int(zone.quota):
 		zones.set_quota(id, members)
 	if added > 0:
-		_notify(tr("THRONE_DUTY_ADDED") % [SettlerZones.title(zone, self), added])
+		_notify_rest(who, tr("THRONE_DUTY_ADDED") % [SettlerZones.title(zone, self), added])
 
 
 ## Quita la tarea [i] de la jornada de [c] (desde su ficha).
@@ -1185,6 +1191,7 @@ func _assign(job: SettlerWork.Job, area: WorkArea) -> void:
 			continue
 		zones.join(int(zone.id), c)
 	zones.tick(SettlerZones.TICK, _all_companions())
+	_notify_rest(chosen)
 	if chosen.is_empty():
 		_zone_sel = int(zone.id)
 	_refresh()
@@ -1251,6 +1258,7 @@ func give_job(order: Dictionary, where: int) -> void:
 			if not c.work.duties.add(SettlerDuties.make(job, shift)):
 				if c.work.duties.list.size() >= SettlerDuties.MAX:
 					_notify(tr("THRONE_DUTY_FULL") % String(c.resident.get("name", "")))
+		_notify_rest(chosen)
 	_refresh()
 
 
@@ -1320,10 +1328,49 @@ func status_of(c: Companion) -> String:
 	return status if status != "" else tr("THRONE_IDLE") + c.work.wants()
 
 
-## Si [c] está parado por algo que le falta.
+## Al dar una tarea a [who]: si alguno descansa, cuántos y a qué hora empiezan, tras [text].
+func _notify_rest(who: Array[Companion], text := "") -> void:
+	var count := 0
+	var first := NAN
+	var wait := INF
+	for c in who:
+		if not is_instance_valid(c) or not c.work.resting():
+			continue
+		count += 1
+		var hour := c.work.starts_at()
+		if not is_nan(hour) and fposmod(hour - c._hour(), 24.0) < wait:
+			wait = fposmod(hour - c._hour(), 24.0)
+			first = hour
+	var parts: Array[String] = []
+	if text != "":
+		parts.append(text)
+	if not is_nan(first):
+		parts.append(tr("THRONE_RESTING_NOW") % [count, SettlerWork.clock(first)])
+	if not parts.is_empty():
+		_notify(" ".join(parts))
+
+
+## Si [c] está parado por algo que le falta (descansando, no).
 func is_stuck(c: Companion) -> bool:
-	return c.work.status in [SettlerWork.Status.NO_TOOL, SettlerWork.Status.NO_CHEST,
+	return not c.work.resting() and c.work.status in [SettlerWork.Status.NO_TOOL, SettlerWork.Status.NO_CHEST,
 		SettlerWork.Status.CHEST_FULL, SettlerWork.Status.BLOCKED]
+
+
+## La vida de [c] en la base: su cama, sus amigos, si está de luto y si toca la lira.
+func life_of(c: Companion) -> String:
+	var parts: Array[String] = [tr("THRONE_LIFE_BED" if c.has_own_bed() else ("THRONE_LIFE_ANY_BED" if c.has_bed()
+		else "THRONE_LIFE_NO_BED"))]
+	if c.bonds.grief > 0.0:
+		parts.append(tr("THRONE_LIFE_GRIEF") % c.bonds.mourned)
+	var names: Array[String] = []
+	for pair: Array in c.bonds.best_of(_settlers):
+		if names.size() < 3:
+			names.append(tr("THRONE_LIFE_BOND") % [String(pair[0].resident.get("name", "")),
+				tr(c.bonds.level(pair[1]))])
+	parts.append(tr("THRONE_LIFE_FRIENDS") % ", ".join(names) if not names.is_empty() else tr("THRONE_LIFE_ALONE"))
+	if c.leisure.has_lyre():
+		parts.append(tr("THRONE_LIFE_LYRE"))
+	return " ".join(parts)
 
 
 ## Las herramientas que le faltan a [c] y a quién se las ha pedido.
@@ -1498,6 +1545,14 @@ func _update_supplies() -> void:
 	var b := BaseSupplies.gather(get_tree(), _settlers)
 	var n: int = b.settlers
 	_supplies_title.text = tr("THRONE_BASE_TITLE") % n
+	var hours: Array[String] = [SettlerWork.clock(_settlers[0]._hour())]
+	for span in Villager.WORK_HOURS:
+		hours.append(SettlerWork.clock(span.x))
+		hours.append(SettlerWork.clock(span.y))
+	_clock.text = tr("THRONE_CLOCK") % hours
+	var resting := _settlers.filter(func(c: Companion) -> bool: return c.work.resting()).size()
+	var free := _settlers.filter(func(c: Companion) -> bool: return not c.work.active()).size()
+	_shift_now.text = tr("THRONE_SHIFT_NOW") % [_settlers.size() - resting - free, resting, free]
 	# Camas.
 	var beds: int = b.beds
 	var bed_detail := tr("THRONE_BEDS_OK")
@@ -1531,6 +1586,16 @@ func _update_supplies() -> void:
 		water.append(tr("THRONE_THIRSTY_COUNT") % b.thirsty)
 	_set_supply(&"water", _days(b.water_days), " · ".join(water), b.water_days / FULL_DAYS,
 		BaseSupplies.level_of_days(b.water_days))
+	# Fuego: los encendidos, la leña y quién pasa frío.
+	var fire: Array[String] = [tr("THRONE_FIRE_WOOD") % [b.fires, b.wood]]
+	if int(b.cold) > 0:
+		fire.append(tr("THRONE_COLD_COUNT") % b.cold)
+	if int(b.ale) > 0:
+		fire.append(tr("THRONE_ALE") % b.ale)
+	var fire_level := BaseSupplies.level_of_days(b.fire_days)
+	if int(b.fires) == 0:
+		fire_level = BaseSupplies.Level.BAD if int(b.cold) > 0 else BaseSupplies.Level.LOW
+	_set_supply(&"cook", _days(b.fire_days), " · ".join(fire), b.fire_days / FULL_DAYS, fire_level)
 	_supplies.reset_size()
 
 
@@ -1562,12 +1627,10 @@ func _set_supply(key: StringName, value: String, detail: String, ratio: float, l
 ## naranja, si está parado por algo o le falta comida o agua) y su vida, su comida y su agua.
 func _card_of(c: Companion) -> Dictionary:
 	var order := SettlerOrders.of(c)
-	var status := c.work.describe()
-	if status == "":
-		status = tr("THRONE_IDLE") + c.work.wants()
-	var stuck := c.work.status in [SettlerWork.Status.NO_TOOL, SettlerWork.Status.NO_CHEST,
-		SettlerWork.Status.CHEST_FULL, SettlerWork.Status.BLOCKED]
-	return {"name": String(c.resident.get("name", "")), "state": status, "warn": stuck or c.meals.wanting(),
+	var full := status_of(c)
+	var short := c.work.describe_short()
+	return {"name": String(c.resident.get("name", "")), "state": short if short != "" else full, "full": full,
+		"warn": is_stuck(c) or c.meals.wanting() or c.warmth.cold, "rest": c.work.resting(),
 		"glyph": order.glyph if not order.is_empty() else SettlerOrders.IDLE_GLYPH,
 		"glyph_color": order.color if not order.is_empty() else SettlerOrders.IDLE_COLOR,
 		"bars": CompanionCards.bars_of(c), "down": c.dead, "portrait": CompanionPortraits.cached(c),
@@ -1623,8 +1686,15 @@ func _build_supplies() -> void:
 	_supplies_title = Label.new()
 	_supplies_title.theme_type_variation = &"SectionLabel"
 	box.add_child(_supplies_title)
+	_clock = Label.new()
+	_clock.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(_clock)
+	_shift_now = Label.new()
+	_shift_now.theme_type_variation = &"HintLabel"
+	_shift_now.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(_shift_now)
 	for pair in [[&"bed", "THRONE_BEDS", Color(0.8, 0.68, 0.5)], [&"food", "THRONE_FOOD", Color(0.86, 0.62, 0.27)],
-			[&"water", "THRONE_WATER", Color(0.42, 0.66, 0.95)]]:
+			[&"water", "THRONE_WATER", Color(0.42, 0.66, 0.95)], [&"cook", "THRONE_FIRE", Color(0.95, 0.5, 0.25)]]:
 		box.add_child(HSeparator.new())
 		var line := HBoxContainer.new()
 		box.add_child(line)

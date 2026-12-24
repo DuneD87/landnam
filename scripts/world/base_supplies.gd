@@ -9,22 +9,28 @@ extends RefCounted
 ##   y lo de sus morrales; y aparte lo que hay en los cofres de la base, que no comen hasta que alguien
 ##   (el cocinero o el jugador) lo pasa al comedero;
 ## - agua: los tragos de los bebederos (WaterTrough) a menos de SettlerMeals.REACH.
+## - fuego: los encendidos a menos de Companion.BASE_RADIUS, la leña de los cofres de la base, para cuántas
+##   horas de juego de esos fuegos da (sin contar la reserva: BaseFires) y cuántos pasan frío;
+## - cerveza: las jarras de los barriles (AleBarrel).
 ## Los días: cada colono gasta 24 horas de saciado y de bebido al día (SettlerMeals); cada pieza da
 ## EdibleTrait.hunger × FULL_HOURS y cada trago, SIP_HOURS.
 
 ## A partir de cuántos días va bien (y de cuántos, regular).
 const GOOD_DAYS := 3.0
 const LOW_DAYS := 1.0
+const AleBarrel := preload("res://scripts/world/ale_barrel.gd")
+const BaseFires := preload("res://scripts/world/base_fires.gd")
 
 enum Level {GOOD, LOW, BAD}
 
 
 ## Lo de la base de [settlers]: {settlers, beds, hungry, thirsty, feeders, feeder_food, cooked,
-## pack_food, chest_food, food_days, troughs, water, water_capacity, water_days}.
+## pack_food, chest_food, food_days, troughs, water, water_capacity, water_days, cold, fires, wood, fire_days,
+## ale}.
 static func gather(tree: SceneTree, settlers: Array[Companion]) -> Dictionary:
 	var out := {settlers = 0, beds = 0, hungry = 0, thirsty = 0, feeders = 0, feeder_food = 0, cooked = 0,
 		pack_food = 0, chest_food = 0, food_days = 0.0, troughs = 0, water = 0, water_capacity = 0,
-		water_days = 0.0}
+		water_days = 0.0, cold = 0, fires = 0, wood = 0, fire_days = 0.0, ale = 0}
 	var bases: Array[Vector3] = []
 	var food_hours := 0.0
 	for c in settlers:
@@ -34,6 +40,7 @@ static func gather(tree: SceneTree, settlers: Array[Companion]) -> Dictionary:
 		if c.meals != null:
 			out.hungry += int(c.meals.hungry())
 			out.thirsty += int(c.meals.thirsty())
+			out.cold += int(c.warmth.cold)
 		var home: Vector3 = c._terrain.global_transform * c.base
 		if not bases.any(func(b: Vector3) -> bool: return b.distance_to(home) < 1.0):
 			bases.append(home)
@@ -48,12 +55,15 @@ static func gather(tree: SceneTree, settlers: Array[Companion]) -> Dictionary:
 		var bed := node as Bedroll
 		if _alive(bed) and _near(bed.global_position, bases, Companion.BASE_RADIUS):
 			out.beds += 1
+	var wood := ItemCatalog.get_item(SettlerWork.WOOD_ID)
 	for node in tree.get_nodes_in_group(Storage.GROUP):
 		var chest := node as Storage
 		if not _alive(chest) or chest.inventory == null or not _near(chest.global_position, bases, SettlerMeals.REACH):
 			continue
 		if chest.feeder:
 			out.feeders += 1
+		else:
+			out.wood += chest.inventory.get_item_count(wood)
 		for item in chest.inventory.get_all_items():
 			var hours := _hours(item)
 			if hours <= 0.0:
@@ -71,6 +81,15 @@ static func gather(tree: SceneTree, settlers: Array[Companion]) -> Dictionary:
 			out.troughs += 1
 			out.water += trough.water
 			out.water_capacity += WaterTrough.CAPACITY
+	for node in tree.get_nodes_in_group(Campfire.GROUP):
+		var fire := node as Campfire
+		if _alive(fire) and fire.lit and _near(fire.global_position, bases, Companion.BASE_RADIUS):
+			out.fires += 1
+	for node in tree.get_nodes_in_group(AleBarrel.GROUP):
+		if _alive(node) and _near((node as AleBarrel).global_position, bases, Companion.BASE_RADIUS):
+			out.ale += (node as AleBarrel).mugs
+	var burn := (wood.get_trait(FuelTrait) as FuelTrait).burn_time
+	out.fire_days = maxi(out.wood - BaseFires.RESERVE, 0) * burn / (WorldTime.day_seconds() * maxi(out.fires, 1))
 	var per_day := 24.0 * maxi(out.settlers, 1)
 	out.food_days = food_hours / per_day
 	out.water_days = out.water * SettlerMeals.SIP_HOURS / per_day

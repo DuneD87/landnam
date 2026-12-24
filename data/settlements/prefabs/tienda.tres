@@ -44,6 +44,11 @@ pose = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.4, 0, 8.7)
 grounded = true
 
 [sub_resource type="Resource" id="Resource_yujj1"]
+script = ExtResource("1_twdwv")
+kind = &"long_bench"
+pose = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.5, 1, 4.25)
+
+[sub_resource type="Resource" id="Resource_r4ug7"]
 script = ExtResource("3_xi2tc")
 kind = &"shop"
 pose = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9.5, 1, 6.2)
@@ -60,8 +65,8 @@ blueprint_path = "res://data/settlements/prefabs/tienda.json"
 door_cell = Vector2i(6, 7)
 foundation_material = "drystone"
 beds = Array[Transform3D]([Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.5, 1, 3), Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.5, 1, 5)])
-workplaces = Array[ExtResource("3_xi2tc")]([SubResource("Resource_yujj1")])
-props = Array[ExtResource("1_twdwv")]([SubResource("Resource_1limi"), SubResource("Resource_duc0l"), SubResource("Resource_pd4ot"), SubResource("Resource_7b6ux"), SubResource("Resource_mtqh0"), SubResource("Resource_ygp7a")])
+workplaces = Array[ExtResource("3_xi2tc")]([SubResource("Resource_r4ug7")])
+props = Array[ExtResource("1_twdwv")]([SubResource("Resource_1limi"), SubResource("Resource_duc0l"), SubResource("Resource_pd4ot"), SubResource("Resource_7b6ux"), SubResource("Resource_mtqh0"), SubResource("Resource_ygp7a"), SubResource("Resource_yujj1")])
 design = {
 "chimneys": 1,
 "diameter": 9,

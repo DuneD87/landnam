@@ -28,6 +28,10 @@ enum Chore {STAND, WALK, SIT, SLEEP}
 
 const GROUP := &"companion"
 const WallRoute := preload("res://scripts/world/wall_route.gd")
+const SettlerLeisure := preload("res://scripts/world/settler_leisure.gd")
+const SettlerBonds := preload("res://scripts/world/settler_bonds.gd")
+const SettlerWarmth := preload("res://scripts/world/settler_warmth.gd")
+const AleBarrel := preload("res://scripts/world/ale_barrel.gd")
 ## Siguiendo: se para a STOP m del jugador y echa a andar a más de START; a más de JOG_FROM m trota y
 ## a más de RUN_FROM corre, cada vez más deprisa hasta la carrera (SPRINT_FROM m). Por pasos y no
 ## subiendo poco a poco: cada animación casa con su velocidad (a ritmo 1, Villager.*_CLIP_SPEED).
@@ -326,6 +330,13 @@ var health: HealthComponent
 ## Lo que hace en su horario de trabajo (viviendo en la base), y su hambre (allí come de los cofres).
 var work: SettlerWork
 var meals: SettlerMeals
+## Lo que hace en su rato libre.
+var leisure: SettlerLeisure
+## A quién conoce de la base (viaja con él) y el frío que pasa.
+var bonds := SettlerBonds.new()
+var warmth: SettlerWarmth
+## El petate que ha hecho suyo (entity_id), o "": duerme siempre en él mientras esté.
+var bed_id := ""
 ## Hasta dónde va (m, desde lo que guarda) a por la fiera que se le marca: el cazador, hasta más allá
 ## de su zona.
 var order_leash := ORDER_LEASH
@@ -429,6 +440,8 @@ var _pew_route: Array[Vector3] = []
 ## La bancada en la que se sienta o a la que va (RowingBench); _on_bench mientras la tenga.
 var bench: RowingBench
 var _on_bench := false
+## Se ha sentado a descansar (SettlerLeisure), no por una orden: se levanta en cuanto le toque otra cosa.
+var _lounging := false
 var _seated := false
 var _board_left := 0.0
 ## Sentado: su cuerpo en el marco de la bancada; sentándose, de dónde viene y cuánto lleva.
@@ -568,6 +581,8 @@ func setup(who: Dictionary, v: int, v_name: String, trust: SettlementRelations, 
 	inventory = pack
 	meals = SettlerMeals.new(self)
 	work = SettlerWork.new(self)
+	leisure = SettlerLeisure.new(self)
+	warmth = SettlerWarmth.new(self)
 	# La herramienta que ya trae en la mano (build_model) es la de su oficio.
 	_weapon = _job_tool() if _tool != null else null
 	refresh_weapon()
@@ -1166,6 +1181,8 @@ func save_position() -> Vector3:
 	# Sentado en la iglesia se guarda de pie en su sitio: el asiento no se guarda.
 	if church_seat() != null and _seated:
 		return _pew.global_transform * Vector3(0.0, 0.05, 0.0)
+	if is_lounging() and is_instance_valid(bench):
+		return bench.global_transform * bench.stand_point()
 	if _climbing and _route.has("stand") and (_route.stand as Vector3).is_finite():
 		return _terrain.global_transform * (_route.stand as Vector3)
 	return global_position
@@ -1419,6 +1436,10 @@ func _step(delta: float) -> void:
 			return
 	if _on_bench and (not is_instance_valid(bench) or not bench.is_inside_tree() or bench.is_queued_for_deletion()):
 		stand_up()
+	if _seated and _lounging:
+		velocity = Vector3.ZERO
+		if _lounge_step(delta, distance):
+			return
 	if _seated:
 		# Sentado no pelea ni se mueve: su sitio lo pone _process, con la bancada.
 		velocity = Vector3.ZERO
@@ -1455,10 +1476,11 @@ func _step(delta: float) -> void:
 		return
 	if _retreat_left > 0.0:
 		_retreat_left -= delta
+	leisure.watch()
 	if mode == Mode.SETTLE or work.active():
 		work.watch(delta)
 	if mode == Mode.SETTLE:
-		meals.tick(delta, distance <= FREEZE)
+		_tick_life(delta, distance <= FREEZE)
 	if distance > FREEZE and mode != Mode.LEAVE:
 		if riding:
 			_ride(up, delta)
@@ -1537,6 +1559,8 @@ func _step(delta: float) -> void:
 				speed = WALK_SPEED
 			Mode.SETTLE:
 				var step := _live(delta)
+				if _seated:
+					return
 				heading = step[0]
 				speed = step[1]
 	# Tumbado en el petate (o en el suelo) no se mueve ni choca.
@@ -1758,7 +1782,7 @@ func _animate(_delta: float = 0.0) -> void:
 	elif _chore == Chore.SLEEP:
 		pass  # SleepRoutine
 	else:
-		_play(Villager.ANIM_SIT if sitting else Villager.ANIM_IDLE)
+		_play(Villager.ANIM_SIT if sitting else (Villager.ANIM_TALK if leisure.talking() else Villager.ANIM_IDLE))
 
 
 func _play(anim: StringName, blend := Villager.BLEND, again := false) -> void:
@@ -2272,7 +2296,9 @@ func _on_hit(info: DamageInfo, applied: float) -> void:
 		return
 	# Sentado en su bancada aguanta: no se levanta a pelear (lo levanta una orden o caer malherido).
 	if _seated:
-		return
+		if not _lounging:
+			return
+		leisure.clear()
 	if _target == null and info.source is NPCController and _alive(info.source as NPCController) \
 			and mode != Mode.LEAVE and _retreat_left <= 0.0:
 		_target = info.source as NPCController
@@ -2342,7 +2368,7 @@ func _lie(up: Vector3, delta: float) -> void:
 ## Fuera de pelea: se recupera poco a poco y, si le hace falta, come algo de lo que lleva.
 func _recover(delta: float) -> void:
 	if health.is_dead or health.health >= health.max_health or _since_hit < REGEN_AFTER \
-			or (mode == Mode.SETTLE and meals.wanting()):
+			or (mode == Mode.SETTLE and (meals.wanting() or warmth.cold)):
 		return
 	health.heal(REGEN * delta)
 	_eat_left -= delta
@@ -2380,17 +2406,36 @@ func _live(delta: float) -> Array:
 	# Acaba de comer o beber: se queda un rato allí.
 	if _meal_left > 0.0:
 		_meal_left -= delta
+		leisure.gesture(delta)
 		return [Vector3.ZERO, 0.0]
 	# Con hambre o sed, antes de nada al comedero o al bebedero (SettlerMeals.trip).
 	if _chore != Chore.SLEEP and meals.trip != null:
 		var meal := _go_eat(delta)
 		if not meal.is_empty():
 			return meal
+	# Con frío, al fuego hasta entrar en calor; luego sigue con lo suyo.
+	var was_warming := leisure.warming
+	if _chore != Chore.SLEEP and leisure.warm_up():
+		if not was_warming:
+			work.interrupt()
+		var thawing := leisure.step(delta)
+		if not thawing.is_empty():
+			return thawing
 	if _chore != Chore.SLEEP and work.on_duty(_hour()):
 		_chore = Chore.STAND
 		_chore_left = 0.0
 		_look = Vector3.INF
 		return work.step(delta)
+	if _chore != Chore.SLEEP:
+		var fetching := work.off_duty_step(delta)
+		if not fetching.is_empty():
+			_chore = Chore.STAND
+			_chore_left = 0.0
+			_look = Vector3.INF
+			return fetching
+		var resting := leisure.step(delta)
+		if not resting.is_empty():
+			return resting
 	if _chore == Chore.WALK:
 		var to := _terrain.global_transform * _spot - global_position
 		var up := up_direction
@@ -2443,20 +2488,28 @@ func _go_eat(delta: float) -> Array:
 		return []
 	_meal_time = 0.0
 	_face(to, delta)
+	var plate := SettlerMeals.best_food((at as Storage).inventory) if at is Storage \
+		else ItemCatalog.get_item(AleBarrel.ALE if at is AleBarrel else SettlerLeisure.DRINK_ITEM)
+	var before := meals.fed + meals.watered
 	meals.arrive()
-	_rest(Chore.STAND, MEAL_TIME)
-	_meal_left = MEAL_TIME
+	if meals.fed + meals.watered > before:
+		leisure.serve(plate)
+	# Descansando se lo lleva junto al fuego; en horas de trabajo lo toma allí mismo, de pie.
+	var stay := 1.5 if SettlerLeisure.resting_hour(_hour()) and not work._duty_at(_hour()) else MEAL_TIME
+	_rest(Chore.STAND, 0.0 if stay < MEAL_TIME else MEAL_TIME)
+	_meal_left = stay
 	return [Vector3.ZERO, 0.0]
 
 
-## Lo siguiente, según la hora: de noche a dormir, al atardecer a la hoguera y si no, por la base.
+## Lo siguiente, según la hora: de noche a dormir, en los descansos a comer, a beber y junto al fuego
+## (SettlerLeisure) y si no, por la base.
 func _decide() -> void:
 	_look = Vector3.INF
 	var h := _hour()
 	var to_local := _terrain.global_transform.affine_inverse()
 	var fire := _fire()
 	if work.sleeps(h):
-		_bed = _free_bed()
+		_bed = _own_bed()
 		if _bed != null:
 			var foot := _bed.global_position + _bed.global_basis.z * SettlementVillage.BED_FOOT
 			_walk_to(to_local * foot, Chore.SLEEP)
@@ -2465,11 +2518,11 @@ func _decide() -> void:
 		else:
 			_walk_to(_roam_spot(), Chore.SLEEP)
 		return
+	if leisure.plan(h):
+		_rest(Chore.STAND, 0.0)
+		return
 	var roll := _rng.randf()
-	if fire != null and h >= Villager.EVENING_HOUR and roll < 0.7:
-		_look = to_local * fire.global_position
-		_walk_to(to_local * _ring_spot(fire), Chore.SIT)
-	elif roll < 0.5:
+	if roll < 0.5:
 		_walk_to(_roam_spot(), Chore.STAND)
 	elif roll < 0.75:
 		_rest(Chore.SIT, _rng.randf_range(Villager.SIT_TIME.x, Villager.SIT_TIME.y))
@@ -2903,6 +2956,7 @@ func _die(killer: NPCController, crushed := false, taken := false) -> void:
 		return
 	dead = true
 	_downed_by = null
+	leisure.clear()
 	stand_up()
 	_end_climb(false)
 	work.stop()
@@ -2966,10 +3020,15 @@ func has_bed() -> bool:
 func _free_bed() -> Bedroll:
 	var center := _terrain.global_transform * base
 	var taken := {}
+	var owned := {}
 	for node in get_tree().get_nodes_in_group(GROUP):
 		var other := node as Companion
-		if other != null and other != self and other._bed != null:
+		if other == null or other == self:
+			continue
+		if other._bed != null:
 			taken[other._bed] = true
+		if other.bed_id != "" and other.mode == Mode.SETTLE and not other.dead:
+			owned[other.bed_id] = true
 	var best: Bedroll
 	var best_distance := BASE_RADIUS
 	for node in get_tree().get_nodes_in_group(Bedroll.GROUP):
@@ -2977,10 +3036,26 @@ func _free_bed() -> Bedroll:
 		if bed == null or not bed.is_inside_tree() or bed.is_queued_for_deletion() or taken.has(bed):
 			continue
 		var d := bed.global_position.distance_to(center)
+		if bed.entity_id == bed_id and bed_id != "" and d < BASE_RADIUS:
+			return bed
+		if owned.has(bed.entity_id):
+			continue
 		if d < best_distance:
 			best = bed
 			best_distance = d
 	return best
+
+
+## Su petate de siempre: el que hizo suyo o, si ya no está, otro de los que no son de nadie (y lo hace suyo).
+func _own_bed() -> Bedroll:
+	var bed := _free_bed()
+	bed_id = bed.entity_id if bed != null else ""
+	return bed
+
+
+## Si tiene un petate suyo en la base.
+func has_own_bed() -> bool:
+	return bed_id != "" and PlacedStructure.with_id(get_tree(), Bedroll.GROUP, bed_id) != null
 
 
 ## La hoguera encendida más cercana a la base, o null.
@@ -3074,7 +3149,60 @@ func is_rowing() -> bool:
 ## La bancada que tiene (sentado o yendo a ella), o null. Los bancos de la iglesia no cuentan (no se
 ## guardan ni son de «A los bancos»: church_seat).
 func seat() -> RowingBench:
-	return bench if _on_bench and is_instance_valid(bench) and not bench is ChurchSeat else null
+	return bench if _on_bench and not _lounging and is_instance_valid(bench) and not bench is ChurchSeat else null
+
+
+## Si está sentado a descansar en un banco o a una mesa (lounge).
+func is_lounging() -> bool:
+	return _seated and _lounging
+
+
+## Se sienta a descansar en [b] (SettlerLeisure), desde donde está. No es una orden: no espera ni se guarda.
+func lounge(b: RowingBench) -> void:
+	bench = b
+	_on_bench = true
+	_lounging = true
+	b.occupant = self
+	_sit(true)
+
+
+## Un paso sentado a descansar: vigila, come y vive como de pie. Falso si se levanta: le toca otra cosa.
+func _lounge_step(delta: float, distance: float) -> bool:
+	_recover(delta)
+	_tick_life(delta, true)
+	if _say_left > 0.0:
+		_say_left -= delta
+	if not _chatting:
+		_scan_left -= delta
+		if _scan_left <= 0.0:
+			_scan_left = SCAN_INTERVAL
+			_scan(distance)
+	var h := _hour()
+	var stays := mode == Mode.SETTLE and _target == null and distance <= FREEZE and not _muster.is_finite() \
+		and not homing and not _goto.is_finite() and not (_flee.is_finite() and _flee_wait <= 0.0)
+	if stays and _chatting:
+		return true
+	if stays and not work.sleeps(h) and (meals.trip == null or not leisure._servings.is_empty()) \
+			and (leisure.warm_up() if leisure.warming else not work.on_duty(h)) and leisure.lounge(delta):
+		return true
+	leisure.clear()
+	if _lounging:
+		stand_up()
+	return false
+
+
+## Lo que le pasa por vivir en la base: el hambre, la sed, el frío y el luto.
+func _tick_life(delta: float, near: bool) -> void:
+	meals.tick(delta, near)
+	warmth.tick(delta, near)
+	bonds.tick(delta)
+
+
+## Guarda lo que lleve en la mano.
+func _stow() -> void:
+	_armed_left = 0.0
+	if _tool != null:
+		_tool.visible = false
 
 
 ## Al cargar: se sentará en la bancada [id] (entity_id) en cuanto aparezca, si aparece pronto.
@@ -3102,6 +3230,7 @@ func stand_up() -> void:
 	if b != null and b.occupant == self:
 		b.occupant = null
 		b.seated = false
+	_lounging = false
 	if not _seated:
 		return
 	_seated = false
@@ -3113,7 +3242,7 @@ func stand_up() -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_INHERIT
 	velocity = Vector3.ZERO
 	if b != null and b.is_inside_tree():
-		global_position = b.global_transform * RowingBench.STAND
+		global_position = b.global_transform * b.stand_point()
 		_forward = _tangent(-b.global_basis.z)
 	# Delante de la bancada puede haber otra bancada, un remo o la borda.
 	_unbury()
@@ -3220,30 +3349,9 @@ func _sit(walked: bool) -> void:
 	_seat_frame(0.0)
 
 
-## Dónde quedan las caderas en su marco con su pose y sus proporciones. Las articulaciones las
-## mueve BodyProportions cada fotograma sobre la animación (a quien tiene las piernas más cortas, la cadera
-## más abajo), y lo que deja un modificador no queda en la pose que se lee aquí; sin sumarlo, las de piernas
-## cortas se sentaban hundidas en el banco (y con los pies metidos en el suelo).
+## Dónde quedan las caderas en su marco con su pose y sus proporciones (Villager.hips_in_body).
 func _hips_in_body() -> Vector3:
-	var skeleton := _model.get_node_or_null("Armature/Skeleton3D") as Skeleton3D
-	var bone := skeleton.find_bone(HIPS) if skeleton != null else -1
-	if bone < 0:
-		return Vector3(0.0, 0.55, 0.0)
-	var offsets := {}
-	for child in skeleton.get_children():
-		if child is BodyProportions and (child as BodyProportions).active:
-			offsets = (child as BodyProportions).bone_offsets
-	var chain: Array[int] = []
-	var b := bone
-	while b >= 0:
-		chain.push_front(b)
-		b = skeleton.get_bone_parent(b)
-	var pose := Transform3D.IDENTITY
-	for k in chain:
-		var local := skeleton.get_bone_pose(k)
-		local.origin += offsets.get(k, Vector3.ZERO)
-		pose = pose * local
-	return global_transform.affine_inverse() * (skeleton.global_transform * pose.origin)
+	return Villager.hips_in_body(self, _model)
 
 
 func _process(delta: float) -> void:

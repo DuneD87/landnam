@@ -228,6 +228,10 @@ static func draw(ci: RID, key: StringName, at: Vector2, size: float, color: Colo
 			# Un círculo tachado.
 			_arc(ci, at, h * 0.9, 0.0, TAU, color, w)
 			_line(ci, at + Vector2(-h * 0.62, -h * 0.62), at + Vector2(h * 0.62, h * 0.62), color, w)
+		&"rest":
+			# Una luna en cuarto: descansa.
+			_arc(ci, at, h * 0.95, PI * 0.3, PI * 1.7, color, w)
+			_arc(ci, at + Vector2(h * 0.68, 0), h * 0.84, PI * 0.64, PI * 1.36, color, w)
 		&"idle":
 			# Tres puntos: nada que hacer.
 			for k in 3:

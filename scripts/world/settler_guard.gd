@@ -53,8 +53,6 @@ func sleeps(hour: float) -> bool:
 func describe() -> String:
 	var what := c.tr("SETTLER_JOB_GUARD_NIGHT" if w.shift == 1 else "SETTLER_JOB_GUARD_DAY")
 	match w.status:
-		SettlerWork.Status.OFF_HOURS:
-			return c.tr("SETTLER_GUARD_OFF") % what
 		SettlerWork.Status.AWAY:
 			return c.tr("SETTLER_GUARD_AWAY") % what
 	return c.tr("SETTLER_GUARD_POST" if is_post() else "SETTLER_GUARD_ROUND") % what

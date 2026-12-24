@@ -20,7 +20,8 @@ class_name SettlementNav extends RefCounted
 ## rehace el de ese poblado con lo que hay de verdad (build con [own]). Ver docs/villagers.md.
 
 ## Va en la clave de la caché: hay que subirla al cambiar cómo se hace.
-const VERSION := 1
+const VERSION := 2
+const Furniture := preload("res://scripts/world/furniture.gd")
 const FILE_MAGIC := "GVNV"
 const CELL := 0.5
 ## Lo que llega el plano más allá de lo más lejano del poblado (m).
@@ -43,7 +44,7 @@ const OPEN_KINDS: Array[StringName] = [&"stall", &"smithy"]
 ## Lo que estorba cada adorno (medio ancho y medio fondo, m).
 const PROPS := {&"barrel": Vector2(0.3, 0.3), &"crate": Vector2(0.3, 0.3), &"sack": Vector2(0.24, 0.24),
 	&"chest": Vector2(0.45, 0.28), &"fish_rack": Vector2(0.95, 0.15), &"hide_rack": Vector2(0.7, 0.1),
-	&"anvil": Vector2(0.25, 0.2)}
+	&"anvil": Vector2(0.25, 0.2), &"long_table": Vector2(0.9, 0.34), &"ale_barrel": Vector2(0.3, 0.3)}
 const FIRE := 0.6
 const _RAMP := BlockDatabase.BLOCK_SLOPE_ID
 ## La planta de una construcción, por columna: pared, suelo, lo que cierra sin apartar (la puerta, los lados
@@ -402,6 +403,9 @@ func _rasterize(plan: Dictionary, prefabs: Dictionary, own: Dictionary) -> void:
 	if not wall.is_empty() and StringName(wall.kind) != &"stone":
 		_fence(wall.points, wall.open)
 	_stroke(Vector2.ZERO, Vector2.ZERO, FIRE + BODY, Ground.BLOCKED)
+	# Los bancos de la plaza se rodean, pero se puede llegar a ellos a sentarse.
+	for bench in Furniture.plaza_benches(center * ground):
+		_box(bench, Vector2.ZERO, Vector2(0.85, 0.17), Ground.SLOW, BODY)
 
 
 static func _prefab_of(info: Dictionary, prefabs: Dictionary) -> SettlementPrefab:

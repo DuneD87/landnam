@@ -12,6 +12,7 @@ extends Node
 ## Se apunta como lo que usa la E (UseTarget): el rayo de la cámara contra la caja de cada cosa,
 ## porque muchas no tienen colisión; gana a un bloque si está delante de él.
 
+const Furniture := preload("res://scripts/world/furniture.gd")
 ## Tiempo para el segundo clic que quita (s).
 const DISMANTLE_WINDOW := 4.0
 const TINT := Color(0.9, 0.1, 0.06, 0.32)
@@ -178,6 +179,9 @@ func _blocker(node: Node3D) -> String:
 			return tr("REMOVE_PLACED_EMPTY_FIRST")
 	elif node is RowingBench:
 		if is_instance_valid((node as RowingBench).occupant):
+			return tr("REMOVE_PLACED_OCCUPIED")
+	elif node is Furniture:
+		if (node as Furniture).occupied():
 			return tr("REMOVE_PLACED_OCCUPIED")
 	return ""
 

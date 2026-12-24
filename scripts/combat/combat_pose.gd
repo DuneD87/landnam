@@ -21,6 +21,8 @@ const RIGHT_GRIP := Transform3D(Basis(Vector3(0, 0, 100), Vector3(100, 0, 0), Ve
 ## Lo mismo en la izquierda: el rig refleja el eje X de los huesos del lado izquierdo.
 const LEFT_GRIP := Transform3D(Basis(Vector3(0, 0, -100), Vector3(-100, 0, 0), Vector3(0, 100, 0)), Vector3(1.5, -2.0, 1.0))
 
+const EatingPose := preload("res://scripts/combat/eating_pose.gd")
+const MusicPose := preload("res://scripts/combat/music_pose.gd")
 const B_HIPS := HumanRig.HIPS
 const SPINE := [HumanRig.SPINE, HumanRig.SPINE1, HumanRig.SPINE2]
 const NECK := [HumanRig.NECK, HumanRig.HEAD]
@@ -79,6 +81,10 @@ var archery := ArcheryPose.new()
 ## Lanzamiento de lanza por IK.
 var throw := ThrowPose.new()
 var fishing := FishingPose.new()
+## Comer y beber (SettlerLeisure).
+var eating := EatingPose.new()
+## Tocando la lira (SettlerLeisure, Villager).
+var music := MusicPose.new()
 ## Arco con las animaciones de Mixamo (con aim_arms_ik apagado): coloca arco, cuerda y flecha.
 var bow_rig := BowAnimRig.new()
 
@@ -198,6 +204,8 @@ func _apply() -> void:
 		_apply_grip()
 		if two_hand_grip > 0.001:
 			_apply_two_hand_grip(two_hand_grip)
+	eating.apply(self)
+	music.apply(self)
 	for side: String in _torches:
 		_apply_torch(side)
 	if crutch > 0.001:

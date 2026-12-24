@@ -9,6 +9,7 @@ extends RefCounted
 ## Muchas de ellas no tienen colisión, así que no basta el raycast físico; este solo sirve para saber
 ## si algo se interpone (una pared).
 
+const AleBarrel := preload("res://scripts/world/ale_barrel.gd")
 ## Alcance desde el pecho hasta el punto más cercano del volumen (m).
 const REACH := 2.6
 ## Lo que se agranda cada caja, para que lo pequeño no exija puntería de píxel (m).
@@ -52,7 +53,7 @@ static func aimed(player: PlayerController, from: Vector3, dir: Vector3, ray_hit
 				wall = shape_node
 
 	var boxed: Array[Node3D] = []
-	for group in [Bedroll.GROUP, Storage.GROUP, Throne.GROUP, WaterTrough.GROUP, Well.GROUP, Campfire.GROUP, Furnace.GROUP,
+	for group in [Bedroll.GROUP, Storage.GROUP, Throne.GROUP, WaterTrough.GROUP, AleBarrel.GROUP, Well.GROUP, Campfire.GROUP, Furnace.GROUP,
 			Workstation.GROUP, DeathLoot.GROUP, DroppedItem.GROUP, WoodenDoor.GROUP, SettlementStash.GROUP,
 			FenceGate.GROUP, TowerBell.GROUP]:
 		for node in tree.get_nodes_in_group(group):
@@ -152,6 +153,8 @@ static func use(player: PlayerController, target: Node) -> bool:
 		player.survival.use_trough(target)
 	elif target is Well:
 		player.survival.use_well(target)
+	elif target is AleBarrel:
+		(target as AleBarrel).use(player)
 	elif target is Campfire or target is Furnace or target is Workstation:
 		return player.survival.open_workplace(target)
 	elif target is DeathLoot:

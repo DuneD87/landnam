@@ -85,8 +85,6 @@ func paused() -> void:
 func describe() -> String:
 	var what := c.tr(SettlerOrders.name_of(SettlerWork.Job.FARM, w.shift))
 	match w.status:
-		SettlerWork.Status.OFF_HOURS:
-			return c.tr("SETTLER_OFF_HOURS") % [what, w.gathered]
 		SettlerWork.Status.AWAY:
 			return c.tr("SETTLER_AWAY") % [what, w.gathered]
 	return c.tr("SETTLER_WORKING") % [what, w.gathered]

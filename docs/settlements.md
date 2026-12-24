@@ -120,6 +120,9 @@ chimeneas. Lo que añade la herramienta:
   hogares (1,8 m) y de la escalera; los de abajo antes;
 - **el ajuar** (arcón, barril, saco; en el granero sacos, cajas y barriles) y el banco del artesano, en las
   celdas libres de la planta baja arrimadas a un muro;
+- **los muebles** (`_furnish`): un banco largo junto al hogar y, en la casa larga, el salón y la torre, una mesa
+  larga; en la casa larga y el salón, un barril de cerveza. Los vecinos se sientan en ellos
+  ([villagers.md](villagers.md#los-bancos-la-velada-y-el-frío));
 - **lo de fuera**: la leñera o el huerto detrás (más allá del alero de -Z) y, en la casa redonda, la casa
   larga y el granero, un cercado con su ganado junto al testero de -X;
 - **la tienda**: a un lado de la puerta, un mostrador de tres celdas abierto en la fachada (la fila de

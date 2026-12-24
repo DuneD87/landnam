@@ -245,6 +245,9 @@ func _house(id: String, entry: Dictionary) -> Dictionary:
 		props.append(_prop(kind, Vector3(cell.x + 0.5, 1.0, cell.y + 0.5), _face_in(cell, d)))
 	if StringName(entry.kind) in [&"house", &"longhouse", &"shop"]:
 		props.append(_prop(&"barrel", Vector3(int(door.x) + int(door.width) + 1.4, 0.0, size.y + 1.7), 0.0, true))
+	# Los muebles, siempre los últimos: lo que se guarda de los arcones va por su orden (SettlementStash.key).
+	if StringName(entry.kind) in [&"house", &"longhouse", &"shop", &"keep", &"hall"]:
+		_furnish(d, blocks, taken, StringName(entry.kind) in [&"longhouse", &"keep", &"hall"], props)
 	out.props = props
 	out.workplaces = work
 	return out
@@ -296,6 +299,52 @@ func _smithy(d: Dictionary, data: Dictionary, props: Array, work: Array, taken: 
 	for dx in range(-1, 2):
 		for dz in range(0, 4):
 			taken[Vector2i(int(hearth.x) + dx, int(hearth.z) + dz)] = true
+
+
+## Un banco de cara a cada hogar, donde quepa; y en las casas grandes ([feast]), además, una mesa con sus
+## bancos donde haya un hueco de dos por dos y el barril de la cerveza contra un muro.
+func _furnish(d: Dictionary, blocks: Dictionary, taken: Dictionary, feast: bool, props: Array) -> void:
+	var inside := HouseDesign.inside_cells(d)
+	var door := HouseDesign.door(d)
+	var way := Vector2(int(door.x) + int(door.width) * 0.5, int(door.z) - 0.5)
+	for i in HouseDesign.hearth_count(d):
+		var h := HouseDesign.hearth(d, i)
+		# El hogar de chimenea da a +Z; al del centro de la casa redonda se le sienta por cualquier lado.
+		for turn in [0, 2, 1, 3] if not HouseDesign.has_stacks(d) else [0]:
+			var yaw: float = turn * PI * 0.5
+			var pose := Transform3D(Basis(Vector3.UP, yaw), Vector3(h.x, 1.0, h.z) + Basis(Vector3.UP, yaw) * Vector3(0, 0, 1.75))
+			var cells := {}
+			for x: float in [-0.8, 0.0, 0.8]:
+				var p := pose * Vector3(x, 0, 0)
+				cells[Vector2i(floori(p.x), floori(p.z))] = true
+			var fits := Vector2(pose.origin.x, pose.origin.z).distance_to(way) > 1.3
+			for c: Vector2i in cells:
+				fits = fits and inside.has(c) and not taken.has(c) \
+					and not blocks.has(HouseDesign._key(Vector3i(c.x, 1, c.y)))
+			if fits:
+				taken.merge(cells)
+				props.append(_prop(&"long_bench", pose.origin, yaw))
+				break
+	if not feast:
+		return
+	var free := _free_cells(d, blocks, 0, taken)
+	var keys := free.keys()
+	keys.sort()
+	var middle := HouseDesign.span(d) * 0.5
+	var best := Vector2i(-1, -1)
+	for c: Vector2i in keys:
+		var fits := true
+		for q: Vector2i in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
+			fits = fits and free.has(c + q)
+		if fits and (best.x < 0 or (Vector2(c) + Vector2.ONE).distance_to(middle) < (Vector2(best) + Vector2.ONE).distance_to(middle)):
+			best = c
+	if best.x >= 0:
+		props.append(_prop(&"long_table", Vector3(best.x + 1.0, 1.0, best.y + 1.0), 0.0))
+		for q: Vector2i in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
+			free.erase(best + q)
+	var cell := _wall_cell(free, d)
+	if cell != Vector2i(-1, -1):
+		props.append(_prop(&"ale_barrel", Vector3(cell.x + 0.5, 1.0, cell.y + 0.5), _face_in(cell, d)))
 
 
 ## Hasta [count] lechos en la casa [d] (de bloques [blocks]): en las celdas libres de cada piso, de dos en

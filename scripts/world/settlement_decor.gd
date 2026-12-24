@@ -8,6 +8,8 @@ class_name SettlementDecor extends RefCounted
 
 const FishingItem := preload("res://scripts/items/fishing_item_visual.gd")
 const Carpentry := preload("res://scripts/items/prop_carpentry.gd")
+const Furniture := preload("res://scripts/world/furniture.gd")
+const FurnitureVisual := preload("res://scripts/world/furniture_visual.gd")
 const BENCH_VISUAL := "res://scenes/world/stone_workbench_visual.tscn"
 ## El banco (StoneWorkbenchVisual): 1,22 m de largo, 0,76 de alto y 0,47 de fondo.
 const BENCH_SIZE := Vector3(1.22, 0.76, 0.47)
@@ -215,6 +217,13 @@ static func prop(prop: Dictionary, frame: Transform3D) -> Node3D:
 			node.add_child(_body([[ANVIL, Vector3.UP * ANVIL.y * 0.5]]))
 		&"cross":
 			_add_mesh(node, prop_mesh(&"cross"))
+		&"long_bench", &"long_table", &"ale_barrel":
+			_add_mesh(node, FurnitureVisual.make_mesh(StringName(prop.kind)))
+			var solid := _body(Furniture.boxes_of(StringName(prop.kind)))
+			# Como los muebles del jugador: solo chocan con él.
+			solid.collision_layer = PhysicsLayers.FURNITURE
+			solid.collision_mask = 0
+			node.add_child(solid)
 		&"hide_rack":
 			_add_mesh(node, prop_mesh(&"hide_rack"))
 			node.add_child(_body([[Vector3(1.4, 1.7, 0.2), Vector3.UP * 0.85]]))

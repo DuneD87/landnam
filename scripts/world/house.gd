@@ -100,6 +100,8 @@ var discard_on_load := true
 ## la partida (adopt) es una casa como las demás.
 var village := false
 var village_hour := Callable()
+## Si hace frío en el poblado (Callable -> bool, SettlementManager): arden también de día.
+var village_cold := Callable()
 var village_fires := true
 
 ## Si la obra está acabada (lo que vio la última mirada).
@@ -136,6 +138,16 @@ static func create_village(planet: Node3D, placement: Transform3D, house_design:
 	house.global_transform = placement
 	house.grid_id = grid
 	return house
+
+
+## La lumbre encendida de la casa de un poblado más cercana a [at] (mundo), o null.
+func village_fire(at: Vector3) -> SettlementFire:
+	var best: SettlementFire
+	for fire: Variant in _fires:
+		if is_instance_valid(fire) and fire is SettlementFire and (fire as SettlementFire).lit and (best == null
+				or (fire as SettlementFire).global_position.distance_to(at) < best.global_position.distance_to(at)):
+			best = fire
+	return best
 
 
 ## La casa del poblado pasa a ser de la partida (el jugador la ha tocado): se guarda y sus hogares son
@@ -314,7 +326,8 @@ func _ensure_village_fires() -> void:
 	_fires.resize(count)
 	var grid := GridManager.get_grid(grid_id)
 	var h: float = village_hour.call() if village_hour.is_valid() else 12.0
-	var lit := not is_nan(h) and (h >= VILLAGE_LIT.x or h < VILLAGE_LIT.y)
+	var lit := not is_nan(h) and (h >= VILLAGE_LIT.x or h < VILLAGE_LIT.y) \
+		or village_cold.is_valid() and bool(village_cold.call())
 	for i in count:
 		if not is_instance_valid(_fires[i]):
 			_fires[i] = null

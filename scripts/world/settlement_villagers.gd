@@ -476,6 +476,7 @@ func _arrive(v: int) -> void:
 		* Transform3D(Basis(east, up, east.cross(up)), village.center)
 	_host.add_child(fire)
 	village.fire = fire
+	village.add_benches(_host)
 	var away := _manager.quests.away_ids()
 	var roster: Array = []
 	for who in SettlementPopulation.residents(_villages[v], v, _prefabs, _seed):
@@ -594,6 +595,7 @@ func _leave(v: int) -> void:
 	_dogs.erase(v)
 	if village.fire != null and is_instance_valid(village.fire):
 		village.fire.queue_free()
+	village.drop_benches()
 	_free_crowd(v)
 	_lock.lock()
 	# El figurante que esperaba en su cola se vuelve a pedir cuando haga falta.

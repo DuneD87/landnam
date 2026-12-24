@@ -84,6 +84,8 @@ const BODY_HEIGHT := 1.7
 ## La herramienta, como la lleva el jugador (PlayerCombat): un marco de agarre en el hueso del dedo
 ## corazón; las de "combat" van en metros en él.
 const HAND_BONE := "mixamorig_RightHandMiddle2"
+const ANIM_HIPS := &"mixamorig_Hips"
+const VillagerRest := preload("res://scripts/world/villager_rest.gd")
 ## Horas solares del sitio.
 const BED_HOUR := 21.5
 const WAKE_HOUR := 6.5
@@ -191,6 +193,8 @@ enum Act {STAND, WALK, SIT, TALK, SLEEP, WORK, WAVE, HIDE, CHAT, SHELTER, FIGHT,
 var resident: Dictionary
 var village: SettlementVillage
 var act := Act.STAND
+## Sentarse a un fuego o a la mesa, comer y las veladas.
+var rest := VillagerRest.new(self)
 
 var _pos := Vector3.ZERO
 ## Hacia dónde mira el cuerpo (+Z del modelo), tangente.
@@ -682,6 +686,12 @@ func leave_with_player() -> Node3D:
 	_drop_partner()
 	village.villagers.erase(self)
 	act = Act.STAND
+	# Nada suyo en el esqueleto: el compañero pone lo que necesite.
+	var skeleton := _model.get_node("Armature/Skeleton3D")
+	for extra: String in ["RestPose", "MealHand", "Lyre"]:
+		var node := skeleton.get_node_or_null(extra)
+		if node != null:
+			node.free()
 	# El humano se va entero: sin sus versiones ligeras, con sus vaivenes, su sombra y el esqueleto por
 	# su cuenta.
 	HumanMerge.cancel(get_instance_id())
@@ -811,6 +821,7 @@ func _physics_process(delta: float) -> void:
 					else:
 						_sleep_routine.get_up())
 		Act.SHELTER:
+			rest.step(delta)
 			_settle(delta)
 			_tick(delta, func() -> void:
 				if village.raining and not village.danger and not _is_night(village.hour()):
@@ -818,6 +829,8 @@ func _physics_process(delta: float) -> void:
 				else:
 					_decide())
 		_:
+			if act == Act.SIT:
+				rest.step(delta)
 			_settle(delta)
 			if act == Act.STAND and _eyeing and not _waiting:
 				_face(_look_at - _pos, delta)
@@ -1089,8 +1102,13 @@ func _decide() -> void:
 			_shelter()
 	elif not job.is_empty() and _work_hour(h) and roll < 0.85:
 		_go_work(job)
-	elif village.snowing:
-		# Con nieve nadie se sienta fuera: a casa, a calentarse a la hoguera o de pie en la plaza.
+	elif village.chilly and not village.snowing and h >= EVENING_HOUR and roll < 0.8:
+		# Una tarde de frío: junto a un fuego, el de casa o el de la plaza.
+		if roll < 0.4 or not rest.go(-1, Act.SIT, SIT_TIME):
+			_shelter()
+	elif village.snowing or village.chilly:
+		# Con nieve o con frío nadie se sienta fuera: a casa, al hogar, a calentarse a la hoguera o de pie en
+		# la plaza.
 		var pick := _rng.randf()
 		if pick < 0.45:
 			_shelter()
@@ -1103,6 +1121,9 @@ func _decide() -> void:
 				_stand(_rng.randf_range(STAND_TIME.x, STAND_TIME.y)))
 	elif h >= LUNCH.x and h < LUNCH.y and roll < 0.8:
 		var b: int = resident.home
+		# La mitad come dentro, a la mesa o en el banco; los demás, delante de casa.
+		if roll < 0.4 and rest.go(b, Act.SIT, SIT_TIME, true):
+			return
 		var spot := village.front_spot(b, _rng)
 		_go_to(spot, -1, func() -> void:
 			_forward = _tangent(village.homes[b].out as Vector3, _pos)
@@ -1112,10 +1133,8 @@ func _decide() -> void:
 		var b := _inside
 		_go_to(village.front_spot(b, _rng), -1, func() -> void:
 			_stand(_rng.randf_range(STAND_TIME.x, STAND_TIME.y)))
-	elif h >= EVENING_HOUR and roll < 0.6:
-		_go_to(village.ring_spot(_rng), -1, func() -> void:
-			_forward = _tangent(village.center - _pos, _pos)
-			_sit())
+	elif h >= EVENING_HOUR and roll < 0.7:
+		rest.go(-1, Act.SIT, SIT_TIME)
 	elif roll < 0.35 and _start_talk():
 		pass
 	elif roll < 0.6:
@@ -1625,15 +1644,22 @@ func _hide() -> void:
 	_play(ANIM_IDLE)
 
 
-## A cubierto del tiempo en su casa, a los pies de su lecho (con lluvia, corriendo: _go_to).
+## A cubierto del tiempo en su casa, junto al hogar (VillagerRest) o, si no tiene, a los pies de su lecho
+## (con lluvia, corriendo: _go_to).
 func _shelter() -> void:
 	var b: int = resident.home
+	if rest.go(b, Act.SHELTER, SHELTER_TIME):
+		return
 	_go_to(village.bed_foot(b, resident.bed), b, _sheltered)
 
 
-## Ya en casa: de pie o sentado en el suelo, mirando a la puerta, hasta que escampe.
+## Ya en casa: sentado al hogar, como estuviera; o de pie o sentado en el suelo, mirando a la puerta, hasta
+## que escampe.
 func _sheltered() -> void:
 	var b: int = resident.home
+	if act == Act.SHELTER and rest.there:
+		_left = _rng.randf_range(SHELTER_TIME.x, SHELTER_TIME.y)
+		return
 	_forward = _tangent(village.homes[b].inside - _pos, _pos)
 	act = Act.SHELTER
 	_left = _rng.randf_range(SHELTER_TIME.x, SHELTER_TIME.y)
@@ -1721,13 +1747,15 @@ func _begin_leg() -> void:
 		_walk_plan = SettlementNav.Walk.new(village.nav, _pos, _path[_step], _lane)
 
 
-## Si lo cortan a medio cruzar una puerta, la suelta (que se cierre si nadie más la cruza).
+## Si lo cortan a medio cruzar una puerta, la suelta (que se cierre si nadie más la cruza); y si estaba
+## sentado, se levanta (VillagerRest).
 func _abort_leg() -> void:
 	if act == Act.WALK and _step < _doors.size() and _doors[_step] >= 0:
 		village.release_door(_doors[_step], self)
 	_doors = PackedInt32Array()
 	_arrive = Callable()
 	_walk_plan = null
+	rest.clear()
 
 
 func _walk(delta: float) -> void:
@@ -1843,6 +1871,32 @@ static func bed_fit(model: Node3D, up: Vector3) -> float:
 			continue
 		lift = maxf(lift, ((hit.position as Vector3) - at).dot(up) + float(BED_CONTACTS[bone]))
 	return clampf(lift, -BED_FIT_MAX, BED_FIT_MAX) if lift > -INF else 0.0
+
+
+## Dónde quedan las caderas del humano [model] en el marco de [body] (de quien cuelga), con la pose que tiene y
+## sus proporciones. Las articulaciones las mueve BodyProportions cada fotograma sobre la animación (a quien
+## tiene las piernas más cortas, la cadera más abajo), y lo que deja un modificador no queda en la pose que se
+## lee aquí; sin sumarlo, los de piernas cortas se sentaban hundidos en el banco (y con los pies en el suelo).
+static func hips_in_body(body: Node3D, model: Node3D) -> Vector3:
+	var skeleton := model.get_node_or_null("Armature/Skeleton3D") as Skeleton3D
+	var bone := skeleton.find_bone(ANIM_HIPS) if skeleton != null else -1
+	if bone < 0:
+		return Vector3(0.0, 0.55, 0.0)
+	var offsets := {}
+	for child in skeleton.get_children():
+		if child is BodyProportions and (child as BodyProportions).active:
+			offsets = (child as BodyProportions).bone_offsets
+	var chain: Array[int] = []
+	var b := bone
+	while b >= 0:
+		chain.push_front(b)
+		b = skeleton.get_bone_parent(b)
+	var pose := Transform3D.IDENTITY
+	for k in chain:
+		var local := skeleton.get_bone_pose(k)
+		local.origin += offsets.get(k, Vector3.ZERO)
+		pose = pose * local
+	return body.global_transform.affine_inverse() * (skeleton.global_transform * pose.origin)
 
 
 ## Lo pega al suelo (terreno, suelos de las casas): un rayo de arriba abajo, desde [above] m sobre los

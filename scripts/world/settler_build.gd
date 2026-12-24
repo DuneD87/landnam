@@ -87,8 +87,6 @@ func stop() -> void:
 func describe() -> String:
 	var what := c.tr("SETTLER_JOB_BUILD")
 	match w.status:
-		SettlerWork.Status.OFF_HOURS:
-			return c.tr("SETTLER_BUILD_OFF") % [what, w.gathered]
 		SettlerWork.Status.AWAY:
 			return c.tr("SETTLER_BUILD_AWAY") % [what, w.gathered]
 	if _site_ok():

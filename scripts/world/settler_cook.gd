@@ -61,8 +61,6 @@ func on_duty(hour: float) -> bool:
 func describe() -> String:
 	var what := c.tr("SETTLER_JOB_COOK")
 	match w.status:
-		SettlerWork.Status.OFF_HOURS:
-			return c.tr("SETTLER_OFF_HOURS") % [what, w.gathered]
 		SettlerWork.Status.AWAY:
 			return c.tr("SETTLER_AWAY") % [what, w.gathered]
 	return c.tr("SETTLER_WORKING") % [what, w.gathered]

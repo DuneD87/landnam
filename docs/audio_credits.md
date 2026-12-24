@@ -106,3 +106,6 @@ el Amazonas, y un lince, un serval y gatos (el lince y, más grave, el puma). No
 libres de alces ni de ñus: el alce, el ñu y el búfalo braman con los bisontes de Yellowstone,
 cada uno con su tono. Las grabaciones de campo pasan antes por un paso banda ("band") que deja
 fuera los grillos y el viento.
+
+Las canciones de la lira (`audio/effects/lyre_song_<n>.wav`) no son grabaciones: las sintetiza
+`tools/audio/build_lyre_songs.py` (cuerda pulsada) con melodías hechas para el juego.

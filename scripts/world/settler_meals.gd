@@ -32,10 +32,14 @@ const START_WATER := 16.0
 const DRINK_BELOW := 8.0
 const DRINK_UNTIL := 20.0
 const SIP_HOURS := 16.0
+## Lo que quita la sed una jarra de cerveza (AleBarrel).
+const ALE_HOURS := 3.0
 ## Hasta dónde de la base valen el comedero y el bebedero (m).
 const REACH := SettlerWork.CHEST_REACH
 const CHECK_EVERY := 10.0
 const NOTIFY_EVERY := 180.0
+
+const AleBarrel := preload("res://scripts/world/ale_barrel.gd")
 
 static var _last_notice := -INF
 
@@ -114,6 +118,8 @@ func arrive() -> void:
 		eat([at as Storage])
 	elif at is WaterTrough:
 		drink([at as WaterTrough])
+	elif at is AleBarrel and (at as AleBarrel).take():
+		watered = minf(watered + ALE_HOURS, WATER_HOURS)
 	trip = _next_trip()
 	_notices()
 

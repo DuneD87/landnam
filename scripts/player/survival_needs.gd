@@ -20,6 +20,7 @@ extends Node
 ## y más a cubierto, secan y alumbran: a su luz la oscuridad no quita cordura.
 ## El lecho permite dormir y recuperar el descanso y la vida (RestController).
 
+const LocalClimate := preload("res://scripts/world/local_climate.gd")
 ## Segundos de lleno a vacío en reposo (a ritmo 1).
 const HUNGER_TIME := 2700.0
 const THIRST_TIME := 1800.0
@@ -404,12 +405,7 @@ func _climate_temperature() -> float:
 	var planet: Planet = null
 	if body != null:
 		planet = body.get("planet") as Planet
-	if planet == null or not planet.climate.enabled:
-		return 18.0
-	var cold := planet.climate.snow_coldness(_player.global_position - body.global_position)
-	if cold < -50.0:
-		return 18.0
-	return 30.0 - cold * 0.8
+	return LocalClimate.base(planet, _player.global_position - body.global_position) if planet != null else LocalClimate.MILD
 
 
 ## De 0 (noche cerrada) a 1 (de día), por la altura del sol sobre el horizonte del jugador.

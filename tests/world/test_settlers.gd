@@ -10,6 +10,12 @@ extends Node
 ## el equipo del morral (ropa, armadura, escudo, arco), rodear una pared siguiendo al jugador y nadar.
 ##   godot --headless --path . --audio-driver Dummy res://tests/world/test_settlers.tscn [-- --only=swim,climb]
 
+const BaseFires := preload("res://scripts/world/base_fires.gd")
+const SettlerLeisure := preload("res://scripts/world/settler_leisure.gd")
+const AleBarrel := preload("res://scripts/world/ale_barrel.gd")
+const FireGathering := preload("res://scripts/world/fire_gathering.gd")
+const Furniture := preload("res://scripts/world/furniture.gd")
+const SettlerBonds := preload("res://scripts/world/settler_bonds.gd")
 const RADIUS := 10000.0
 const SPEEDUP := 8.0
 
@@ -191,6 +197,18 @@ func _run() -> void:
 		await _check_food_drop()
 	if _want("zones"):
 		await _check_zones()
+	if _want("tools"):
+		print("SECTION _check_tools t=%.1f" % (Time.get_ticks_msec() / 1000.0))
+		await _check_tools()
+	if _want("rest"):
+		print("SECTION _check_rest t=%.1f" % (Time.get_ticks_msec() / 1000.0))
+		await _check_rest()
+	if _want("evening"):
+		print("SECTION _check_evening t=%.1f" % (Time.get_ticks_msec() / 1000.0))
+		await _check_evening()
+	if _want("cold"):
+		print("SECTION _check_cold t=%.1f" % (Time.get_ticks_msec() / 1000.0))
+		await _check_cold()
 	if _want("duties"):
 		await _check_duties()
 	await _clear()
@@ -1231,6 +1249,379 @@ func _check_duties() -> void:
 	check(back.duties.list.size() == 2 and int(back.duties.list[1].job) == SettlerWork.Job.MINE, "la jornada se guarda")
 	stock.queue_free()
 	tools.queue_free()
+	await _clear()
+
+
+## Las herramientas del cofre: cada oficio va a por la suya, también antes de su hora; para limpiar, la que
+## haya; y en campo, del cofre de cerca.
+func _check_tools() -> void:
+	_player.global_position = Vector3(0.0, 0.05, 0.0)
+	var left := 0.0
+	var tools := _chest(Vector3(-4.0, 0.0, 4.0))
+	tools.set_job(SettlerTools.TOOL_CHEST, true)
+	# Fuera de su horario, despierto: va a por la herramienta al cofre, la de cada oficio, y no trabaja aún.
+	var kits := {SettlerWork.Job.FELL: &"stone_axe_01", SettlerWork.Job.MINE: &"bronze_pickaxe",
+		SettlerWork.Job.DIG: &"stone_pickaxe_01", SettlerWork.Job.BUILD: &"stone_hammer_01",
+		SettlerWork.Job.FISH: &"fishing_rod", SettlerWork.Job.WATER: &"waterskin",
+		SettlerWork.Job.FARM: &"stone_hoe_01", SettlerWork.Job.HUNT: &"flint_spear"}
+	var early := _spawn(Vector3(-1.0, 0.05, 0.0), Companion.Mode.SETTLE) as TestCompanion
+	early.settle_here(_local(early.global_position))
+	for job: SettlerWork.Job in kits:
+		tools.inventory.items.fill(null)
+		early.pack.items.fill(null)
+		early.hour = 3.0
+		early.work.duties.set_only(SettlerDuties.make(job))
+		# La herramienta llega al cofre después de darle la tarea.
+		early.work.duties.errand = null
+		tools.inventory.add_item(_item(kits[job]), 1)
+		await _wait(1.0)
+		check(early.work.duties.errand == null, "de noche no sale a por ella (%s)" % kits[job])
+		early.hour = 7.0
+		left = 60.0
+		while left > 0.0 and early.pack.get_item_count(_item(kits[job])) == 0:
+			await _wait(1.0)
+			left -= 1.0
+		check(early.pack.get_item_count(_item(kits[job])) == 1,
+			"antes de su hora coge %s del cofre (%.0f s)" % [kits[job], 60.0 - left])
+	# Limpiar: con el pico en el cofre y ningún hacha, coge el pico y no se para a pedir la otra.
+	tools.inventory.items.fill(null)
+	early.pack.items.fill(null)
+	early.hour = 10.0
+	tools.inventory.add_item(_item(&"stone_pickaxe_01"), 1)
+	early.work.duties.set_only(SettlerDuties.make(SettlerWork.Job.CLEAR, 0, _local(Vector3(3.0, 0.0, 0.0)), 6.0))
+	left = 30.0
+	while left > 0.0 and not SettlerTools.has(early, &"pick"):
+		await _wait(1.0)
+		left -= 1.0
+	check(SettlerTools.has(early, &"pick") and early.work.duties.errand == null, "para limpiar coge el pico aunque no haya hacha")
+	# En campo: también del cofre de cerca, sin dejar en él lo suyo.
+	var mate := _spawn(Vector3(0.0, 0.05, 1.0))
+	mate.pack.add_item(_item(&"flint_spear"), 1)
+	tools.inventory.add_item(_item(&"stone_pickaxe_01"), 1)
+	check(mate.field_work(SettlerWork.Job.MINE, Vector3(2.0, 0.0, 0.0)), "un compañero, a picar en campo")
+	left = 30.0
+	while left > 0.0 and not SettlerTools.has(mate, &"pick"):
+		await _wait(1.0)
+		left -= 1.0
+	check(SettlerTools.has(mate, &"pick") and mate.pack.get_item_count(_item(&"flint_spear")) == 1,
+		"en campo coge el pico del cofre de cerca y conserva su lanza")
+	tools.queue_free()
+	await _clear()
+
+
+## El descanso: los fuegos de la casa se mantienen solos con la leña de los cofres; al atardecer los colonos
+## van al comedero y al bebedero, entran en la casa y se sientan alrededor del fuego a comer y a beber; el
+## estado lo dice, con la hora a la que empiezan, también dormidos.
+func _check_rest() -> void:
+	_player.global_position = Vector3(0.0, 0.05, 12.0)
+	var planet := Node3D.new()
+	_host.add_child(planet)
+	var design := HouseDesign.normalize({"shape": "long", "length": 16, "width": 9, "floors": 1, "chimneys": 2})
+	var placement := Transform3D(Basis.IDENTITY, Vector3(-8.0, 0.0, -14.0) * 1.0 + Vector3.DOWN * HouseDesign.CELL)
+	var grids := GridBlueprint.instantiate(HouseDesign.blueprint(design), planet, placement.origin, placement.basis, true)
+	var house := House.create(planet, placement, design, grids[0].grid_id)
+	var store := _chest(Vector3(6.0, 0.0, 0.0))
+	var wood := _item(SettlerWork.WOOD_ID)
+	store.inventory.add_item(wood, BaseFires.RESERVE)
+	var feeder := _feeder(Vector3(4.0, 0.0, 2.0))
+	feeder.inventory.add_item(_item(&"cooked_meat"), 12)
+	var trough := _trough(Vector3(-4.0, 0.0, 2.0))
+	trough.water = 20
+	var crew: Array[TestCompanion] = []
+	for i in 4:
+		var c := _spawn(Vector3(-3.0 + 2.0 * i, 0.05, 0.0), Companion.Mode.SETTLE) as TestCompanion
+		c.settle_here(_local(c.global_position))
+		c.hour = 19.0
+		c.meals.fed = 8.0
+		c.meals.watered = 10.0
+		c.work.duties.set_only(SettlerDuties.make(SettlerWork.Job.MINE))
+		c.work.duties.errand = null
+		crew.append(c)
+	await _wait(12.0)
+	check(house.built and house.fire(0) != null and not house.fire(0).lit
+		and store.inventory.get_item_count(wood) == BaseFires.RESERVE, "con solo la reserva de leña, el hogar no se enciende")
+	store.inventory.add_item(wood, 20)
+	await _wait(8.0)
+	check(house.fire(0).lit and house.fire(1).lit and store.inventory.get_item_count(wood) >= BaseFires.RESERVE,
+		"con leña en el cofre los hogares de la casa se encienden solos (quedan %d)" % store.inventory.get_item_count(wood))
+	house.fire(0).advance(house.fire(0).burn_seconds_left() - 100.0)
+	store.inventory.add_item(wood, 20)
+	await _wait(8.0)
+	check(house.fire(0).lit and house.fire(0).burn_seconds_left() > BaseFires.LOW, "y se ceban antes de apagarse")
+	var seated := {}
+	var ate := {}
+	var drank := {}
+	var bite := INF
+	var left := 200.0
+	while left > 0.0 and (seated.size() < crew.size() or ate.size() < crew.size() or drank.size() < crew.size() or bite > 0.3):
+		await _wait(0.4)
+		left -= 0.4
+		for c in crew:
+			var free := c.leisure
+			if free.act == SettlerLeisure.Act.SEAT and free.there and house.contains(c.global_position + Vector3.UP * 0.3):
+				seated[c] = true
+			if c.work.rest_verb() == tr("SETTLER_REST_EAT") and free._shown != null:
+				ate[c] = true
+				if c.pose.eating.lift > 0.95 and c.pose.eating.weight > 0.95:
+					var skeleton := c.pose.skeleton()
+					# La mano, por lo que cuelga de ella: el hueso leído desde fuera no lleva el IK.
+					var hand := free._hand.global_position
+					var head := skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone("mixamorig_Head")).origin
+					bite = minf(bite, hand.distance_to(head))
+			if free._shown != null and free._shown.id == SettlerLeisure.DRINK_ITEM:
+				drank[c] = true
+	check(seated.size() == crew.size(), "los %d se sientan al fuego dentro de la casa (%d, %.0f s)" % [crew.size(), seated.size(), 200.0 - left])
+	check(ate.size() == crew.size() and drank.size() == crew.size(), "comen y beben lo del comedero y el bebedero (%d y %d)" % [ate.size(), drank.size()])
+	check(bite < 0.3, "la mano llega a la boca (a %.2f m de la cabeza)" % bite)
+	var close := INF
+	for a in crew:
+		for b in crew:
+			if a != b and a.leisure.act == SettlerLeisure.Act.SEAT and b.leisure.act == SettlerLeisure.Act.SEAT:
+				close = minf(close, a.leisure.seat.distance_to(b.leisure.seat))
+	check(close >= SettlerLeisure.SPACING - 0.15, "cada uno en su sitio (%.1f m)" % close)
+	# Lo que se dice.
+	var one := crew[0]
+	print("  estado: «%s» / «%s»" % [one.work.describe(), one.work.describe_short()])
+	check(one.work.resting() and one.work.describe().contains("8:00") and one.work.describe_short().contains("8:00"),
+		"dice que descansa y hasta qué hora")
+	one.hour = 23.0
+	await _wait(40.0)
+	var worked := float(one.work.duties.list[0].worked)
+	one.work.duties.set_only(SettlerDuties.make(SettlerWork.Job.FELL))
+	await _wait(1.0)
+	print("  dormido: «%s»" % one.work.describe())
+	check(one.work.status == SettlerWork.Status.OFF_HOURS and one.work.rest_verb() == tr("SETTLER_REST_SLEEP")
+		and float(one.work.duties.list[0].worked) < 0.2 and worked < 5.0, "con una tarea nueva mientras duerme, no dice que trabaja")
+	# Al empezar la jornada lo sueltan todo.
+	var two := crew[1]
+	two.hour = 10.0
+	await _wait(2.0)
+	check(not two.work.resting() and two.leisure.act == SettlerLeisure.Act.NONE and two.leisure._hand == null,
+		"a su hora suelta lo que tenía y se pone a lo suyo («%s»)" % two.work.describe())
+	# Las horas de cada oficio.
+	two.hour = 12.5
+	check(is_equal_approx(two.work.starts_at(), 13.0), "al mediodía, hasta las 13:00")
+	two.work.duties.add(SettlerDuties.make(SettlerWork.Job.GUARD, 1))
+	two.hour = 19.0
+	check(is_equal_approx(two.work.starts_at(), 21.5), "con guardia de noche en la jornada, hasta las 21:30")
+	# Charlar, sin fuego.
+	for c in crew:
+		c.leisure.clear()
+	var a := crew[2]
+	var b := crew[3]
+	a.hour = 19.0
+	b.hour = 19.0
+	a.meals.trip = null
+	b.meals.trip = null
+	b._rest(Companion.Chore.STAND, 5.0)
+	a._rest(Companion.Chore.STAND, 5.0)
+	check(a.leisure._plan_chat(), "otro libre con quien charlar")
+	left = 25.0
+	var spoke := {}
+	while left > 0.0 and spoke.size() < 2:
+		await _wait(0.4)
+		left -= 0.4
+		for c in crew:
+			if c.leisure.talking():
+				spoke[c] = true
+	check(spoke.size() >= 2, "charlan por turnos (%d)" % spoke.size())
+	for node: Node in [store, feeder, trough]:
+		node.queue_free()
+	for i in 2:
+		if house.fire(i) != null:
+			house.fire(i).queue_free()
+	GridManager.clear_all()
+	planet.queue_free()
+	await _clear()
+
+
+## Pone un mueble (Furniture, AleBarrel) por su escena.
+func _furniture(id: StringName, at: Vector3, yaw := 0.0) -> Node3D:
+	var node := (load("res://scenes/world/%s.tscn" % id) as PackedScene).instantiate() as Node3D
+	_host.add_child(node)
+	node.global_transform = Transform3D(Basis(Vector3.UP, yaw), at)
+	return node
+
+
+func _lit_fire(at: Vector3) -> Campfire:
+	var fire := Campfire.new()
+	_host.add_child(fire)
+	fire.global_position = at
+	fire.lit = true
+	fire.fuel_left = 100000.0
+	return fire
+
+
+## La velada: al atardecer se sientan en los bancos del fuego (y no dos en el mismo sitio), uno coge la lira del
+## cofre y toca, otro cuenta y los demás escuchan; se sirven cerveza del barril; así se hacen amigos. El barril
+## fermenta con lo de los cofres. De noche cada uno va a su petate, el mismo siempre. Lo que se conocen y el
+## petate se guardan; si uno muere, los amigos lo echan de menos.
+func _check_evening() -> void:
+	_player.global_position = Vector3(0.0, 0.05, 14.0)
+	var fire := _lit_fire(Vector3(0.0, 0.0, -4.0))
+	# Los sitios miran a -Z: el de la derecha del fuego, girado.
+	var benches: Array[Furniture] = [
+		_furniture(&"long_bench", Vector3(0.0, 0.0, -2.0)) as Furniture,
+		_furniture(&"long_bench", Vector3(0.0, 0.0, -6.0), PI) as Furniture]
+	var barrel := _furniture(&"ale_barrel", Vector3(5.0, 0.0, -2.0)) as AleBarrel
+	var store := _chest(Vector3(6.0, 0.0, 2.0))
+	var lyre := _item(FireGathering.LYRE)
+	store.inventory.add_item(lyre, 1)
+	store.inventory.add_item(_item(AleBarrel.BARLEY), BaseFires.BARLEY_RESERVE + 12)
+	var trough := _trough(Vector3(-5.0, 0.0, 2.0))
+	trough.water = 30
+	var beds: Array[Bedroll] = []
+	var crew: Array[TestCompanion] = []
+	for i in 4:
+		var bed := Bedroll.new()
+		_host.add_child(bed)
+		bed.global_position = Vector3(-6.0 + 3.0 * i, 0.0, 7.0)
+		beds.append(bed)
+		var c := _spawn(Vector3(-3.0 + 2.0 * i, 0.05, 1.0), Companion.Mode.SETTLE) as TestCompanion
+		c.resident = c.resident.duplicate()
+		c.resident.id = "velada_%d" % i
+		c.resident.name = "Vecino %d" % i
+		c.settle_here(_local(c.global_position))
+		c.hour = 19.0
+		c.meals.fed = 20.0
+		c.meals.watered = 20.0
+		crew.append(c)
+	await _wait(8.0)
+	check(barrel.brewing > 0 and trough.water < 30
+		and store.inventory.get_item_count(_item(AleBarrel.BARLEY)) == BaseFires.BARLEY_RESERVE, "el barril fermenta con la cebada y el agua de la base (%d jarras)" % barrel.brewing)
+	barrel.hours_left = 0.0
+	await _wait(0.5)
+	check(barrel.mugs > 0 and barrel.brewing == 0, "y da cerveza (%d)" % barrel.mugs)
+	var full := barrel.mugs
+	for c in crew:
+		c.leisure._ale_at = -INF
+	var on_bench := {}
+	var shared := false
+	var seen := {}
+	var high := 0.0
+	var left := 420.0
+	while left > 0.0 and (on_bench.size() < 4 or seen.size() < 4 or crew[0].bonds.known.size() < 3):
+		await _wait(0.4)
+		left -= 0.4
+		var spots := {}
+		# La pausa entre actuaciones va por el reloj de verdad, y aquí se va acelerado. (Sin ninguna no se
+		# levantarían a por la cerveza.)
+		if seen.has("SETTLER_REST_ALE"):
+			FireGathering.of(fire)._rest_until = 0.0
+		for c in crew:
+			var free := c.leisure
+			if c.is_lounging() and free.place != null:
+				on_bench[c] = true
+				shared = shared or spots.has(free.place)
+				spots[free.place] = true
+				if free.there and free._left < 50.0:
+					high = maxf(high, absf(c.global_position.y - free.place.global_position.y))
+			var doing := free.doing()
+			if doing in ["SETTLER_REST_ALE", "SETTLER_REST_PLAY", "SETTLER_REST_TELL", "SETTLER_REST_LISTEN"]:
+				seen[doing] = true
+	check(on_bench.size() == 4 and not shared, "los cuatro se sientan en los bancos, cada uno en su sitio (%d)" % on_bench.size())
+	check(high < 0.35, "a la altura del banco (los pies a %.2f m del suelo)" % high)
+	check(seen.size() == 4, "beben cerveza, tocan, cuentan y escuchan (%s, %.0f s)" % [seen.keys(), 420.0 - left])
+	check(barrel.mugs < full, "la cerveza sale del barril (%d de %d)" % [barrel.mugs, full])
+	var owners := crew.filter(func(c: TestCompanion) -> bool: return c.leisure.has_lyre())
+	check(owners.size() == 1 and store.inventory.get_item_count(lyre) == 0, "la lira la lleva uno")
+	check(crew[0].bonds.known.size() == 3,
+		"compartiendo el fuego se van conociendo (%s)" % [crew[0].bonds.known])
+	print("  relaciones: %s" % crew[0].work.describe())
+
+	# Trabajando, nadie se queda en el banco ni con la lira en la mano.
+	for c in crew:
+		c.hour = 10.0
+		c.work.duties.set_only(SettlerDuties.make(SettlerWork.Job.MINE))
+		c.work.duties.errand = null
+	await _wait(6.0)
+	check(crew.all(func(c: TestCompanion) -> bool: return not c.is_lounging() and c.leisure.place == null)
+		and benches.all(func(b: Furniture) -> bool: return not b.occupied()) and not FireGathering.of(fire).active(),
+		"a su hora se levantan, los bancos quedan libres y se acaba la velada")
+	check(crew.all(func(c: TestCompanion) -> bool: return c.is_on_floor()), "y vuelven a pisar el suelo")
+
+	# Cada uno, su petate.
+	for c in crew:
+		c.hour = 23.0
+	await _wait(60.0)
+	var own := {}
+	for c in crew:
+		if c.has_own_bed():
+			own[c.bed_id] = true
+	check(own.size() == 4, "cada uno hace suyo un petate (%d)" % own.size())
+	var before := crew.map(func(c: TestCompanion) -> String: return c.bed_id)
+	for c in crew:
+		c.hour = 10.0
+	await _wait(4.0)
+	crew.reverse()
+	for c in crew:
+		c.hour = 23.0
+	await _wait(60.0)
+	crew.reverse()
+	check(before == crew.map(func(c: TestCompanion) -> String: return c.bed_id), "y a la noche siguiente vuelve al mismo")
+
+	# Se guarda, y se echa de menos a los amigos.
+	SettlerBonds.share(crew[0], crew[1], 60.0)
+	var entries: Array = _companions.get_save_data().companions
+	var saved: Dictionary = {}
+	for entry: Dictionary in entries:
+		if entry.id == "velada_0":
+			saved = entry
+	check(str(saved.get("bed", "")) == crew[0].bed_id and saved.has("bonds"), "se guardan su petate y sus amistades")
+	var copy := SettlerBonds.new()
+	copy.restore(JSON.parse_string(JSON.stringify(saved.get("bonds", {}))))
+	check(is_equal_approx(copy.known.get("velada_1", 0.0), crew[0].bonds.value(crew[1])), "y se leen igual")
+	check(SettlerBonds.level(crew[0].bonds.value(crew[1])) == "BOND_FRIEND", "ya son amigos")
+	_companions._mourn(crew[1])
+	check(crew[0].bonds.grief > 0.0 and crew[0].bonds.mourned == "Vecino 1", "si muere, lo echa de menos")
+	check(BaseSupplies.gather(get_tree(), _companions.get_companions()).ale == barrel.mugs, "el trono cuenta la cerveza")
+	_companions._returning.clear()
+	for node: Node in [fire, barrel, store, trough] + benches + beds:
+		node.queue_free()
+	await _clear()
+
+
+## El frío: con frío deja la tarea, va al fuego y se queda hasta entrar en calor; sin fuego sigue, más despacio,
+## y lo dice.
+func _check_cold() -> void:
+	_player.global_position = Vector3(0.0, 0.05, 14.0)
+	var c := _spawn(Vector3(3.0, 0.05, 0.0), Companion.Mode.SETTLE) as TestCompanion
+	c.settle_here(_local(c.global_position))
+	c.hour = 10.0
+	c.meals.fed = 20.0
+	c.meals.watered = 20.0
+	c.pack.add_item(_item(&"stone_pickaxe_01"), 1)
+	c.work.duties.set_only(SettlerDuties.make(SettlerWork.Job.MINE))
+	await _wait(2.0)
+	check(not c.warmth.cold and is_equal_approx(c.warmth.pace(), 1.0), "con buen tiempo no tiene frío (%.0f °C)" % c.warmth.felt)
+	c.warmth.warmth = 0.1
+	c.warmth.cold = true
+	await _wait(3.0)
+	check(not c.leisure.warming and c.warmth.pace() < 1.0 and c.work.wants().contains(tr("SETTLER_COLD")),
+		"sin fuego sigue con lo suyo, más despacio, y lo dice («%s»)" % c.work.describe_short())
+	check(BaseSupplies.gather(get_tree(), _companions.get_companions()).cold == 1, "el trono lo cuenta")
+	var fire := _lit_fire(Vector3(-4.0, 0.0, 0.0))
+	c.leisure._warm_after = 0.0
+	c.warmth.warmth = 0.1
+	c.warmth.cold = true
+	var left := 30.0
+	while left > 0.0 and not (c.leisure.warming and c.leisure.there):
+		await _wait(0.4)
+		left -= 0.4
+	check(c.leisure.warming and c.global_position.distance_to(fire.global_position) < 4.0,
+		"con un fuego encendido deja la tarea y va a calentarse («%s»)" % c.work.describe_short())
+	left = 200.0
+	while left > 0.0 and (c.warmth.cold or c.leisure.warming):
+		await _wait(1.0)
+		left -= 1.0
+	check(not c.warmth.cold and not c.leisure.warming and not c.work.resting(), "y cuando entra en calor vuelve al trabajo (%.0f s)" % (200.0 - left))
+	# Lo calado y lo que abriga la ropa cuentan.
+	var dry := c.warmth._felt(0.0)
+	c.warmth.wet = 1.0
+	check(c.warmth._felt(0.0) < dry - 5.0, "calado siente más frío")
+	c.warmth.tick(5.0, false)
+	check(is_equal_approx(c.warmth.warmth, 1.0) and not c.warmth.cold, "lejos del jugador no se enfría")
+	fire.queue_free()
 	await _clear()
 
 

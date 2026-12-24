@@ -14,8 +14,9 @@ extends Control
 ## encima.
 ##
 ## Cada tarjeta (roster) es {name, state (ya traducidos), down, portrait (o null), bars: [[0-1, Color]],
-## y opcionales glyph y glyph_color (su oficio, OrderGlyphs), warn (el estado, en naranja) y duties (su
-## jornada: [[dibujo, color, si es la de ahora]])}.
+## y opcionales glyph y glyph_color (su oficio, OrderGlyphs), warn (el estado, en naranja), rest (descansa:
+## el estado en azul y una luna en el retrato), full (el estado entero, si state va abreviado) y duties
+## (su jornada: [[dibujo, color, si es la de ahora]])}.
 
 const CARD_W := 164.0
 const MIN_W := 132.0
@@ -31,6 +32,7 @@ const HEALTH_COLOR := GameTheme.BLOOD
 const FOOD_COLOR := Color(0.86, 0.62, 0.27)
 const WATER_COLOR := Color(0.42, 0.66, 0.95)
 const WARN_COLOR := Color("d98a5b")
+const REST_COLOR := Color("9fb7dc")
 ## El sitio de la hotbar sin hotbar: el panel de la consola a la escala base.
 const STRIP_SIZE := Vector2(1048.0, 112.0)
 const STRIP_GAP := 22.0
@@ -270,6 +272,12 @@ func _draw_card(k: int, card: Rect2, font: Font, font_size: int, small: int) -> 
 		var tint: Color = entry.get("glyph_color", GameTheme.BONE)
 		tint.a *= maxf(alpha, 0.6)
 		OrderGlyphs.draw(get_canvas_item(), entry.glyph, at, glyph_side * 0.8, tint)
+	# Descansa: una luna, en la esquina de abajo.
+	if bool(entry.get("rest", false)):
+		var moon := GLYPH * s
+		var at := frame.end - Vector2.ONE * (moon * 0.5 + 2.0 * s)
+		draw_circle(at, moon * 0.58, Color(GameTheme.IRON_DEEP, 0.85))
+		OrderGlyphs.draw(get_canvas_item(), &"rest", at, moon * 0.7, Color(REST_COLOR, maxf(alpha, 0.8)))
 	# Su jornada, si tiene más de una tarea: sus dibujos en columna a la izquierda del retrato; la de ahora,
 	# con aro de bronce.
 	var duties: Array = entry.get("duties", [])
@@ -304,6 +312,8 @@ func _draw_card(k: int, card: Rect2, font: Font, font_size: int, small: int) -> 
 		state_color = HEALTH_COLOR
 	elif bool(entry.get("warn", false)):
 		state_color = WARN_COLOR
+	elif bool(entry.get("rest", false)):
+		state_color = REST_COLOR
 	draw_string(font, Vector2(card.get_center().x - state_w * 0.5, y + font.get_ascent(small)), state,
 		HORIZONTAL_ALIGNMENT_LEFT, -1, small, state_color)
 	# Las barras, al pie.
@@ -314,7 +324,8 @@ func _draw_card(k: int, card: Rect2, font: Font, font_size: int, small: int) -> 
 	for bar: Array in bars:
 		_bar(Rect2(card.position.x + pad, bar_y, inner, bar_h), float(bar[0]), bar[1], alpha)
 		bar_y += step
-	return full if state != full else ""
+	var whole := String(entry.get("full", full))
+	return whole if state != whole else ""
 
 
 ## El estado entero de la tarjeta [card], que no cabía: en un recuadro encima de ella.
