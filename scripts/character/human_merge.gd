@@ -16,14 +16,28 @@ class_name HumanMerge
 
 ## Never merged: nobody sees them from where the light versions show.
 const SKIP: Array[StringName] = [&"HumanEyes", &"HumanTeeth", &"HumanTongue", &"HumanEyebrows", &"HumanEyelashes"]
+## Of those, the ones that do show close by: they stay beside the merged mesh (HumanDetail.show_merged).
+const FACE: Array[StringName] = [&"HumanEyes", &"HumanEyebrows", &"HumanEyelashes"]
+const MERGED := &"human_merged"
+const SHADOW := &"human_shadow"
+## What casts the shadow of the solid pieces (_shadow_material).
+static var SOLID := _solid()
 ## The coarsest level of detail each version takes, as the error of the mesh's LODs, metres.
 const NEAR_ERROR := 0.008
 const FAR_ERROR := 0.06
+## The mesh that casts the shadow close by (merged()): it is drawn once per light and cascade.
+const SHADOW_ERROR := 0.06
 ## The crowd body's second, lighter mesh, for the figures further than CrowdBody.DISTANT_REACH.
 const DISTANT_ERROR := 0.3
 ## The crowd body's close mesh (CrowdBody.close, `job.close`): SKIP's parts too, a face needs its eyes.
 const CLOSE_ERROR := 0.012
 const READ_PAUSE_MS := 3
+
+
+static func _solid() -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return material
 
 
 ## Waiting to be built: [who asked (an id), gather()'s job]; and built: id -> build()'s result.
@@ -131,6 +145,9 @@ static func gather(model: Node3D) -> Dictionary:
 	for instance: MeshInstance3D in skeleton.find_children("*", "MeshInstance3D", true, false):
 		if instance.mesh == null or instance.skin == null or not instance.mesh is ArrayMesh:
 			continue
+		# Its own merged mesh, shown while it is built again: it would come out twice.
+		if instance.has_meta(MERGED):
+			continue
 		var at := Transform3D.IDENTITY
 		var shown := instance.layers != 0 and instance.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		var node: Node = instance
@@ -201,6 +218,7 @@ static func build(job: Dictionary) -> Dictionary:
 	# Just the crowd body (a village's stand-ins, which never show the merged mesh).
 	var far_only: bool = job.get("far_only", false)
 	var near := {}
+	var shade := {}
 	var far := {}
 	var distant := {}
 	var close := {}
@@ -255,6 +273,8 @@ static func build(job: Dictionary) -> Dictionary:
 				continue
 			if not far_only:
 				_append(_group(near, material), arrays, _indices(arrays, lods, NEAR_ERROR), unified, [], Transform3D.IDENTITY)
+				_append(_group(shade, _shadow_material(material)), arrays, _indices(arrays, lods, SHADOW_ERROR), unified, [],
+					Transform3D.IDENTITY)
 			if near_only:
 				continue
 			_append(_group(far, material), arrays, _indices(arrays, lods, FAR_ERROR), crowd, at_rest, to_model)
@@ -265,14 +285,15 @@ static func build(job: Dictionary) -> Dictionary:
 	for i in bind_names.size():
 		skin.add_named_bind(bind_names[i], bind_poses[i])
 	if near_only:
-		return {near = _mesh(near.values(), false), skin = skin}
+		return {near = _mesh(near.values(), false), shadow = _mesh(shade.values(), false), skin = skin}
 	var far_materials := _materials(far.values())
 	var distant_materials := _materials(distant.values())
 	# The crowd's shaders, here: compiling one on the main thread (crowd()) was a 300 ms frame.
 	var close_materials := _materials(close.values())
 	CrowdShader.warm(far_materials + distant_materials + close_materials)
 	return {close = _mesh(close.values(), true) if wants_close else null, close_materials = close_materials,
-		near = _mesh(near.values(), false) if not far_only else null, skin = skin,
+		near = _mesh(near.values(), false) if not far_only else null,
+		shadow = _mesh(shade.values(), false) if not far_only else null, skin = skin,
 		far = _mesh(far.values(), true), far_materials = far_materials,
 		distant = _mesh(distant.values(), true), distant_materials = distant_materials,
 		image = _bake(job, ref)}
@@ -291,11 +312,53 @@ static func _materials(groups: Array) -> Array[Material]:
 static func merged(result: Dictionary) -> MeshInstance3D:
 	var instance := MeshInstance3D.new()
 	instance.name = "Merged"
+	instance.set_meta(MERGED, true)
 	instance.mesh = result.near
 	instance.skin = result.skin
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	instance.visible = false
+	var shadow := MeshInstance3D.new()
+	shadow.name = "Shadow"
+	shadow.set_meta(MERGED, true)
+	shadow.mesh = result.shadow
+	shadow.skin = result.skin
+	shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	shadow.visible = false
+	instance.set_meta(SHADOW, shadow)
 	return instance
+
+
+## Puts merged()'s mesh and its shadow on `skeleton`.
+static func attach(instance: MeshInstance3D, skeleton: Skeleton3D) -> void:
+	skeleton.add_child(instance)
+	instance.skeleton = instance.get_path_to(skeleton)
+	var shadow := shadow_of(instance)
+	skeleton.add_child(shadow)
+	shadow.skeleton = shadow.get_path_to(skeleton)
+
+
+## What casts the shadow of merged()'s `instance`: a sibling, for it shows when `instance` does not. (Hiding
+## `instance` by its layers instead breaks the engine: a geometry whose layers stop matching a light's while
+## they are paired is never taken off the light, which keeps it once freed.)
+static func shadow_of(instance: MeshInstance3D) -> MeshInstance3D:
+	return instance.get_meta(SHADOW) as MeshInstance3D if instance.has_meta(SHADOW) else null
+
+
+## Frees merged()'s `instance` and its shadow.
+static func discard(instance: MeshInstance3D) -> void:
+	var shadow := shadow_of(instance)
+	if shadow != null:
+		shadow.free()
+	instance.free()
+
+
+## The material `material` casts its shadow with: every solid one the same, to go in one surface; the ones
+## cut out by their texture or posed by their shader, their own.
+static func _shadow_material(material: Material) -> Material:
+	var base := material as BaseMaterial3D
+	if base == null or base.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or base.grow:
+		return material
+	return SOLID
 
 
 ## On the main thread: the crowd body of build()'s `result`.

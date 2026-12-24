@@ -256,9 +256,11 @@ var _player: AnimationPlayer
 var _skeleton: Skeleton3D
 var _rig: CharacterAppearanceRig
 var _detail_left := 0.0
-var _shadowless := false
+var _shadow_mode := HumanDetail.Shadows.OWN
+## Su puesto entre los de cerca (HumanDetail.rank).
+var _rank := 0
 var _shadow_scan := 0
-## Malla -> la sombra que daba, de las que se la ha quitado (_set_shadowless).
+## Malla -> la sombra que daba, de las que se la ha quitado (_set_shadows).
 var _shadows := {}
 var _tier := Tier.FULL
 var _light := Light.NONE
@@ -698,9 +700,9 @@ func leave_with_player() -> Node3D:
 	_light = Light.FAILED
 	_set_tier(Tier.FULL)
 	if _merged != null:
-		_merged.free()
+		HumanMerge.discard(_merged)
 		_merged = null
-	_set_shadowless(false)
+	_set_shadows(HumanDetail.Shadows.OWN)
 	if _rig != null:
 		_rig.swings_enabled = true
 		_rig.process_mode = Node.PROCESS_MODE_INHERIT
@@ -861,7 +863,7 @@ func _process(delta: float) -> void:
 		# Lo posa su textura: ni animación ni esqueleto.
 		_anim_accum = 0.0
 		return
-	var stride := AnimationLod.stride_for(self, 1.0, AnimationLod.CREATURE_STRIDES)
+	var stride := maxi(AnimationLod.stride_for(self, 1.0, AnimationLod.CREATURE_STRIDES), _crowd_stride())
 	if _frame % stride == 0:
 		# El esqueleto va a mano (setup): sus modificadores, con el mismo tiempo que la animación.
 		_skeleton.advance(_anim_accum)
@@ -877,6 +879,7 @@ func _update_detail() -> void:
 		return
 	var d := camera.global_position.distance_to(global_position)
 	var t0 := Time.get_ticks_usec()
+	_rank = HumanDetail.rank(self, d) if _model != null and _figure == null else 0
 	if _model != null:
 		_prepare_light()
 	if _figure != null:
@@ -893,12 +896,21 @@ func _update_detail() -> void:
 		return
 	if _rig != null:
 		_rig.swings_enabled = d < SWING_REACH and AnimationLod.in_view(self, 1.0)
-	# Lejos, entero (aún sin sus versiones ligeras) o fundido, sin sombra.
-	var far := d > (SHADOW_REACH - SHADOW_MARGIN if _shadowless else SHADOW_REACH)
+	# Lejos, entero (aún sin sus versiones ligeras) o fundido, sin sombra; de cerca, la da la fundida.
+	var far := d > (SHADOW_REACH - SHADOW_MARGIN if _shadow_mode == HumanDetail.Shadows.NONE else SHADOW_REACH)
+	var mode := HumanDetail.Shadows.NONE if far else (HumanDetail.Shadows.PROXY if _has_light() and act != Act.DEAD
+		else HumanDetail.Shadows.OWN)
 	_shadow_scan += 1
-	# Sin sombra se repasa de vez en cuando: el rig puede cambiarle la sombra a una pieza después.
-	if far != _shadowless or (far and _shadow_scan % SHADOW_RESCAN == 0):
-		_set_shadowless(far)
+	# Se repasa de vez en cuando: el rig puede cambiarle la sombra a una pieza después.
+	if mode != _shadow_mode or (mode != HumanDetail.Shadows.OWN and _shadow_scan % SHADOW_RESCAN == 0):
+		_set_shadows(mode)
+
+
+## De cada cuántos fotogramas se anima por ir en un corro.
+func _crowd_stride() -> int:
+	if act in [Act.CHAT, Act.FIGHT, Act.FLINCH, Act.DEAD]:
+		return 1
+	return HumanDetail.crowd_stride(_rank, act in [Act.SIT, Act.STAND, Act.SHELTER, Act.TALK])
 
 
 ## Si tiene sus versiones ligeras (aunque se estén rehaciendo).
@@ -914,9 +926,18 @@ func _tier_for(d: float) -> Tier:
 	if _crowd != null and act != Act.SLEEP and act != Act.CHAT and CrowdClips.has(_anim) \
 			and d > (SWING_REACH - TIER_MARGIN if _tier == Tier.CROWD else SWING_REACH):
 		return Tier.CROWD
-	if d > (SHADOW_REACH - SHADOW_MARGIN if _tier != Tier.FULL else SHADOW_REACH):
+	if d > (SHADOW_REACH - SHADOW_MARGIN if _tier != Tier.FULL else SHADOW_REACH) \
+			or (act != Act.CHAT and HumanDetail.crowded(_rank, d, _tier == Tier.MERGED) and not _snowed()):
 		return Tier.MERGED
 	return Tier.FULL
+
+
+## Con nieve encima (CharacterSnow, una capa por malla): fundido de cerca se vería perderla.
+func _snowed() -> bool:
+	for mesh in _merged_for:
+		if is_instance_valid(mesh) and mesh.material_overlay != null and mesh.visible:
+			return true
+	return false
 
 
 ## Pide sus versiones ligeras cuando lleva un rato vestido (el ajuste de la ropa acaba ya en el árbol) y
@@ -970,7 +991,7 @@ func _prepare_light() -> void:
 			if not (result as Dictionary).is_empty():
 				_merged_for = _merged_next
 				_wear_light(result)
-				_set_tier_meshes()
+				_set_shadows(_shadow_mode)
 				if _tier == Tier.CROWD:
 					_sync_crowd()
 		Light.BUILDING:
@@ -990,10 +1011,9 @@ func _prepare_light() -> void:
 ## Sus versiones ligeras, las de [result] (HumanMerge.build), en lugar de las que tuviera; ocultas.
 func _wear_light(result: Dictionary) -> void:
 	if _merged != null:
-		_merged.free()
+		HumanMerge.discard(_merged)
 	_merged = HumanMerge.merged(result)
-	_skeleton.add_child(_merged)
-	_merged.skeleton = _merged.get_path_to(_skeleton)
+	HumanMerge.attach(_merged, _skeleton)
 	var body := HumanMerge.crowd(result)
 	if body == null:
 		return
@@ -1039,10 +1059,7 @@ func _set_tier_meshes() -> void:
 	if _crowd != null:
 		_crowd.visible = _tier == Tier.CROWD
 	if _merged != null:
-		_merged.visible = merged
-		for mesh in _merged_for:
-			if is_instance_valid(mesh):
-				mesh.visible = not merged
+		HumanDetail.show_merged(_merged, _merged_for, merged, _shadow_mode)
 
 
 ## El clip que suena, a su instancia de multitud (y a la prestada).
@@ -1052,19 +1069,23 @@ func _sync_crowd() -> void:
 			CrowdBody.clip(figure, CrowdClips.params(_anim, _anim_speed, (CrowdClips.time - _clip_started) * _anim_speed))
 
 
-## Le quita la sombra a todas sus mallas, o se la devuelve como la tenían. La que solo daba sombra (el
-## pelo bajo una capucha) se oculta: sin sombra se vería.
-func _set_shadowless(off: bool) -> void:
-	_shadowless = off
+## Quién da su sombra: sus piezas (como la tenían), la fundida o nadie.
+func _set_shadows(mode: HumanDetail.Shadows) -> void:
+	if mode != _shadow_mode:
+		HumanDetail.restore_shadows(_shadows)
+	_shadow_mode = mode
 	if _model == null:
 		return
-	if off:
-		HumanDetail.cut_shadows(_model, _merged, _shadows)
-	else:
-		HumanDetail.restore_shadows(_shadows)
+	match mode:
+		HumanDetail.Shadows.NONE:
+			HumanDetail.cut_shadows(_model, _merged, _shadows)
+		HumanDetail.Shadows.PROXY:
+			HumanDetail.cut_pieces(_merged_for, _shadows)
+	_set_tier_meshes()
 
 
 func _exit_tree() -> void:
+	HumanDetail.leave_rank(self)
 	if _light == Light.BUILDING or _light == Light.REDOING:
 		HumanMerge.cancel(get_instance_id())
 

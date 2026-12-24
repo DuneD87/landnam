@@ -8,6 +8,9 @@ class_name HumanDetail extends RefCounted
 ##   - el vaivén del pelo y la ropa, en cámara y a menos de Villager.SWING_REACH m;
 ##   - a más de Villager.SHADOW_REACH m, sin sombra y con todo lo que lleva en una malla (HumanMerge), que se
 ##     hace en un hilo cuando ya está vestido; si cambia de ropa (undo_merge), se vuelve a hacer.
+##   - de cerca, con la malla fundida ya hecha, la sombra la da ella y no cada pieza (Shadows.PROXY); y en un
+##     corro solo van enteros los WHOLE más cercanos a la cámara: los demás, fundidos (rank) y animándose a
+##     saltos (crowd_stride).
 ## Muerto, o si su humano pasa a otro, release() lo deja como venía.
 
 ## Fuera de cámara pero cerca (aún da sombra), de cada cuántos fotogramas se anima.
@@ -15,7 +18,20 @@ const NEAR_HIDDEN_STRIDE := 3
 ## Lo que ocupa alrededor de los pies (m), para saber si asoma en cámara: la cabeza y la capa.
 const VIEW_RADIUS := 2.5
 
+## Los que se dibujan enteros a la vez (con WHOLE_MARGIN de holgura para el que ya lo está), los más cercanos;
+## a menos de CLOSE_REACH m, siempre. Y desde qué puesto se anima aún menos a los que están quietos.
+const WHOLE_MARGIN := 2
+const CLOSE_REACH := 3.0
+const CALM_RANK := 14
+## Variable para que un banco de pruebas compare con y sin (WHOLE).
+static var WHOLE := 6
+
 enum Light { NONE, BUILDING, READY, FAILED }
+## Quién da su sombra: cada pieza (OWN), la malla fundida por todas (PROXY) o nadie (NONE).
+enum Shadows { OWN, PROXY, NONE }
+
+## Los humanos vestidos (compañeros y aldeanos) a menos de Villager.SHADOW_REACH m de la cámara: a cuánto.
+static var _near := {}
 
 var _body: Node3D
 var _model: Node3D
@@ -26,6 +42,8 @@ var _accum := 0.0
 var _frame := 0
 var _look_left := 0.0
 var _shadowless := false
+var _shadow_mode := Shadows.OWN
+var _rank := 0
 var _shadow_scan := 0
 ## Malla -> la sombra que daba (cut_shadows).
 var _shadows := {}
@@ -34,6 +52,8 @@ var _light_wait := 0
 var _merged: MeshInstance3D
 var _merged_for: Array[MeshInstance3D] = []
 var _released := false
+## Con qué sombra se enseñó la fundida por última vez (_show_merged).
+var _shown_with := Shadows.OWN
 
 
 ## [body]: quien lo lleva (su origen, en los pies); [model]: su humano vestido.
@@ -70,7 +90,56 @@ func advance(delta: float, busy := false) -> void:
 ## De cada cuántos fotogramas se anima ahora.
 func stride() -> int:
 	var s := AnimationLod.stride_for(_body, VIEW_RADIUS, AnimationLod.CREATURE_STRIDES)
-	return NEAR_HIDDEN_STRIDE if s == AnimationLod.HIDDEN_STRIDE and not _shadowless else s
+	return NEAR_HIDDEN_STRIDE if s == AnimationLod.HIDDEN_STRIDE and not _shadowless else maxi(s, crowd_stride(_rank, false))
+
+
+## Qué puesto ocupa [who] entre los de cerca, a [d] m de la cámara (0: el más cercano).
+static func rank(who: Object, d: float) -> int:
+	if d >= Villager.SHADOW_REACH:
+		leave_rank(who)
+		return 0
+	_near[who.get_instance_id()] = d
+	var before := 0
+	for other: float in _near.values():
+		before += int(other < d)
+	return before
+
+
+static func leave_rank(who: Object) -> void:
+	_near.erase(who.get_instance_id())
+
+
+## Si al del puesto [at], a [d] m, le toca ir fundido aunque esté cerca. [merged]: si ya lo va.
+static func crowded(at: int, d: float, merged: bool) -> bool:
+	return at >= WHOLE + (0 if merged else WHOLE_MARGIN) and d > CLOSE_REACH
+
+
+## De cada cuántos fotogramas se anima el del puesto [at]; [calm]: sentado o de pie sin hacer nada.
+static func crowd_stride(at: int, calm: bool) -> int:
+	if at < WHOLE:
+		return 1
+	return 3 if calm and at >= CALM_RANK else 2
+
+
+## Enseña la malla fundida [merged] en lugar de [pieces], o las piezas; con [shadows], la sombra que da (HumanMerge.shadow_of).
+## De cerca (con sombra), la cara conserva los ojos y las cejas, que la fundida no lleva.
+static func show_merged(merged: MeshInstance3D, pieces: Array[MeshInstance3D], on: bool, shadows: Shadows) -> void:
+	var proxy := shadows == Shadows.PROXY
+	merged.visible = on
+	var shadow := HumanMerge.shadow_of(merged)
+	if shadow != null:
+		shadow.visible = proxy
+	for mesh in pieces:
+		if is_instance_valid(mesh):
+			mesh.visible = not on or (proxy and HumanMerge.FACE.has(mesh.name))
+
+
+## Quita la sombra a [pieces] (la da la fundida) y apunta en [shadows] la que daban.
+static func cut_pieces(pieces: Array[MeshInstance3D], shadows: Dictionary) -> void:
+	for mesh in pieces:
+		if is_instance_valid(mesh) and mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON:
+			shadows[mesh] = mesh.cast_shadow
+			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 ## Empieza un clip: el tiempo que faltaba por animar era del anterior.
@@ -86,9 +155,11 @@ func is_merged() -> bool:
 ## Antes de cambiarle la ropa: vuelve a sus mallas, y la fundida se hará otra vez.
 func undo_merge() -> void:
 	HumanMerge.cancel(get_instance_id())
+	if _shadow_mode == Shadows.PROXY:
+		_set_shadows(Shadows.OWN)
 	_show_merged(false)
 	if _merged != null:
-		_merged.queue_free()
+		HumanMerge.discard(_merged)
 		_merged = null
 	_merged_for = []
 	_light_wait = 0
@@ -102,9 +173,10 @@ func release() -> void:
 		return
 	_released = true
 	undo_merge()
+	leave_rank(self)
 	if not is_instance_valid(_model):
 		return
-	_set_shadowless(false)
+	_set_shadows(Shadows.OWN)
 	if _rig != null:
 		_rig.swings_enabled = true
 	_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
@@ -113,6 +185,7 @@ func release() -> void:
 
 ## Fuera del árbol: no espera a la malla que haya pedido.
 func leave_tree() -> void:
+	leave_rank(self)
 	if _light == Light.BUILDING:
 		HumanMerge.cancel(get_instance_id())
 		_light = Light.NONE
@@ -126,14 +199,18 @@ func _look() -> void:
 	if _rig != null:
 		_rig.swings_enabled = d < Villager.SWING_REACH and AnimationLod.in_view(_body, VIEW_RADIUS)
 	var far := d > (Villager.SHADOW_REACH - Villager.SHADOW_MARGIN if _shadowless else Villager.SHADOW_REACH)
-	# Solo se funde al que se aleja: el que no se separa del jugador no gasta en ello.
-	if far:
+	_rank = rank(self, d)
+	var pack := crowded(_rank, d, is_merged())
+	# Solo se funde al que se aleja o está en un corro: el que no se separa del jugador no gasta en ello.
+	if far or pack:
 		_prepare_merge()
-	_show_merged(far and _light == Light.READY and not _is_snowed())
+	var ready := _light == Light.READY and _merged != null and not _is_snowed()
+	var mode := Shadows.NONE if far else (Shadows.PROXY if ready else Shadows.OWN)
 	_shadow_scan += 1
-	# Sin sombra se repasa de vez en cuando: lo que coge después (una herramienta) viene con la suya.
-	if far != _shadowless or (far and _shadow_scan % Villager.SHADOW_RESCAN == 0):
-		_set_shadowless(far)
+	# Se repasa de vez en cuando: lo que coge después (una herramienta) viene con la suya.
+	if mode != _shadow_mode or (mode != Shadows.OWN and _shadow_scan % Villager.SHADOW_RESCAN == 0):
+		_set_shadows(mode)
+	_show_merged((far or pack) and ready)
 
 
 ## Con nieve encima (CharacterSnow, una capa por malla) se queda en sus mallas: fundido, el pelo no deja
@@ -174,33 +251,33 @@ func _prepare_merge() -> void:
 				_light = Light.FAILED
 				return
 			_merged = HumanMerge.merged(result)
-			_skeleton.add_child(_merged)
-			_merged.skeleton = _merged.get_path_to(_skeleton)
+			HumanMerge.attach(_merged, _skeleton)
 			_light = Light.READY
 
 
 func _show_merged(on: bool) -> void:
-	if _merged == null or not is_instance_valid(_merged) or _merged.visible == on:
-		return
-	_merged.visible = on
-	for mesh in _merged_for:
-		if is_instance_valid(mesh):
-			mesh.visible = not on
+	if _merged != null and is_instance_valid(_merged) and (is_merged() != on or _shown_with != _shadow_mode):
+		_shown_with = _shadow_mode
+		show_merged(_merged, _merged_for, on, _shadow_mode)
 
 
-func _set_shadowless(off: bool) -> void:
-	_shadowless = off
-	if off:
-		cut_shadows(_model, _merged, _shadows)
-	else:
+func _set_shadows(mode: Shadows) -> void:
+	if mode != _shadow_mode:
 		restore_shadows(_shadows)
+	_shadow_mode = mode
+	_shadowless = mode == Shadows.NONE
+	match mode:
+		Shadows.NONE:
+			cut_shadows(_model, _merged, _shadows)
+		Shadows.PROXY:
+			cut_pieces(_merged_for, _shadows)
 
 
 ## Le quita la sombra a todas las mallas de [model] menos [skip] y apunta en [shadows] la que daban. La que
 ## solo daba sombra (el pelo bajo una capucha) se oculta: sin sombra se vería.
 static func cut_shadows(model: Node3D, skip: Node, shadows: Dictionary) -> void:
 	for mesh: GeometryInstance3D in model.find_children("*", "GeometryInstance3D", true, false):
-		if mesh == skip or mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+		if mesh == skip or mesh.has_meta(HumanMerge.MERGED) or mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
 			continue
 		shadows[mesh] = mesh.cast_shadow
 		if mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:

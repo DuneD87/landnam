@@ -2027,6 +2027,38 @@ func _check_detail() -> void:
 	camera.look_at_from_position(Vector3(0.0, 1.6, 0.0), Vector3(0.0, 1.6, -10.0))
 	c.detail._look()
 	check(not c.detail._shadowless and c.detail._shadows.is_empty(), "de cerca recupera la sombra")
+	# De cerca con la fundida hecha, la sombra la da la suya; en un corro, quien no está entre los más cercanos
+	# va fundido, conserva los ojos y se anima menos; y al deshacerse vuelve todo.
+	await _frames(2)
+	c.detail.undo_merge()
+	job = HumanMerge.gather(c._model)
+	var solid: MeshInstance3D = job.nodes.filter(func(m: MeshInstance3D) -> bool:
+		return m.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON)[0]
+	c.detail._merged_for = job.nodes
+	c.detail._merged = HumanMerge.merged({near = ArrayMesh.new(), shadow = ArrayMesh.new(), skin = Skin.new()})
+	HumanMerge.attach(c.detail._merged, skeleton)
+	c.detail._light = HumanDetail.Light.READY
+	c.detail._look()
+	var shade := HumanMerge.shadow_of(c.detail._merged)
+	check(shade.visible and not c.detail.is_merged() and solid.visible
+		and solid.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "de cerca, entero y con la sombra de la fundida")
+	check(HumanMerge.gather(c._model).nodes.size() == job.nodes.size(), "la fundida no entra al fundir otra vez")
+	var others: Array[RefCounted] = []
+	for i in HumanDetail.WHOLE + HumanDetail.WHOLE_MARGIN:
+		others.append(RefCounted.new())
+		HumanDetail.rank(others[i], 0.5)
+	c.detail._look()
+	var eyes: Array = job.nodes.filter(func(m: MeshInstance3D) -> bool: return HumanMerge.FACE.has(m.name))
+	check(c.detail.is_merged() and shade.visible and not solid.visible and not eyes.is_empty()
+		and eyes.all(func(m: MeshInstance3D) -> bool: return m.visible), "con muchos más cerca va fundido, con sus ojos y su sombra")
+	check(c.detail.stride() == 2, "y se anima uno de cada dos")
+	for other in others:
+		HumanDetail.leave_rank(other)
+	c.detail._look()
+	check(not c.detail.is_merged() and c.detail.stride() == 1, "al irse los demás, entero otra vez")
+	c.detail.undo_merge()
+	check(solid.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON and c.detail._shadows.is_empty()
+		and not is_instance_valid(shade), "sin la fundida, cada pieza da su sombra")
 	c._die(null, false, true)
 	check(c._anim_player.callback_mode_process == AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
 		and skeleton.modifier_callback_mode_process == Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_IDLE, "muerto se anima solo")

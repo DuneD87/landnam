@@ -186,6 +186,16 @@ segundo por aldeano. Hasta entonces va entero, y lejos sin sombra.
   suena (`CrowdClips.params`: primera fila, filas, cuándo empezó y a qué ritmo) y el reloj es la global
   `crowd_time`, que avanza `SettlementVillagers`.
 
+**En un corro** (la velada de una villa junta a más de treinta a menos de 10 m) van enteros solo los seis más
+cercanos a la cámara y cualquiera a menos de 3 m (`HumanDetail.rank`, `crowded`, `WHOLE`); los demás, fundidos
+aunque estén cerca, conservando los ojos, las cejas y las pestañas. Con las versiones ligeras hechas, la sombra
+de cerca la da una malla aparte, más basta (`HumanMerge.SHADOW_ERROR`) y con lo opaco en una superficie, en vez de
+cada pieza en cada luz y cada cascada. Y se animan uno de cada dos fotogramas, o uno de cada tres del puesto 14
+en adelante si están quietos (`crowd_stride`). Vale igual para los colonos. Medido con 36 sentados a la hoguera
+(1920×900, con luna): el fotograma, de 8,0 a 4,2 ms; la CPU de render, de 1,55 a 0,66; la GPU, de 4,9 a 3,6; los
+dibujos, de 4.489 a 1.714. No se ocultan por capas (`layers`): el motor deja en la luz una malla cuya capa deja
+de coincidir con la suya, también ya borrada.
+
 De multitud no se ve la herramienta en la mano, no hay mezcla entre clips y los vaivenes no existen.
 
 **Las figuras** (`SettlementVillagers._update_crowd`). Los vecinos de un poblado con vida que no tienen
