@@ -89,6 +89,7 @@ func _run() -> void:
 	_reset()
 	_check_input_and_cost()
 	await _check_fish_cycle()
+	_check_river_reel()
 	_check_interruptions()
 	await _check_cast_obstacle()
 	await _check_real_water()
@@ -285,6 +286,38 @@ func _check_fish_cycle() -> void:
 	check(not marine.can_be_fished(), "la caña no pesca tiburones ni ballenas")
 	marine.free()
 	await get_tree().physics_frame
+
+
+## Un río a 30 m sobre el mar: en la orilla ya no hay río, y la boya tiene que venir igual de rápido.
+func _check_river_reel() -> void:
+	_reset()
+	_cast_waiting()
+	var at := player.global_position
+	var size := Vector2i(4096, 2048)
+	var dist := Image.create(size.x, size.y, false, Image.FORMAT_R8)
+	for y in range(size.y / 2 - 100, size.y / 2 + 101):
+		var away := absf(RiverField.inv_node_v(float(y) / size.y)) * 1000.0
+		dist.fill_rect(Rect2i(0, y, size.x, 1), Color(maxf(0.0, 1.0 - maxf(away - 8.0, 0.0) / 190.0), 0.0, 0.0))
+	var bed := Image.create(8, 4, false, Image.FORMAT_RF)
+	bed.fill(Color(30.0, 0.0, 0.0))
+	fishing._rivers = {"dist": dist, "bed": bed, "carve_range": 190.0, "sea_radius": 1000.0,
+		"bank_width": 12.0, "bank_height": 2.8, "channel_depth": 3.5}
+	player.global_position = Vector3(1032.0, 18.0, 0.0)
+	fishing._float.global_position = Vector3(1030.0, -6.0, 0.0)
+	var fish := _new_fish(fishing._float.hook.global_position)
+	fish.follow_lure(fishing._float.hook)
+	fishing._fish = fish
+	fishing.state = PlayerFishing.State.REELING
+	fishing._reel_held = true
+	for i in 10:
+		fish.global_position = fishing._float.hook.global_position
+		fishing._update_reel(0.1)
+	var moved := fishing._float.global_position.y + 6.0
+	check(absf(moved - fishing._rod.reel_speed) < 0.2 and absf(fishing._float.global_position.length() - 1030.0) < 0.1,
+		"en un río alto la boya viene a su velocidad y a la altura del río (%.2f m de %.2f)" % [moved, fishing._rod.reel_speed])
+	fish.free()
+	player.global_position = at
+	_reset()
 
 
 func _check_interruptions() -> void:

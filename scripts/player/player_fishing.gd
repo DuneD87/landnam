@@ -334,7 +334,11 @@ func _update_reel(delta: float) -> void:
 		return
 	if _reel_held:
 		_slack_left = _rod.response_time
-		var to := _surface_point(_player.global_position)
+		# Hacia el jugador, a la altura de la boya: en la orilla ya no hay río y _surface_point daría la
+		# del mar, muy abajo; la boya tiraba hacia el fondo y apenas avanzaba.
+		var center := _terrain.global_position
+		var to := center + (_player.global_position - center).normalized() \
+			* _float.global_position.distance_to(center)
 		var next := _surface_point(_float.global_position.move_toward(to, _rod.reel_speed * delta))
 		var distance := _float.global_position.distance_to(_player.global_position)
 		if distance <= CATCH_DISTANCE and _fish.global_position.distance_to(_float.hook.global_position) < 2.0:
