@@ -225,6 +225,15 @@ func _run() -> void:
 	await _clear()
 	if _want("hunt_bow"):
 		await _check_hunt_bow()
+		await _clear()
+	if _want("hunt_gear"):
+		await _check_hunt_gear()
+		await _clear()
+	if _want("hunt_cover"):
+		await _check_hunt_cover()
+		await _clear()
+	if _want("hunt_corpses"):
+		await _check_hunt_corpses()
 	Engine.time_scale = 1.0
 	print("RESULT: %d failures" % failures)
 	get_tree().quit(1 if failures > 0 else 0)
@@ -2445,3 +2454,157 @@ func _check_hunt_bow() -> void:
 		"y vuelve con arco y %d flechas" % h.pack.get_item_count(arrow))
 	chest.queue_free()
 	tools.queue_free()
+
+
+## El cazador con un pico y un arco sin flechas: del cofre coge un cuchillo y deja el pico; las flechas las
+## pide y se las hace el herrero; sin herrero, va a pedírselas al jugador.
+func _check_hunt_gear() -> void:
+	_player.global_position = Vector3(0.0, 0.05, 0.0)
+	var arrow := _item(&"arrow")
+	var stock := _chest(Vector3(-6.0, 0.0, -6.0))
+	var tools := _chest(Vector3(-4.0, 0.0, 4.0))
+	tools.set_job(SettlerTools.TOOL_CHEST, true)
+	tools.inventory.add_item(_item(&"flint_knife"), 2)
+	tools.inventory.add_item(_item(&"hunting_bow"), 1)
+	var h := _spawn(Vector3(-2.0, 0.05, 2.0), Companion.Mode.SETTLE)
+	h.settle_here(_local(h.global_position))
+	h.pack.add_item(_item(&"bronze_pickaxe"), 1)
+	h.pack.add_item(_item(&"hunting_bow"), 1)
+	h.work.duties.set_only(SettlerDuties.make(SettlerWork.Job.HUNT))
+	check(h.work.duties.errand != null and h.work.duties.errand.tools == ([&"knife"] as Array[StringName]),
+		"el cazador sin cuchillo va a por uno al cofre")
+	await _wait(6.0)
+	check(SettlerTools.has(h, &"knife") and h.pack.get_item_count(_item(&"bronze_pickaxe")) == 0
+		and tools.inventory.get_item_count(_item(&"bronze_pickaxe")) == 1, "coge el cuchillo y deja el pico")
+	check(h.pack.get_item_count(_item(&"hunting_bow")) == 1 and tools.inventory.get_item_count(_item(&"hunting_bow")) == 1,
+		"se queda con su arco y no coge otro")
+	var left := 40.0
+	while left > 0.0 and h._player != null and not h.work.duties._asked.has(SettlerTools.ARROW_KIND):
+		await _wait(1.0)
+		left -= 1.0
+	check(h.work.duties._asked.has(SettlerTools.ARROW_KIND), "sin flechas ni herrero, se las pide al jugador")
+	check(SettlerTools.asked_by(h) == SettlerTools.ARROW_KIND and h.work.duties.wanting.has(SettlerTools.ARROW_KIND),
+		"y quedan pedidas")
+	check(h.work.wants().contains(h.tr("SETTLER_NO_ARROWS")), "su ficha dice que va sin flechas («%s»)" % h.work.describe())
+	var bench := (load("res://scenes/world/stone_workbench.tscn") as PackedScene).instantiate() as Node3D
+	_host.add_child(bench)
+	bench.global_position = Vector3(-5.0, 0.0, -1.0)
+	stock.inventory.add_item(_item(&"branch_01"), 3)
+	stock.inventory.add_item(_item(&"stone_01"), 10)
+	var smith := _spawn(Vector3(-3.0, 0.05, -2.0), Companion.Mode.SETTLE)
+	smith.settle_here(_local(smith.global_position))
+	smith.work.duties.set_only(SettlerDuties.make(SettlerWork.Job.SMITH))
+	left = 120.0
+	while left > 0.0 and not h.bow.can_shoot():
+		# ARROW_RECHECK va en tiempo de verdad y la prueba, acelerada.
+		if tools.inventory.get_item_count(arrow) > 0:
+			h.work.duties.recheck_bow()
+		await _wait(1.0)
+		left -= 1.0
+	check(h.pack.get_item_count(arrow) == 12, "el herrero hace flechas con las 3 ramas que hay y el cazador las coge (%d, %.0f s, herrero: «%s»)"
+		% [h.pack.get_item_count(arrow), 120.0 - left, smith.work.describe()])
+	await _wait(12.0)
+	check(SettlerTools.asked_by(h) == &"" and h.work.duties.wanting.is_empty() and not h.work.wants().contains(h.tr("SETTLER_NO_ARROWS")),
+		"con flechas ya no las pide")
+	# Sin nada encima y con arco y flechas en cofres distintos, acaba con todo.
+	tools.inventory.add_item(_item(&"flint_spear"), 1)
+	var other := _chest(Vector3(-8.0, 0.0, 4.0))
+	other.set_job(SettlerTools.TOOL_CHEST, true)
+	other.inventory.add_item(arrow, 20)
+	var n := _spawn(Vector3(-2.0, 0.05, 4.0), Companion.Mode.SETTLE)
+	n.settle_here(_local(n.global_position))
+	n.work.duties.set_only(SettlerDuties.make(SettlerWork.Job.HUNT))
+	left = 40.0
+	while left > 0.0 and not n.bow.can_shoot():
+		await _wait(1.0)
+		left -= 1.0
+	check(n.pack.get_item_count(arrow) == 20 and SettlerTools.has(n, &"knife") and n.pack.get_item_count(_item(&"flint_spear")) == 1,
+		"de cero coge lanza, cuchillo, arco y flechas aunque estén en dos cofres (%.0f s)" % (40.0 - left))
+	for node: Node in [stock, tools, other, bench]:
+		node.queue_free()
+
+
+## La presa tras un muro, a tiro pero tapada: rodea hasta verla y dispara.
+func _check_hunt_cover() -> void:
+	_player.global_position = Vector3(0.0, 0.05, 0.0)
+	var chest := _chest(Vector3(-6.0, 0.0, 0.0))
+	var arrow := _item(&"arrow")
+	var wall := _wall(Vector3(8.0, 1.5, 2.0), Vector3(0.4, 3.0, 12.0))
+	var c := _spawn(Vector3(0.0, 0.05, 2.0), Companion.Mode.SETTLE)
+	c.settle_here(_local(c.global_position))
+	c.pack.add_item(_item(&"hunting_bow"), 1)
+	c.pack.add_item(_item(&"flint_knife"), 1)
+	c.pack.add_item(arrow, 10)
+	var deer := (load("res://scenes/animals/Deer.tscn") as PackedScene).instantiate() as NPCController
+	_host.add_child(deer)
+	deer.set_physics_process(false)
+	deer.perception.set_physics_process(false)
+	deer.global_position = Vector3(16.0, 0.05, 2.0)
+	c.work.duties.set_only(SettlerDuties.make(SettlerWork.Job.HUNT, 0, _local(Vector3(12.0, 0.0, 2.0)), 30.0))
+	var left := 30.0
+	while left > 0.0 and is_instance_valid(deer) and c.pack.get_item_count(arrow) == 10:
+		await _wait(0.5)
+		left -= 0.5
+	check(c.pack.get_item_count(arrow) < 10, "tapada por un muro, lo rodea y le tira (%.0f s, está en %s)"
+		% [30.0 - left, str(c.global_position)])
+	if is_instance_valid(deer):
+		deer.queue_free()
+	wall.queue_free()
+	chest.queue_free()
+
+
+## Un ciervo que ha matado él fuera de su zona, tras dejarlo por escapado, y un lobo muerto al lado: despieza
+## los dos, el suyo primero, antes de ir al cofre. El ciervo ajeno de fuera de la zona, no.
+func _check_hunt_corpses() -> void:
+	_player.global_position = Vector3(0.0, 0.05, 0.0)
+	var chest := _chest(Vector3(-6.0, 0.0, 0.0))
+	var c := _spawn(Vector3(0.0, 0.05, 2.0), Companion.Mode.SETTLE)
+	c.settle_here(_local(c.global_position))
+	c.pack.add_item(_item(&"flint_knife"), 1)
+	c.work.duties.set_only(SettlerDuties.make(SettlerWork.Job.HUNT, 0, _local(Vector3(0.0, 0.0, 2.0)), 10.0))
+	var bodies: Array[NPCController] = []
+	for spec: Array in [["Deer", Vector3(24.0, 0.05, 2.0), c], ["Wolf", Vector3(5.0, 0.05, 2.0), _player],
+			["Hind", Vector3(0.0, 0.05, 24.0), _player]]:
+		var body := (load("res://scenes/animals/%s.tscn" % spec[0]) as PackedScene).instantiate() as NPCController
+		_host.add_child(body)
+		body.corpse_duration = 600.0
+		body.global_position = spec[1]
+		body.health_component.take_damage(10000.0, spec[2])
+		bodies.append(body)
+	var hunt := c.work.task as SettlerHunt
+	hunt._skip[bodies[0].get_instance_id()] = SettlerWork._now() + 1000.0
+	var order: Array[int] = []
+	var left := 100.0
+	while left > 0.0 and order.size() < 2:
+		# SEEK_EVERY va en tiempo de verdad y la prueba, acelerada.
+		hunt._seek_left = 0.0
+		await _wait(0.5)
+		left -= 0.5
+		for i in bodies.size():
+			if is_instance_valid(bodies[i]) and bodies[i].butchered and not order.has(i):
+				order.append(i)
+	check(order == ([0, 1] as Array[int]), "despieza su ciervo de fuera de la zona y luego el lobo (%s, %.0f s, %s)"
+		% [str(order), 100.0 - left, c.work.describe()])
+	check(hunt._haul.size() > 0 and chest.inventory.get_item_count(_item(HuntingLoot.MEAT)) == 0, "los dos antes de ir al cofre")
+	await _wait(15.0)
+	check(chest.inventory.get_item_count(_item(HuntingLoot.MEAT)) > 0, "y lo lleva todo al cofre")
+	# La presa que acaba de abatir tarda un momento en contar como muerta: no la da por escapada.
+	var prey := (load("res://scenes/animals/Hind.tscn") as PackedScene).instantiate() as NPCController
+	_host.add_child(prey)
+	prey.corpse_duration = 600.0
+	prey.global_position = Vector3(6.0, 0.05, 4.0)
+	bodies.append(prey)
+	hunt._haul.clear()
+	hunt._prey = prey
+	hunt._phase = SettlerHunt.Phase.CHASE
+	prey.health_component.take_damage(10000.0, c)
+	hunt.step(0.1)
+	check(not prey.is_dead and hunt._phase == SettlerHunt.Phase.CHASE and hunt._skip.get(prey.get_instance_id()) == null,
+		"la recién abatida no la da por escapada")
+	await _wait(30.0)
+	check(is_instance_valid(prey) and prey.butchered, "y la despieza en cuanto cae")
+	check(is_instance_valid(bodies[2]) and not bodies[2].butchered, "el ajeno de fuera de su zona no lo toca")
+	for body in bodies:
+		if is_instance_valid(body):
+			body.queue_free()
+	chest.queue_free()

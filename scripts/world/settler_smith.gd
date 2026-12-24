@@ -23,6 +23,8 @@ const THINK_EVERY := 2.0
 var _phase := Phase.SEEK
 var _kind := &""
 var _recipe: RecipeData
+## Cuántas veces hace la receta de una sentada (SettlerTools.KINDS: batch), si hay material.
+var _times := 1
 var _station: Node3D
 var _craft_left := 0.0
 var _swing_left := 0.0
@@ -85,11 +87,12 @@ func _choose() -> void:
 		return
 	_kind = order.kind
 	_recipe = order.recipe
+	_times = order.times
 	_station = order.station
 	_phase = Phase.GATHER
 
 
-## {"kind", "recipe", "station"} del primer pedido que se puede hacer, o {} (con el porqué en w).
+## {"kind", "recipe", "station", "times"} del primer pedido que se puede hacer, o {} (con el porqué en w).
 func _next_order() -> Dictionary:
 	var home := w.home()
 	if not home.is_finite():
@@ -122,7 +125,7 @@ func _next_order() -> Dictionary:
 		if not short.is_empty():
 			lacking = ", ".join(short)
 			continue
-		return {"kind": kind, "recipe": recipe, "station": station}
+		return {"kind": kind, "recipe": recipe, "station": station, "times": _batch(kind, recipe)}
 	if lacking != "":
 		w.block("SETTLER_SMITH_LACKS", [lacking])
 	else:
@@ -160,6 +163,18 @@ func _short(recipe: RecipeData) -> Array[String]:
 	return out
 
 
+## Cuántas veces hace [recipe] de una sentada para la clase [kind]: su batch o las que dé el material.
+func _batch(kind: StringName, recipe: RecipeData) -> int:
+	var times := int(SettlerTools.KINDS[kind].get("batch", 1))
+	var from := chests()
+	for id: StringName in recipe.inputs:
+		var data := ItemCatalog.get_item(id)
+		var need := int(recipe.inputs[id])
+		if data != null and need > 0:
+			times = mini(times, (carried(data) + stock(from, data)) / need)
+	return maxi(times, 1)
+
+
 ## Coge de los cofres lo que le falta para la receta, uno a uno.
 func _gather(delta: float) -> Array:
 	var wanted := _wanted()
@@ -183,7 +198,7 @@ func _gather(delta: float) -> Array:
 			_phase = Phase.SEEK
 			return still()
 	for need: ItemData in wanted:
-		move(source.inventory, c.pack, need, int(_recipe.inputs[need.id]) - carried(need))
+		move(source.inventory, c.pack, need, int(_recipe.inputs[need.id]) * _times - carried(need))
 	return still()
 
 
@@ -192,7 +207,7 @@ func _wanted() -> Array[ItemData]:
 	var out: Array[ItemData] = []
 	for id: StringName in _recipe.inputs:
 		var data := ItemCatalog.get_item(id)
-		if data != null and carried(data) < int(_recipe.inputs[id]):
+		if data != null and carried(data) < int(_recipe.inputs[id]) * _times:
 			out.append(data)
 	return out
 
@@ -224,7 +239,7 @@ func _craft(delta: float) -> Array:
 		_pause_left = _swing_left + c.rng.randf_range(HIT_PAUSE.x, HIT_PAUSE.y)
 	if _craft_left > 0.0:
 		return still()
-	if Recipes.craft(_recipe, c.pack) < 0:
+	if Recipes.craft(_recipe, c.pack, _times) < 0:
 		_phase = Phase.SEEK
 		return still()
 	_phase = Phase.STORE
@@ -273,12 +288,12 @@ func away(delta: float, _hour: float) -> void:
 	var from := chests()
 	for id: StringName in recipe.inputs:
 		var data := ItemCatalog.get_item(id)
-		var need := int(recipe.inputs[id]) - carried(data)
+		var need := int(recipe.inputs[id]) * int(order.times) - carried(data)
 		for chest in from:
 			if need <= 0:
 				break
 			need -= move(chest.inventory, c.pack, data, need)
-	if Recipes.craft(recipe, c.pack) < 0:
+	if Recipes.craft(recipe, c.pack, int(order.times)) < 0:
 		return
 	var result := ItemCatalog.get_item(recipe.result)
 	var home := w.home()

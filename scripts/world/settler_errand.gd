@@ -54,7 +54,8 @@ func _to_chest(delta: float) -> Array:
 		Walk.GOING:
 			return [heading, SettlerWork.WALK_SPEED]
 		Walk.THERE:
-			SettlerTools.swap(c, chest, tools, keep, bow)
+			if SettlerTools.swap(c, chest, tools, keep, bow) > 0:
+				w.duties.recheck_bow()
 	w.duties.errand_done()
 	return still()
 

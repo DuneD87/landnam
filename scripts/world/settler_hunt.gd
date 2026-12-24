@@ -8,7 +8,10 @@ class_name SettlerHunt extends SettlerTask
 ## s. Muerta, va hasta ella, la despieza (BUTCHER_TIME s; lo que da es lo del jugador, HuntingLoot,
 ## con el cuchillo que lleve) y lo lleva al cofre de la base que acepte su oficio. También despieza
 ## los animales muertos que encuentre en su zona (los que mata un guardia o el jugador y deja sin
-## despellejar). Sin cofre con sitio no caza.
+## despellejar); los que ha matado él, los primeros y también hasta OWN_MARGIN m fuera de ella, aunque una
+## fiera lo interrumpiera o se le hubieran escapado heridos. Si queda otro a menos de NEXT_BODY m y le cabe,
+## lo despieza antes de ir al cofre. Sin cofre con sitio no caza. Con arco y sin flechas las pide
+## (SettlerDuties) y, mientras, caza con lo que lleve.
 ##
 ## Las criaturas solo aparecen cerca del jugador: si no ve ninguna y está fuera de su zona, va a ella
 ## (toward_zone) antes de darla por vacía. Lejos del jugador no hay criaturas: da una pieza corriente (AWAY_MEAT de carne y AWAY_HIDE de
@@ -21,6 +24,9 @@ const BUTCHER_TIME := 6.0
 const BUTCHER_REACH := 1.5
 ## Persigue hasta esto (m) más allá de su zona.
 const CHASE_MARGIN := 25.0
+## Lo que ha matado él lo despieza hasta esto (m) más allá de su zona: herida, la presa aún corre un trecho.
+const OWN_MARGIN := 60.0
+const NEXT_BODY := 40.0
 const AWAY_KILL := 480.0
 const AWAY_MEAT := 4
 const AWAY_HIDE := 1
@@ -33,7 +39,10 @@ var _butcher_left := -1.0
 var _haul := {}
 var _seek_left := 0.0
 var _empty_seeks := 0
+## Hasta cuándo deja (s) la presa que se le ha escapado y el cadáver al que no llega (instance_id -> s). Van
+## aparte: la que se escapa herida y muere después sí la despieza.
 var _skip := {}
+var _skip_bodies := {}
 var _owed := 0.0
 ## Sin presa a la vista y fuera de su zona: va hacia ella (toward_zone).
 var _to_zone := false
@@ -76,7 +85,10 @@ func step(delta: float) -> Array:
 		w.status = SettlerWork.Status.WORKING
 	match _phase:
 		Phase.CHASE:
-			# Aquí solo llega acabada la pelea: muerta, a despiezarla; si no, se le ha escapado.
+			# Aquí solo llega acabada la pelea: muerta, a despiezarla; si no, se le ha escapado. Recién abatida
+			# deja de pelear antes de contar como muerta (NPCController._on_died): espera a que caiga.
+			if SettlerWork._valid(_prey) and _prey._is_dying and not _prey.is_dead:
+				return still()
 			if SettlerWork._valid(_prey) and _prey.is_dead:
 				_body = _prey
 				_butcher_left = -1.0
@@ -140,7 +152,7 @@ func _butchering(delta: float) -> Array:
 		if state == Walk.GOING:
 			return [heading, SettlerWork.WALK_SPEED]
 		if state == Walk.GAVE_UP:
-			_skip[_body.get_instance_id()] = SettlerWork._now() + SettlerWork.SKIP_TIME
+			_skip_bodies[_body.get_instance_id()] = SettlerWork._now() + SettlerWork.SKIP_TIME
 			_body = null
 			_phase = Phase.SEEK
 			return still()
@@ -174,6 +186,11 @@ func _strip() -> void:
 			w.gathered += got
 	_body = null
 	_butcher_left = -1.0
+	if SettlerWork._room(c.pack, ItemCatalog.get_item(HuntingLoot.MEAT)):
+		var next := _find(true)
+		if next != null and next.global_position.distance_to(c.global_position) <= NEXT_BODY:
+			_body = next
+			return
 	_phase = Phase.DEPOSIT if not _haul.is_empty() else Phase.SEEK
 
 
@@ -286,20 +303,24 @@ func _haul_item() -> ItemData:
 	return null
 
 
-## Lo más cercano a él en su zona: con [dead], un animal muerto sin despellejar; si no, una presa
-## viva. O null.
+## Lo más cercano a él en su zona: con [dead], un animal muerto sin despellejar (antes, los que ha matado
+## él, también fuera de ella); si no, una presa viva. O null.
 func _find(dead: bool) -> NPCController:
 	var middle := center()
 	var best: NPCController
 	var best_d := INF
+	var best_own := false
+	var skip := _skip_bodies if dead else _skip
 	var now := SettlerWork._now()
 	var shape := w.area()
 	var candidates: Array = c.get_tree().get_nodes_in_group(AmbientAnimal.GROUP) if dead \
 		else CreatureGrid.near(middle, w.zone_radius)
 	for node in candidates:
 		var creature := node as NPCController
-		if creature == null or not SettlerWork._valid(creature) or float(_skip.get(creature.get_instance_id(), 0.0)) > now \
-				or not shape.has(creature.global_position):
+		if creature == null or not SettlerWork._valid(creature) or float(skip.get(creature.get_instance_id(), 0.0)) > now:
+			continue
+		var own := dead and creature.health_component != null and creature.health_component.last_attacker == c
+		if not shape.has(creature.global_position, OWN_MARGIN if own else 0.0):
 			continue
 		if dead:
 			if not creature.is_dead or creature.butchered or creature.inventory == null:
@@ -307,9 +328,10 @@ func _find(dead: bool) -> NPCController:
 		elif not CompanionFight.alive(creature) or not creature._prey:
 			continue
 		var d := creature.global_position.distance_to(c.global_position)
-		if d < best_d:
+		if (own and not best_own) or (own == best_own and d < best_d):
 			best = creature
 			best_d = d
+			best_own = own
 	return best
 
 

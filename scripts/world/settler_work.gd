@@ -1359,7 +1359,8 @@ func _rest_text() -> String:
 	var hour := starts_at()
 	var text := "%s · %s" % [rest_verb(), what] if is_nan(hour) \
 		else _c.tr("SETTLER_RESTING") % [rest_verb(), clock(hour), what]
-	if not duties.wanting.is_empty():
+	# Que va sin flechas ya lo dice wants.
+	if not duties.wanting.is_empty() and duties.wanting[0] != SettlerTools.ARROW_KIND:
 		text += _c.tr("SETTLER_LACKS") % SettlerTools.name_of(duties.wanting[0], _c)
 	return text
 
@@ -1371,14 +1372,21 @@ func _errand_text() -> String:
 		return ""
 	if errand.kind == SettlerErrand.Kind.ASK:
 		return _c.tr("SETTLER_ASKING") % SettlerTools.name_of(errand.tool, _c)
-	return _c.tr("SETTLER_FETCHING") % SettlerTools.name_of(errand.tools[0] if not errand.tools.is_empty() else &"weapon", _c)
+	var what := &"weapon"
+	if not errand.tools.is_empty():
+		what = errand.tools[0]
+	elif errand.bow and _c.gear.bow != null:
+		what = SettlerTools.ARROW_KIND
+	return _c.tr("SETTLER_FETCHING") % SettlerTools.name_of(what, _c)
 
 
-## Lo que le falta, para añadirlo a cómo va: " · con hambre", " · con sed", " · con frío" o nada.
+## Lo que le falta, para añadirlo a cómo va: " · sin flechas" (el cazador con arco), " · con hambre",
+## " · con sed", " · con frío" o nada.
 func wants() -> String:
 	if _c.meals == null:
 		return ""
-	return (_c.tr("SETTLER_HUNGRY") if _c.meals.hungry() else "") + (_c.tr("SETTLER_THIRSTY") if _c.meals.thirsty() else "") \
+	return (_c.tr("SETTLER_NO_ARROWS") if SettlerTools.lacks_arrows(_c, job) else "") \
+		+ (_c.tr("SETTLER_HUNGRY") if _c.meals.hungry() else "") + (_c.tr("SETTLER_THIRSTY") if _c.meals.thirsty() else "") \
 		+ (_c.tr("SETTLER_COLD") if _c.warmth.cold and not _c.leisure.warming else "")
 
 

@@ -2649,6 +2649,9 @@ SETTLER_TOOL_HOE,a hoe,una azada,colonos
 SETTLER_TOOL_ROD,a fishing rod,una caña,colonos
 SETTLER_TOOL_SKIN,a waterskin,un odre,colonos
 SETTLER_TOOL_WEAPON,a weapon,un arma,colonos
+SETTLER_TOOL_KNIFE,a skinning knife,un cuchillo de despellejar,colonos
+SETTLER_TOOL_ARROWS,a bundle of arrows,un haz de flechas,colonos
+SETTLER_NO_ARROWS, · no arrows, · sin flechas,colonos
 SETTLER_ASK_TOOL_ME,"I need %s to work as %s and there is none in the tool chest. If you can, talk to me and put it in my pack.","Me hace falta %s para hacer de %s y en el cofre de herramientas no hay. Si puedes, háblame y pásamelo al morral.",colonos
 SETTLER_SMITH_MAKING,Smith · making %s,Herrero · haciendo %s,colonos
 SETTLER_SMITH_STATION,a %s at the base,un %s en la base,colonos

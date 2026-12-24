@@ -1125,7 +1125,8 @@ en el morral*). Lejos del jugador cada uno sigue a su manera, sin moverse.
   deja 2 minutos. Muerta, la despieza (6 s, agachado y a tajos con el cuchillo en la mano: el clip `work/butcher` de
   `AnimSplice`, que empalma las piernas de `loco/crouch_idle` con el tronco y los brazos del `butcher`
   del jugador; lo que da es lo del jugador, `HuntingLoot`, con el cuchillo que lleve) y lo lleva al
-  cofre; sin cocinero en la base, la carne al comedero (ver arriba). También despieza lo muerto sin despellejar de su zona. Necesita un arma
+  cofre, después de despiezar lo que haya muerto a menos de 40 m si le cabe; sin cocinero en la base, la carne al comedero (ver arriba). También despieza lo muerto sin despellejar de su zona y, antes que nada, lo que haya matado él
+  hasta 60 m fuera de ella (aunque lo interrumpiera una fiera o la presa se le escapara herida). Necesita un arma
   (o la herramienta de su oficio) o un **arco con flechas**: con arco le tira desde lejos, como en una
   pelea (ver *Con arco*), y solo si se le acerca pasa a la mano. Los animales solo aparecen cerca del jugador: si no ve ninguno y está
   fuera de su zona, va a ella antes de darla por vacía. Lejos: 4 de carne y 1 de piel cada 8 minutos.
@@ -1212,8 +1213,12 @@ dejar nada suyo. Si no está, **la pide**: con un herrero en la base, se la har�
 herrero, si el jugador está a menos de 90 m de la base, va hasta él y se lo dice en la barra («Me hace
 falta un pico para hacer de cantero... háblame y pásamelo al morral»), como mucho cada 5 minutos por
 cosa. Mientras, hace otra tarea de su jornada. Lejos, lo del cofre lo coge sin moverse. El **cazador**
-sin arco con flechas, si en el cofre de herramientas hay un arco y flechas para él, va a por ellos al
-empezar y luego cada 2 minutos (sin pedirlos): se lleva el arco y flechas hasta tener 30.
+coge además del cofre de herramientas, si los hay, un **cuchillo de despellejar** y un arco (sin pedirlos),
+y flechas hasta tener 30, aunque estén en cofres distintos. Prefiere un arma de verdad a una herramienta: con
+el cuchillo o la lanza deja el pico o el hacha que solo le valían de arma. Con arco y **sin flechas** las pide
+como una herramienta: el herrero hace hasta 5 tandas (20 flechas: 5 ramas y 5 piedras, en el banco de piedra) y,
+sin herrero, va a pedírselas al jugador. Mira si ya las hay cada 30 s; mientras, caza con lo que lleve y su ficha
+dice «sin flechas».
 
 La jornada se guarda con su trabajo (también al irse con el jugador y volver, y al morir y volver). La
 de las partidas viejas es su único oficio.
